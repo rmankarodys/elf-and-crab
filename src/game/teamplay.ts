@@ -118,6 +118,12 @@ export class ComboTracker {
     for (const id of ids) this.touched.set(id, t);
   }
 
+  /** Fraction of the combo window left, without consuming the mark. */
+  remaining(id: number, t: number): number {
+    const at = this.touched.get(id);
+    return at === undefined ? 0 : Math.max(0, 1 - (t - at) / COMBO.window);
+  }
+
   /** The hero hit foe `id` at time `t`: a combo? (Each spell gives one combo per foe.) */
   hit(id: number, t: number): { combo: false } | { combo: true; chain: number; super: boolean } {
     const at = this.touched.get(id);
