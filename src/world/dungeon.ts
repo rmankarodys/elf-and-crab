@@ -182,6 +182,70 @@ export class Dungeon {
   private readonly lights: THREE.PointLight[] = [];
   private lightTimer = 0;
   private readonly moon: THREE.DirectionalLight;
+  private readonly woodlandTime = { value: 0 };
+  private readonly sunlight = { value: 1 };
+  private readonly leafCloud = new THREE.Group();
+  private golden = false;
+
+  /** Toggle the Woodland treatment in place, keeping the level and player positions intact. */
+  woodlandLight(scene: THREE.Scene, enabled: boolean): void {
+    this.golden = enabled;
+    this.sunlight.value = enabled ? 1 : 0;
+    this.leafCloud.visible = enabled;
+    this.moon.color.setHex(enabled ? 0xffda99 : this.room.moon);
+    this.moon.intensity = enabled ? 3.15 : this.room.moonIntensity;
+    const sky = this.group.children.find(o => o instanceof THREE.HemisphereLight);
+    if (sky instanceof THREE.HemisphereLight) {
+      sky.color.setHex(enabled ? 0xa1ddff : this.room.hemiSky);
+      sky.groundColor.setHex(enabled ? 0x516042 : this.room.hemiGround);
+      sky.intensity = enabled ? 1.2 : 0.9;
+    }
+    const haze = enabled ? 0x98cabe : this.room.fog;
+    scene.background = new THREE.Color(haze);
+    scene.fog = enabled ? new THREE.Fog(haze, 16, 74) : new THREE.Fog(haze, 45, 110);
+    for (const f of this.fireflies) {
+      f.sprite.scale.setScalar(enabled ? 0.62 : 0.35);
+      f.sprite.material.color.setHex(enabled ? 0xffda52 : 0xf4ff9a);
+    }
+  }
+
+  /** One instanced draw for folded leaves. Animation stays on the GPU. */
+  private woodlandBreeze(): void {
+    const rng = mulberry32(this.level.seed ^ 0x4f414b);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([
+      0,0,-0.19, -0.09,0.04,0, 0,0,0.15, 0.09,0.04,0,
+    ], 3));
+    geo.setIndex([0,1,2, 0,2,3]);
+    const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    material.onBeforeCompile = shader => {
+      shader.uniforms.breeze = this.woodlandTime;
+      shader.vertexShader = 'uniform float breeze;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+        vec2 anchor = modelMatrix[3].xz;
+        vec2 origin = instanceMatrix[3].xz;
+        float seed = instanceMatrix[3].y;
+        float t = breeze * (0.58 + 0.2 * sin(seed)) + seed;
+        float a = t * 2.1;
+        vec3 transformed = position;
+        transformed.yz = mat2(cos(a), sin(a), -sin(a), cos(a)) * transformed.yz;
+        transformed.xz = mat2(cos(t), sin(t), -sin(t), cos(t)) * transformed.xz;
+        float h = 9.0 - mod(t, 9.0);
+        vec2 localOffset = mod(origin - anchor + 23.0, 46.0) - 23.0;
+        transformed *= smoothstep(0.0, 1.0, min(h, 9.0 - h)) * (1.0 - smoothstep(18.,22.,length(localOffset)));
+        transformed.xz += localOffset - origin;
+        transformed += vec3(1.5*sin(t) + 0.45*cos(a), h - seed, 0.8*cos(t*1.4));
+      `);
+    };
+    const leaves = new THREE.InstancedMesh(geo, material, 140);
+    const colors = [0xffbd42, 0xffe68a, 0xe47d2c, 0xc4dc54];
+    for (let i = 0; i < leaves.count; i++) {
+      leaves.setMatrixAt(i, new THREE.Matrix4().makeTranslation(46*rng()-23, 30*rng(), 46*rng()-23));
+      leaves.setColorAt(i, new THREE.Color(colors[i % colors.length]));
+    }
+    leaves.frustumCulled = false;
+    this.leafCloud.add(leaves);
+    this.group.add(this.leafCloud);
+  }
   private readonly glowing: THREE.MeshStandardMaterial[] = [];
   private readonly chunks: WallChunk[] = [];
   private fadeables: Fadeable[] = [];
@@ -230,6 +294,10 @@ export class Dungeon {
     this.buildFeature(rng);
     this.buildRubble(rng);
     this.moon = this.buildLights(shadowMapSize, rng);
+    if (room.feature === 'woodland') {
+      this.woodlandBreeze();
+      this.woodlandLight(scene, true);
+    }
     this.fadeables = this.occluders.map((obj) => ({ obj, mats: ownMaterials(obj), opacity: 1 }));
     this.focus.copy(this.entry);
     this.update(0, 0, this.entry);
@@ -248,6 +316,7 @@ export class Dungeon {
       if (o && o.parent === this.group) live.add(o);
     };
     for (const f of this.flames) top(f.sprite);
+    top(this.leafCloud);
     for (const f of this.fireflies) top(f.sprite);
     for (const e of this.embers) top(e.sprite);
     for (const b of this.bobbers) top(b.obj);
@@ -347,7 +416,12 @@ export class Dungeon {
       }
     }
     // The shadow-casting sun / moon keeps the focus in the middle of its shadow.
-    this.moon.position.set(focus.x + 12, 40, focus.z + 18);
+    if (this.room.feature === 'woodland') {
+      this.woodlandTime.value = time;
+      this.leafCloud.position.set(focus.x, 0, focus.z);
+    }
+    if (this.golden) this.moon.position.set(focus.x - 27, 29, focus.z + 16);
+    else this.moon.position.set(focus.x + 12, 40, focus.z + 18);
     this.moon.target.position.set(focus.x, 0, focus.z);
 
     for (const [i, m] of this.glowing.entries()) m.emissiveIntensity = (m.userData.base as number) * (0.85 + Math.sin(time * 1.7 + i) * 0.15);
@@ -493,6 +567,24 @@ export class Dungeon {
         tiles.setColorAt(i, c.setHSL(floor.h + (rng() - 0.5) * 0.05, floor.s + (rng() - 0.5) * 0.06, floor.l + (rng() - 0.5) * 0.07));
         i++;
       }
+    if (this.room.feature === 'woodland') {
+      // Continuous canopy shadows across tile seams, with a slow ripple of sunshine.
+      tiles.material.onBeforeCompile = shader => {
+        shader.uniforms.breeze = this.woodlandTime;
+        shader.uniforms.sunlight = this.sunlight;
+        shader.vertexShader = 'varying vec2 meadow;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\n meadow = (instanceMatrix * vec4(position,1.)).xz;');
+        shader.fragmentShader = 'varying vec2 meadow; uniform float breeze, sunlight;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
+          #include <color_fragment>
+          vec2 p = meadow + 0.2*sin(meadow.yx + breeze * 0.6);
+          float shade = sin(p.x*.65 + sin(p.y)) + cos(p.y*.83 + .7*sin(p.x))
+                      + .42*sin(p.x*2.1 - p.y*1.7) + .2*sin(p.y*4.1+p.x*2.6);
+          float sun = smoothstep(-.2, 1.1, shade);
+          vec3 tint = mix(vec3(.26,.53,.65), vec3(1.38,1.13,.66), sun);
+          diffuseColor.rgb *= mix(vec3(1.), tint, sunlight);
+        `);
+      };
+    }
     tiles.receiveShadow = true;
     tiles.computeBoundingSphere();
     // Dark ground under everything (the grout between tiles, and beyond the walls).
@@ -1124,6 +1216,17 @@ export class Dungeon {
           tufts.setMatrixAt(i, mat);
           tufts.setColorAt(i, c.setHSL(0.26 + rng() * 0.06, 0.5, 0.25 + rng() * 0.12));
         }
+        tufts.material.onBeforeCompile = shader => {
+          shader.uniforms.breeze = this.woodlandTime;
+          shader.uniforms.sunlight = this.sunlight;
+          shader.vertexShader = 'uniform float breeze, sunlight;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+            vec4 blade = instanceMatrix * vec4(transformed,1.);
+            float wind = sin(dot(blade.xz, vec2(.65,.3)) - breeze * 1.7);
+            blade.x += sunlight * position.y * position.y * (.35 + .42*wind);
+            vec4 mvPosition = modelViewMatrix * blade;
+            gl_Position = projectionMatrix * mvPosition;
+          `);
+        };
         tufts.computeBoundingSphere();
         this.group.add(tufts);
         const capMat = new THREE.MeshStandardMaterial({ color: 0xd8483a, flatShading: true });
