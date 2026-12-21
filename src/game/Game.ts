@@ -209,6 +209,46 @@ export class Game {
   private readonly decoyFx = makeDecoy();
   private readonly decoySpot = new THREE.Vector3();
   private mark: { id: number; t: number } | null = null;
+  private readonly comboStars = new THREE.Group();
+
+  /** Reuse a small pool of camera-facing stars. The last half-second shrinks to a point. */
+  private syncComboStars(): void {
+    let used = 0;
+    for (const foe of this.enemies.all) {
+      if (!foe.alive || foe.hidden || foe.inert) continue;
+      const left = this.combos.remaining(foe.id, this.time);
+      if (!left) continue;
+      let star = this.comboStars.children[used];
+      if (!star) {
+        const first = this.comboStars.children[0];
+        if (first) star = first.clone();
+        else {
+          const shape = new THREE.Shape();
+          shape.moveTo(0, 1);
+          for (let i = 1; i < 10; i++) {
+            const r = i % 2 ? 0.48 : 1;
+            const a = i * Math.PI / 5;
+            shape.lineTo(r * Math.sin(a), r * Math.cos(a));
+          }
+          shape.closePath();
+          const geometry = new THREE.ShapeGeometry(shape);
+          star = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0x572709 }));
+          const gold = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0xffde47 }));
+          gold.scale.setScalar(0.78);
+          gold.position.z = 0.04;
+          star.add(gold);
+        }
+        this.comboStars.add(star);
+      }
+      star.visible = true;
+      star.position.set(foe.x, foe.radius * 2.3 + 0.85, foe.z);
+      star.quaternion.copy(this.camera.quaternion);
+      star.scale.setScalar((0.38 + 0.04 * Math.sin(this.time * 7)) * Math.min(1, left * COMBO.window * 2));
+      used++;
+    }
+    for (; used < this.comboStars.children.length; used++) this.comboStars.children[used].visible = false;
+  }
+
   private readonly markRing = makeMarkRing();
   private ally: Ally | null = null;
   /** Q01 The Lantern Fox (docs/quests.md): its places, state, the kit and how it looks, while in this level. */
@@ -309,7 +349,7 @@ export class Game {
     );
     this.shieldBubble.visible = false;
     this.wardRing = jadeRing(SPELLS.ward.radius);
-    this.scene.add(this.wardRing, this.numbers.group, this.markRing, this.decoyFx, this.pings.group);
+    this.scene.add(this.comboStars, this.wardRing, this.numbers.group, this.markRing, this.decoyFx, this.pings.group);
     this.scene.add(...Object.values(familiars).map((b) => b.group));
     this.scene.add(elf.group, this.springPools.group, this.enemies.group, this.arrows.group, this.globs.group, this.pickups.group, this.shieldBubble, this.effects.mesh, this.effects.rings, this.telegraph.group);
 
@@ -446,6 +486,7 @@ export class Game {
     this.pet?.place(e.x - 2, e.z + 1);
     this.companion.reset(e.x + 2.5, e.z + 0.5);
     this.telegraph.sync([], 0);
+    for (const star of this.comboStars.children) star.visible = false;
     this.hud.bossBar.set(null);
     this.zones = [];
     this.burn = 0;
@@ -2349,6 +2390,7 @@ export class Game {
       marked = this.enemies.all.find((e) => e.id === this.mark!.id && e.alive) ?? null;
       if (!marked || this.mark.t <= 0) this.mark = marked = null;
     }
+    this.syncComboStars();
     placeMarkRing(this.markRing, marked && !marked.hidden ? marked : null, this.time);
     const ally = this.ally;
     if (!ally) return;
