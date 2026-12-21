@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { toonify } from './toon';
-import { damp } from './gait';
+import { costume } from './storybook';
+import type { HeroClass } from '../game/heroes';
+import { splitBody, damp } from './gait';
 import type { ElfMotion } from './elf';
 import type { WeaponType } from '../game/items';
 
@@ -21,10 +23,9 @@ const FACE = /eye|brow|nose|mouth|lip|pupil|lash|mustache|gem/i;
 /** How tall a hero stands (m), whatever size the delivered model is. */
 const HEIGHT = 2.05;
 /** The attack clip is squeezed into about this long (s), to keep up with the game's swings. */
-const ATTACK_TIME = 0.75;
-/** Ground speeds (m/s) the walk and run clips look right at. */
-const WALK_SPEED = 2.6;
-const RUN_SPEED = 7;
+const ATTACK_TIME = 0.42;
+
+
 
 /**
  * A hero delivered as an animated model (docs/hero-model-spec.md, prepared by
@@ -46,6 +47,22 @@ export class AnimatedHero {
   private poseT = 0;
   private stepPhase = 0;
   private ghost = false;
+  private readonly features: ReturnType<typeof costume>;
+  private readonly hips: THREE.Object3D;
+  private readonly spine: THREE.Object3D;
+  private clock = 0;
+  private stride = 0;
+  private twist = 0;
+  private readonly hipRest = new THREE.Quaternion();
+  private readonly spineRest = new THREE.Quaternion();
+  private readonly counter = new THREE.Quaternion();
+  private readonly up = new THREE.Vector3(0,1,0);
+  private unsplit(): void {
+    this.hips.quaternion.copy(this.hipRest);
+    this.spine.quaternion.copy(this.spineRest);
+  }
+  private wind = 0;
+  private recoil = 0;
   /** The latest ground speed (an attack on the move is played on the upper body only). */
   private speed = 0;
   /** The right wrist (weapons are held there), and its rest-pose turn and size. */
@@ -53,20 +70,29 @@ export class AnimatedHero {
   private readonly wristRest = new THREE.Quaternion();
   private wristScale = 1;
   private weapon: THREE.Object3D | null = null;
+  private readonly grip = new THREE.Quaternion();
+  private readonly tilt = new THREE.Quaternion();
+  private readonly forward = new THREE.Vector3(0,0,1);
+  private readonly fan = new THREE.Quaternion();
+  private bow = false;
+  private carry = .49;
 
   static async load(url: string): Promise<AnimatedHero | null> {
     try {
       const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
-      return new AnimatedHero(gltf.scene, gltf.animations);
+      return new AnimatedHero(gltf.scene, gltf.animations, url.split('/').pop()!.split('.')[0] as HeroClass);
     } catch {
       return null; // no such model: the hero keeps its built one
     }
   }
 
-  private constructor(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
+  private constructor(model: THREE.Object3D, clips: THREE.AnimationClip[], hero: HeroClass) {
+    this.features = costume(model, hero);
+    this.hips = model.getObjectByName('pelvis')!;
+    this.spine = model.getObjectByName('spine')!;
     // Stand it HEIGHT tall, feet on the ground.
     const box = new THREE.Box3().setFromObject(model);
-    const k = HEIGHT / Math.max(0.01, box.max.y - box.min.y);
+    const k = HEIGHT / 2.35; // Match the feet and eye lines regardless of hat height.
     model.scale.multiplyScalar(k);
     model.position.y -= box.min.y * k;
     model.traverse((o) => {
@@ -75,6 +101,13 @@ export class AnimatedHero {
     // Weapons are held separately: drop any the model came with.
     model.getObjectByName('Axe')?.removeFromParent();
     toonify(model, FACE); // small face parts get no outline (it would turn them into black blobs)
+    model.traverse(o => {
+      if (o instanceof THREE.Mesh && o.userData.outline) {
+        const uniforms = (o.material as THREE.ShaderMaterial).uniforms;
+        uniforms.uMax.value = .019;
+        uniforms.uWidth.value = .003;
+      }
+    });
     this.group.add(model);
     // Where a weapon goes (measured in the rest pose, before any clip plays).
     model.updateMatrixWorld(true);
@@ -93,6 +126,8 @@ export class AnimatedHero {
         if (tracks.length) this.actions.set(`${clip.name}:${part}`, this.mixer.clipAction(new THREE.AnimationClip(`${clip.name}:${part}`, clip.duration, tracks)));
       }
     }
+    this.hipRest.copy(this.hips.quaternion);
+    this.spineRest.copy(this.spine.quaternion);
     this.playLocomotion();
   }
 
@@ -129,6 +164,9 @@ export class AnimatedHero {
     weapon.position.set(0, 0, 0);
     // Upright in the rest pose, then turned `turn` about its own length (a bow faces forward).
     weapon.quaternion.copy(this.wristRest).invert().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn));
+    this.bow = turn !== 0;
+    this.grip.copy(weapon.quaternion);
+    weapon.quaternion.premultiply(this.tilt.setFromAxisAngle(this.forward, this.carry));
     weapon.scale.setScalar(unit / this.wristScale);
     this.wrist.add(weapon);
   }
@@ -141,7 +179,8 @@ export class AnimatedHero {
     if (!name) return;
     // Stop the other version, if it's still playing from the last attack.
     this.actions.get(part ? name : `${name}:upper`)?.stop();
-    this.one(name + part, ATTACK_TIME, 0.04);
+    this.recoil = 1;
+    this.one(name + part, weapon === 'bow' ? .335 : weapon === 'twohand' ? .54 : ATTACK_TIME, .035);
   }
 
   /** A skill's flourish (a roar, a jump…), if the model has that clip. */
@@ -155,6 +194,9 @@ export class AnimatedHero {
 
   setPose(pose: 'none' | 'dead' | 'victory'): void {
     if (pose === this.pose) return;
+    this.unsplit();
+    this.features.eyes.scale.y = 1;
+    this.features.face.scale.setScalar(1);
     this.pose = pose;
     this.poseT = 0;
     this.group.rotation.set(0, 0, 0);
@@ -214,7 +256,14 @@ export class AnimatedHero {
     const run = THREE.MathUtils.clamp((speed - 3.5) / 3, 0, 1);
     const move = THREE.MathUtils.clamp(speed / 1.6, 0, 1);
     const target = { Idle: 1 - move, Walk: move * (1 - run), Run: move * run };
-    const back = speed > 0.5 && Math.cos(m.moveYaw - m.facing) < -0.3 ? -1 : 1;
+    const {hipYaw, direction} = splitBody(m.facing, m.moveYaw);
+    this.twist = damp(this.twist, hipYaw * move, 16, dt);
+    this.clock += dt;
+    this.wind = damp(this.wind, move, 8, dt);
+    this.recoil = Math.max(0, this.recoil - dt * 4);
+    // Lock both clips to the same footfalls. Avoid drift while switching gaits.
+    const strideLength = THREE.MathUtils.lerp(2.42, 3.86, run);
+    this.stride = THREE.MathUtils.euclideanModulo(this.stride + direction * dt * Math.min(speed / strideLength, 2.65), 1);
     this.speed = speed;
     // While attacking, the attack has the body — all of it standing (the legs keep a little of their
     // stride), only the upper body on the move (the legs keep running).
@@ -227,15 +276,41 @@ export class AnimatedHero {
     }
     for (const name of LOCOMOTION) {
       this.weights[name] = damp(this.weights[name], target[name], 10, dt);
-      const scale = name === 'Walk' ? THREE.MathUtils.clamp(speed / WALK_SPEED, 0.6, 1.8) : name === 'Run' ? THREE.MathUtils.clamp(speed / RUN_SPEED, 0.7, 1.5) : 1;
+
       for (const [part, busy] of [['legs', busyLegs], ['upper', busyUpper]] as const) {
         const a = this.actions.get(`${name}:${part}`);
         if (!a) continue;
         a.setEffectiveWeight(this.weights[name] * busy + 1e-4);
-        if (name !== 'Idle') a.timeScale = back * scale;
+        if (name !== 'Idle') {
+          a.timeScale = 0;
+          a.time = this.stride * a.getClip().duration;
+        }
       }
     }
+    this.carry = damp(this.carry, busyUpper < 1 || m.aiming ? 0 : .49, 24, dt);
+    if (this.weapon && this.weapon.parent === this.wrist) {
+      this.weapon.quaternion.copy(this.grip).multiply(this.fan.setFromAxisAngle(this.up, this.bow ? this.carry*1.9 : 0)).premultiply(this.tilt.setFromAxisAngle(this.forward, this.carry));
+    }
+    this.unsplit();
     this.mixer.update(dt);
+    this.hipRest.copy(this.hips.quaternion);
+    this.spineRest.copy(this.spine.quaternion);
+
+    // Aim stays world-facing while the legs point along the movement vector.
+    this.hips.rotateY(this.twist);
+    this.spine.quaternion.premultiply(this.counter.setFromAxisAngle(this.up, -this.twist));
+    const {face, eyes, brows, tail} = this.features;
+    const beat = this.stride * 2 * Math.PI;
+    const blink = Math.max(0, 1 - Math.abs((this.clock % 3.37) - 3.21) / .084);
+    const effort = m.aiming ? 1 : this.recoil;
+    eyes.scale.y = (1 - .94 * blink) * (1 - .12 * effort);
+    brows.position.y = -.044 * effort;
+    face.rotation.z = Math.sin(this.clock * 2.2) * .055 * (1-this.wind) - .07*this.twist;
+    face.rotation.x = -.085*this.recoil + .025*Math.sin(beat*2)*this.wind;
+    tail.rotation.x = .61*this.wind + .15*Math.sin(beat*2-.65)*this.wind + .06*Math.sin(this.clock*3);
+    tail.rotation.z = .26*Math.sin(beat-.42)*this.wind - .42*this.twist;
+    const spring = .034*Math.sin(beat*2 - .6)*this.wind + .065*this.recoil;
+    face.scale.set(1+spring,1-spring,1+spring);
 
     // Footsteps: twice per walk / run cycle.
     const lead = this.weights.Run > this.weights.Walk ? this.actions.get('Run:legs') : this.actions.get('Walk:legs');
