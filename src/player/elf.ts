@@ -140,6 +140,7 @@ export class Elf {
         if (parts) this.models.set(h, this.partition(parts));
       }),
     );
+    this.setHeroClass(this.heroClass);
   }
 
   /** Where each model's parts go: [pivot, its model-space position, name prefix]; the rest ride the torso. */
@@ -337,10 +338,34 @@ export class Elf {
   }
 
   /** Placeholder weapon models by type (grip at the origin, pointing up), until weapon art arrives. */
+  private sunbow?: THREE.Group;
+  private makeSunbow(): THREE.Group {
+    const bow = new THREE.Group();
+    const limb = new THREE.MeshStandardMaterial({ color: 0xffa025 });
+    const emerald = new THREE.MeshStandardMaterial({color:0x25ffbb, emissive:0x006345});
+    const curve = new THREE.CatmullRomCurve3([-1,-.8,-.44,0,.44,.8,1].map(t =>
+      new THREE.Vector3(.32*Math.sin(Math.abs(t)*4.1)-.32*t*t,1.78*t,0)));
+    bow.add(new THREE.Mesh(new THREE.TubeGeometry(curve,34,.084,8),limb));
+    const string = new THREE.Mesh(new THREE.CylinderGeometry(.015,.015,3.56,6),emerald);
+    string.name='string';
+    string.position.x=curve.getPoint(0).x;
+    bow.add(string);
+    for(const t of [0,.29,.71,1]){
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(.136),emerald);
+      gem.position.copy(curve.getPoint(t));
+      gem.scale.y=1.5;
+      bow.add(gem);
+    }
+    toonify(bow,/string/);
+    return bow;
+  }
+
   private buildWeapons(look: WeaponType | 'none'): void {
     if (look === 'none') return;
     if (look === 'bow') {
-      for (const m of this.bowParts) this.weapons.add(m);
+      if (this.active) {
+        this.weapons.add(this.sunbow ??= this.makeSunbow());
+      } else for (const m of this.bowParts) this.weapons.add(m);
       return;
     }
     const toon = (color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.5, ...extra });
