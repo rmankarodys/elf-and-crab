@@ -1,3 +1,4 @@
+import { showcase } from './showcase';
 import * as THREE from 'three';
 import './style.css';
 import { Game } from './game/Game';
@@ -51,6 +52,10 @@ async function boot(): Promise<void> {
   root.appendChild(renderer.domElement);
 
   const base = import.meta.env.BASE_URL;
+  if (new URLSearchParams(location.search).has('studio')) {
+    await showcase(renderer, base);
+    return;
+  }
   const loaded = showLoading(root);
   const [elf, familiars] = await Promise.all([
     Elf.load(`${base}models/elf.glb`).then(async (e) => (await e.loadHeroModels(base), e)),
