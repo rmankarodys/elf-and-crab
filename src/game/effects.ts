@@ -89,11 +89,13 @@ export class Effects {
       r.mesh.scale.setScalar(0.3 + ease * r.radius);
       (r.mesh.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - k);
     }
+    let shown = 1; // (never none, so its shader is ready for the first burst)
     this.particles.forEach((p, i) => {
       if (p.life <= 0) {
         this.mesh.setMatrixAt(i, this.m.makeScale(0, 0, 0));
         return;
       }
+      shown = i + 1;
       p.life -= dt;
       p.vel.y -= GRAVITY * dt;
       p.pos.addScaledVector(p.vel, dt);
@@ -106,6 +108,7 @@ export class Effects {
       this.q.setFromAxisAngle(this.s.set(1, 1, 0).normalize(), p.life * 8);
       this.mesh.setMatrixAt(i, this.m.compose(p.pos, this.q, this.s.setScalar(p.size * k)));
     });
+    this.mesh.count = shown;
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 }

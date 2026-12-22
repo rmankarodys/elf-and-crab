@@ -1,4 +1,5 @@
 import { parseFamiliarCommand, parseServerMsg, type ClientMsg, type ErrorReason, type FamiliarCommand, type ServerMsg } from './protocol';
+import { Direct, isSignal } from './direct';
 import type { Snapshot } from './snapshot';
 
 export type ConnStatus = 'connecting' | 'open' | 'reconnecting' | 'unavailable';
@@ -106,6 +107,9 @@ class Socket {
   }
 }
 
+/** While the two talk directly, the server hears from the room this often (ms). */
+const KEEP_ROOM_MS = 60_000;
+
 /** Hero side: owns a room, learns when a familiar joins/leaves, streams snapshots, receives commands. */
 export class HeroSession {
   onRoom?: (code: string) => void;
@@ -116,6 +120,9 @@ export class HeroSession {
   familiarConnected = false;
   private key: string | null = null;
   private readonly socket: Socket;
+  /** Straight to the familiar's device, when the two can reach each other. */
+  private readonly direct = new Direct((d) => this.socket.send({ t: 'relay', d }));
+  private lastRelayed = 0;
 
   constructor(url = serverUrl()) {
     this.socket = new Socket(url);
@@ -128,6 +135,7 @@ export class HeroSession {
       this.socket.send({ t: 'create', resume });
     };
     this.socket.onMessage = (msg) => this.handle(msg);
+    this.direct.onMessage = (d) => this.command(d);
     this.socket.connect();
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && !this.socket.isOpen) this.socket.reconnectNow();
@@ -136,10 +144,16 @@ export class HeroSession {
 
   /** Sends a snapshot if a familiar is listening. */
   sendSnapshot(s: Snapshot): void {
-    if (this.familiarConnected) this.socket.send({ t: 'relay', d: s });
+    if (!this.familiarConnected) return;
+    if (!this.direct.send(s)) this.socket.send({ t: 'relay', d: s });
+    else if (Date.now() - this.lastRelayed > KEEP_ROOM_MS) {
+      this.lastRelayed = Date.now();
+      this.socket.send({ t: 'relay', d: {} }); // (the server closes rooms that look idle)
+    }
   }
 
   close(): void {
+    this.direct.close();
     this.socket.close();
   }
 
@@ -154,13 +168,14 @@ export class HeroSession {
         break;
       case 'peer-joined':
         this.setFamiliar(true);
+        this.direct.offer();
         break;
       case 'peer-left':
         this.setFamiliar(false);
         break;
       case 'relay': {
-        const cmd = parseFamiliarCommand(msg.d);
-        if (cmd && this.familiarConnected) this.onCommand?.(cmd);
+        if (isSignal(msg.d)) void this.direct.signal(msg.d);
+        else this.command(msg.d);
         break;
       }
       case 'error':
@@ -169,7 +184,13 @@ export class HeroSession {
     }
   }
 
+  private command(d: unknown): void {
+    const cmd = parseFamiliarCommand(d);
+    if (cmd && this.familiarConnected) this.onCommand?.(cmd);
+  }
+
   private setFamiliar(connected: boolean): void {
+    if (!connected) this.direct.close();
     if (connected === this.familiarConnected) return;
     this.familiarConnected = connected;
     this.onFamiliar?.(connected);
@@ -199,12 +220,16 @@ export interface FamiliarLink {
 /** Familiar side: joins a room by code, receives snapshots, sends commands. */
 /** No update from the hero for this long (ms) while in the room: the link is dead, reconnect. */
 const SILENCE_MS = 6000;
+/** The same for the direct connection: back to the server. */
+const DIRECT_SILENCE_MS = 2500;
 
 export class FamiliarSession {
   onSnapshot?: (s: Snapshot) => void;
   onStatus?: (s: FamiliarStatus) => void;
   readonly code: string;
   private readonly socket: Socket;
+  /** Straight to the hero's device, when the two can reach each other. */
+  private readonly direct = new Direct((d) => this.socket.send({ t: 'relay', d }));
   private gaveUp = false;
   private lastHeard = Date.now();
   private heroAway = false;
@@ -223,11 +248,16 @@ export class FamiliarSession {
       this.lastHeard = Date.now();
       this.handle(msg);
     };
+    this.direct.onMessage = (d) => {
+      this.lastHeard = Date.now();
+      if (isSnapshot(d)) this.onSnapshot?.(d);
+    };
     this.socket.connect();
     // Watchdog: a connection can die without closing (Wi-Fi drops, the tablet dozes). The hero
     // sends at least 5 updates a second, so silence means the link is gone: reconnect at once.
     setInterval(() => {
       if (this.gaveUp || this.heroAway || !this.socket.isOpen) return;
+      if (this.direct.isOpen && Date.now() - this.lastHeard > DIRECT_SILENCE_MS) this.direct.drop();
       if (Date.now() - this.lastHeard > SILENCE_MS) {
         this.lastHeard = Date.now();
         this.socket.reconnectNow();
@@ -244,10 +274,11 @@ export class FamiliarSession {
   }
 
   send(cmd: FamiliarCommand): void {
-    this.socket.send({ t: 'relay', d: cmd });
+    if (!this.direct.send(cmd)) this.socket.send({ t: 'relay', d: cmd });
   }
 
   close(): void {
+    this.direct.close();
     this.socket.close();
   }
 
@@ -264,7 +295,8 @@ export class FamiliarSession {
         if (!msg.temporary) this.stop();
         break;
       case 'relay':
-        if (isSnapshot(msg.d)) this.onSnapshot?.(msg.d);
+        if (isSignal(msg.d)) void this.direct.signal(msg.d);
+        else if (isSnapshot(msg.d)) this.onSnapshot?.(msg.d);
         break;
       case 'error':
         if (msg.reason === 'no-room' || msg.reason === 'room-full') {
@@ -277,6 +309,7 @@ export class FamiliarSession {
 
   private stop(): void {
     this.gaveUp = true;
+    this.direct.close();
     this.socket.close();
   }
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { attachAtPivot, bounds, loadParts, take } from './rig';
-import { toonify } from './toon';
+import { mergeParts, toonify } from './toon';
 
 /** Seconds the crab's claw attack takes. */
 const CRAB_ATTACK = 0.45;
@@ -80,6 +80,7 @@ export class Crab {
       this.body.add(mesh);
     }
     toonify(this.group, /pupil|shine|smile|gem|circlet|magic_|clasp|spike/);
+    mergeParts(this.group, this.magic);
   }
 
   /** Snap both claws shut (used when the crab attacks). */

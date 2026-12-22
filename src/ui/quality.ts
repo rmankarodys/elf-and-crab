@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 
 /**
- * Automatic quality: watches the frame rate and, if the device keeps struggling (under ~40 fps for
+ * Automatic quality: watches the frame rate and, if the device keeps struggling (under ~40 fps, 50 on the tablet, for
  * a few seconds), steps quality down — first a lower render resolution, then no shadows. Helps
  * older tablets keep playable frame rates; fast devices never notice it.
  */
@@ -14,7 +14,11 @@ export class AutoQuality {
   /** Seconds to ignore at the start (loading, shader compiling). */
   private warmup = 4;
 
-  constructor(renderer: THREE.WebGLRenderer) {
+  /** Below this many frames a second counts as struggling. */
+  private readonly enough: number;
+
+  constructor(renderer: THREE.WebGLRenderer, enough = 40) {
+    this.enough = enough;
     this.renderer = renderer;
   }
 
@@ -31,7 +35,7 @@ export class AutoQuality {
     const fps = this.frames / this.elapsed;
     this.frames = 0;
     this.elapsed = 0;
-    this.slowFor = fps < 40 ? this.slowFor + 1 : 0;
+    this.slowFor = fps < this.enough ? this.slowFor + 1 : 0;
     if (this.slowFor < 3) return;
     this.slowFor = 0;
     this.level++;

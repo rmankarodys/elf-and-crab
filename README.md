@@ -429,6 +429,10 @@ The capybara and wolf use placeholder low-poly bodies built in code. Drop `capyb
 `public/art/`.
 
 How it works: the hero's browser runs the game and streams snapshots (20/s) to the familiar, who sends back taps.
+When both devices are on the same network, the two browsers then talk directly (a WebRTC data channel,
+`src/net/direct.ts`), which takes a few milliseconds instead of a trip to the server and back; if that can't be had, or
+drops, everything goes through the server.
+
 The small Node server in `server/` only manages rooms and relays messages over WebSockets (`/ws`), and also serves
 the built game, so one URL does everything.
 

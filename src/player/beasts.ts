@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { FamiliarKind } from '../game/familiars';
 import { Crab } from './crab';
 import { attachAtPivot, bounds, loadParts } from './rig';
-import { toonify } from './toon';
+import { mergeParts, toonify } from './toon';
 
 /** Anything that can be a familiar's body: the crab, the capybara, the wolf, the goldfish, the iguana. */
 export interface FamiliarBody {
@@ -80,6 +80,7 @@ class Quadruped implements FamiliarBody {
       if (/bowl_(water|surface|waterline)/.test(o.name)) o.renderOrder = 1;
       else if (/bowl_(glass|rim|glint)/.test(o.name)) o.renderOrder = 2;
     });
+    mergeParts(this.group);
   }
 
   pinch(): void {

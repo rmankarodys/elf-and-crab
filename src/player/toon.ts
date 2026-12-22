@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
  * The cartoon look: banded "toon" shading plus a dark outline, to match the creature
@@ -136,4 +136,74 @@ function hullGeometry(geo: THREE.BufferGeometry): THREE.BufferGeometry {
   const welded = mergeVertices(pos, 1e-4);
   welded.computeVertexNormals();
   return welded;
+}
+
+/**
+ * Joins the toonified meshes under each joint of `root` into one (their colours go into the
+ * vertices), and their outlines into another: a creature of a hundred parts is then drawn in a few
+ * dozen goes. `keep`: parts that move by themselves.
+ */
+export function mergeParts(root: THREE.Object3D, keep: readonly THREE.Object3D[] = []): void {
+  const joints: THREE.Object3D[] = [];
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) joints.push(o);
+  });
+  for (const joint of joints) {
+    const groups = new Map<string, THREE.Mesh<THREE.BufferGeometry, THREE.MeshToonMaterial>[]>();
+    for (const o of joint.children) {
+      if (!(o instanceof THREE.Mesh) || keep.includes(o) || !(o.material instanceof THREE.MeshToonMaterial) || o.material.transparent || o.material.map || !o.geometry.getAttribute('normal')) continue;
+      if (o.children.some((c) => !c.userData.outline)) continue;
+      const m = o.material;
+      const glow = m.emissiveIntensity > 0 && m.emissive.getHex() !== 0 ? `${m.emissive.getHex()}x${m.emissiveIntensity}` : '';
+      const key = [glow, m.side, o.castShadow, o.receiveShadow, o.renderOrder].join();
+      groups.set(key, [...(groups.get(key) ?? []), o]);
+    }
+    const hulls: THREE.BufferGeometry[] = [];
+    let ink: THREE.Material | null = null;
+    for (const meshes of groups.values()) {
+      const painted = meshes.map((mesh) => {
+        mesh.updateMatrix();
+        for (const hull of mesh.children as THREE.Mesh[]) {
+          ink = hull.material as THREE.Material;
+          hull.updateMatrix();
+          hulls.push(plain(hull.geometry, false).applyMatrix4(hull.matrix).applyMatrix4(mesh.matrix));
+        }
+        const g = plain(mesh.geometry, mesh.material.vertexColors);
+        const { color } = mesh.material;
+        const at = g.getAttribute('position').count;
+        const own = g.getAttribute('color') as THREE.BufferAttribute | undefined;
+        const c = new Float32Array(at * 3);
+        for (let i = 0; i < at; i++) {
+          c[i * 3] = color.r * (own?.getX(i) ?? 1);
+          c[i * 3 + 1] = color.g * (own?.getY(i) ?? 1);
+          c[i * 3 + 2] = color.b * (own?.getZ(i) ?? 1);
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+        return g.applyMatrix4(mesh.matrix);
+      });
+      const first = meshes[0];
+      const material = first.material.clone();
+      material.color.setHex(0xffffff);
+      material.vertexColors = true;
+      const one = new THREE.Mesh(mergeGeometries(painted), material);
+      one.castShadow = first.castShadow;
+      one.receiveShadow = first.receiveShadow;
+      one.renderOrder = first.renderOrder;
+      joint.remove(...meshes);
+      joint.add(one);
+    }
+    if (!hulls.length || !ink) continue;
+    const hull = new THREE.Mesh(mergeGeometries(hulls), ink);
+    hull.userData.outline = true;
+    hull.raycast = () => {};
+    joint.add(hull);
+  }
+}
+
+/** A copy with just its shape (and colours), unindexed, so any can be joined with any. */
+function plain(geo: THREE.BufferGeometry, colors: boolean): THREE.BufferGeometry {
+  const from = geo.index ? geo.toNonIndexed() : geo;
+  const g = new THREE.BufferGeometry();
+  for (const name of colors ? ['position', 'normal', 'color'] : ['position', 'normal']) g.setAttribute(name, from.getAttribute(name).clone());
+  return g;
 }

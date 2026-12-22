@@ -21,6 +21,8 @@ const PILLAR_RADIUS = 1.3;
 const CHUNK = 8;
 /** Point lights shared out to the flames nearest the camera's focus. */
 const LIGHT_POOL = 8;
+/** …and on a tablet or phone, where every lamp costs on every pixel. */
+const LIGHT_POOL_LIGHT = 4;
 /** The sun / moon's shadow covers this far around the focus (m). */
 const SHADOW_REACH = 34;
 /** Height of the orc chieftain's stone hall (m). */
@@ -398,7 +400,7 @@ export class Dungeon {
         .map((f) => ({ f, d: (f.x - focus.x) ** 2 + (f.z - focus.z) ** 2 }))
         .filter((n) => n.d < 45 * 45)
         .sort((a, b) => a.d - b.d)
-        .slice(0, LIGHT_POOL);
+        .slice(0, this.lights.length);
       this.lights.forEach((l, i) => {
         const n = near[i];
         l.userData.flame = n?.f ?? null;
@@ -1626,7 +1628,8 @@ export class Dungeon {
       rocks.setMatrixAt(i, m4);
       rocks.setColorAt(i, c.setHSL(wall.h, wall.s * 0.6, 0.18 + rng() * 0.1));
     }
-    rocks.castShadow = rocks.receiveShadow = true;
+    rocks.receiveShadow = true;
+    rocks.castShadow = !this.light;
     rocks.computeBoundingSphere();
     this.group.add(rocks);
   }
@@ -1664,7 +1667,7 @@ export class Dungeon {
     moon.shadow.bias = -0.0005;
     moon.shadow.normalBias = 0.04;
     this.group.add(moon, moon.target, new THREE.HemisphereLight(room.hemiSky, room.hemiGround, room.outdoor ? 0.9 : 1.5));
-    for (let i = 0; i < LIGHT_POOL; i++) {
+    for (let i = 0; i < (this.light ? LIGHT_POOL_LIGHT : LIGHT_POOL); i++) {
       const l = new THREE.PointLight(0xffffff, 0, 20, 1.6);
       l.userData.flame = null;
       this.lights.push(l);

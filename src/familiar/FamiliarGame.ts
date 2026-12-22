@@ -53,10 +53,9 @@ const EDGE = 0.86;
 /** …and stay clear of the top bar and the spell buttons (screen space, −1…1, y up). */
 const EDGE_TOP = 0.8;
 const EDGE_BOTTOM = -0.55;
-const STEER_SEND_INTERVAL = 0.1; // joystick updates at 10 Hz (resent while held)
+const STEER_SEND_INTERVAL = 0.05; // joystick updates at 20 Hz (resent while held)
 const STICK_RADIUS = 60; // px of drag for full speed
 const STICK_DEAD_ZONE = 0.15;
-const EVENT_DELAY_MS = 100; // play events in step with the interpolation delay
 const STUN_STAR = new THREE.Color(0xfff27a);
 const CALM_PINK = new THREE.Color(0xffb8dc);
 const SPRING_BLUE = new THREE.Color(0x8fe8f5);
@@ -77,7 +76,7 @@ export class FamiliarGame {
   private readonly bodies: Record<FamiliarKind, FamiliarBody>;
   private readonly session: FamiliarLink;
   private readonly hud: FamiliarHud;
-  private readonly buffer = new SnapshotBuffer(0.1);
+  private readonly buffer = new SnapshotBuffer(0.065, 0.25);
   /** Every enemy on screen, keyed by id: slimes and beasts draw differently. */
   private readonly slimes = new Map<number, MonsterLook>();
   private readonly arrows = new Arrows();
@@ -91,6 +90,7 @@ export class FamiliarGame {
   private readonly famRing: THREE.Mesh;
   private readonly numbers = new DamageNumbers();
   private quality: AutoQuality | null = null;
+  private frames = 0;
   /** The iguana's Jade Ward around the elf. */
   private readonly wardRing = jadeRing(SPELLS.ward.radius);
   private readonly rangeRing: THREE.Mesh;
@@ -135,6 +135,7 @@ export class FamiliarGame {
 
   constructor(renderer: THREE.WebGLRenderer, root: HTMLElement, elf: Elf, bodies: Record<FamiliarKind, FamiliarBody>, session: FamiliarLink) {
     this.renderer = renderer;
+    renderer.shadowMap.autoUpdate = false; // (see frame())
     this.elf = elf;
     this.bodies = bodies;
     this.session = session;
@@ -256,7 +257,7 @@ export class FamiliarGame {
     this.buffer.push(s, performance.now() / 1000);
     if (s.ev.length) {
       const events = s.ev;
-      window.setTimeout(() => this.playEvents(events), EVENT_DELAY_MS);
+      window.setTimeout(() => this.playEvents(events), this.buffer.delay * 1000); // (in step with what's shown)
     }
     this.hud.update(s);
     this.refreshStatusPill(s);
@@ -563,7 +564,7 @@ export class FamiliarGame {
         this.wave = null;
       }
     }
-    (this.quality ??= new AutoQuality(this.renderer)).frame(dt);
+    (this.quality ??= new AutoQuality(this.renderer, 50)).frame(dt);
     // The tablet plays the same music as the hero.
     const latest = this.buffer.latest;
     this.sfx.music.play(latest && latest.state !== 'ready' ? latest.room : -1, !!latest?.boss);
@@ -572,6 +573,8 @@ export class FamiliarGame {
     this.updateCamera(dt);
     this.dungeon.fadeBetween(this.camera.position, this.camFocus, dt);
     for (const v of this.slimes.values()) if (v instanceof DragonVisual) v.clearView(this.camera.position, this.camFocus, dt);
+    // Shadows are nearly half of what there is to draw: every other frame is enough.
+    this.renderer.shadowMap.needsUpdate = this.frames++ % 2 === 0;
     this.renderer.render(this.scene, this.camera);
     this.updatePointers();
     this.onFrame?.();

@@ -316,10 +316,14 @@ export class SnapshotBuffer {
    * instead of leaving us forever "ahead of the newest" — which shows as stepping, not gliding.
    */
   private offset: number | null = null;
-  private readonly delay: number;
+  /** How far in the past we show things (s): as little as this connection's unevenness allows. */
+  delay: number;
+  private readonly least: number;
+  private readonly most: number;
 
-  constructor(delay = 0.1) {
-    this.delay = delay;
+  constructor(least = 0.1, most = least) {
+    this.delay = this.least = least;
+    this.most = most;
   }
 
   get latest(): Snapshot | null {
@@ -339,7 +343,13 @@ export class SnapshotBuffer {
       this.items.shift();
       this.offsets.shift();
     }
-    this.offset = Math.min(...this.offsets.slice(-OFFSET_WINDOW));
+    const recent = this.offsets.slice(-OFFSET_WINDOW);
+    this.offset = Math.min(...recent);
+    if (this.most === this.least) return;
+    // One update's wait, and what the later ones among the recent were late by.
+    const late = recent.sort((x, y) => x - y)[Math.floor(recent.length * 0.9)] - this.offset;
+    const want = Math.max(this.least, Math.min(this.most, 0.055 + late));
+    this.delay += (want - this.delay) * (want > this.delay ? 0.2 : 0.02); // (quick to wait longer, slow to dare less)
   }
 
   /** The interpolated snapshot to show at local time `now`, or null before anything arrived. */
