@@ -3,10 +3,10 @@ import './style.css';
 import { Game } from './game/Game';
 import { Elf } from './player/elf';
 import { loadFamiliarBodies } from './player/beasts';
-import { loadBeastTemplates } from './game/beastVisual';
-import { loadElementalTemplates } from './game/elementalVisual';
-import { loadMonsterTemplates } from './game/monsterVisual';
-import { loadDragonTemplate } from './game/dragonVisual';
+import { prepareBeasts } from './game/beastVisual';
+import { prepareElementals } from './game/elementalVisual';
+import { prepareMonsters } from './game/monsterVisual';
+import { dragonModel } from './game/dragonVisual';
 import type { InputMode } from './player/controls';
 import { FamiliarGame } from './familiar/FamiliarGame';
 import { FamiliarSession, HeroSession } from './net/client';
@@ -52,13 +52,13 @@ async function boot(): Promise<void> {
 
   const base = import.meta.env.BASE_URL;
   const loaded = showLoading(root);
+  prepareBeasts();
+  prepareMonsters();
+  prepareElementals();
+  dragonModel();
   const [elf, familiars] = await Promise.all([
     Elf.load(`${base}models/elf.glb`).then(async (e) => (await e.loadHeroModels(base), e)),
     loadFamiliarBodies(base, CRAB_SCALE),
-    loadBeastTemplates(base),
-    loadElementalTemplates(base),
-    loadMonsterTemplates(base),
-    loadDragonTemplate(base),
   ]);
   let game: Game | FamiliarGame;
   if (joinCode === PRACTICE_CODE) {
@@ -82,7 +82,7 @@ async function boot(): Promise<void> {
   if (import.meta.env.DEV) {
     void import('three/addons/libs/stats.module.js').then(({ default: Stats }) => {
       const stats = new Stats();
-      stats.dom.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:10;';
+      stats.dom.style.cssText = 'position:fixed;left:8px;top:64px;z-index:10;';
       root.appendChild(stats.dom);
       game.setFrameHook(() => stats.update());
       (window as unknown as { __game: Game | FamiliarGame }).__game = game;

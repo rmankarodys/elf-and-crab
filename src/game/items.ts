@@ -50,6 +50,7 @@ export type StatKey =
   | 'maxHp' // flat
   | 'armor' // damage taken, −%
   | 'moveSpeed' // +%
+  | 'maxMana' // flat
   | 'manaRegen' // mana per second, flat
   | 'staminaRegen' // faster stamina, +%
   | 'famPower' // familiar damage (bites, pounces, spells), +%
@@ -91,14 +92,14 @@ export const POTIONS: Record<PotionKind, { name: string; icon: string; amount: n
 export const SLOT_INFO: Record<ItemSlot | 'ring2', { label: string; icon: string; nouns: string[]; stats: StatKey[]; familiar: boolean }> = {
   weapon: { label: 'Weapon', icon: '⚔️', nouns: [], stats: ['damage', 'attackSpeed', 'crit'], familiar: false },
   offhand: { label: 'Off-hand', icon: '🗡️', nouns: ['Hunting Knife', 'Elven Dagger', 'Fletcher’s Quiver', 'Wooden Buckler'], stats: ['damage', 'crit', 'armor', 'attackSpeed'], familiar: false },
-  helmet: { label: 'Helmet', icon: '🪖', nouns: ['Leather Cap', 'Ranger’s Hood', 'Leaf Circlet', 'Horned Helm'], stats: ['maxHp', 'armor', 'manaRegen'], familiar: false },
+  helmet: { label: 'Helmet', icon: '🪖', nouns: ['Leather Cap', 'Ranger’s Hood', 'Leaf Circlet', 'Horned Helm'], stats: ['maxHp', 'armor', 'manaRegen', 'maxMana'], familiar: false },
   cape: { label: 'Cape', icon: '🧣', nouns: ['Woolen Cloak', 'Ranger’s Cape', 'Leafweave Mantle', 'Shadow Cloak'], stats: ['armor', 'moveSpeed', 'manaRegen'], familiar: false },
   belt: { label: 'Belt', icon: '🪢', nouns: ['Leather Belt', 'Hunter’s Girdle', 'Studded Belt', 'Rune Sash'], stats: ['maxHp', 'staminaRegen', 'damage'], familiar: false },
   gloves: { label: 'Gloves', icon: '🧤', nouns: ['Archer’s Gloves', 'Leather Bracers', 'Silk Gloves', 'Hawk Grips'], stats: ['attackSpeed', 'crit', 'damage'], familiar: false },
   armor: { label: 'Armor', icon: '🦺', nouns: ['Leather Jerkin', 'Ranger’s Coat', 'Leafweave Vest', 'Scale Tunic'], stats: ['maxHp', 'armor', 'moveSpeed'], familiar: false },
   boots: { label: 'Boots', icon: '👢', nouns: ['Soft Boots', 'Trail Boots', 'Wind Treads', 'Elven Boots'], stats: ['moveSpeed', 'staminaRegen', 'maxHp'], familiar: false },
-  amulet: { label: 'Amulet', icon: '📿', nouns: ['Acorn Amulet', 'Moonstone Pendant', 'Rune Locket', 'Star Charm'], stats: ['manaRegen', 'maxHp', 'damage', 'crit'], familiar: false },
-  ring: { label: 'Ring', icon: '💍', nouns: ['Silver Ring', 'Jade Band', 'Signet Ring', 'Ember Ring'], stats: ['crit', 'attackSpeed', 'manaRegen', 'damage'], familiar: false },
+  amulet: { label: 'Amulet', icon: '📿', nouns: ['Acorn Amulet', 'Moonstone Pendant', 'Rune Locket', 'Star Charm'], stats: ['manaRegen', 'maxMana', 'maxHp', 'damage', 'crit'], familiar: false },
+  ring: { label: 'Ring', icon: '💍', nouns: ['Silver Ring', 'Jade Band', 'Signet Ring', 'Ember Ring'], stats: ['crit', 'attackSpeed', 'manaRegen', 'maxMana', 'damage'], familiar: false },
   ring2: { label: 'Ring', icon: '💍', nouns: [], stats: [], familiar: false },
   collar: { label: 'Collar', icon: '🎀', nouns: ['Leaf Collar', 'Braided Collar', 'Bell Collar', 'Shell Collar'], stats: ['famPower', 'famSpeed', 'famCooldown'], familiar: true },
   charm: { label: 'Charm', icon: '🍀', nouns: ['Lucky Charm', 'Clover Token', 'Tide Pebble', 'Spirit Feather'], stats: ['famCooldown', 'famPower', 'famSpeed'], familiar: true },
@@ -155,7 +156,8 @@ export const STAT_INFO: Record<StatKey, { base: number; cap: number; label: (v: 
   maxHp: { base: 15, cap: 150, label: (v) => `+${Math.round(v)} max health` },
   armor: { base: 0.06, cap: 0.5, label: (v) => `−${pct(v)} damage taken` },
   moveSpeed: { base: 0.06, cap: 0.4, label: (v) => `+${pct(v)} move speed` },
-  manaRegen: { base: 1, cap: 10, label: (v) => `+${v.toFixed(1)} mana / s` },
+  maxMana: { base: 10, cap: 100, label: (v) => `+${Math.round(v)} max mana` },
+  manaRegen: { base: 0.3, cap: 3, label: (v) => `+${v.toFixed(1)} mana / s` },
   staminaRegen: { base: 0.12, cap: 1, label: (v) => `+${pct(v)} stamina regen` },
   famPower: { base: 0.12, cap: 1.5, label: (v) => `+${pct(v)} familiar damage` },
   famCooldown: { base: 0.1, cap: 0.5, label: (v) => `−${pct(v)} familiar cooldowns` },
@@ -169,6 +171,7 @@ const SUFFIX: Record<StatKey, string> = {
   maxHp: 'of Vigor',
   armor: 'of Stone',
   moveSpeed: 'of the Wind',
+  maxMana: 'of the Moon',
   manaRegen: 'of Stars',
   staminaRegen: 'of the Spring',
   famPower: 'of the Pack',
@@ -215,7 +218,7 @@ export function makeItem(rng: () => number, rarity: Rarity, level: number, slot?
   for (let i = 0; i < count; i++) {
     const key = pool.splice(Math.floor(rng() * pool.length), 1)[0];
     const v = STAT_INFO[key].base * scale * (0.8 + rng() * 0.4);
-    stats[key] = key === 'maxHp' ? Math.round(v) : Math.round(v * 100) / 100;
+    stats[key] = key === 'maxHp' || key === 'maxMana' ? Math.round(v) : Math.round(v * 100) / 100;
   }
   const top = (Object.keys(stats) as StatKey[])[0];
   // A painted picture (and the name that goes with it), where this kind has them.

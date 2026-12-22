@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ELEMENT_COLOR, ELEMENTS, type Element } from './spells';
 
 const POOL = 48;
 const LIFE = 0.8;
@@ -11,6 +12,12 @@ interface Num {
   vx: number;
   size: number;
 }
+
+export type NumberKind = 'hit' | 'big' | 'hurt' | 'gold' | Element;
+/** The kinds as sent to the tablet (index = wire code: append only). */
+export const NUMBER_CODES: NumberKind[] = ['hit', 'big', 'hurt', ...ELEMENTS];
+/** Added to the code of a number that was largely resisted. */
+export const RESISTED = 32;
 
 /**
  * Floating damage numbers: pop up over whatever was hit, drift up and fade. Heavy hits are bigger
@@ -37,25 +44,26 @@ export class DamageNumbers {
     }
   }
 
-  /** Shows `amount` at (x, y, z). `kind`: 'hit' (enemy), 'big' (heavy hit on an enemy), 'hurt' (the elf), 'gold' (+coins). */
-  show(amount: number, x: number, y: number, z: number, kind: 'hit' | 'big' | 'hurt' | 'gold' = 'hit'): void {
-    if (!this.nums.length || amount <= 0) return;
+  /** Shows `amount` (or a word: "Headshot!") at (x, y, z). `kind`: 'hit' (enemy), 'big' (heavy hit on an enemy), 'hurt' (the elf), 'gold' (+coins), or an element (magic, in its colour). `resisted`: the foe shrugged off a good part of it (smaller, with a shield). */
+  show(amount: number | string, x: number, y: number, z: number, kind: NumberKind = 'hit', resisted = false): void {
+    if (!this.nums.length || (typeof amount === 'number' && amount <= 0)) return;
     const n = this.nums[this.next];
     this.next = (this.next + 1) % this.nums.length;
+    const magic = kind in ELEMENT_COLOR;
     const ctx = n.canvas.getContext('2d')!;
     ctx.clearRect(0, 0, 128, 64);
-    ctx.font = `900 ${kind === 'hit' ? 40 : 50}px system-ui, sans-serif`;
+    ctx.font = `900 ${typeof amount === 'string' ? 25 : resisted ? 34 : kind === 'hit' ? 40 : magic ? 44 : 50}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 8;
     ctx.strokeStyle = 'rgba(20, 10, 10, 0.9)';
-    const text = kind === 'gold' ? `+${Math.round(amount)}` : String(Math.round(amount));
+    const text = typeof amount === 'string' ? amount : kind === 'gold' ? `+${Math.round(amount)}` : `${Math.round(amount)}${resisted ? '🛡' : ''}`;
     ctx.strokeText(text, 64, 34);
-    ctx.fillStyle = kind === 'hurt' ? '#ff5050' : kind === 'big' ? '#ffb02e' : kind === 'gold' ? '#ffd24a' : '#ffffff';
+    ctx.fillStyle = magic ? `#${ELEMENT_COLOR[kind as Element].toString(16).padStart(6, '0')}` : kind === 'hurt' ? '#ff5050' : kind === 'big' ? '#ffb02e' : kind === 'gold' ? '#ffd24a' : '#ffffff';
     ctx.fillText(text, 64, 34);
     n.texture.needsUpdate = true;
     n.sprite.position.set(x + (Math.random() - 0.5) * 0.4, y, z);
-    n.size = kind === 'hit' || kind === 'gold' ? 0.9 : 1.3;
+    n.size = typeof amount === 'string' ? 1.5 : kind === 'hit' || kind === 'gold' ? 0.9 : magic ? 1.05 : 1.3;
     n.vx = (Math.random() - 0.5) * 0.8;
     n.age = 0;
     n.sprite.visible = true;

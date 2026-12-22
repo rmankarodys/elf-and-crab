@@ -5,23 +5,14 @@ import { glowTexture } from '../util/glow';
 import type { WalkMap } from './walkmap';
 import type { FoxPlan, FoxState } from './quests';
 
-const FOX_ORANGE = new THREE.Color(0xe8782a);
 const LANTERN = 0xffc45a;
 
-/** A fox: the dire wolf's model, small and fox-orange, with a glowing lantern tail. */
+/** A fox: the dire wolf's shape, small, in a fox's coat, with a glowing lantern tail. */
 function makeFox(scale: number): { visual: BeastVisual; tail: THREE.Sprite } {
-  const visual = new BeastVisual('direwolf');
-  visual.group.traverse((o) => {
-    const mesh = o as THREE.Mesh;
-    const m = mesh.material as THREE.MeshToonMaterial | undefined;
-    if (!mesh.isMesh || !m || o.userData.outline) return;
-    mesh.material = m.clone();
-    (mesh.material as THREE.MeshToonMaterial).color.lerp(FOX_ORANGE, 0.75);
-  });
-  visual.group.scale.setScalar(scale);
+  const visual = new BeastVisual('direwolf', 'fox', scale);
   const tail = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: LANTERN, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
-  tail.scale.setScalar(1.6);
-  tail.position.set(0, 1.1, -1.6); // behind (the model faces +z), at tail height before scaling
+  tail.scale.setScalar(1.6 * scale);
+  tail.position.set(0, 1.5, -1.35).multiplyScalar(scale); // the tip of its tail
   visual.group.add(tail);
   return { visual, tail };
 }

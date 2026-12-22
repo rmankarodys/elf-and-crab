@@ -92,32 +92,87 @@ export class PingMarkers {
   }
 }
 
+/** A breaking wave from the side: [forward, up], from its back over the lip, down the hollow to the foot; and each point's colour. */
+const CREST: [number, number, number][] = [
+  [-2, 0, 0x1c6fae], [-1.35, 0.32, 0x1f7fc0], [-0.8, 0.85, 0x2a93d2], [-0.35, 1.45, 0x46ade2], [0.05, 1.86, 0x9fdcf6], [0.5, 2, 0xffffff], [0.92, 1.8, 0xffffff], [1.08, 1.45, 0xeafaff],
+  [0.72, 1.5, 0x7fd0f0], [0.4, 1.22, 0x3fa6dc], [0.24, 0.8, 0x2a8ccc], [0.32, 0.4, 0x5cbde8], [0.62, 0.12, 0xffffff], [0.95, 0, 0xffffff],
+];
+
+/** The wave's body, `w` wide: uneven along its crest, lower and lagging at the ends. */
+function crestGeometry(w: number, icy: boolean): THREE.BufferGeometry {
+  const n = Math.max(8, Math.round(w * 2));
+  const at: number[] = [];
+  const colors: number[] = [];
+  const index: number[] = [];
+  const c = new THREE.Color();
+  const ice = new THREE.Color(0xe6f8ff);
+  for (let i = 0; i <= n; i++) {
+    const u = (i / n) * 2 - 1;
+    const tall = Math.pow(1 - Math.pow(Math.abs(u), 3.2), 0.6) * (0.9 + 0.1 * Math.sin(i * 1.9) + 0.06 * Math.sin(i * 4.7)) + 0.02;
+    const lag = -1.1 * u * u + 0.12 * Math.sin(i * 2.6);
+    for (const [z, y, color] of CREST) {
+      at.push((u * w) / 2, y * tall, z * (0.35 + 0.65 * tall) + lag);
+      c.setHex(color);
+      if (icy) c.lerp(ice, 0.55);
+      colors.push(c.r, c.g, c.b);
+    }
+    if (!i) continue;
+    const m = CREST.length;
+    for (let j = 1; j < m; j++) {
+      const [p, q2] = [(i - 1) * m + j - 1, i * m + j - 1];
+      index.push(p, q2, p + 1, p + 1, q2, q2 + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 /**
- * The goldfish's Tidal Wave (both screens): a curling wall of water rolling ULT.goldfish.length
- * metres the way the goldfish faces, foam on its crest, then sinking away.
+ * A tidal wave (both screens): a breaking wave rolling ULT.goldfish.length ahead of the goldfish
+ * over `seconds`, then washing out. The hero's own (spells.ts) is a smaller one.
  */
 export class TidalWave {
   readonly group = new THREE.Group();
-  private readonly wall: THREE.Mesh;
-  private readonly foam: THREE.Mesh;
+  private readonly wall: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  private readonly foam: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly bubbles: { x: number; z: number; r: number; seed: number; top: boolean }[] = [];
+  private readonly m = new THREE.Matrix4();
   private age = 0;
   private readonly seconds: number;
+  private readonly length: number;
 
-  constructor(x: number, z: number, heading: number, seconds: number) {
+  /** `size`: the hero's own; pale when it's ice water. */
+  constructor(x: number, z: number, heading: number, seconds: number, size: { width: number; length: number; height: number; icy: boolean } = { width: ULT.goldfish.width, length: ULT.goldfish.length, height: 1.5, icy: false }) {
     this.seconds = seconds;
+    this.length = size.length;
     this.group.position.set(x, 0, z);
     this.group.rotation.y = heading;
-    const w = ULT.goldfish.width;
-    // A curved wall: a quarter-cylinder, its open side leaning forward like a breaking wave.
-    const wallGeo = new THREE.CylinderGeometry(1.6, 1.6, w, 16, 1, true, Math.PI, Math.PI * 0.8).rotateZ(Math.PI / 2).translate(0, 1.4, 0);
-    this.wall = new THREE.Mesh(wallGeo, new THREE.MeshStandardMaterial({ color: 0x2f9fd8, emissive: 0x0b4a66, emissiveIntensity: 0.6, transparent: true, opacity: 0.8, side: THREE.DoubleSide, roughness: 0.15 }));
-    this.foam = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, 0.5).translate(0, 2.9, 0.6), new THREE.MeshBasicMaterial({ color: 0xf2fbff, transparent: true, opacity: 0.9 }));
+    this.group.scale.y = size.height;
+    const w = size.width;
+    this.wall = new THREE.Mesh(
+      crestGeometry(w, size.icy),
+      new THREE.MeshStandardMaterial({ vertexColors: true, emissive: size.icy ? 0x3a7f9c : 0x0f5c86, emissiveIntensity: 0.4, transparent: true, opacity: 0.94, side: THREE.DoubleSide, roughness: 0.2, flatShading: true }),
+    );
+    // Spray along the lip, froth at the foot and in its wake.
+    const count = Math.round(w * 7);
+    this.foam = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: 0xf4fcff, transparent: true, opacity: 0.95 }), count);
+    this.foam.frustumCulled = false;
+    for (let i = 0; i < count; i++) {
+      const u = Math.random() * 2 - 1;
+      const top = i % 5 < 2;
+      this.bubbles.push({ x: (u * w * 0.94) / 2, z: -1.1 * u * u + (top ? 0.7 + Math.random() * 0.5 : i % 5 < 4 ? 0.7 + Math.random() * 0.6 : -2 - Math.random() * 1.6), r: 0.07 + Math.random() * (top ? 0.12 : 0.17), seed: Math.random() * 9, top: top && Math.abs(u) < 0.85 });
+    }
     this.group.add(this.wall, this.foam);
+    this.update(0);
   }
 
   /** Front of the wave (m from where it started) at this point. */
   get front(): number {
-    return Math.min(1, this.age / this.seconds) * ULT.goldfish.length;
+    return Math.min(1, this.age / this.seconds) * this.length;
   }
 
   get done(): boolean {
@@ -126,13 +181,18 @@ export class TidalWave {
 
   update(dt: number): void {
     this.age += dt;
-    const t = Math.min(1, this.age / this.seconds);
     const sink = Math.max(0, (this.age - this.seconds) / 0.5);
     this.wall.position.z = this.foam.position.z = this.front;
-    const rise = Math.min(1, this.age * 5) * (1 - sink);
-    this.wall.scale.set(1, Math.max(0.01, rise), 1);
-    this.foam.scale.set(1, Math.max(0.01, rise), 1);
-    this.foam.position.y = 2.9 * (rise - 1);
-    (this.wall.material as THREE.MeshStandardMaterial).opacity = 0.8 * (1 - sink) * (0.8 + t * 0.2);
+    const rise = Math.max(0.01, Math.min(1, this.age * 5) * (1 - sink));
+    this.wall.scale.set(1, rise, 1);
+    this.wall.material.opacity = 0.94 * (1 - sink);
+    this.foam.material.opacity = 0.95 * (1 - sink);
+    this.bubbles.forEach((b, i) => {
+      const hop = Math.abs(Math.sin(this.age * 9 + b.seed));
+      const r = b.r * (0.7 + 0.5 * hop);
+      this.m.makeScale(r, r, r).setPosition(b.x, (b.top ? 1.75 * rise + hop * 0.45 : 0.08 + hop * 0.14) , b.z);
+      this.foam.setMatrixAt(i, this.m);
+    });
+    this.foam.instanceMatrix.needsUpdate = true;
   }
 }

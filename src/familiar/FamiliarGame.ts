@@ -1,4 +1,6 @@
+import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
+import { DragonVisual } from '../game/dragonVisual';
 import { Dungeon } from '../world/dungeon';
 import { ROOMS } from '../world/rooms';
 import { generateLevel } from '../world/levelgen';
@@ -6,7 +8,7 @@ import { Minimap } from '../ui/minimap';
 import { InventoryPanel } from '../ui/inventory';
 import { Pet } from '../game/pet';
 import { ALLY_KINDS, Ally, type AllyKind } from '../game/ally';
-import { makeDecoy, makeMarkRing, placeDecoy, placeMarkRing } from '../game/treefx';
+import { MOVES } from '../player/moves';
 import { MAX_LEVEL, levelFor, levelProgress } from '../game/progression';
 import { CAGE_STATES, CAMP_STATUSES, FOX_STATES, KNIGHT_STATES, campTrackerLine, foxTrackerLine, knightTrackerLine, placeCampQuest, placeFoxQuest, placeKnightQuest, type CageState, type CampPlan, type FoxPlan, type KnightPlan } from '../game/quests';
 import { KnightSite } from '../game/knight';
@@ -33,10 +35,11 @@ import { SpringPools } from '../game/zones';
 import { HEALING } from '../game/balance';
 import { POWER_UPS } from '../game/powerups';
 import { FAMILIARS, FAMILIAR_KINDS, SPELLS, SPELL_IDS, pounceLanding, type FamiliarKind } from '../game/familiars';
-import { POWER_CODES, SLIME_KIND_CODES, SnapshotBuffer, type GameEvent, type Snapshot } from '../net/snapshot';
+import { POWER_CODES, WORDS, SLIME_KIND_CODES, SnapshotBuffer, type GameEvent, type Snapshot } from '../net/snapshot';
 import type { FamiliarLink, FamiliarStatus } from '../net/client';
 import { FamiliarHud } from './hud';
-import { DamageNumbers } from '../game/numbers';
+import { DamageNumbers, NUMBER_CODES, RESISTED } from '../game/numbers';
+import { SpellFx } from '../game/spellfx';
 import { AutoQuality } from '../ui/quality';
 import { jadeRing } from '../game/Game';
 
@@ -82,6 +85,7 @@ export class FamiliarGame {
   private readonly pickups = new Pickups();
   private readonly pools = new SpringPools();
   private readonly effects = new Effects();
+  private readonly magic = new SpellFx();
   private readonly sfx = new Sfx();
   private readonly shieldBubble: THREE.Mesh;
   private readonly famRing: THREE.Mesh;
@@ -117,12 +121,8 @@ export class FamiliarGame {
   private lastPhase = '';
   private beaconMoved = false;
   private pet: Pet | null = null;
-  /** The elf's skill-tree effects: the treant, Tumble's decoy, Hunter's Mark. */
   /** Allies by kind and how many of that kind came before (three spirit wolves at once). */
   private readonly allies = new Map<string, Ally>();
-  private readonly decoyFx = makeDecoy();
-  private readonly markRing = makeMarkRing();
-  private readonly markBox = new THREE.Box3();
   /** Q01 The Lantern Fox, placed from the level's seed like on the hero's browser. */
   private fox: { plan: FoxPlan; kit: FoxKit; site: FoxSite } | null = null;
   /** Q03 Cages of the War Camp. */
@@ -139,7 +139,10 @@ export class FamiliarGame {
     this.bodies = bodies;
     this.session = session;
     this.dungeon = new Dungeon(this.scene, ROOMS[0], generateLevel({ ...ROOMS[0], layout: 'practice' }, 1), 1024);
-    for (const b of Object.values(bodies)) b.group.visible = false;
+    for (const b of Object.values(bodies)) {
+      b.group.visible = false;
+      sleepHidden(b.group);
+    }
     this.minimap = new Minimap(root);
     this.bagPanel = new InventoryPanel(root, 'familiar');
     this.bagPanel.onAction = (req) => this.session.send({ type: 'inv', req });
@@ -177,6 +180,7 @@ export class FamiliarGame {
       this.pickups.group,
       this.effects.mesh,
       this.effects.rings,
+      this.magic.group,
       this.shieldBubble,
       this.famRing,
       this.wardRing,
@@ -235,13 +239,13 @@ export class FamiliarGame {
     if (s === 'connecting') text = 'Connecting to the server… (can take a minute to wake up)';
     else if (s === 'reconnecting') text = 'Reconnecting…';
     else if (s === 'unavailable') text = "Can't reach the server — retrying…";
-    else if (s === 'hero-away') text = 'The elf lost connection — waiting for them…';
+    else if (s === 'hero-away') text = 'The hero lost connection — waiting for them…';
     else if (s === 'joined' || s === 'open') {
-      if (!latest) text = 'Joined! Waiting for the elf…';
-      else if (latest.state === 'ready') text = 'Waiting for the elf to enter the dungeon…';
-      else if (latest.state === 'paused') text = 'The elf paused the game';
-      else if (latest.state === 'over') text = `Game over — wave ${latest.wave}, ${latest.score} points. Waiting for the elf…`;
-      else if (latest.state === 'won') text = `👑 Victory! ${latest.score} points. Waiting for the elf…`;
+      if (!latest) text = 'Joined! Waiting for the hero…';
+      else if (latest.state === 'ready') text = 'Waiting for the hero to enter the dungeon…';
+      else if (latest.state === 'paused') text = 'The hero paused the game';
+      else if (latest.state === 'over') text = `Game over — wave ${latest.wave}, ${latest.score} points. Waiting for the hero…`;
+      else if (latest.state === 'won') text = `👑 Victory! ${latest.score} points. Waiting for the hero…`;
     }
     this.hud.setStatus(text);
   }
@@ -299,7 +303,7 @@ export class FamiliarGame {
         case 'pickup': {
           const def = POWER_UPS[POWER_CODES[ev.p] ?? 'multishot'];
           this.effects.burst(ev.x, ev.fam ? 0.8 : 1.1, ev.z, new THREE.Color(def.color), 18, 5, 0.12);
-          if (ev.fam) break; // the elf's own event follows with the toast and sound
+          if (ev.fam) break; // the hero's own event follows with the toast and sound
           this.hud.popups.toast(`${def.icon} ${def.label}!`, def.color);
           this.sfx.powerUp();
           break;
@@ -365,7 +369,35 @@ export class FamiliarGame {
           this.effects.burst(ev.x, 1.5, ev.z, new THREE.Color(ev.c), 16, 4, 0.1);
           break;
         case 'num':
-          this.numbers.show(ev.n, ev.x, ev.y, ev.z, ev.k === 2 ? 'hurt' : ev.k === 1 ? 'big' : 'hit');
+          this.numbers.show(ev.n, ev.x, ev.y, ev.z, NUMBER_CODES[ev.k % RESISTED] ?? 'hit', ev.k >= RESISTED);
+          break;
+        case 'meteor':
+          this.magic.meteor(ev.x, ev.z, ev.r, ev.t);
+          this.sfx.meteor();
+          break;
+        case 'wave':
+          this.magic.wave(ev.x, ev.z, ev.h, ev.w, ev.l, !!ev.i);
+          this.sfx.tidal();
+          break;
+        case 'storm':
+          this.magic.storm(this.elf.group.position, ev.r, ev.t, !!ev.i);
+          this.sfx.storm(ev.t);
+          break;
+        case 'strike':
+          this.magic.strike(ev.x, ev.z, !!ev.b);
+          this.sfx.thunder(!!ev.b);
+          break;
+        case 'freeze':
+          this.magic.freeze(ev.x, ev.z, ev.r, ev.t);
+          break;
+        case 'zap':
+          this.magic.zap(ev.x, ev.z, ev.x2, ev.z2);
+          break;
+        case 'move':
+          if (MOVES[ev.k]) this.elf.act(MOVES[ev.k]);
+          break;
+        case 'word':
+          if (WORDS[ev.w]) this.numbers.show(WORDS[ev.w], ev.x, ev.y, ev.z, ev.w === 0 ? 'big' : 'gold');
           break;
         case 'door':
           this.sfx.door();
@@ -398,7 +430,7 @@ export class FamiliarGame {
           this.hud.popups.toast('🧰 A treasure chest!', 0xffd34d);
           break;
         case 'twang':
-          break; // the bow is the elf's sound; keep the tablet calmer
+          break; // the bow is the hero's sound; keep the tablet calmer
       }
     }
   }
@@ -521,6 +553,7 @@ export class FamiliarGame {
     const s = this.buffer.sample(performance.now() / 1000);
     if (s) this.apply(s, dt);
     this.effects.update(dt);
+    this.magic.update(dt, this.camera.position);
     this.numbers.update(dt);
     this.pings.update(dt, this.time);
     if (this.wave) {
@@ -538,6 +571,7 @@ export class FamiliarGame {
     this.updateStick();
     this.updateCamera(dt);
     this.dungeon.fadeBetween(this.camera.position, this.camFocus, dt);
+    for (const v of this.slimes.values()) if (v instanceof DragonVisual) v.clearView(this.camera.position, this.camFocus, dt);
     this.renderer.render(this.scene, this.camera);
     this.updatePointers();
     this.onFrame?.();
@@ -580,17 +614,6 @@ export class FamiliarGame {
         this.scene.remove(a.group);
         this.allies.delete(key);
       }
-    if (!this.decoyFx.parent) this.scene.add(this.decoyFx, this.markRing);
-    placeDecoy(this.decoyFx, s.decoy ? { x: s.decoy[0], z: s.decoy[1], left: s.decoy[2] } : null, this.time);
-    const marked = s.mark !== undefined ? s.slimes.find((t) => t[0] === s.mark) : undefined;
-    let markRadius = 1;
-    const markedLook = marked ? this.slimes.get(marked[0]) : undefined;
-    if (markedLook) {
-      // No radius on the tablet: judge the foe's size from its model.
-      const box = this.markBox.setFromObject(markedLook.group);
-      markRadius = Math.max(0.6, (box.max.y - box.min.y) / 2.4 - 0.6);
-    }
-    placeMarkRing(this.markRing, marked ? { x: marked[2], z: marked[3], radius: markRadius } : null, this.time);
     // Quests: the fox kit and its places, and the tracker.
     const lines: { text: string; done: boolean }[] = [];
     const fs = s.fox && this.fox ? FOX_STATES[s.fox[0]] : null;
@@ -623,7 +646,7 @@ export class FamiliarGame {
     // The party's level (shared with the elf).
     const xp = s.lv?.[0] ?? 0;
     this.hud.setXp(levelFor(xp), levelProgress(xp), MAX_LEVEL);
-    // The shared bag and the merchant (opens by itself at the merchant's camp).
+    // The shared bag and the merchant (opens by itself while the hero trades).
     if (s.inv) this.invState = s.inv;
     if (s.shop) this.shopStock = s.shop;
     if (s.phase !== 'shop') this.shopStock = null;
@@ -639,20 +662,25 @@ export class FamiliarGame {
     // Chests the hero's side has opened.
     for (let i = 0; i < this.dungeon.level.chests.length; i++) if ((s.ch ?? 0) & (1 << i)) this.dungeon.openChest(i);
     for (const i of s.amb ?? []) this.dungeon.openSarcophagus(i);
-    const e = this.dungeon.level.exit;
+    if (s.mt) this.dungeon.pitchTent(s.mt[0], s.mt[1]);
+    if (s.sh) this.dungeon.raiseShrine(s.sh[0], s.sh[1]);
+    const beaten = s.phase === 'cleared' || s.phase === 'shop';
+    const e = this.dungeon.way; // (in the lair: the gate home, once the Ash King falls)
     const bossHall = this.dungeon.level.halls.find((hh) => hh.kind === 'boss');
     this.minimap.setVisible(!s.practice && (s.state === 'playing' || s.state === 'paused'));
     this.minimap.update(dt, {
       hero: { x: s.hero.x, z: s.hero.z, facing: s.hero.f },
       familiar: s.fam,
-      exit: e ? { ...e, open: s.phase === 'cleared' && !s.rid } : null,
+      exit: e && (this.dungeon.level.exit || beaten) ? { x: e.x, z: e.z, open: beaten && !s.rid } : null,
       chests: this.dungeon.level.chests,
       boss: bossHall && s.phase === 'fight' ? bossHall : null,
       landmarks: this.dungeon.level.landmarks,
-      goal: s.phase === 'cleared' && e ? e : bossHall ?? null,
+      tent: this.dungeon.tentAt,
+      shrine: this.dungeon.shrineAt,
+      goal: beaten && e ? e : bossHall ?? null,
       pings: this.pings.list(),
     });
-    if (s.phase === 'cleared' && !this.beaconMoved) {
+    if (beaten && !this.beaconMoved) {
       this.beaconMoved = true;
       this.dungeon.beaconToExit();
     }
@@ -665,9 +693,10 @@ export class FamiliarGame {
     const bossKind = s.boss ? ROOMS[s.room]?.boss : undefined;
     const bossT = bossKind ? s.slimes.find((t) => SLIME_KIND_CODES[t[1]] === bossKind) : undefined;
     this.pointers.boss.at = bossT ? (this.pointers.boss.at ?? new THREE.Vector3()).set(bossT[2], 2, bossT[3]) : null;
-    this.elf.group.position.set(h.x, 0, h.z);
+    this.elf.group.position.set(h.x, h.y ?? 0, h.z);
     this.elf.group.visible = h.v === 1;
-    this.elf.setGhost(h.i === 1);
+    this.elf.setAura(h.u ?? 0);
+    this.elf.setEnchant(h.en ?? 0);
     this.wardRing.visible = h.w === 1;
     if (h.w === 1) {
       this.wardRing.position.set(h.x, 0, h.z);
@@ -707,7 +736,7 @@ export class FamiliarGame {
     this.pickups.sync(s.pickups, dt, this.time);
     this.pools.sync(s.zones, dt, this.time);
     this.telegraph.sync(s.tels ?? [], this.time);
-    this.dungeon.setExitOpen(s.phase === 'cleared' || s.phase === 'transition');
+    this.dungeon.setExitOpen(beaten || s.phase === 'transition');
   }
 
   /** Our creature, its glow ring, the reach of its area spell, and (wolf) where a pounce would land. */

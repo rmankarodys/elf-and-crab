@@ -26,9 +26,9 @@ const OUTLINE_WIDTH = 0.0055;
 const OUTLINE_MAX = 0.04;
 const OUTLINE_COLOR = new THREE.Color(0x1d1410);
 
-function outlineMaterial(): THREE.ShaderMaterial {
+function outlineMaterial(width = OUTLINE_WIDTH, max = OUTLINE_MAX): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { uWidth: { value: OUTLINE_WIDTH }, uMax: { value: OUTLINE_MAX }, uColor: { value: OUTLINE_COLOR } },
+    uniforms: { uWidth: { value: width }, uMax: { value: max }, uColor: { value: OUTLINE_COLOR } },
     vertexShader: /* glsl */ `
       uniform float uWidth;
       uniform float uMax;
@@ -43,6 +43,29 @@ function outlineMaterial(): THREE.ShaderMaterial {
       void main() { gl_FragColor = vec4(uColor, 1.0); }`,
     side: THREE.BackSide,
   });
+}
+
+/** Toon shading for parts built in code with their colours in the vertices (and maybe a drawn face). */
+export function paintMaterial(map: THREE.Texture | null = null): THREE.MeshToonMaterial {
+  sharedGradient ??= gradientMap();
+  return new THREE.MeshToonMaterial({ vertexColors: true, map, gradientMap: sharedGradient });
+}
+
+let sharedOutline: THREE.ShaderMaterial | null = null;
+
+/** The outline every sculpted monster shares. */
+export function monsterOutline(): THREE.ShaderMaterial {
+  return (sharedOutline ??= outlineMaterial());
+}
+
+/** The sculpted heroes' outline: a little lighter than the monsters', who are bigger. */
+export function heroOutline(): THREE.ShaderMaterial {
+  return outlineMaterial(0.0036, 0.02);
+}
+
+/** A finer outline than the monsters', for hulls that already have a little thickness of their own. */
+export function inkMaterial(): THREE.ShaderMaterial {
+  return outlineMaterial(0.0016, 0.014);
 }
 
 /**

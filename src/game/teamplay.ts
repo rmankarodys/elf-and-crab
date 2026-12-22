@@ -76,10 +76,10 @@ export interface UltimateDef {
 
 export const ULTIMATES: Record<FamiliarKind, UltimateDef> = {
   crab: { name: 'King Crab', icon: '👑', description: 'Grow giant! Slam the ground every second: foes nearby are stunned and hurt.', seconds: 6 },
-  capybara: { name: 'Hot Spring Flood', icon: '🌊', description: 'A huge warm pool: foes in it slow down and calm, the elf heals in it.', seconds: 8 },
-  wolf: { name: 'Moon Pack', icon: '🌕', description: 'Three spirit wolves hunt the foes nearby, and the elf shoots faster.', seconds: 8 },
+  capybara: { name: 'Hot Spring Flood', icon: '🌊', description: 'A huge warm pool: foes in it slow down and calm, the hero heals in it.', seconds: 8 },
+  wolf: { name: 'Moon Pack', icon: '🌕', description: 'Three spirit wolves hunt the foes nearby, and the hero shoots faster.', seconds: 8 },
   goldfish: { name: 'Tidal Wave', icon: '🌊', description: 'A great wave rolls ahead: knocks foes back, hurts and slows them.', seconds: 1.2 },
-  iguana: { name: 'Jade Dragon', icon: '🐉', description: 'A roar roots every foe around, and the elf gets a 3-hit jade shield.', seconds: 3 },
+  iguana: { name: 'Jade Dragon', icon: '🐉', description: 'A roar roots every foe around, and the hero gets a 3-hit jade shield.', seconds: 3 },
 };
 
 /** The numbers behind each ultimate. */

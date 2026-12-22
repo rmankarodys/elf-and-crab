@@ -1,115 +1,116 @@
 import * as THREE from 'three';
 import { applyReaction } from './reactions';
-import { attachAtPivot, bounds, loadParts } from '../player/rig';
-import { MONSTER_NO_OUTLINE, toonifyMeshes } from '../player/toon';
+import { assemble, moodTint, type Bone, type Sculpt } from './sculpt';
+import * as goblins from './goblins';
+import * as orcs from './orcs';
+import * as undead from './undead';
+import * as underworld from './underworld';
 import { glowTexture } from '../util/glow';
 import type { BeastPose } from './beastVisual';
 import type { MonsterKind } from './enemies';
 
 type Rig = 'biped' | 'crawler' | 'worm' | 'ghost' | 'blob';
+/** How a two-legged monster attacks. */
+type Move = 'swing' | 'slam' | 'punch' | 'bow' | 'cast' | 'gun' | 'throw' | 'dive';
 
-/** Model files (public/models/<group>/) and how tall each stands in the world, in metres. */
-export const MONSTER_MODELS: Record<Exclude<MonsterKind, 'inferno' | 'ashking' | 'horntotem' | 'runestone'>, { file: string; height: number; rig: Rig; hover?: boolean }> = {
-  // Goblins (Crystal Cave)
-  brawler: { file: 'goblins/scrap-brawler.glb', height: 1.45, rig: 'biped' },
-  rotor: { file: 'goblins/rotor-scout.glb', height: 1.45, rig: 'biped', hover: true },
-  riveter: { file: 'goblins/rivet-shooter.glb', height: 1.45, rig: 'biped' },
-  lobber: { file: 'goblins/bomb-lobber.glb', height: 1.45, rig: 'biped' },
-  tinkerer: { file: 'goblins/boiler-tinkerer.glb', height: 1.55, rig: 'biped' },
-  scrapboss: { file: 'goblins/scrap-boss.glb', height: 3.4, rig: 'biped' },
+/** How tall each monster stands in the world (m, to the top of its head) and how it moves. */
+export const MONSTER_MODELS: Record<Exclude<MonsterKind, 'inferno' | 'ashking' | 'horntotem' | 'runestone'>, { height: number; rig: Rig; hover?: boolean; move?: Move }> = {
+  // Goblins (Flooded Hall)
+  brawler: { height: 1.45, rig: 'biped', move: 'punch' },
+  rotor: { height: 1.45, rig: 'biped', hover: true, move: 'dive' },
+  riveter: { height: 1.45, rig: 'biped', move: 'gun' },
+  lobber: { height: 1.45, rig: 'biped', move: 'throw' },
+  tinkerer: { height: 1.55, rig: 'biped', move: 'swing' },
+  scrapboss: { height: 3.4, rig: 'biped', move: 'slam' },
   // Undead (Crypt)
-  skeleton: { file: 'undead/skeleton-warrior.glb', height: 1.9, rig: 'biped' },
-  skelarcher: { file: 'undead/skeleton-archer.glb', height: 1.9, rig: 'biped' },
-  ghost: { file: 'undead/ghost.glb', height: 1.9, rig: 'ghost', hover: true },
-  zombie: { file: 'undead/zombie-brute.glb', height: 2.3, rig: 'biped' },
-  knight: { file: 'undead/undead-knight.glb', height: 2.2, rig: 'biped' },
-  necromancer: { file: 'undead/necromancer.glb', height: 3.2, rig: 'biped' },
+  skeleton: { height: 1.9, rig: 'biped', move: 'swing' },
+  skelarcher: { height: 1.9, rig: 'biped', move: 'bow' },
+  ghost: { height: 1.9, rig: 'ghost', hover: true },
+  zombie: { height: 2.3, rig: 'biped', move: 'slam' },
+  knight: { height: 2.2, rig: 'biped', move: 'swing' },
+  necromancer: { height: 3.2, rig: 'biped', move: 'cast' },
   // Orcs (Throne Room)
-  orcscout: { file: 'orcs/scout.glb', height: 2.0, rig: 'biped' },
-  orcwarrior: { file: 'orcs/warrior.glb', height: 2.2, rig: 'biped' },
-  orcarcher: { file: 'orcs/archer.glb', height: 2.1, rig: 'biped' },
-  shaman: { file: 'orcs/shaman.glb', height: 2.1, rig: 'biped' },
-  shieldguard: { file: 'orcs/shield-guard.glb', height: 2.4, rig: 'biped' },
-  chieftain: { file: 'orcs/chieftain.glb', height: 3.5, rig: 'biped' },
-  // Underworld dwellers (Flooded Hall)
-  spider: { file: 'underworld/cave-spider.glb', height: 1.3, rig: 'crawler' },
-  ooze: { file: 'underworld/slime.glb', height: 1.5, rig: 'blob' },
-  sporecrawler: { file: 'underworld/spore-crawler.glb', height: 1.3, rig: 'crawler' },
-  mushroom: { file: 'underworld/mushroom-monster.glb', height: 2.1, rig: 'biped' },
-  mold: { file: 'underworld/living-mold.glb', height: 2.3, rig: 'biped' },
-  caveworm: { file: 'underworld/cave-worm.glb', height: 4.6, rig: 'worm' },
+  orcscout: { height: 2.0, rig: 'biped', move: 'swing' },
+  orcwarrior: { height: 2.2, rig: 'biped', move: 'swing' },
+  orcarcher: { height: 2.1, rig: 'biped', move: 'bow' },
+  shaman: { height: 2.1, rig: 'biped', move: 'cast' },
+  shieldguard: { height: 2.4, rig: 'biped', move: 'swing' },
+  chieftain: { height: 3.5, rig: 'biped', move: 'swing' },
+  // Underworld dwellers (Crystal Cave)
+  spider: { height: 1.3, rig: 'crawler' },
+  ooze: { height: 1.5, rig: 'blob' },
+  sporecrawler: { height: 1.3, rig: 'crawler' },
+  mushroom: { height: 2.1, rig: 'biped', move: 'slam' },
+  mold: { height: 2.3, rig: 'biped', move: 'slam' },
+  caveworm: { height: 4.6, rig: 'worm' },
 };
 type ModelKind = keyof typeof MONSTER_MODELS;
 
-const templates = new Map<ModelKind, { parts: Map<string, THREE.Mesh>; height: number }>();
+const MAKERS: Record<ModelKind, () => Sculpt> = { ...underworld, ...undead, ...orcs, ...goblins };
+const made = new Map<ModelKind, { model: Bone[]; height: number }>();
 
-/** Loads all monster models once; call before any monster is created. */
-export async function loadMonsterTemplates(base: string): Promise<void> {
-  const kinds = Object.keys(MONSTER_MODELS) as ModelKind[];
-  const loaded = await Promise.all(kinds.map((k) => loadParts(`${base}models/${MONSTER_MODELS[k].file}`).catch(() => null)));
-  kinds.forEach((k, i) => {
-    const parts = loaded[i];
-    if (!parts) return;
-    toonifyMeshes(parts.values(), MONSTER_NO_OUTLINE); // the hero's cartoon look: toon bands + outlines
-    let top = 0;
-    for (const m of parts.values()) top = Math.max(top, bounds(m).max.y);
-    templates.set(k, { parts, height: top || 1 });
-  });
+/** A monster's shapes and joints (made once, then shared), and how tall they are as sculpted. */
+export function monsterModel(kind: ModelKind): { model: Bone[]; height: number } {
+  let m = made.get(kind);
+  if (!m) {
+    const model = MAKERS[kind]().build();
+    const top = (b: Bone) => (b.paint!.computeBoundingBox(), b.paint!.boundingBox!.max.y + b.at.y);
+    const head = MONSTER_MODELS[kind].rig === 'biped' ? model.filter((b) => b.paint && b.name === 'head') : [];
+    made.set(kind, (m = { model, height: Math.max(...(head.length ? head : model.filter((b) => b.paint)).map(top)) }));
+  }
+  return m;
 }
 
-// Part roles, by name. Sides are -1 / 1 (written "leg_-1", "arm1", "mech_leg-1"…).
-const LEG = /^(leg|foot|mushroom_leg)[_-]?(-1|1)$/;
-const MECH_LEG = /^mech_(leg|foot)(-1|1)$/;
-const ARM = /^(arm|hand|fist|oversized_fist|ghost_arm)[_-]?(-1|1)$/;
-const MECH_ARM = /^mech_(arm|fist)(-1|1)$/;
-const MANY_LEGS = /leg(-?1)(\d)$/; // spider / crawler legs: leg-10 … leg13
-const HELD = /^(axe|sword|mace|hammer|bow|shield|round_shield|staff|wrench|mechanical_fist|knuckles|launcher|barrel_opening|crank|clockwork_bomb|clock_)/;
-const HEAD = /^(head|jaw|eye|pupil|brow|mouth|ear|nose|tusk|leather_cap|goggle|hood|topknot|beard|nose_hole|tooth|spider_head|spider_eye|fang|mold_head|dark_face|mold_eye|ghost_head|dark_eye|crawler_head|worm_eye|big_mushroom|cap_spot)/;
-const SPIN = /^propeller/;
-const BOB = /^(floating_drop|spore$)/;
+/** Sculpts every monster ahead of time, so the first one met doesn't cause a hitch. */
+export function prepareMonsters(): void {
+  for (const kind of Object.keys(MONSTER_MODELS) as ModelKind[]) monsterModel(kind);
+}
 
-const CALM_TINT = new THREE.Color(0xf3c6ff);
-const STUN_TINT = new THREE.Color(0xd8ecff);
-const FLASH = new THREE.Color(0xff2020);
-const ORIGIN = new THREE.Vector3();
-
-const centre = (m: THREE.Mesh) => bounds(m).getCenter(new THREE.Vector3());
+const GHOST_GLOW = new THREE.Color(0x0d3a28);
 
 /**
- * One goblin / undead / orc / underworld monster, rigged in code from its part-named model:
- * legs swing from the hips, arms (and whatever they hold) from the shoulders, the head bobs;
- * spiders scuttle, worms sway, ghosts float, slimes wobble. Wind-ups raise the arms (or rear the
- * body up), attacks thrust forward. `y` below zero sinks it into the ground (the worm burrowing).
+ * One goblin / undead / orc / underworld monster: its sculpted joints (figures.ts) moved by a
+ * BeastPose. Two-legged ones step from hip and knee and each fights its own way (axes swing overhead,
+ * archers draw, bombers throw); spiders scuttle, the worm sways, ghosts float, slimes wobble. `y`
+ * below zero sinks it into the ground (the worm burrowing).
  */
 export class MonsterVisual {
   readonly group = new THREE.Group();
   private readonly body = new THREE.Group();
-  private readonly legs: { pivot: THREE.Group; side: number }[] = [];
-  private readonly arms: { pivot: THREE.Group; side: number }[] = [];
-  private readonly manyLegs: { pivot: THREE.Group; side: number; i: number }[] = [];
-  private head: THREE.Group | null = null;
-  private readonly spinners: THREE.Object3D[] = [];
-  private readonly bobbers: { o: THREE.Object3D; y: number }[] = [];
-  private readonly mats: { m: THREE.MeshToonMaterial | THREE.MeshStandardMaterial; color: THREE.Color; emissive: THREE.Color; intensity: number }[] = [];
+  private readonly joints: Map<string, THREE.Group>;
+  private readonly crawl: { hip: THREE.Group; side: number; i: number }[] = [];
+  private readonly bobs: { joint: THREE.Group; y: number }[] = [];
+  private readonly material: THREE.MeshToonMaterial;
   private readonly stars = new THREE.Group();
   private readonly rig: Rig;
+  private readonly move: Move;
   private readonly hover: boolean;
   private readonly scale: number;
+  /** Bigger ones take longer steps. */
+  private readonly stride: number;
   private phase = Math.random() * 10;
+  /** Which way it falls when it dies. */
+  private readonly seed = Math.random() * 10;
+  /** Eased: how far it has wound up, and how far into its attack it is (0..1). */
+  private wind = 0;
+  private hit = 0;
 
   constructor(kind: ModelKind) {
     const def = MONSTER_MODELS[kind];
     this.rig = def.rig;
+    this.move = def.move ?? 'slam';
     this.hover = !!def.hover;
-    const template = templates.get(kind);
-    this.scale = def.height / (template?.height ?? 1);
+    const { model, height } = monsterModel(kind);
+    this.scale = def.height / height;
+    this.stride = Math.sqrt(2 / def.height);
     this.group.add(this.body);
-    this.body.scale.setScalar(this.scale);
-    if (template) this.build(template.parts);
-    else {
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1, 0.5).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x777777 }));
-      this.body.add(box);
-      this.track(box);
+    const { joints, material } = assemble(model, this.body);
+    this.joints = joints;
+    this.material = material;
+    for (const [name, joint] of joints) {
+      const leg = /^leg_(-?1)_(\d)$/.exec(name);
+      if (leg) this.crawl.push({ hip: joint, side: Number(leg[1]), i: Number(leg[2]) });
+      if (name.startsWith('bob_')) this.bobs.push({ joint, y: joint.position.y });
     }
     const starMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff27a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
     for (let i = 0; i < 3; i++) {
@@ -124,158 +125,173 @@ export class MonsterVisual {
     this.group.add(this.stars);
   }
 
-  private track(mesh: THREE.Mesh): void {
-    const m = (mesh.material as THREE.MeshToonMaterial | THREE.MeshStandardMaterial).clone();
-    mesh.material = m;
-    this.mats.push({ m, color: m.color.clone(), emissive: m.emissive.clone(), intensity: m.emissiveIntensity });
+  private turn(name: string, x: number, y = 0, z = 0): void {
+    this.joints.get(name)?.rotation.set(x, y, z);
   }
-
-  private build(template: Map<string, THREE.Mesh>): void {
-    const parts = new Map<string, THREE.Mesh>();
-    for (const [name, mesh] of template) {
-      const clone = mesh.clone();
-      clone.castShadow = true;
-      this.track(clone);
-      parts.set(name, clone);
-    }
-    const take = (test: (n: string) => boolean) =>
-      [...parts.keys()].filter(test).map((n) => {
-        const m = parts.get(n)!;
-        parts.delete(n);
-        return m;
-      });
-    // A goblin riding a mech: the mech's limbs move, the rider stays put.
-    const mech = parts.has('mech_leg-1');
-    const legRe = mech ? MECH_LEG : LEG;
-    const armRe = mech ? MECH_ARM : ARM;
-
-    if (this.rig === 'crawler') {
-      for (const m of take((n) => MANY_LEGS.test(n))) {
-        const [, side, i] = MANY_LEGS.exec(m.name)!;
-        const b = bounds(m);
-        const s = Number(side);
-        // Pivot at the leg's inner, upper end (where it joins the body).
-        const at = new THREE.Vector3(s > 0 ? b.min.x : b.max.x, b.max.y, (b.min.z + b.max.z) / 2);
-        this.manyLegs.push({ pivot: attachAtPivot(this.body, ORIGIN, at, [m]), side: s, i: Number(i) });
-      }
-    }
-
-    const heldBySide = new Map<number, THREE.Mesh[]>([[-1, []], [1, []]]);
-    const held = take((n) => HELD.test(n));
-    const handCentre = (side: number) => {
-      const hand = [...parts.values()].find((m) => armRe.exec(m.name)?.[2] === String(side) && /hand|fist/.test(m.name));
-      return hand ? centre(hand) : new THREE.Vector3(side * 0.5, 0.5, 0);
-    };
-    for (const m of held) {
-      const c = centre(m);
-      const side = c.distanceTo(handCentre(-1)) < c.distanceTo(handCentre(1)) ? -1 : 1;
-      heldBySide.get(side)!.push(m);
-    }
-
-    for (const side of [-1, 1]) {
-      const legParts = take((n) => legRe.exec(n)?.[2] === String(side));
-      const main = legParts.find((m) => /leg/.test(m.name)) ?? legParts[0];
-      if (main) {
-        const b = bounds(main);
-        this.legs.push({ pivot: attachAtPivot(this.body, ORIGIN, new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2), legParts), side });
-      }
-      const armParts = [...take((n) => armRe.exec(n)?.[2] === String(side)), ...heldBySide.get(side)!];
-      const anchor = armParts.find((m) => /arm/.test(m.name)) ?? armParts[0];
-      if (anchor) {
-        const b = bounds(anchor);
-        const at = new THREE.Vector3(side > 0 ? b.min.x : b.max.x, b.max.y - (b.max.y - b.min.y) * 0.1, (b.min.z + b.max.z) / 2);
-        this.arms.push({ pivot: attachAtPivot(this.body, ORIGIN, at, armParts), side });
-      }
-    }
-
-    // The head (and everything on it). On the mech, the rider's head stays with the rider.
-    const headParts = take((n) => HEAD.test(n));
-    if (headParts.length) {
-      const anchor = headParts.find((m) => /^(head|spider_head|mold_head|ghost_head|crawler_head)$/.test(m.name)) ?? headParts[0];
-      const b = bounds(anchor);
-      this.head = attachAtPivot(this.body, ORIGIN, new THREE.Vector3((b.min.x + b.max.x) / 2, b.min.y, (b.min.z + b.max.z) / 2), headParts);
-    }
-    for (const m of parts.values()) {
-      this.body.add(m);
-      if (SPIN.test(m.name)) {
-        // Spin about its own centre.
-        const c = centre(m);
-        const pivot = attachAtPivot(this.body, ORIGIN, c, [m]);
-        this.spinners.push(pivot);
-      } else if (BOB.test(m.name)) this.bobbers.push({ o: m, y: 0 });
-    }
-  }
-
-  /** Which way it falls when it dies. */
-  private readonly seed = Math.random() * 10;
 
   apply(p: BeastPose, dt: number, time: number): void {
     const g = this.group;
-    const hover = this.hover ? 0.3 + Math.sin(time * 2.4 + this.phase) * 0.12 : 0;
+    const { rig, body: b, seed } = this;
+    const hover = this.hover ? 0.3 + Math.sin(time * 2.4 + seed) * 0.12 : 0;
     g.position.set(p.x, p.y + hover, p.z);
     g.rotation.y = p.yaw;
     // Hit flinch and death (shared by every monster).
-    applyReaction(g, p.flash, p.death, this.rig === 'ghost' ? 'float' : this.rig === 'blob' ? 'splat' : this.rig === 'worm' ? 'burrow' : 'topple', time, this.seed);
+    applyReaction(g, p.flash, p.death, rig === 'ghost' ? 'float' : rig === 'blob' ? 'splat' : rig === 'worm' ? 'burrow' : 'topple', time, seed);
 
-    const move = Math.min(1, p.speed / 4);
+    const move = Math.min(1, p.speed / 3.5);
     const stunned = p.stun > 0.5 && p.death === 0;
     const calm = !stunned && p.calm > 0.5 && p.death === 0;
-    if (!stunned) this.phase += dt * (2 + Math.min(p.speed, 8) * 2.2);
-    const s = Math.sin(this.phase);
+    if (!stunned) this.phase += dt * (1.5 + Math.min(p.speed, 9) * 2.1 * this.stride);
+    const wind = p.mode === 1 ? p.act : 0;
+    this.wind = wind > this.wind ? wind : THREE.MathUtils.damp(this.wind, wind, 18, dt);
+    this.hit = THREE.MathUtils.damp(this.hit, p.mode === 2 ? 1 : 0, p.mode === 2 ? 28 : 8, dt);
+    const { phase, hit } = this;
+    const w = this.wind;
+    const s = Math.sin(phase);
+    const idle = Math.sin(time * 1.9 + seed);
 
-    for (const leg of this.legs) leg.pivot.rotation.x = s * leg.side * 0.55 * move;
-    for (const leg of this.manyLegs) {
-      // Alternate legs sweep back and forth, and lift.
-      const k = Math.sin(this.phase * 1.6 + leg.i * 1.3 + (leg.side > 0 ? Math.PI : 0));
-      leg.pivot.rotation.y = k * 0.35 * Math.max(move, 0.15);
-      leg.pivot.rotation.z = leg.side * Math.max(0, k) * 0.2 * move;
-    }
-    for (const arm of this.arms) {
-      let x = -s * arm.side * 0.4 * move;
-      if (p.mode === 1) x = -1.7 * p.act; // raised: winding up / casting
-      else if (p.mode === 2) x = -1.3; // thrown forward
-      arm.pivot.rotation.x = x;
-      arm.pivot.rotation.z = this.rig === 'ghost' ? Math.sin(time * 3 + arm.side) * 0.2 * arm.side : 0;
-    }
-    if (this.head) this.head.rotation.x = Math.sin(time * 1.7 + this.phase) * 0.05 + (p.mode === 2 ? 0.15 : 0);
-
-    // Whole-body moves.
-    const b = this.body;
+    b.position.set(0, 0, 0);
     b.rotation.set(0, 0, 0);
     b.scale.setScalar(this.scale);
-    b.position.y = 0;
-    if (this.rig === 'biped') b.position.y = Math.abs(s) * 0.05 * move;
-    if (this.rig === 'crawler') {
-      b.position.y = Math.abs(Math.sin(this.phase * 1.6)) * 0.04 * move;
-      if (p.mode === 1) b.rotation.x = -0.35 * p.act; // rear up
-      else if (p.mode === 2) b.rotation.x = 0.15;
-    } else if (this.rig === 'worm') {
-      b.rotation.z = Math.sin(time * 1.8 + this.phase) * 0.08;
-      b.rotation.x = p.mode === 1 ? -0.25 * p.act : p.mode === 2 ? 0.3 : Math.sin(time * 1.3) * 0.05;
-    } else if (this.rig === 'blob') {
-      const squash = p.mode === 1 ? 0.18 * p.act : Math.abs(s) * 0.08 * Math.max(move, 0.3);
-      b.scale.set(this.scale * (1 + squash * 0.6), this.scale * (1 - squash), this.scale * (1 + squash * 0.6));
-    } else if (this.rig === 'ghost') {
-      b.rotation.x = 0.12 * move + (p.mode === 2 ? 0.25 : 0);
-    } else if (p.mode === 1 && !this.arms.length) b.rotation.x = -0.25 * p.act;
-    if (stunned || p.mode === 3) b.rotation.z = Math.sin(time * 9) * 0.1;
+    this.turn('head', idle * 0.04 + hit * 0.12 - w * 0.12, Math.sin(time * 0.8 + seed) * 0.14 * (1 - move) * (1 - w));
 
-    for (const sp of this.spinners) sp.rotation.y += dt * 25;
-    for (const [i, o] of this.bobbers.entries()) o.o.position.y = Math.sin(time * 2.5 + i) * 0.05;
-
-    for (const { m, color, emissive, intensity } of this.mats) {
-      m.color.copy(color);
-      if (stunned) m.color.lerp(STUN_TINT, 0.5);
-      else if (calm) m.color.lerp(CALM_TINT, 0.55);
-      if (p.flash > 0) {
-        m.emissive.copy(emissive).lerp(FLASH, p.flash);
-        m.emissiveIntensity = Math.max(intensity, p.flash * 1.4);
-      } else {
-        m.emissive.copy(emissive);
-        m.emissiveIntensity = intensity;
+    if (rig === 'biped') this.walk(s, move, w, hit, idle, time);
+    else if (rig === 'crawler') {
+      for (const leg of this.crawl) {
+        const a = phase * 1.5 + (leg.i + (leg.side > 0 ? 0 : 1)) * Math.PI;
+        // The front legs rear up to strike.
+        const rear = leg.i === (this.crawl.length === 8 ? 3 : 2) ? w * 0.75 + hit * 0.2 : 0;
+        leg.hip.rotation.set(-rear * 0.6, Math.sin(a) * 0.32 * move, leg.side * (Math.max(0, Math.cos(a)) * 0.28 * move + rear * 0.5));
       }
+      b.position.y = Math.abs(Math.sin(phase * 1.5)) * 0.04 * move - w * 0.08;
+      b.position.z = -w * 0.16 + hit * 0.1;
+      b.rotation.x = -w * 0.32 + hit * 0.16;
+      b.rotation.z = Math.sin(phase * 1.5) * 0.03 * move;
+    } else if (rig === 'worm') {
+      const sway = Math.sin(time * 1.6 + seed);
+      b.rotation.z = sway * 0.05;
+      this.turn('neck', -w * 0.35 + hit * 0.42 + idle * 0.05, 0, Math.sin(time * 1.6 + seed - 0.7) * 0.09);
+      this.turn('head', -w * 0.3 + hit * 0.4 + idle * 0.07, Math.sin(time * 1.1 + seed) * 0.14 * (1 - w), Math.sin(time * 1.6 + seed - 1.4) * 0.1);
+    } else if (rig === 'blob') {
+      // Slumps to gather itself, springs up as it spits, and wobbles along.
+      const squash = w * 0.24 - hit * 0.2 + Math.sin(phase * 1.2) * (0.035 + 0.06 * move);
+      b.scale.set(this.scale * (1 + squash * 0.6), this.scale * (1 - squash), this.scale * (1 + squash * 0.6));
+      b.rotation.x = Math.sin(phase * 1.2 + 1) * 0.06 * move - w * 0.1 + hit * 0.18;
+      b.rotation.z = idle * 0.035;
+    } else {
+      b.rotation.x = 0.14 * move + hit * 0.25;
+      b.rotation.z = Math.sin(time * 1.5 + seed) * 0.06;
+      this.turn('tail', 0.35 * move + Math.sin(time * 2.6 + seed) * 0.13, 0, Math.sin(time * 2.1 + seed) * 0.12);
+      // Reaches out as it comes for you.
+      for (const k of [-1, 1]) this.turn(`arm_${k}`, -0.55 * move + Math.sin(time * 2.8 + k + seed) * 0.16, 0, Math.sin(time * 2.2 + k) * 0.16 * k);
     }
+    if (stunned || p.mode === 3) b.rotation.z += Math.sin(time * 9) * (stunned ? 0.1 : 0.03);
+
+    const spin = this.joints.get('spin');
+    if (spin) spin.rotation.y += dt * 25;
+    for (const [i, o] of this.bobs.entries()) o.joint.position.y = o.y + Math.sin(time * 2.5 + i * 2 + seed) * 0.07;
+
+    moodTint(this.material, stunned, calm, p.flash, rig === 'ghost' ? GHOST_GLOW : null);
     this.stars.visible = stunned;
     if (stunned) this.stars.rotation.y = time * 4;
+  }
+
+  /** Two legs, two arms, and this one's way of fighting. */
+  private walk(s: number, move: number, w: number, hit: number, idle: number, time: number): void {
+    const b = this.body;
+    const flying = this.hover;
+    for (const k of [-1, 1]) {
+      const swing = s * k;
+      const lift = Math.max(0, -Math.cos(this.phase) * k);
+      if (flying) this.turn(`leg_${k}`, 0.25 * move + Math.sin(time * 3 + k) * 0.12 - w * 0.3);
+      else {
+        this.turn(`leg_${k}`, swing * 0.6 * move);
+        this.turn(`shin_${k}`, lift * 0.85 * move);
+      }
+    }
+    b.position.y = flying ? 0 : Math.abs(Math.cos(this.phase)) * 0.05 * move * this.scale + idle * 0.006;
+    b.rotation.z = flying ? 0 : s * 0.045 * move;
+
+    // Arms swing with the walk, hands a little raised; then each kind's own attack.
+    const step = (k: number) => -s * k * 0.45 * move + idle * 0.04 * k;
+    const r = { arm: step(-1), out: 0, fore: -0.15 * move, tool: 0 };
+    const l = { arm: step(1), out: 0, fore: -0.15 * move, tool: 0 };
+    let [lean, twist] = [0.1 * move, 0];
+    switch (this.move) {
+      case 'swing':
+        r.arm += -2.2 * w - 0.95 * hit;
+        r.fore += -0.35 * w;
+        r.out = -0.15 * w;
+        r.tool = 0.35 * w + 1.75 * hit;
+        l.arm += -0.35 * w + 0.35 * hit;
+        lean += -0.16 * w + 0.24 * hit;
+        twist = -0.35 * w + 0.4 * hit;
+        break;
+      case 'slam':
+        for (const a of [r, l]) {
+          a.arm += -2.5 * w - 0.8 * hit;
+          a.fore += -0.3 * w + 0.1 * hit;
+        }
+        lean += -0.2 * w + 0.3 * hit;
+        break;
+      case 'punch':
+        r.arm += 0.75 * w - 1.35 * hit;
+        r.fore += -0.9 * w + 1.05 * hit; // (the fist stays level)
+        l.arm += -0.6 * w + 0.5 * hit;
+        lean += 0.05 * w + 0.16 * hit;
+        twist = -0.55 * w + 0.5 * hit;
+        break;
+      case 'bow': {
+        // The bow comes up, the other hand draws back to the cheek.
+        const aim = Math.max(w > 0 ? Math.min(1, w * 2.5) : 0, hit);
+        l.arm = l.arm * (1 - aim) - 1.2 * aim;
+        l.fore = -0.25 * aim - 0.1;
+        r.arm = r.arm * (1 - aim) - (1.25 - w * 0.35) * aim;
+        r.fore = -(0.3 + w * 1.1) * aim;
+        r.out = 0.55 * aim;
+        l.out = -0.25 * aim;
+        twist = 0.45 * aim * (1 - hit * 0.3);
+        lean += -0.05 * w;
+        break;
+      }
+      case 'cast':
+        // The staff lifts and thrusts, the free hand calls.
+        r.arm = r.arm * 0.4 - 0.75 * w - 0.95 * hit;
+        r.fore = -0.35 * w;
+        r.tool = 0.95 * w + 1.15 * hit - r.arm * 0.2;
+        l.arm += -1.7 * w - 1.25 * hit;
+        l.out = 0.3 * w;
+        lean += -0.12 * w + 0.16 * hit;
+        break;
+      case 'gun':
+        r.arm = l.arm = -0.08 * w + 0.1 * hit;
+        r.fore = l.fore = 0;
+        lean = lean * 0.4 - 0.05 * w - 0.13 * hit;
+        this.turn('gun', -0.06 * w + 0.12 * hit * Math.sin(time * 40));
+        break;
+      case 'throw': {
+        r.arm = r.arm * 0.3 - 0.45 * w + 1.15 * hit;
+        l.arm += -0.9 * w + 0.4 * hit;
+        lean += -0.2 * w + 0.26 * hit;
+        twist = -0.35 * w + 0.35 * hit;
+        // The bomb leaves his hand, and he pulls out another.
+        this.joints.get('tool')?.scale.setScalar(Math.max(0.01, 1 - hit * 1.4));
+        break;
+      }
+      case 'dive':
+        r.arm = l.arm = 0.35 * move - 0.6 * w - 1.6 * hit;
+        lean += -0.35 * w + 0.75 * hit;
+        break;
+    }
+    b.rotation.x = lean;
+    b.rotation.y = twist;
+    this.turn('arm_-1', r.arm, 0, r.out);
+    this.turn('arm_1', l.arm, 0, l.out);
+    this.turn('forearm_-1', r.fore);
+    this.turn('forearm_1', l.fore);
+    this.turn('tool', r.tool);
+    // Shields stay upright whatever the arm does.
+    if (this.move === 'swing') this.turn('off', -(l.arm + l.fore) * 0.8);
+    this.turn('cape', 0.12 + 0.5 * move + Math.sin(time * 3.4 + this.seed) * (0.05 + 0.08 * move) - lean * 0.5);
   }
 }

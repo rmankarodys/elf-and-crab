@@ -1,7 +1,9 @@
+import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
 import { arenaExit, segmentCircleHit, type Circle } from './combat';
 import type { Enemy } from './enemies';
 import { glowTexture } from '../util/glow';
+import { enchantColors } from './spells';
 import { q, type ArrowTuple } from '../net/snapshot';
 
 const SPEED = 42;
@@ -19,10 +21,12 @@ interface Arrow {
   /** Piercing arrows fly through slimes, hitting each one once. */
   pierce: boolean;
   enchant: number;
-  /** 0 an arrow, 1 a magic bolt (the mage), 2 a spear (the beast master). */
+  /** 0 an arrow, 1 a magic bolt (the mage), 2 a spear (the beast master), 3 a fireball. */
   look: number;
-  /** Its own damage (0: a normal shot's). */
-  damage: number;
+  /** Times a normal shot's damage. */
+  power: number;
+  /** Chance of a headshot. */
+  head: number;
   hitSlimes: Set<Enemy>;
 }
 
@@ -32,19 +36,31 @@ export interface ArrowHit {
   dirZ: number;
   /** Spell enchantments the arrow carried (ENCHANT_* bits). */
   enchant: number;
-  /** Its own damage (Piercing Arrow), instead of a normal shot's. */
-  damage?: number;
+  /** Times a normal shot's damage. */
+  power: number;
+  /** Chance of a headshot. */
+  head: number;
+  /** What flew (Arrow.look). */
+  look: number;
 }
 
-/** Arrow enchantments from the elf's spells (bits). */
+/** A fireball. */
+export const LOOK_FIREBALL = 3;
+
+/** Weapon enchantments (bits). */
 export const ENCHANT_FIRE = 1;
 export const ENCHANT_FROST = 2;
 export const ENCHANT_CHAIN = 4;
-/** Glow colour for an arrow: piercing purple, or its enchantment's. */
-function glowColor(pierce: boolean, enchant: number): number {
-  if (enchant & ENCHANT_FIRE) return 0xff7a2a;
-  if (enchant & ENCHANT_FROST) return 0x9fe4ff;
-  if (enchant & ENCHANT_CHAIN) return 0xfff27a;
+
+/** What's left of an attack's enchantments once it has struck a foe: the lightning leaps once, fire and frost take everyone it hits. */
+export function afterFirstHit(enchant: number): number {
+  return enchant & ~ENCHANT_CHAIN;
+}
+
+/** Glow colour for arrow `i`: piercing purple, or its enchantment's (with several on, the arrows take turns). */
+function glowColor(pierce: boolean, enchant: number, i: number): number {
+  const colors = enchantColors(enchant);
+  if (colors.length) return colors[i % colors.length];
   return pierce ? 0xc77dff : 0xffffff;
 }
 
@@ -52,6 +68,8 @@ function glowColor(pierce: boolean, enchant: number): number {
 export class Arrows {
   readonly group = new THREE.Group();
   private readonly arrows: Arrow[] = [];
+  /** Fireballs that burst against a wall (or ran out) on the last update. */
+  readonly fizzled: { x: number; z: number; dirX: number; dirZ: number; power: number }[] = [];
 
   constructor() {
     const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, flatShading: true });
@@ -67,6 +85,9 @@ export class Arrows {
       transparent: true,
     });
     const fletchGeo = new THREE.PlaneGeometry(0.16, 0.26).rotateX(Math.PI / 2).translate(0, 0, -0.42);
+    const coreGeo = new THREE.IcosahedronGeometry(0.34, 1);
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff0b0 });
+    const tails = [0xff8a2a, 0xff6a1e, 0xe0400f, 0xa02a0a].map((color) => new THREE.SpriteMaterial({ map: glowTexture(), color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     for (let i = 0; i < POOL; i++) {
       const mesh = new THREE.Group();
       const f1 = new THREE.Mesh(fletchGeo, feather);
@@ -80,14 +101,26 @@ export class Arrows {
       glow.visible = false;
       mesh.add(glow);
       mesh.userData.glow = glow;
+      // A fireball: a hot core and a tail of flame.
+      const flame = new THREE.Group();
+      flame.add(new THREE.Mesh(coreGeo, coreMat));
+      tails.forEach((m, k) => {
+        const s = new THREE.Sprite(m);
+        s.scale.setScalar(2.3 - k * 0.5);
+        s.position.z = -k * 0.55;
+        flame.add(s);
+      });
+      flame.visible = false;
+      mesh.add(flame);
       mesh.visible = false;
+      sleepHidden(mesh);
       this.group.add(mesh);
-      this.arrows.push({ mesh, dir: new THREE.Vector3(), life: 0, stuck: 0, active: false, pierce: false, enchant: 0, look: 0, damage: 0, hitSlimes: new Set() });
+      this.arrows.push({ mesh, dir: new THREE.Vector3(), life: 0, stuck: 0, active: false, pierce: false, enchant: 0, look: 0, power: 1, head: 0, hitSlimes: new Set() });
     }
   }
 
-  /** Shoots an arrow; `damage` (Piercing Arrow) gives it its own damage, and a heavier look. */
-  fire(x: number, z: number, dir: { x: number; z: number }, pierce = false, enchant = 0, look = 0, damage = 0): void {
+  /** Shoots an arrow, `power` times as strong as a normal shot, with a `head` chance of a headshot. */
+  fire(x: number, z: number, dir: { x: number; z: number }, { pierce = false, enchant = 0, look = 0, power = 1, head = 0 } = {}): void {
     // Reuse a free arrow, or the oldest stuck one.
     const a = this.arrows.find((a) => !a.active) ?? this.arrows.reduce((o, a) => (a.stuck && a.stuck < o.stuck ? a : o));
     a.active = true;
@@ -96,12 +129,12 @@ export class Arrows {
     a.pierce = pierce;
     a.enchant = enchant;
     a.look = look;
-    a.damage = damage;
-    a.mesh.scale.setScalar(damage ? 1.6 : 1);
+    a.power = power;
+    a.head = head;
     a.hitSlimes.clear();
     a.dir.set(dir.x, 0, dir.z).normalize();
     this.setLook(a.mesh, look);
-    this.setGlow(a.mesh, pierce, enchant, look);
+    this.setGlow(a.mesh, this.arrows.indexOf(a), pierce, enchant, look);
     a.mesh.position.set(x, HEIGHT, z);
     a.mesh.rotation.set(0, Math.atan2(a.dir.x, a.dir.z), 0);
     a.mesh.visible = true;
@@ -127,24 +160,25 @@ export class Arrows {
       a.mesh.position.set(x, HEIGHT, z);
       a.mesh.rotation.set(0, yaw, 0);
       this.setLook(a.mesh, (pierce >> 4) & 3);
-      this.setGlow(a.mesh, (pierce & 1) === 1, (pierce >> 1) & 7, (pierce >> 4) & 3);
+      this.setGlow(a.mesh, i, (pierce & 1) === 1, (pierce >> 1) & 7, (pierce >> 4) & 3);
     }
     this.arrows.forEach((a, i) => {
       if (!seen.has(i)) a.mesh.visible = false;
     });
   }
 
-  private setGlow(mesh: THREE.Group, pierce: boolean, enchant: number, look = 0): void {
+  private setGlow(mesh: THREE.Group, i: number, pierce: boolean, enchant: number, look = 0): void {
     const glow = mesh.userData.glow as THREE.Sprite;
-    glow.visible = pierce || enchant > 0 || look === 1;
-    if (glow.visible) glow.material.color.setHex(look === 1 && !enchant ? 0x8fb8ff : glowColor(pierce && look !== 1, enchant));
+    glow.visible = look !== LOOK_FIREBALL && (pierce || enchant > 0 || look === 1);
+    if (glow.visible) glow.material.color.setHex(look === 1 && !enchant ? 0x8fb8ff : glowColor(pierce && look !== 1, enchant, i));
     glow.scale.setScalar(look === 1 ? 1.5 : 0.9);
   }
 
-  /** An arrow, a magic bolt (just the glow), or a spear (long, no feathers). */
+  /** An arrow, a magic bolt (just the glow), a spear (long, no feathers), or a fireball. */
   private setLook(mesh: THREE.Group, look: number): void {
-    const [shaft, head, f1, f2] = mesh.children;
-    shaft.visible = head.visible = look !== 1;
+    const [shaft, head, f1, f2, , flame] = mesh.children;
+    flame.visible = look === LOOK_FIREBALL;
+    shaft.visible = head.visible = look === 0 || look === 2;
     f1.visible = f2.visible = look === 0;
     mesh.scale.set(1, 1, look === 2 ? 1.8 : 1);
   }
@@ -159,6 +193,7 @@ export class Arrows {
   /** Moves arrows and returns the slimes they hit this step. */
   update(dt: number, slimes: readonly Enemy[], obstacles: readonly Circle[]): ArrowHit[] {
     const hits: ArrowHit[] = [];
+    this.fizzled.length = 0;
     for (const a of this.arrows) {
       if (!a.active) continue;
       if (a.stuck > 0) {
@@ -204,12 +239,18 @@ export class Arrows {
 
       if (hitSlime && a.pierce) {
         // Punch through: register the hit and keep flying from here this step.
-        hits.push({ slime: hitSlime, dirX: a.dir.x, dirZ: a.dir.z, enchant: a.enchant, damage: a.damage || undefined });
+        hits.push({ slime: hitSlime, dirX: a.dir.x, dirZ: a.dir.z, enchant: a.enchant, power: a.power, head: a.head, look: a.look });
+        a.enchant = afterFirstHit(a.enchant);
         a.hitSlimes.add(hitSlime);
         p.x += (bx - p.x) * bestT;
         p.z += (bz - p.z) * bestT;
       } else if (hitSlime) {
-        hits.push({ slime: hitSlime, dirX: a.dir.x, dirZ: a.dir.z, enchant: a.enchant, damage: a.damage || undefined });
+        hits.push({ slime: hitSlime, dirX: a.dir.x, dirZ: a.dir.z, enchant: a.enchant, power: a.power, head: a.head, look: a.look });
+        a.active = false;
+        a.mesh.visible = false;
+      } else if (a.look === LOOK_FIREBALL && (solid || a.life <= 0)) {
+        const t = solid ? bestT : 1;
+        this.fizzled.push({ x: p.x + (bx - p.x) * t, z: p.z + (bz - p.z) * t, dirX: a.dir.x, dirZ: a.dir.z, power: a.power });
         a.active = false;
         a.mesh.visible = false;
       } else if (solid) {

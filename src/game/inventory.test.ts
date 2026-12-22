@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BAG_SIZE, Inventory, makeStock } from './inventory';
+import { BAG_SIZE, Inventory, makeGifts, makeStock } from './inventory';
 import { ITEM_SLOTS, itemScore, RARITY_INFO, SLOT_INFO, STAT_INFO, makeItem, makePotion, rollRarity, sellPrice, statLines, totalStats, type StatKey } from './items';
 import { mulberry32 } from '../util/rng';
 
@@ -169,8 +169,8 @@ describe('inventory', () => {
   it('buys and sells only at the merchant, within the purse', () => {
     const inv = new Inventory();
     const stock = makeStock(2, mulberry32(8));
-    expect(stock.length).toBe(7);
-    expect(stock.some((s) => s.what.kind === 'book')).toBe(true);
+    expect(stock.length).toBe(6);
+    expect(stock.every((s) => s.what.kind === 'item' || s.what.kind === 'potion')).toBe(true);
     expect(inv.apply({ op: 'buy', i: 0 }, stock)).toBeNull(); // no gold
     inv.addGold(1000);
     const before = inv.gold;
@@ -181,8 +181,17 @@ describe('inventory', () => {
     const worth = sellPrice(inv.bag[0]!);
     inv.apply({ op: 'sell', i: 0 }, stock);
     expect(inv.gold).toBe(before - stock[0].price + worth);
-    const book = stock.findIndex((s) => s.what.kind === 'book');
-    expect(inv.apply({ op: 'buy', i: book }, stock)?.bought).toEqual({ kind: 'book' });
+  });
+
+  it('the god of magic gives scrolls and a book, for gold, to those with something to learn', () => {
+    expect(makeGifts(2, mulberry32(8), [])).toEqual([]);
+    const gifts = makeGifts(2, mulberry32(8), ['iceEnchant', 'electricEnchant']);
+    expect(gifts.map((g) => g.what.kind)).toEqual(['scroll', 'scroll', 'book']);
+    const inv = new Inventory();
+    expect(inv.apply({ op: 'buy', i: 2 }, gifts)).toBeNull(); // no gold
+    inv.addGold(1000);
+    expect(inv.apply({ op: 'buy', i: 2 }, gifts)?.bought).toEqual({ kind: 'book' });
+    expect(gifts[2].sold).toBe(true);
   });
 
   it('counts versions so the tablet can tell when it changed', () => {

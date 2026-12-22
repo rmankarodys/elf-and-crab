@@ -1,5 +1,5 @@
 /**
- * The heroes you can play: how tough each is, its three skills (action slots 1–3) and the weapon
+ * The heroes you can play: how tough each is, its skills (action slots 1–4) and the weapon
  * type it's best with — and the weapon types themselves: the weapon in hand decides how a hero
  * attacks. Pure data, unit tested; Game and the rig apply it.
  */
@@ -39,6 +39,14 @@ export const FISTS: Attack = { kind: 'melee', damage: 6, interval: 0.45, range: 
 /** Damage bonus with the hero's preferred weapon type. */
 export const PREFERRED_BONUS = 0.15;
 
+export type Race = 'human' | 'elf';
+
+/** What each people brings: humans last longer, elves are hard to hit. */
+export const RACES: Record<Race, { stamina: number; evasion: number; perk: string }> = {
+  human: { stamina: 1, evasion: 0, perk: 'Human: +1 stamina' },
+  elf: { stamina: 0, evasion: 0.1, perk: 'Elf: dodges 1 hit in 10' },
+};
+
 export interface HeroDef {
   name: string;
   icon: string;
@@ -48,7 +56,9 @@ export interface HeroDef {
   armor: number;
   /** Extra mana per second. */
   mana: number;
-  skills: [AbilityId, AbilityId, AbilityId];
+  /** Its first skills, for a hero without a kit yet (skills.ts). */
+  skills?: AbilityId[];
+  race: Race;
   /** The weapon type it starts with and fights best with (+15% damage). */
   preferred: WeaponType;
   /** Placeholder colours: main (vest, cloak), second (shirt, sleeves). */
@@ -60,50 +70,52 @@ export interface HeroDef {
 export const HEROES: Record<HeroClass, HeroDef> = {
   elf: {
     name: 'Elf Archer',
+    race: 'elf',
     icon: '🏹',
     blurb: 'Quick and deadly with a bow.',
     hp: 100,
     armor: 0,
     mana: 0,
-    skills: ['dash', 'windwalk', 'doubleshot'],
     preferred: 'bow',
     colors: [0, 0],
   },
   knight: {
     name: 'Knight',
+    race: 'human',
     icon: '🛡️',
     blurb: 'The toughest; best with one-handed blades.',
     hp: 150,
     armor: 0.25,
     mana: 0,
-    skills: ['dash', 'shieldwall', 'bash'],
     preferred: 'onehand',
     colors: [0x8a95a8, 0x2f4f8f],
   },
   mage: {
     name: 'Mage',
+    race: 'human',
     icon: '🔮',
     blurb: 'Fragile, more mana; best with a staff.',
     hp: 85,
     armor: 0,
-    mana: 4,
-    skills: ['blink', 'fireball', 'frostring'],
+    mana: 1,
+    skills: ['blink', 'frostring'],
     preferred: 'staff',
     colors: [0x3b4fb8, 0xd8c8f0],
   },
   barbarian: {
     name: 'Barbarian',
+    race: 'human',
     icon: '🪓',
     blurb: 'Tough; best with two-handed weapons.',
     hp: 125,
     armor: 0.1,
     mana: 0,
-    skills: ['dash', 'whirlwind', 'rage'],
     preferred: 'twohand',
     colors: [0x9a2a24, 0x6a4a30],
   },
   beastmaster: {
     name: 'Beast Master',
+    race: 'elf',
     icon: '🐺',
     blurb: 'A wolf fights beside you; best with two-handed weapons.',
     hp: 105,

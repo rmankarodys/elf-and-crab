@@ -1,8 +1,10 @@
 import { HERO_SLOTS, POTIONS, artKey, kindInfo, RARITY_INFO, SLOT_INFO, STAT_INFO, fits, itemScore, sellPrice, statLines, type BagEntry, type GearSlot, type Item, type StatKey } from '../game/items';
-import type { InvOp, InvState, StockEntry } from '../game/inventory';
+import { isMagic, type InvOp, type InvState, type Magic, type StockEntry } from '../game/inventory';
+import { ELEMENT_COLOR, SPELLBOOK } from '../game/spells';
+import { lettersHtml } from './castbar';
 
 type Selection = { from: 'bag'; i: number } | { from: 'gear'; slot: GearSlot } | { from: 'shop'; i: number } | null;
-type Thing = BagEntry | { kind: 'book' };
+type Thing = BagEntry | Magic;
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 /** How far (px) a press has to move before it's a drag rather than a tap. */
@@ -17,6 +19,7 @@ const PLACEHOLDER = new Set(['offhand', 'collar', 'charm', 'onehand', 'twohand',
 /** An item's icon: its painted picture where it has one (bows, armor), otherwise an emoji. */
 function iconOf(e: Thing): string {
   if (e.kind === 'book') return '📖';
+  if (e.kind === 'scroll') return '📜';
   if (e.kind === 'potion') return POTIONS[e.potion].icon;
   const key = artKey(e);
   if (e.art) return `<img class="item-art" src="${BASE}art/items/${key}-${e.art}.webp" alt="" draggable="false" />`;
@@ -27,6 +30,7 @@ function iconOf(e: Thing): string {
 
 function nameOf(e: Thing): string {
   if (e.kind === 'book') return 'Spell Book';
+  if (e.kind === 'scroll') return `Scroll: ${SPELLBOOK[e.spell].name}`;
   if (e.kind === 'potion') return POTIONS[e.potion].name;
   return e.name;
 }
@@ -34,6 +38,7 @@ function nameOf(e: Thing): string {
 function colorOf(e: Thing): string {
   if (e.kind === 'item') return RARITY_INFO[e.rarity].color;
   if (e.kind === 'potion') return `#${POTIONS[e.potion].color.toString(16).padStart(6, '0')}`;
+  if (e.kind === 'scroll') return `#${ELEMENT_COLOR[SPELLBOOK[e.spell].element].toString(16).padStart(6, '0')}`;
   return '#c79bff';
 }
 
@@ -64,7 +69,7 @@ const DOLL: Record<GearSlot, { area: string; size: 'small' | 'tall' | 'body' }> 
 export class InventoryPanel {
   onAction?: (req: InvOp) => void;
   onClose?: () => void;
-  /** The merchant's "Continue" (the hero leaves for the next level). */
+  /** "Done trading": the hero steps away from the counter. */
   onContinue?: () => void;
   private readonly el: HTMLElement;
   private readonly role: 'hero' | 'familiar';
@@ -178,7 +183,7 @@ export class InventoryPanel {
       this.tip.dataset.key = key;
       this.tip.innerHTML = this.cardHtml(thing, src, true);
       this.tip.style.setProperty('--rc', colorOf(thing));
-      if (thing.kind !== 'book') {
+      if (!isMagic(thing)) {
         this.seen.add(thing.id); // looked at: no longer new
         (e.target as HTMLElement).closest('[data-bag]')?.classList.remove('new');
       }
@@ -282,7 +287,7 @@ export class InventoryPanel {
     if (src.from === 'bag') {
       if (gear && thing.kind === 'item' && fits(thing.slot, gear)) return { op: 'equip', i: src.i, to: gear };
       if (bagI >= 0 && bagI !== src.i) return { op: 'move', i: src.i, j: bagI };
-      if (target.dataset.sellZone !== undefined && this.shop && thing.kind !== 'book') return { op: 'sell', i: src.i };
+      if (target.dataset.sellZone !== undefined && this.shop && !isMagic(thing)) return { op: 'sell', i: src.i };
       if (target.dataset.trash !== undefined) return { op: 'drop', i: src.i };
       return null;
     }
@@ -353,7 +358,7 @@ export class InventoryPanel {
     // Shift-click at the merchant: sell it straight away.
     if (src?.from === 'bag' && this.shop && this.shiftHeld) {
       const thing = this.thingAt(src);
-      if (thing && thing.kind !== 'book') {
+      if (thing && !isMagic(thing)) {
         this.onAction?.({ op: 'sell', i: src.i });
         this.sel = null;
         return;
@@ -402,7 +407,7 @@ export class InventoryPanel {
               <span class="sr-icon">${iconOf(s.what)}</span><span class="sr-name">${esc(nameOf(s.what))}</span><span class="sr-price">${s.sold ? 'sold' : `🪙 ${s.price}`}</span></button>`;
           })
           .join('')}</div>
-          ${this.role === 'hero' ? '<button type="button" class="shop-go" data-act="continue">Onward to the next level →</button>' : '<p class="shop-wait">The elf moves on when ready.</p>'}</section>`
+          ${this.role === 'hero' ? '<button type="button" class="shop-go" data-act="continue">Done trading</button>' : '<p class="shop-wait">The hero is trading.</p>'}</section>`
       : '';
     this.el.innerHTML = `
       <header class="bag-head"><h2>🎒 ${this.shop ? 'Trade' : 'Bag'}</h2><span class="bag-gold">🪙 ${st.g}</span>
@@ -448,9 +453,13 @@ export class InventoryPanel {
       const p = POTIONS[e.potion];
       sub = 'Potion';
       lines = [e.potion === 'health' ? `Restores ${p.amount} health` : `Restores ${p.amount} mana`];
-    } else sub = 'Teaches a new spell, or ranks one up';
+    } else if (e.kind === 'scroll') {
+      const d = SPELLBOOK[e.spell];
+      sub = `Teaches ${d.name} ${lettersHtml(d.letters)}, or raises it a level`;
+      lines = [d.description, `Level 1: ${d.describe(1)}`];
+    } else sub = 'Three spells to pick one from: a new one, or a level more';
     const worth =
-      s.from === 'shop' ? `Price 🪙 ${this.shop![s.i].price}` : e.kind !== 'book' && this.shop ? `Sells for 🪙 ${sellPrice(e)}` : e.kind !== 'book' ? `Worth 🪙 ${e.value}` : '';
+      s.from === 'shop' ? `Price 🪙 ${this.shop![s.i].price}` : !isMagic(e) && this.shop ? `Sells for 🪙 ${sellPrice(e)}` : !isMagic(e) ? `Worth 🪙 ${e.value}` : '';
     const how =
       s.from === 'shop' ? 'Double-click or right-click to buy' : s.from === 'gear' ? 'Double-click to take off' : e.kind === 'potion' ? 'Double-click to drink' : `Double-click to equip${this.shop ? ' · Shift-click to sell' : ''}`;
     return `<div class="bd-title" style="--rc:${colorOf(e)}"><span>${iconOf(e)}</span><b>${esc(nameOf(e))}</b></div>
@@ -476,7 +485,7 @@ export class InventoryPanel {
       buttons.push(`<button type="button" data-act="buy" ${this.state!.g < entry.price ? 'disabled' : ''}>Buy · 🪙 ${entry.price}</button>`);
     }
     if (s.from === 'bag') {
-      if (this.shop && e.kind !== 'book') buttons.push(`<button type="button" data-act="sell">Sell · 🪙 ${sellPrice(e)}</button>`);
+      if (this.shop && !isMagic(e)) buttons.push(`<button type="button" data-act="sell">Sell · 🪙 ${sellPrice(e)}</button>`);
       buttons.push('<button type="button" class="ghost" data-act="drop">Drop</button>');
     }
     return `${this.cardHtml(e, s, false)}<div class="bd-actions">${buttons.join('')}</div>`;

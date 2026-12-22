@@ -1,4 +1,5 @@
 import type { LevelTheme } from './levelgen';
+import type { Ground } from './surface';
 
 /** The levels of the dungeon run, as data: each is generated afresh every run from its theme (levelgen.ts). */
 
@@ -24,6 +25,8 @@ export interface RoomDef extends LevelTheme {
   scene?: string;
   torchLight: number;
   torchFlame: number;
+  /** What the ground is made of, and its colour. */
+  ground: Ground;
   floor: Hsl;
   wall: Hsl;
   stone: number;
@@ -46,14 +49,15 @@ export const ROOMS: RoomDef[] = [
     outdoor: true,
     torchLight: 0xffe7b0,
     torchFlame: 0xfff3c0,
+    ground: 'grass',
     floor: { h: 0.27, s: 0.42, l: 0.3 },
     wall: { h: 0.3, s: 0.45, l: 0.22 },
     stone: 0x6b4a2b,
-    fog: 0x9fcbe0,
-    moon: 0xfff1d6,
-    moonIntensity: 2.4,
+    fog: 0xa8cfd0,
+    moon: 0xffe0a8,
+    moonIntensity: 3,
     hemiSky: 0xbfe3ff,
-    hemiGround: 0x3a5a2a,
+    hemiGround: 0x4a5f34,
     hasExit: true,
     layout: 'open',
     shapes: ['circle'],
@@ -71,14 +75,15 @@ export const ROOMS: RoomDef[] = [
     feature: 'crystals',
     torchLight: 0xb070ff,
     torchFlame: 0xd0a0ff,
-    floor: { h: 0.72, s: 0.14, l: 0.2 },
-    wall: { h: 0.74, s: 0.16, l: 0.17 },
+    ground: 'rock',
+    floor: { h: 0.7, s: 0.2, l: 0.27 },
+    wall: { h: 0.7, s: 0.24, l: 0.27 },
     stone: 0x3a3248,
-    fog: 0x0c0a16,
-    moon: 0xc0a0ff,
-    moonIntensity: 1.2,
-    hemiSky: 0x6a5a9a,
-    hemiGround: 0x100a1a,
+    fog: 0x120f26,
+    moon: 0xa9b6ff,
+    moonIntensity: 1.35,
+    hemiSky: 0x6f86c8,
+    hemiGround: 0x241a3a,
     hasExit: true,
     layout: 'cavern',
     shapes: ['circle'],
@@ -96,7 +101,8 @@ export const ROOMS: RoomDef[] = [
     feature: 'brazier',
     torchLight: 0xffb45a,
     torchFlame: 0xffc070,
-    floor: { h: 0.09, s: 0.12, l: 0.34 },
+    ground: 'flagstone',
+    floor: { h: 0.1, s: 0.09, l: 0.42 },
     wall: { h: 0.1, s: 0.1, l: 0.44 },
     stone: 0x9a8f80,
     fog: 0x101a1c,
@@ -121,13 +127,14 @@ export const ROOMS: RoomDef[] = [
     feature: 'throne',
     torchLight: 0xffc060,
     torchFlame: 0xffd080,
-    floor: { h: 0.08, s: 0.32, l: 0.24 },
+    ground: 'earth',
+    floor: { h: 0.075, s: 0.33, l: 0.33 },
     wall: { h: 0.07, s: 0.42, l: 0.26 },
-    stone: 0x5a4a3a,
-    fog: 0x4a2e26,
-    moon: 0xffa070,
-    moonIntensity: 2.2,
-    hemiSky: 0xd88a6a,
+    stone: 0x94796a,
+    fog: 0x3c2a28,
+    moon: 0xffc496,
+    moonIntensity: 1.9,
+    hemiSky: 0xc09a86,
     hemiGround: 0x2a1a12,
     hasExit: true,
     // The throne stands against the west wall (the north wall has the exit door).
@@ -146,10 +153,11 @@ export const ROOMS: RoomDef[] = [
     art: 'goblins',
     scene: 'scene-flooded-hall',
     feature: 'puddles',
-    torchLight: 0x5fc8ff,
-    torchFlame: 0x9fe4ff,
-    floor: { h: 0.58, s: 0.12, l: 0.29 },
-    wall: { h: 0.6, s: 0.1, l: 0.25 },
+    torchLight: 0xffb050,
+    torchFlame: 0xffc878,
+    ground: 'flooded',
+    floor: { h: 0.5, s: 0.1, l: 0.36 },
+    wall: { h: 0.55, s: 0.09, l: 0.36 },
     stone: 0x5a6976,
     fog: 0x191d23,
     moon: 0x9fc8ff,
@@ -173,14 +181,15 @@ export const ROOMS: RoomDef[] = [
     feature: 'lava',
     torchLight: 0xff5a20,
     torchFlame: 0xff7a30,
-    floor: { h: 0.02, s: 0.18, l: 0.25 },
-    wall: { h: 0.03, s: 0.2, l: 0.22 },
-    stone: 0x65514f,
+    ground: 'basalt',
+    floor: { h: 0.66, s: 0.08, l: 0.24 },
+    wall: { h: 0.7, s: 0.07, l: 0.27 },
+    stone: 0x4a4246,
     fog: 0x241918,
-    moon: 0xff9a70,
+    moon: 0xffc0a0,
     moonIntensity: 1.2,
-    hemiSky: 0x9b6b5f,
-    hemiGround: 0x1a0805,
+    hemiSky: 0x84707a,
+    hemiGround: 0x2a100a,
     hasExit: true,
     layout: 'halls',
     shapes: ['circle', 'octagon'],
@@ -196,16 +205,17 @@ export const ROOMS: RoomDef[] = [
     art: 'elementals',
     scene: 'scene-ash-king',
     feature: 'dragonlair',
-    torchLight: 0xff4a10,
+    torchLight: 0xff7a38,
     torchFlame: 0xff6a20,
-    floor: { h: 0.0, s: 0.15, l: 0.2 },
-    wall: { h: 0.0, s: 0.22, l: 0.17 },
+    ground: 'basalt',
+    floor: { h: 0.7, s: 0.07, l: 0.2 },
+    wall: { h: 0.75, s: 0.07, l: 0.24 },
     stone: 0x4a3634,
     fog: 0x1c1010,
-    moon: 0xff7a50,
+    moon: 0xffb090,
     moonIntensity: 1.3,
-    hemiSky: 0x8b4b3f,
-    hemiGround: 0x1a0503,
+    hemiSky: 0x7a626c,
+    hemiGround: 0x2a0c08,
     hasExit: false, // the final room: the Ash King waits here
     layout: 'lair',
     shapes: ['circle'],
@@ -218,15 +228,15 @@ export const ROOMS: RoomDef[] = [
 ];
 
 
-/** ready: in the first level, waiting for the hero to start · fight · cleared (exit open) · shop (the merchant, between levels) · transition (walking through). */
+/** ready: in the first level, waiting for the hero to start · fight · cleared (exit open) · shop (trading at the merchant's tent) · transition (walking through). */
 export type RunPhase = 'ready' | 'fight' | 'cleared' | 'shop' | 'transition';
 
 /** Top-of-screen label for where the run is. `foes`: monsters still alive in the level. */
 export function runLabel(room: number, foes: number, phase: RunPhase, bossName: string | null): string {
   const name = ROOMS[room]?.name ?? '';
-  if (phase === 'cleared') return ROOMS[room]?.hasExit ? `${name} cleared — the exit door is open ↑` : '👑 The Ash King is slain! Gather the spoils, then finish the run';
+  if (phase === 'cleared') return ROOMS[room]?.hasExit ? `${name} cleared — the exit door is open ↑` : '👑 The Ash King is slain! Gather the spoils, then step through the golden gate';
   if (phase === 'transition') return 'Onward…';
-  if (phase === 'shop') return '🛒 The merchant’s camp';
+  if (phase === 'shop') return '🛒 The merchant’s tent';
   if (phase === 'ready') return `${name} · ready when you are`;
   if (bossName) return `${name} · ${bossName}`;
   const guard = ROOMS[room]?.hasExit ? 'its guardian waits by the exit, to the north' : 'the Ash King waits to the north';

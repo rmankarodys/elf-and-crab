@@ -1,3 +1,4 @@
+import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
 import { insideArena, segmentCircleHit, type Circle, type Point } from './combat';
 import type { Spit } from './enemies';
@@ -30,8 +31,9 @@ interface Glob {
   mesh: THREE.Group;
   looks: Record<ProjectileKind, THREE.Object3D>;
   kind: ProjectileKind;
-  /** Speed × for this one. */
+  /** Speed × and damage × for this one. */
   speed: number;
+  power: number;
   dirX: number;
   dirZ: number;
   life: number;
@@ -44,6 +46,8 @@ export interface GlobImpact {
   kind: ProjectileKind;
   /** True if it hit the player (vs. a wall or pillar). */
   hitPlayer: boolean;
+  /** Damage × (a scared-stiff boss's shots are weaker). */
+  power: number;
 }
 
 /** Pooled enemy projectiles: fly flat, burst on the player, walls or pillars. */
@@ -123,8 +127,9 @@ export class Globs {
       };
       for (const l of Object.values(looks)) mesh.add(l);
       mesh.visible = false;
+      sleepHidden(mesh);
       this.group.add(mesh);
-      this.globs.push({ mesh, looks, kind: 'acid', speed: 1, dirX: 0, dirZ: 0, life: 0, active: false });
+      this.globs.push({ mesh, looks, kind: 'acid', speed: 1, power: 1, dirX: 0, dirZ: 0, life: 0, active: false });
     }
   }
 
@@ -141,6 +146,7 @@ export class Globs {
     g.dirX = spit.dirX;
     g.dirZ = spit.dirZ;
     g.speed = spit.speed ?? 1;
+    g.power = spit.power ?? 1;
     this.show(g, spit.kind);
     g.mesh.position.set(spit.x, HEIGHT, spit.z);
     g.mesh.rotation.y = Math.atan2(spit.dirX, spit.dirZ);
@@ -218,7 +224,7 @@ export class Globs {
 
       if (bestT !== Infinity || outside || g.life <= 0) {
         const t = bestT === Infinity ? 1 : bestT;
-        impacts.push({ x: p.x + (bx - p.x) * t, z: p.z + (bz - p.z) * t, kind: g.kind, hitPlayer });
+        impacts.push({ x: p.x + (bx - p.x) * t, z: p.z + (bz - p.z) * t, kind: g.kind, hitPlayer, power: g.power });
         g.active = false;
         g.mesh.visible = false;
         continue;

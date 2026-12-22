@@ -92,7 +92,7 @@ export const FAMILIARS: Record<FamiliarKind, FamiliarDef> = {
     biteCooldown: 0.9,
     radius: 0.7,
     spells: ['tongue', 'ward'],
-    blurb: 'An enchanted jade iguana. Grabs foes, guards the elf.',
+    blurb: 'An enchanted jade iguana. Grabs foes, guards the hero.',
   },
 };
 
@@ -109,15 +109,15 @@ export interface SpellDef {
 
 export const SPELLS: Record<SpellId, SpellDef> = {
   burst: { name: 'Magic Burst', icon: '✨', cooldown: 2.8, radius: 5.5, duration: 2.5, description: 'Stuns every enemy around you.' },
-  shell: { name: 'Shell Shield', icon: '🐚', cooldown: 4.4, radius: 0, duration: 0, description: 'The elf gets a bubble that blocks the next hit.' },
-  spring: { name: 'Soothing Spring', icon: '♨️', cooldown: 4, radius: 3, duration: 6, description: 'A warm pool: enemies in it slow down, the elf heals a heart in it.' },
+  shell: { name: 'Shell Shield', icon: '🐚', cooldown: 4.4, radius: 0, duration: 0, description: 'The hero gets a bubble that blocks the next hit.' },
+  spring: { name: 'Soothing Spring', icon: '♨️', cooldown: 4, radius: 3, duration: 6, description: 'A warm pool: enemies in it slow down, the hero heals a heart in it.' },
   calm: { name: 'Calm Aura', icon: '🌸', cooldown: 3.2, radius: 7, duration: 5, description: 'Enemies near you stop chasing and wander off.' },
   pounce: { name: 'Pounce', icon: '🐾', cooldown: 2, radius: 0, duration: 0.35, description: 'Leap the way you are heading, hitting every enemy on the way.' },
-  bubble: { name: 'Bubble Shield', icon: '🫧', cooldown: 5.6, radius: 0, duration: 0, description: 'The elf gets a bubble that blocks the next 2 hits.' },
+  bubble: { name: 'Bubble Shield', icon: '🫧', cooldown: 5.6, radius: 0, duration: 0, description: 'The hero gets a bubble that blocks the next 2 hits.' },
   jet: { name: 'Water Jet', icon: '💦', cooldown: 3.2, radius: 0, duration: 3, description: 'A blast of water ahead knocks enemies back and slows them.' },
   tongue: { name: 'Tongue Lash', icon: '👅', cooldown: 3.6, radius: 9, duration: 1.5, description: 'Yanks the nearest enemy to you and stuns it; bosses just flinch.' },
-  ward: { name: 'Jade Ward', icon: '💚', cooldown: 5.6, radius: 4, duration: 5, description: 'A jade circle around the elf: heals, and slows enemies in it.' },
-  howl: { name: 'War Howl', icon: '🌕', cooldown: 5.6, radius: 8, duration: 3, description: 'Enemies around you panic and flee; the elf gets Rapid fire for a while.' },
+  ward: { name: 'Jade Ward', icon: '💚', cooldown: 5.6, radius: 4, duration: 5, description: 'A jade circle around the hero: heals, and slows enemies in it.' },
+  howl: { name: 'War Howl', icon: '🌕', cooldown: 5.6, radius: 8, duration: 3, description: 'Enemies around you panic and flee; the hero gets Haste for a while.' },
 };
 
 /** Soothing Spring: enemies inside move at this fraction of their speed (60% slower). */
@@ -126,7 +126,7 @@ export const POUNCE_RANGE = 10;
 export const POUNCE_DAMAGE = 25;
 /** How close (beyond body radii) an enemy must be to the pounce path to get hit. */
 export const POUNCE_WIDTH = 0.8;
-/** War Howl: the elf's Rapid fire lasts this long; bosses (who don't panic) flinch this long. */
+/** War Howl: the elf's Haste lasts this long; bosses (who don't panic) flinch this long. */
 export const HOWL_RAPID_SECONDS = 5;
 export const HOWL_BOSS_FLINCH = 1.2;
 /** Bubble Shield: hits the elf's bubble absorbs. */

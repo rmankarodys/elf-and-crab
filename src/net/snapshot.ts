@@ -14,7 +14,10 @@ export type GameState = 'ready' | 'playing' | 'paused' | 'over' | 'won';
 export { ENEMY_KIND_LIST as SLIME_KIND_CODES } from '../game/enemyKinds';
 export const POWER_CODES = ['multishot', 'rapid', 'pierce', 'shield', 'heart', 'swift'] as const;
 /** Pickup codes on the wire: the power-ups (0–4), then loot. Append only. */
-export const PICKUP_CODES = [...POWER_CODES, 'gold', 'book', 'item_common', 'item_rare', 'item_epic', 'potion_health', 'potion_mana'] as const;
+export const PICKUP_CODES = [...POWER_CODES, 'gold', 'book', 'item_common', 'item_rare', 'item_epic', 'potion_health', 'potion_mana', 'scroll_fireEnchant', 'scroll_iceEnchant', 'scroll_electricEnchant', 'scroll_fireball', 'scroll_meteor', 'scroll_tidalWave', 'scroll_storm', 'scroll_haste', 'scroll_overcharge', 'scroll_thunderbolt'] as const; // append only
+
+/** Words shown over someone's head (index = wire code: append only). */
+export const WORDS = ['Headshot!', 'Dodged!', 'Blocked!'] as const;
 
 /** Any enemy: see EnemyTuple in game/enemies.ts. */
 export type SlimeTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number];
@@ -44,8 +47,12 @@ export interface HeroState {
   d: number;
   /** Visible (0 while blinking after a hit). */
   v: number;
-  /** Invisible (Wind Walk): 1. */
-  i?: number;
+  /** Height off the ground (a leap). */
+  y?: number;
+  /** The glow of a skill's effect (a colour). */
+  u?: number;
+  /** The weapon's enchantment s, as bits (bit i: ENCHANT_KEYS[i]). */
+  en?: number;
   /** Inside the iguana's Jade Ward: 1. */
   w?: number;
 }
@@ -79,9 +86,12 @@ export type GameEvent =
   /** fam: the familiar grabbed it (at x, z); the elf's own burst comes as a second event. */
   | { e: 'pickup'; p: number; x: number; z: number; fam?: number }
   | { e: 'hurt' }
-  /** A damage number: k 0 hit, 1 heavy hit, 2 the elf hurt. */
+  /** A damage number (k: NUMBER_CODES). */
   | { e: 'num'; x: number; y: number; z: number; n: number; k: number }
   | { e: 'shield'; x: number; z: number }
+  /** The hero's skill animation (k: MOVES), and a word over someone's head (w: WORDS). */
+  | { e: 'move'; k: number }
+  | { e: 'word'; w: number; x: number; y: number; z: number }
   | { e: 'banner'; text: string }
   | { e: 'slam'; x: number; z: number; r: number }
   /** A coloured ring (an orc shaman healing its friends). */
@@ -89,7 +99,7 @@ export type GameEvent =
   | { e: 'door' }
   /** A coloured burst of sparks (an elf spell). */
   | { e: 'burst'; x: number; z: number; c: number; n: number }
-  /** Loot picked up: k 0 gold (n coins), 1 a spell book (t: what it taught), 2 gear or a potion (t: what). */
+  /** Loot picked up: k 0 gold (n coins), 1 a spell scroll or book (t: what it taught), 2 gear or a potion (t: what). */
   | { e: 'loot'; k: number; x: number; z: number; n: number; t?: string }
   /** Sarcophagus prop `i` burst open (the dead rise). */
   | { e: 'ambush'; i: number; x: number; z: number }
@@ -97,6 +107,18 @@ export type GameEvent =
   | { e: 'note'; t: string }
   /** Chest `i` (in the level's list) was opened. */
   | { e: 'chest'; i: number }
+  /** Lightning leaps from one foe to another. */
+  | { e: 'zap'; x: number; z: number; x2: number; z2: number }
+  /** A meteor comes down on (x, z), radius r, in t seconds. */
+  | { e: 'meteor'; x: number; z: number; r: number; t: number }
+  /** The hero's wave: from (x, z) towards h, w wide, l long (i: ice water). */
+  | { e: 'wave'; x: number; z: number; h: number; w: number; l: number; i?: 1 }
+  /** A storm around the hero, radius r, for t seconds (i: hail). */
+  | { e: 'storm'; r: number; t: number; i?: 1 }
+  /** Lightning from the sky on (x, z) (b: a huge bolt). */
+  | { e: 'strike'; x: number; z: number; b?: 1 }
+  /** Someone of radius r frozen at (x, z) for t seconds. */
+  | { e: 'freeze'; x: number; z: number; r: number; t: number }
   /** A Rune Seal answer: right (1) or wrong (0); done 1 when the seal breaks. */
   | { e: 'riddle'; ok: number; done?: number }
   /** Team play (teamplay.ts): a combo (n: the chain), a shout-out, a ping (k: PING_KINDS), the familiar's ultimate (k: FAMILIAR_KINDS), its highlights card. */
@@ -146,7 +168,8 @@ export interface Snapshot {
   /** Q02 The Knight Who Would Not Rest: [state (KNIGHT_STATES), runes broken, blade taken 0..1]. */
   knight?: number[];
   /** The current boss or mini-boss, while it lives. */
-  boss: { hp: number; max: number; name: string } | null;
+  /** `r`: what it resists, ready to show. */
+  boss: { hp: number; max: number; name: string; r?: string } | null;
   /** Warning rings for attacks about to land. */
   tels: TelegraphTuple[];
   wave: number;
@@ -173,16 +196,17 @@ export interface Snapshot {
   camp?: number[];
   /** A word from the merchant over the wares (quests). */
   note?: string;
-  /** The party's experience and the hero's skill tree ranks (Leveling.encode). */
+  /** The party's experience and the hero's skill levels (Leveling.encode). */
   lv?: number[];
-  /** Skill-tree effects: Tumble's decoy [x, z, secondsLeft], and the foe under Hunter's Mark (id). */
-  decoy?: number[];
-  mark?: number;
-  /** Allies beside the hero (the treant, Sir Aldric): [kind (ALLY_KINDS), x, z, yaw, speed, mode, grow] each. */
+  /** Allies beside the hero (Sir Aldric): [kind (ALLY_KINDS), x, z, yaw, speed, mode, grow] each. */
   allies?: number[][];
   /** The party's gear and bag (sent when it changes). */
   inv?: InvState;
-  /** The merchant's wares (while at the merchant's camp). */
+  /** Where the merchant's tent stands, once he's come. */
+  mt?: [number, number];
+  /** Where the god of magic's statue stands, once it has risen. */
+  sh?: [number, number];
+  /** The merchant's wares (while the hero trades). */
   shop?: StockEntry[];
   /** [power, secondsLeft] */
   powers: [number, number][];
@@ -245,6 +269,7 @@ export function interpolate(a: Snapshot, b: Snapshot, t: number): Snapshot {
     f: lerpAngle(a.hero.f, b.hero.f, k),
     m: lerpAngle(a.hero.m, b.hero.m, k),
     s: lerp(a.hero.s, b.hero.s, k),
+    ...(a.hero.y || b.hero.y ? { y: lerp(a.hero.y ?? 0, b.hero.y ?? 0, k) } : {}),
   };
   if (Math.hypot(a.hero.x - b.hero.x, a.hero.z - b.hero.z) > TELEPORT) {
     hero.x = b.hero.x;

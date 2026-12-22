@@ -1,3 +1,4 @@
+import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
 import { clampToArena, pushOutOfCircles, walkMap, type Circle } from './combat';
 import { BEASTS, Beast } from './beasts';
@@ -29,6 +30,8 @@ export interface Spit {
   kind: ProjectileKind;
   /** Flies this many times its kind's usual speed (bosses' shots are quicker). */
   speed?: number;
+  /** Hits this many times as hard (a weakened foe's). */
+  power?: number;
 }
 
 /** An area attack landing this step (a slam, a lunge, a swipe, a bomb): the hero is hit if within `r` of (x, z). */
@@ -98,6 +101,8 @@ export interface Enemy {
   hurt(amount: number, dirX: number, dirZ: number): boolean;
   stun(seconds: number): void;
   calm(seconds: number): void;
+  /** Runs from the hero, harmless, for `seconds` (bosses don't). */
+  scare(seconds: number): void;
   /** Pushed about `metres` along (dirX, dirZ) — less for heavy foes. */
   shove(dirX: number, dirZ: number, metres: number): void;
   /** Slowed to `factor` of its speed for `seconds` (drenched). */
@@ -230,6 +235,7 @@ export class Enemies {
     for (const s of this.all) this.group.remove(s.group);
     this.all.length = 0;
     this.brains.clear();
+    this.weakened.clear();
     this.field = null;
     this.fieldTile = -1;
   }
@@ -238,8 +244,7 @@ export class Enemies {
   cull(focus: { x: number; z: number }, range: number): void {
     for (const s of this.all) {
       const near = Math.abs(s.x - focus.x) < range && Math.abs(s.z - focus.z) < range;
-      s.group.visible = near;
-      s.group.matrixWorldAutoUpdate = near; // far monsters' many parts aren't recalculated every frame
+      s.group.visible = near; // (hidden ones' many parts aren't worked out every frame: sleepHidden)
     }
   }
 
@@ -297,9 +302,22 @@ export class Enemies {
     return hit;
   }
 
+  /** Foes hitting weaker for a while (a roar in a boss's face). */
+  private readonly weakened = new Map<Enemy, { t: number; by: number }>();
+
+  weaken(s: Enemy, by: number, seconds: number): void {
+    this.weakened.set(s, { t: seconds, by });
+  }
+
+  /** How hard `s` hits now, as a share of its usual. */
+  power(s: Enemy): number {
+    return 1 - (this.weakened.get(s)?.by ?? 0);
+  }
+
   private add<T extends Enemy>(e: T, pack: number, asleep: boolean): T {
     this.all.push(e);
     this.group.add(e.group);
+    sleepHidden(e.group);
     this.brains.set(e, { pack, asleep, home: { x: e.x, z: e.z }, stroll: null, rest: Math.random() * 3, sees: false, waypoint: null });
     return e;
   }
@@ -365,6 +383,7 @@ export class Enemies {
       this.field = map.distanceField(target.x, target.z, this.field ?? undefined);
       this.fieldTile = tile;
     }
+    for (const [s, w] of this.weakened) if ((w.t -= dt) <= 0) this.weakened.delete(s);
     const spits: Spit[] = [];
     const strikes: Strike[] = [];
     for (const s of [...this.all]) {
@@ -392,8 +411,9 @@ export class Enemies {
         const len = Math.hypot(dx, dz) || 1;
         goal = this.far.set(s.x + (dx / len) * 300, 0, s.z + (dz / len) * 300);
       }
-      spits.push(...s.update(dt, goal, this.all, obstacles));
-      if (s.strike) strikes.push(s.strike);
+      const power = this.power(s);
+      for (const spit of s.update(dt, goal, this.all, obstacles)) spits.push(power < 1 ? { ...spit, power } : spit);
+      if (s.strike) strikes.push(power < 1 ? { ...s.strike, damage: s.strike.damage * power } : s.strike);
       if (s.summon) {
         this.summon(s.summon.kind, s.x, s.z, s.summon.count, obstacles, b.pack);
         s.summon = null;

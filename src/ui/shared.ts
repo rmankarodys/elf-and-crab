@@ -166,11 +166,11 @@ export class BossBar {
   private readonly name: HTMLElement;
 
   /** Shows the bar at hp/max with the boss's name, or hides it (null). */
-  set(boss: { hp: number; max: number; name: string } | null): void {
+  set(boss: { hp: number; max: number; name: string; r?: string } | null): void {
     this.el.hidden = !boss;
     if (!boss) return;
     this.fill.style.width = `${Math.max(0, (boss.hp / boss.max) * 100)}%`;
-    const label = `${boss.name.includes('Bear') ? '🐻' : '👑'} ${boss.name}`;
+    const label = `${boss.name.includes('Bear') ? '🐻' : '👑'} ${boss.name}${boss.r ? `  —  🛡 ${boss.r}` : ''}`;
     if (this.name.textContent !== label) this.name.textContent = label;
   }
 }

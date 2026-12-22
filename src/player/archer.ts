@@ -1,0 +1,920 @@
+import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { inkMaterial, paintMaterial } from './toon';
+
+/**
+ * The Elf Archer's look, cut in code after the concept art and hung on the delivered model's joints
+ * (public/models/heroes/elf.glb supplies the skeleton and the clips), and her bow shot.
+ */
+
+// Cut each piece in the rest coordinates of its joint, in millimetres.
+// Sections run bottom to top; the last entry raises the outer corners of a hem.
+type Section = [y: number, rx: number, rz: number, z?: number, x?: number, flare?: number];
+type Point = [number, number, number];
+const pine = 0x26593b,
+  leaf = 0x357449,
+  forest = 0x193f2c,
+  cream = 0xffedcb,
+  hide = 0x70421f,
+  dark = 0x40251b,
+  skin = 0xffd6a4,
+  hose = 0x474d29,
+  silver = 0xd9d4bd;
+
+function tailor(parent: T.Object3D, fill: T.Material, ink: T.Material) {
+  const cloth: T.BufferGeometry[] = [],
+    outlines: T.BufferGeometry[] = [];
+  function add(g: T.BufferGeometry, color: number, line: number) {
+    g.computeVertexNormals();
+    const p = g.getAttribute('position'),
+      n = g.getAttribute('normal');
+    const c = new T.Color(color),
+      light = new T.Vector3(-0.36, 0.66, 0.68),
+      rgb = [];
+    for (let i = 0; i < p.count; i++) {
+      const k = light.dot(new T.Vector3().fromBufferAttribute(n, i));
+      const b = k < -0.45 ? 0.78 : k < -0.05 ? 0.88 : k > 0.68 ? 1.08 : 1;
+      rgb.push(c.r * b, c.g * b, c.b * b);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
+    cloth.push(g);
+    if (line) {
+      const edge = g.clone(),
+        v = edge.getAttribute('position');
+      for (let i = 0; i < p.count; i++) {
+        v.setXYZ(i, p.getX(i) + line * n.getX(i), p.getY(i) + line * n.getY(i), p.getZ(i) + line * n.getZ(i));
+      }
+      outlines.push(edge);
+    }
+  }
+  function shape(color: number, rows: Section[], line = 4, segments = 12) {
+    const xyz: number[] = [],
+      idx: number[] = [];
+    rows.forEach(([y, w, d, z = 0, x = 0, flare = 0], i) => {
+      for (let j = 0; j < segments; j++) {
+        const t = (j * Math.PI * 2) / segments,
+          s = Math.sin(t);
+        xyz.push(x + w * s, y + flare * Math.abs(s), z + d * Math.cos(t));
+        if (i) {
+          const a = (i - 1) * segments + j,
+            b = (i - 1) * segments + ((j + 1) % segments);
+          idx.push(a, b, b + segments, a, b + segments, a + segments);
+        }
+      }
+    });
+    const top = (rows.length - 1) * segments;
+    for (let j = 1; j < segments - 1; j++) idx.push(0, j + 1, j, top, top + j, top + j + 1);
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(xyz, 3));
+    g.setIndex(idx);
+    add(g, color, line);
+  }
+  // Tailored panels with a front and a lining, including concave cape points.
+  function panel(color: number, points: Point[], depth = 9, line = 3) {
+    const path = points.map(([x, y]) => new T.Vector2(x, y));
+    if (T.ShapeUtils.isClockWise(path)) {
+      points.reverse();
+      path.reverse();
+    }
+    const N = points.length,
+      idx: number[] = [],
+      xyz: number[] = [];
+    for (const dz of [0, -depth]) for (const [x, y, z] of points) xyz.push(x, y, z + dz);
+    for (const [a, b, c] of T.ShapeUtils.triangulateShape(path, [])) idx.push(a, b, c, a + N, c + N, b + N);
+    for (let a = 0; a < N; a++) {
+      const b = (a + 1) % N;
+      idx.push(a, a + N, b + N, a, b + N, b);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(xyz, 3));
+    g.setIndex(idx);
+    add(g, color, line);
+  }
+  function seam(points: Point[], width = 3, color = 0x211a17) {
+    const path = new T.CurvePath<T.Vector3>();
+    for (let i = 1; i < points.length; i++)
+      path.add(new T.LineCurve3(new T.Vector3(...points[i - 1]), new T.Vector3(...points[i])));
+    const g = new T.TubeGeometry(path, Math.max(4, points.length * 4), width, 5, false);
+    g.deleteAttribute('uv');
+    add(g, color, 0);
+  }
+  function finish(name: string) {
+    const mesh = new T.Mesh(mergeGeometries(cloth), fill);
+    mesh.scale.setScalar(0.001);
+    mesh.name = name;
+    mesh.castShadow = true;
+    if (outlines.length) {
+      const edge = new T.Mesh(mergeGeometries(outlines), ink);
+      edge.userData.outline = true;
+      mesh.add(edge);
+    }
+    parent.add(mesh);
+    return mesh;
+  }
+  return { shape, panel, seam, finish };
+}
+
+/** The cloak's cut: rows from the collar down, each a height and a half-width; the hem ends in points. */
+const CLOAK_ROWS: [y: number, w: number][] = [
+  [28, 190],
+  [-120, 232],
+  [-280, 278],
+  [-440, 322],
+  [-600, 362],
+  [-750, 398],
+  [-890, 430],
+];
+/** How much further each column of the hem hangs (long and short points, uneven as in the art). */
+const HEM = [230, 20, 170, -20, 200, -30, 120, 10, 210];
+
+export interface CloakLook {
+  outside: number;
+  fold: number;
+  lining: number;
+  border: number;
+  /** How much further each column hangs (mm); an odd number of them. */
+  hem: readonly number[];
+  /** Against the Elf's. */
+  width: number;
+  length?: number;
+  /** Lies this far (mm) further out: over another layer. */
+  lift?: number;
+}
+const FOREST: CloakLook = { outside: 0x2d7049, fold: 0x21573a, lining: 0x1a4630, border: 0x3c8456, hem: HEM, width: 1.16 };
+
+/**
+ * The cloak: a sheet of cloth in the cape joint's space (millimetres), with soft folds, a lining and
+ * a lighter border. The joint swings the whole of it; the returned function bends the cloth itself:
+ * `move` 0..1 is how fast she's going.
+ */
+export function makeCloak(parent: T.Object3D, fill: T.Material, ink: T.Material, look: CloakLook = FOREST): (time: number, move: number) => void {
+  const cols = look.hem.length;
+  const rows = CLOAK_ROWS.length;
+  const rest: number[] = [];
+  const colors: number[] = [];
+  const down: number[] = []; // 0 at the collar → 1 at the hem
+  const across: number[] = []; // -1..1
+  const outside = new T.Color(look.outside);
+  const fold = new T.Color(look.fold);
+  const lining = new T.Color(look.lining);
+  const border = new T.Color(look.border);
+  const index: number[] = [];
+  for (const side of [0, 1]) {
+    CLOAK_ROWS.forEach(([y, w], r) => {
+      const t = (r / (rows - 1)) * (look.length ?? 1);
+      for (let c = 0; c < cols; c++) {
+        const u = (c / (cols - 1)) * 2 - 1;
+        const hang = r === rows - 1 ? look.hem[c] : 0;
+        // Wraps round the shoulders at the top; folds deepen toward the hem.
+        const pleat = (c % 2 ? 1 : -1) * 26 * t;
+        rest.push(w * u * look.width, (y > 0 ? y : y * (look.length ?? 1)) - hang, 29 - (look.lift ?? 0) - 300 * t - 45 * (1 - u * u) + pleat - (side ? 0 : 16));
+        const color = side ? lining : r === rows - 1 ? border : c % 2 ? fold : outside;
+        colors.push(color.r, color.g, color.b);
+        down.push(t);
+        across.push(u);
+      }
+    });
+    const base = side * rows * cols;
+    for (let r = 1; r < rows; r++)
+      for (let c = 1; c < cols; c++) {
+        const d = base + r * cols + c;
+        const [a, b, e] = [d - cols - 1, d - cols, d - 1];
+        // The outside (away from her back) faces -Z, the lining +Z.
+        if (side) index.push(a, e, d, a, d, b);
+        else index.push(a, d, e, a, b, d);
+      }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(rest, 3));
+  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  const cloth = new T.Mesh(geometry, fill);
+  cloth.name = 'Cloak';
+  cloth.scale.setScalar(0.001);
+  cloth.castShadow = true;
+  cloth.frustumCulled = false; // it moves
+  const edge = new T.Mesh(geometry, ink);
+  edge.userData.outline = true;
+  edge.frustumCulled = false;
+  cloth.add(edge);
+  parent.add(cloth);
+  const position = geometry.getAttribute('position');
+  return (time, move) => {
+    for (let i = 0; i < position.count; i++) {
+      const t = down[i];
+      const u = across[i];
+      // Ripples run down the cloth, quicker and bigger at a run; its own weight curves it down
+      // again when the joint swings it out behind (toward +Z in its own space).
+      const wave = Math.sin(time * (1.8 + 0.2 * u) - t * 3 + u * 1.3) * 14 * (1 - move) + Math.sin(time * 11 - t * 5 + u * 1.9) * 58 * move;
+      const flap = Math.sin(time * 7.3 - t * 3.4 + u * 2.6) * 34 * move * Math.abs(u);
+      const droop = 430 * move * t * t;
+      position.setXYZ(i, rest[i * 3] * (1 + 0.05 * move * Math.sin(time * 5.1) * t), rest[i * 3 + 1] + droop * 0.22, rest[i * 3 + 2] + (wave + flap) * t + droop);
+    }
+    position.needsUpdate = true;
+    geometry.computeVertexNormals();
+  };
+}
+
+/** Dresses the model; returns the cloak's movement, to call every frame. */
+export function dressArcher(model: T.Object3D): (time: number, move: number) => void {
+  const bone = (name: string) => model.getObjectByName(name)!;
+  // One set of materials per hero, so fading one (Wind Walk) leaves any other alone.
+  const fill = paintMaterial();
+  const ink = inkMaterial();
+  // The delivered model's own parts come off; its joints (the animation targets) stay.
+  const old: T.Object3D[] = [];
+  model.traverse((o) => {
+    if (o instanceof T.Mesh) old.push(o);
+  });
+  for (const o of old) o.removeFromParent();
+  const neck = tailor(bone('neck'), fill, ink);
+  neck.shape(skin, [
+    [-98, 104, 84, 2],
+    [-34, 82, 70],
+    [10, 58, 55],
+    [121, 62, 62, 7],
+  ]);
+  neck.finish('Neck');
+  const vest = tailor(bone('chest'), fill, ink);
+  vest.shape(pine, [
+    [-221, 151, 118],
+    [-105, 172, 126],
+    [59, 231, 148],
+    [154, 249, 129],
+    [205, 172, 98],
+    [214, 96, 70, -10],
+  ]);
+  vest.panel(
+    cream,
+    [
+      [-110, 197, 118],
+      [0, -19, 163],
+      [110, 197, 118],
+      [0, 213, 108],
+    ],
+    13,
+  );
+  vest.panel(
+    skin,
+    [
+      [-66, 207, 126],
+      [0, 76, 174],
+      [66, 207, 126],
+    ],
+    14,
+    0,
+  );
+  for (const s of [-1, 1]) {
+    vest.panel(
+      leaf,
+      [
+        [s * 80, 237, 97],
+        [s * 166, 210, 100],
+        [s * 111, 151, 145],
+        [s * 145, 140, 135],
+        [s * 7, -8, 165],
+      ],
+      15,
+    );
+    vest.panel(
+      forest,
+      [
+        [s * 74, 224, 104],
+        [s * 88, 296, 22],
+        [s * 118, 300, -40],
+        [s * 226, 226, 10],
+        [s * 206, 168, 88],
+        [s * 118, 158, 142],
+      ],
+      24,
+    );
+  }
+  // Diagonal leather baldric, with a silver buckle.
+  vest.panel(
+    dark,
+    [
+      [-228, 182, 112],
+      [-181, 217, 131],
+      [20, 55, 183],
+      [185, -146, 94],
+      [156, -189, 113],
+      [-34, 6, 182],
+    ],
+    18,
+  );
+  vest.panel(
+    0x75472e,
+    [
+      [-224, 186, 118],
+      [-183, 215, 138],
+      [14, 52, 189],
+      [181, -147, 104],
+      [156, -181, 120],
+      [-32, 14, 187],
+    ],
+    15,
+  );
+  vest.panel(
+    silver,
+    [
+      [-55, 29, 198],
+      [-6, 78, 197],
+      [44, 28, 199],
+      [-6, -20, 199],
+    ],
+    9,
+  );
+  vest.panel(
+    dark,
+    [
+      [-37, 29, 205],
+      [-6, 61, 205],
+      [26, 29, 205],
+      [-6, -3, 205],
+    ],
+    6,
+    1,
+  );
+  vest.seam(
+    [
+      [-221, 184, 125],
+      [-36, 15, 190],
+      [154, -179, 123],
+    ],
+    4,
+  );
+  vest.seam(
+    [
+      [-182, 216, 143],
+      [15, 52, 192],
+      [182, -145, 109],
+    ],
+    4,
+  );
+  for (const s of [-1, 1]) {
+    vest.seam(
+      [
+        [s * 68, 207, 132],
+        [0, 76, 178],
+      ],
+      3,
+    );
+    vest.seam(
+      [
+        [s * 84, 214, 114],
+        [s * 150, 240, 48],
+        [s * 214, 206, 56],
+      ],
+      3,
+    );
+  }
+  vest.finish('Hunter vest');
+  const waist = tailor(bone('spine'), fill, ink);
+  waist.shape(pine, [
+    [-162, 187, 141],
+    [-68, 149, 113],
+    [61, 157, 121],
+    [142, 170, 119],
+  ]);
+  waist.finish('Waist');
+  const belt = tailor(bone('pelvis'), fill, ink);
+  belt.shape(hose, [
+    [-93, 189, 119],
+    [14, 189, 126],
+    [79, 154, 118],
+  ]);
+  belt.shape(hide, [
+    [36, 196, 155],
+    [97, 180, 145],
+  ]);
+  belt.panel(
+    silver,
+    [
+      [-51, 23, 163],
+      [51, 23, 163],
+      [51, 109, 158],
+      [-51, 109, 158],
+    ],
+    16,
+    4,
+  );
+  belt.panel(
+    dark,
+    [
+      [-34, 37, 169],
+      [34, 37, 169],
+      [34, 94, 166],
+      [-34, 94, 166],
+    ],
+    9,
+    2,
+  );
+  belt.seam([
+    [-178, 96, 52],
+    [-125, 96, 111],
+    [0, 96, 148],
+    [125, 96, 111],
+    [178, 96, 52],
+  ]);
+  belt.seam([
+    [-191, 36, 48],
+    [-127, 36, 122],
+    [0, 36, 159],
+    [127, 36, 122],
+    [191, 36, 48],
+  ]);
+  belt.finish('Belt');
+  const skirt = tailor(bone('skirtF'), fill, ink);
+  skirt.panel(
+    cream,
+    [
+      [-176, 23, 34],
+      [176, 23, 34],
+      [245, -194, 58],
+      [0, -253, 98],
+      [-245, -194, 58],
+    ],
+    18,
+  );
+  for (const s of [-1, 1]) {
+    skirt.panel(
+      pine,
+      [
+        [s * 6, 24, 57],
+        [s * 170, 19, 45],
+        [s * 227, -150, 84],
+        [s * 74, -330, 122],
+      ],
+      18,
+      5,
+    );
+    skirt.seam(
+      [
+        [s * 6, 19, 61],
+        [s * 74, -330, 125],
+        [s * 227, -150, 86],
+        [s * 170, 19, 47],
+      ],
+      4,
+    );
+    const flap = tailor(bone(s < 0 ? 'skirtR' : 'skirtL'), fill, ink);
+    flap.shape(
+      pine,
+      [
+        [-175, 34, 109, -5, 63 * s, 18],
+        [33, 29, 90, 0, -13 * s],
+      ],
+      3,
+      8,
+    );
+    flap.finish('Split side hem');
+  }
+  skirt.finish('Doublet tails');
+  const cloak = makeCloak(bone('cape'), fill, ink);
+  const quiver = tailor(bone('chest'), fill, ink);
+  quiver.shape(
+    dark,
+    [
+      [-203, 64, 60, -290, 26],
+      [197, 86, 76, -268, -261],
+    ],
+    4,
+    9,
+  );
+  quiver.shape(
+    hide,
+    [
+      [150, 91, 81, -270, -230],
+      [200, 92, 83, -268, -267],
+    ],
+    5,
+    9,
+  );
+  for (let i = -1; i <= 1; i++) {
+    const x = -267 + i * 48,
+      tip = x - 98 + i * 17,
+      h = 429 - Math.abs(i) * 28;
+    quiver.shape(
+      0x9b6737,
+      [
+        [182, 9, 8, -260, x],
+        [h, 8, 8, -266, tip],
+      ],
+      2,
+      6,
+    );
+    quiver.panel(
+      cream,
+      [
+        [tip, h + 17, -254],
+        [tip + 39, h - 24, -254],
+        [tip + 66, h - 84, -254],
+        [tip + 14, h - 62, -254],
+      ],
+      13,
+      3,
+    );
+  }
+  quiver.finish('quiver_studio');
+  for (const s of [-1, 1]) {
+    const side = s < 0 ? 'R' : 'L';
+    const sleeve = tailor(bone('sh' + side), fill, ink);
+    sleeve.shape(cream, [
+      [-318, 54, 57, -29, 70 * s],
+      [-276, 92, 90, -29, 67 * s],
+      [-228, 86, 82, -22, 55 * s],
+      [-102, 82, 84, -12, 31 * s],
+      [-12, 90, 82],
+      [52, 41, 40],
+    ]);
+    sleeve.shape(
+      pine,
+      [
+        [-46, 104, 100, 0, 14 * s, 34],
+        [14, 104, 98, 0, 8 * s, 12],
+        [62, 74, 84, 0, -28 * s],
+        [84, 38, 54, 0, -42 * s],
+      ],
+      5,
+      12,
+    );
+    sleeve.finish('Shoulder and sleeve');
+    const arm = tailor(bone('el' + side), fill, ink);
+    const y = s < 0 ? -230 : -250,
+      z = s < 0 ? 160 : 80,
+      x = s < 0 ? 20 : 10;
+    arm.shape(cream, [
+      [-103, 52, 53, z * 0.37],
+      [-50, 80, 80, z * 0.21],
+      [14, 80, 80],
+      [55, 36, 43, -8],
+    ]);
+    arm.shape(
+      hide,
+      [
+        [y + 4, 42, 50, z, x],
+        [-98, 65, 74, z * 0.4],
+        [-48, 79, 85, z * 0.2, 0, 14],
+      ],
+      4,
+      9,
+    );
+    arm.shape(
+      dark,
+      [
+        [-83, 85, 94, z * 0.31],
+        [-48, 89, 96, z * 0.2, 0, 14],
+      ],
+      3,
+      9,
+    );
+    arm.finish('Leather bracer');
+    const hand = tailor(bone('wr' + side), fill, ink);
+    if (s < 0) {
+      hand.shape(
+        skin,
+        [
+          [-57, 44, 44],
+          [-31, 59, 52],
+          [36, 56, 49],
+          [53, 38, 36],
+        ],
+        4,
+        8,
+      );
+      for (let i = 0; i < 4; i++)
+        hand.shape(
+          skin,
+          [
+            [-53 + i * 25, 35, 19, 43, 8],
+            [-32 + i * 25, 39, 20, 43, 8],
+          ],
+          2,
+          7,
+        );
+    } else {
+      hand.shape(
+        skin,
+        [
+          [-118, 19, 20, 34, 12],
+          [-85, 29, 35, 12, 7],
+          [-24, 31, 47],
+          [17, 31, 39],
+        ],
+        4,
+        7,
+      );
+      hand.shape(
+        skin,
+        [
+          [-71, 13, 13, 55, -23],
+          [-26, 20, 22, 30, -16],
+        ],
+        3,
+        7,
+      );
+    }
+    hand.finish('Hand');
+    const leg = tailor(bone('hip' + side), fill, ink);
+    leg.shape(
+      hose,
+      [
+        [-452, 46, 53, 28, 20 * s],
+        [-388, 66, 69, 28, 19 * s],
+        [-300, 68, 71, 23, 17 * s],
+        [-103, 97, 95, 7, 4 * s],
+        [34, 86, 89],
+      ],
+      5,
+      10,
+    );
+    leg.finish('Leggings');
+    const shin = tailor(bone('knee' + side), fill, ink);
+    shin.shape(
+      hose,
+      [
+        [-162, 61, 65, -13, 4 * s],
+        [0, 66, 70],
+        [49, 40, 51],
+      ],
+      4,
+    );
+    shin.shape(
+      0x6f3f20,
+      [
+        [-434, 54, 54, -31, 10 * s],
+        [-360, 49, 55, -31, 9 * s],
+        [-190, 78, 79, -21, 7 * s],
+        [-97, 72, 72, -9],
+      ],
+      5,
+      9,
+    );
+    shin.shape(
+      0x935428,
+      [
+        [-164, 82, 86, -14, 4 * s, 51],
+        [-78, 98, 94, -7, 0, 63],
+      ],
+      5,
+      10,
+    );
+    shin.seam(
+      [
+        [-93, -20, 9],
+        [0, -79, 90],
+        [93, -20, 9],
+      ],
+      4,
+    );
+    shin.seam(
+      [
+        [-79, -117, 6],
+        [0, -163, 76],
+        [79, -117, 6],
+      ],
+      3,
+    );
+    shin.finish('V-cut boot cuff');
+    const foot = tailor(bone('ankle' + side), fill, ink);
+    foot.shape(
+      hide,
+      [
+        [-92, 73, 151, 82, 20 * s],
+        [-59, 76, 112, 50, 11 * s],
+        [-3, 54, 72, 4],
+        [51, 52, 50],
+      ],
+      5,
+      8,
+    );
+    foot.shape(
+      dark,
+      [
+        [-100, 74, 153, 82, 20 * s],
+        [-87, 76, 156, 82, 20 * s],
+      ],
+      3,
+      8,
+    );
+    foot.finish('Boot and sole');
+  }
+  return cloak;
+}
+
+const ARCHER_STANCE: Record<string, Point> = {
+    hipR: [-0.03, -0.12, -0.2],
+    hipL: [0.02, 0.12, 0.16],
+    ankleR: [0, -0.65, 0.2],
+    ankleL: [0, 0.64, -0.16],
+    shR: [-0.08, -0.05, -0.4],
+    shL: [0, 0, 0.12],
+    elR: [-0.24, 0, -0.22],
+    wrR: [1.1, -0.838, 1.09],
+    head: [0, 0.13, 0],
+    cape: [0.09, 0, -0.19],
+  };
+
+/** The Idle clip with a relaxed, uneven stance: `turns` added to its joints (a copy: loaded clips can share their data). */
+export function stance(source: T.AnimationClip, turns: Record<string, readonly [number, number, number]> = ARCHER_STANCE, drop = 0.038): T.AnimationClip {
+  const clip = source.clone();
+  for (const track of clip.tracks) {
+    const [name, property] = track.name.split('.');
+    if (property === 'position' && name === 'pelvis') {
+      for (let k = 1; k < track.values.length; k += 3) track.values[k] -= drop;
+    }
+    if (property !== 'quaternion' || !turns[name]) continue;
+    const q = new T.Quaternion().setFromEuler(new T.Euler(...turns[name]));
+    for (let k = 0; k < track.values.length; k += 4)
+      new T.Quaternion().fromArray(track.values, k).multiply(q).toArray(track.values, k);
+  }
+  return clip;
+}
+
+/** The shot (seconds): let go at 0, reach for the string, draw it, hold, lower the bow. */
+const SHOT = { snap: 0.035, reach: 0.12, drawn: 0.27, hold: 0.5, end: 0.75 } as const;
+/** Where in the delivered AttackBow clip the bow is held up, and where it starts to come down. */
+const HOLD_AT = 0.4;
+const LOWER_AT = 0.765;
+/** The curled fingertips, in the left wrist's space. */
+const FINGERS = new T.Vector3(-0.008, -0.083, 0.026);
+/** The elbow of the drawing arm hangs this far (radians) round the shoulder–wrist line. */
+const ELBOW_SWIVEL = -2.14;
+
+const smooth = T.MathUtils.smoothstep;
+
+/** How far the fingers are from full draw (0) toward the string at rest (1), `t` seconds into a shot. */
+export function reachAt(t: number): number {
+  if (t < SHOT.snap) return 0;
+  return t < SHOT.reach ? smooth(t, SHOT.snap, SHOT.reach) : 1 - smooth(t, SHOT.reach, SHOT.drawn);
+}
+
+/** How firmly the string is held in the fingers (0: straight, 1: pulled to them), `t` seconds into a shot. */
+export function gripAt(t: number): number {
+  if (t < SHOT.snap) return 1 - t / SHOT.snap;
+  if (t < SHOT.reach) return 0;
+  return 1 - smooth(t, SHOT.hold, SHOT.hold + 0.08);
+}
+
+/**
+ * The bow shot, made from the delivered AttackBow clip (which only raises the bow, holds it, and
+ * lowers it). Starts at the release — the moment the game's arrow leaves — then the hand goes to the
+ * string and draws again, so shots in a row join up. `toString` is how far the hand moves (in the
+ * model's space) from full draw to the string at rest.
+ */
+export function bowShot(source: T.AnimationClip, model: T.Object3D, toString: (hold: () => void) => T.Vector3): T.AnimationClip {
+  const N = 90;
+  const times = Float32Array.from({ length: N + 1 }, (_, i) => (i * SHOT.end) / N);
+  const joint = (name: string) => model.getObjectByName(name)!;
+  const [shoulder, elbow, wrist] = [joint('shL'), joint('elL'), joint('wrL')];
+  const samplers = source.tracks.map((track) => {
+    const [name, property] = track.name.split('.');
+    const size = track.getValueSize();
+    const quat = property === 'quaternion';
+    const at = quat
+      ? new T.QuaternionLinearInterpolant(track.times, track.values, size)
+      : new T.LinearInterpolant(track.times, track.values, size);
+    return { track, node: joint(name), property, size, at, out: new Float32Array(size * (N + 1)) };
+  });
+  const pose = (t: number) => {
+    for (const { node, property, at } of samplers) {
+      const value = at.evaluate(t * source.duration) as unknown as number[];
+      (node as unknown as Record<string, { fromArray(a: number[]): void }>)[property].fromArray(value);
+    }
+    model.updateWorldMatrix(true, true);
+    // Swing the drawing elbow out and down; the hand stays where it is.
+    const amount = 1 - smooth(t, 0.819, 0.905);
+    if (amount > 0) {
+      const s = shoulder.getWorldPosition(new T.Vector3());
+      const w = wrist.getWorldPosition(new T.Vector3());
+      const e = elbow.getWorldPosition(new T.Vector3());
+      const swivel = new T.Quaternion().setFromAxisAngle(w.clone().sub(s).normalize(), ELBOW_SWIVEL * amount);
+      placeArm(e.sub(s).applyQuaternion(swivel).add(s), w);
+    }
+  };
+  /** Turns a joint (world space) so that `from` points along `to`. */
+  const aim = (node: T.Object3D, from: T.Vector3, to: T.Vector3) => {
+    const turn = new T.Quaternion().setFromUnitVectors(from.normalize(), to.normalize());
+    const world = node.getWorldQuaternion(new T.Quaternion()).premultiply(turn);
+    node.quaternion.copy(node.parent!.getWorldQuaternion(new T.Quaternion()).invert().multiply(world));
+    node.updateWorldMatrix(false, true);
+  };
+  /** Puts the elbow and wrist at these world points, keeping the hand's own direction. */
+  const placeArm = (e: T.Vector3, w: T.Vector3) => {
+    const hand = wrist.getWorldQuaternion(new T.Quaternion());
+    const at = (o: T.Object3D) => o.getWorldPosition(new T.Vector3());
+    aim(shoulder, at(elbow).sub(at(shoulder)), e.clone().sub(at(shoulder)));
+    aim(elbow, at(wrist).sub(at(elbow)), w.clone().sub(at(elbow)));
+    wrist.quaternion.copy(elbow.getWorldQuaternion(new T.Quaternion()).invert().multiply(hand));
+    wrist.updateWorldMatrix(false, true);
+  };
+  /** Moves the hand by `by` (world), bending the elbow in the plane it's already in. */
+  const moveHand = (by: T.Vector3) => {
+    const s = shoulder.getWorldPosition(new T.Vector3());
+    const e = elbow.getWorldPosition(new T.Vector3());
+    const w = wrist.getWorldPosition(new T.Vector3());
+    const upper = s.distanceTo(e);
+    const lower = e.distanceTo(w);
+    const target = w.clone().add(by);
+    const line = target.clone().sub(s);
+    const far = T.MathUtils.clamp(line.length(), Math.abs(upper - lower) + 1e-3, upper + lower - 1e-3);
+    line.normalize();
+    const along = (upper * upper - lower * lower + far * far) / (2 * far);
+    const bend = e.clone().sub(s);
+    bend.addScaledVector(line, -bend.dot(line)).normalize();
+    const off = Math.sqrt(Math.max(0, upper * upper - along * along));
+    placeArm(s.clone().addScaledVector(line, along).addScaledVector(bend, off), s.clone().addScaledVector(line, far));
+  };
+
+  const travel = toString(() => pose(HOLD_AT));
+  times.forEach((t, i) => {
+    pose(t < SHOT.hold ? HOLD_AT : T.MathUtils.mapLinear(t, SHOT.hold, SHOT.end, LOWER_AT, 1));
+    if (t < SHOT.hold) {
+      // A little follow-through as the string goes, then forward to it and back.
+      const follow = -0.14 * Math.sin(Math.PI * Math.min(1, t / (SHOT.reach * 0.75)));
+      const k = reachAt(t) + follow;
+      if (k) moveHand(travel.clone().multiplyScalar(k));
+    }
+    for (const { node, property, size, out } of samplers)
+      (node as unknown as Record<string, { toArray(a: Float32Array, i: number): void }>)[property].toArray(out, i * size);
+  });
+  const tracks = samplers.map(({ track, out }) => {
+    const copy = track.clone();
+    copy.times = times.slice();
+    copy.values = out;
+    return copy;
+  });
+  return new T.AnimationClip(source.name, SHOT.end, tracks);
+}
+
+/** Where the fingers are now (world). */
+export function fingertips(model: T.Object3D, out = new T.Vector3()): T.Vector3 {
+  return model.getObjectByName('wrL')!.localToWorld(out.copy(FINGERS));
+}
+
+/** The arrow on the string: shown from the moment the fingers take it. Made in the string's units, along +Z. */
+function nockedArrow(length: number): T.Mesh {
+  const parts: T.BufferGeometry[] = [];
+  const add = (g: T.BufferGeometry, color: number) => {
+    const c = new T.Color(color);
+    const n = g.getAttribute('position').count;
+    g.deleteAttribute('uv');
+    g.setAttribute('color', new T.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
+    parts.push(g);
+  };
+  const r = length * 0.014;
+  add(new T.CylinderGeometry(r, r, length, 5).rotateX(Math.PI / 2).translate(0, 0, length / 2), 0x9b6737);
+  add(new T.ConeGeometry(r * 3, length * 0.1, 4).rotateX(Math.PI / 2).translate(0, 0, length * 1.04), silver);
+  for (const turn of [0, Math.PI / 2]) add(new T.BoxGeometry(r * 7, r * 0.6, length * 0.16).rotateZ(turn).translate(0, 0, length * 0.12), cream);
+  const arrow = new T.Mesh(mergeGeometries(parts), paintMaterial());
+  arrow.name = 'nocked';
+  arrow.visible = false;
+  return arrow;
+}
+
+/**
+ * Lets the fingers pull the bow's string. The string is a tube with three rings: only the middle
+ * one moves, so both ends stay on the bow's tips. Returns a function to call every frame with the
+ * time into the shot (null: no shot).
+ */
+export function bindBowstring(string: T.Mesh, model: T.Object3D): (t: number | null) => void {
+  const position = string.geometry.getAttribute('position');
+  const rest = stringRest(string);
+  const ring: { index: number; offset: T.Vector3 }[] = [];
+  for (let i = 0; i < position.count; i++) {
+    const offset = new T.Vector3().fromBufferAttribute(position, i).sub(rest);
+    if (Math.abs(offset.y) < 0.001) ring.push({ index: i, offset });
+  }
+  string.getObjectByName('nocked')?.removeFromParent();
+  const arrow = nockedArrow(1.55);
+  string.add(arrow);
+  const target = new T.Vector3();
+  // The bow's grip is the origin of the weapon, which the string mesh is offset from.
+  const grip = string.position.clone().negate();
+  let bent = false;
+  return (t) => {
+    const grab = t === null ? 0 : gripAt(t);
+    if (!grab && !bent) return;
+    target.copy(rest);
+    if (grab) target.lerp(string.worldToLocal(fingertips(model)), grab);
+    for (const { index, offset } of ring) position.setXYZ(index, target.x + offset.x, target.y + offset.y, target.z + offset.z);
+    position.needsUpdate = true;
+    bent = grab > 0;
+    arrow.visible = grab > 0 && t! >= SHOT.reach;
+    if (arrow.visible) {
+      arrow.position.copy(target);
+      arrow.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), grip.clone().sub(target).normalize());
+    }
+  };
+}
+
+/** The middle of the string when nobody's pulling it (its own space). */
+export function stringRest(string: T.Mesh): T.Vector3 {
+  if (!string.userData.rest) {
+    string.geometry.computeBoundingBox();
+    string.userData.rest = string.geometry.boundingBox!.getCenter(new T.Vector3());
+    string.frustumCulled = false; // it's bent after its bounds are measured
+  }
+  return (string.userData.rest as T.Vector3).clone();
+}

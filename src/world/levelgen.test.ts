@@ -54,6 +54,20 @@ describe('level generator', () => {
     });
   }
 
+  it('always sets the orcs’ throne in the hall, facing the gate, with its pillars and a clear exit', () => {
+    const room = ROOMS.find((r) => r.feature === 'throne')!;
+    for (const seed of SEEDS) {
+      const l = generateLevel(room, seed);
+      const hall = l.halls.find((h) => h.kind === 'boss')!;
+      const inside = l.props.filter((p) => Math.abs(p.x - hall.x) < hall.r && Math.abs(p.z - hall.z) < hall.r);
+      const throne = inside.filter((p) => p.kind === 'throne');
+      expect(throne).toHaveLength(1);
+      expect(l.map.floorAt(throne[0].x, throne[0].z - 5)).toBe(false); // solid wall behind it
+      expect(inside.filter((p) => p.kind === 'pillar').length).toBeGreaterThanOrEqual(6);
+      for (const p of l.props) expect(Math.hypot(p.x - l.exit!.x, p.z - l.exit!.z)).toBeGreaterThan(p.r + 3);
+    }
+  });
+
   it('gives every level (but the lair) named landmarks spread from south to north', () => {
     for (const room of ROOMS) {
       if (room.layout === 'lair') continue;

@@ -1,19 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { FISTS, HEROES, HERO_CLASSES, WEAPON_ATTACKS, inSwing } from './heroes';
+import { FISTS, HEROES, HERO_CLASSES, RACES, WEAPON_ATTACKS, inSwing } from './heroes';
 import { WEAPON_TYPES } from './items';
 import { ABILITIES } from './abilities';
+import { KITS } from './skills';
 
 describe('heroes', () => {
-  it('gives every hero three real skills, health and a preferred weapon type', () => {
+  it('gives every hero a kit or first skills, a race, health and a preferred weapon type', () => {
     for (const h of HERO_CLASSES) {
       const d = HEROES[h];
-      expect(d.skills).toHaveLength(3);
-      for (const s of d.skills) expect(ABILITIES[s]).toBeTruthy();
+      if (!KITS[h]) expect(d.skills!.length).toBeGreaterThan(1);
+      for (const s of d.skills ?? []) expect(ABILITIES[s]).toBeTruthy();
+      expect(RACES[d.race].perk).toBeTruthy();
       expect(d.hp).toBeGreaterThan(50);
       expect(WEAPON_TYPES).toContain(d.preferred);
     }
     expect(HEROES.knight.hp).toBeGreaterThan(HEROES.elf.hp);
     expect(HEROES.mage.hp).toBeLessThan(HEROES.elf.hp);
+  });
+
+  it('humans have the stamina, elves the evasion', () => {
+    expect(HEROES.knight.race).toBe('human');
+    expect(HEROES.barbarian.race).toBe('human');
+    expect(HEROES.elf.race).toBe('elf');
+    expect(RACES.human).toMatchObject({ stamina: 1, evasion: 0 });
+    expect(RACES.elf).toMatchObject({ stamina: 0, evasion: 0.1 });
   });
 
   it('gives each weapon type its own attack, in the same damage-per-second range', () => {

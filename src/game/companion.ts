@@ -1,3 +1,4 @@
+import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
 import { angleDelta, sidewaysHeading } from '../player/crab';
 import type { FamiliarBody } from '../player/beasts';
@@ -55,7 +56,10 @@ export class Companion {
 
   constructor(bodies: Record<FamiliarKind, FamiliarBody>) {
     this.bodies = bodies;
-    for (const b of Object.values(bodies)) b.group.visible = false;
+    for (const b of Object.values(bodies)) {
+      b.group.visible = false;
+      sleepHidden(b.group);
+    }
   }
 
   get present(): boolean {

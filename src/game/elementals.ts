@@ -83,6 +83,8 @@ export class Elemental implements Enemy {
   private flash = 0;
   private stunTimer = 0;
   private calmTimer = 0;
+  /** Seconds left of running scared (part of being calmed). */
+  private scared = 0;
   private deathTimer = 0;
   private time = 0;
   private wander = Math.random() * Math.PI * 2;
@@ -169,6 +171,12 @@ export class Elemental implements Enemy {
     this.soakFactor = factor;
   }
 
+  scare(seconds: number): void {
+    if (this.dying || this.bossName) return;
+    this.calm(seconds);
+    this.scared = seconds;
+  }
+
   calm(seconds: number): void {
     if (this.dying) return;
     this.calmTimer = Math.max(this.calmTimer, seconds);
@@ -219,8 +227,9 @@ export class Elemental implements Enemy {
       this.calmTimer = Math.max(0, this.calmTimer - dt);
       this.wander += (Math.random() - 0.5) * dt * 3;
       const away = Math.atan2(p.x - target.x, p.z - target.z);
-      const dir = away * 0.4 + this.wander * 0.6;
-      speed = this.def.speed * 0.45 * this.slow;
+      this.scared = Math.max(0, this.scared - dt);
+      const dir = this.scared > 0 ? away : away * 0.4 + this.wander * 0.6;
+      speed = this.def.speed * (this.scared > 0 ? 1 : 0.45) * this.slow;
       this.move(Math.sin(dir), Math.cos(dir), speed, dt, others, obstacles);
     } else {
       [speed, spits] = this.think(dt, target, others, obstacles);

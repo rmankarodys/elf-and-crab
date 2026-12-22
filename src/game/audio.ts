@@ -141,6 +141,66 @@ export class Sfx {
     [0, 5, 9].forEach((semi, i) => this.tone('triangle', 1320 * Math.pow(2, semi / 12), 1320, 0.25, 0.04, i * 0.04));
   }
 
+  /** A spell letter: each a step higher. */
+  letter(n: number): void {
+    this.tone('triangle', 440 * Math.pow(2, (n * 3) / 12), 460 * Math.pow(2, (n * 3) / 12), 0.12, 0.06);
+  }
+
+  /** A spell that comes to nothing (or goes out). */
+  fizzle(): void {
+    this.hiss(0.3, 0.09, 1400, 'bandpass');
+    this.tone('triangle', 330, 150, 0.25, 0.05);
+  }
+
+  /** A meteor on its way down. */
+  meteor(): void {
+    this.hiss(1.5, 0.16, 900, 'bandpass');
+    this.tone('sawtooth', 620, 90, 1.5, 0.05);
+  }
+
+  /** The hero's wave rolls out. */
+  tidal(): void {
+    this.hiss(0.9, 0.2, 1100, 'lowpass');
+    this.tone('sine', 190, 70, 0.7, 0.1);
+  }
+
+  /** A storm over the field: rain, and thunder rolling. */
+  storm(seconds: number): void {
+    this.hiss(seconds, 0.09, 2600, 'bandpass');
+    this.hiss(1.8, 0.22, 240, 'lowpass');
+    this.tone('sine', 80, 34, 1.6, 0.16);
+  }
+
+  /** Lightning strikes: a snap, or (`big`) a crack and a long roll. */
+  thunder(big: boolean): void {
+    this.hiss(big ? 0.25 : 0.09, big ? 0.34 : 0.07, big ? 3200 : 5200, 'bandpass');
+    if (!big) return;
+    this.hiss(1.9, 0.4, 260, 'lowpass');
+    this.tone('sine', 95, 28, 1.5, 0.3);
+  }
+
+  /** Something freezes solid. */
+  freeze(): void {
+    this.tone('triangle', 1900, 900, 0.25, 0.05);
+    this.hiss(0.2, 0.08, 4200, 'bandpass');
+  }
+
+  /** Something huge comes down. */
+  crash(): void {
+    this.hiss(0.9, 0.34, 500, 'lowpass');
+    this.tone('sine', 120, 32, 0.8, 0.3);
+    this.hiss(0.4, 0.14, 2200, 'bandpass');
+  }
+
+  /** The Ash King wakes: a deep, tearing roar that rolls away. */
+  dragonRoar(): void {
+    this.hiss(1.9, 0.3, 420, 'lowpass');
+    this.hiss(1.1, 0.12, 1300, 'bandpass');
+    this.tone('sawtooth', 130, 38, 1.7, 0.2);
+    this.tone('sawtooth', 97, 31, 1.9, 0.18, 0.06);
+    this.tone('square', 61, 28, 2.1, 0.1, 0.12);
+  }
+
   /** Soothing Spring: a bubbling splash. */
   spring(): void {
     this.hiss(0.5, 0.12, 900, 'bandpass');
@@ -175,6 +235,14 @@ export class Sfx {
     this.hiss(0.9, 0.12, 300, 'lowpass');
     this.tone('sawtooth', 70, 55, 0.9, 0.05);
     [0, 4, 7].forEach((semi, i) => this.tone('triangle', 392 * Math.pow(2, semi / 12), 392 * Math.pow(2, semi / 12), 0.35, 0.06, 0.5 + i * 0.1));
+  }
+
+  /** Steel on a shield. */
+  clang(): void {
+    this.tone('square', 620, 560, 0.16, 0.05);
+    this.tone('triangle', 1240, 1180, 0.3, 0.09);
+    this.hiss(0.08, 0.14, 2600, 'highpass');
+    this.tone('sine', 170, 80, 0.14, 0.14);
   }
 
   /** Landing a pounce: a soft thump. */

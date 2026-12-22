@@ -1,69 +1,144 @@
 import { describe, expect, it } from 'vitest';
-import { ELF_SPELLS, MAX_RANK, SPELL_KEYS, Spellbook, spellCost, spellTitle } from './spells';
+import { Burns, HERO_MAGIC, MAX_LETTERS, MAX_SPELL_LEVEL, SPELLBOOK, SPELL_KEYS, Spellbook, manaCost, topLevel, wetFactor } from './spells';
+import { HERO_CLASSES } from './heroes';
 import { mulberry32 } from '../util/rng';
 
-describe('spellbook', () => {
-  it('learns a new spell into the first free slot (keys 4–9)', () => {
-    const b = new Spellbook();
-    expect(b.learn('fire')).toEqual({ kind: 'learned', key: 'fire', slot: 3 });
-    expect(b.learn('nova')).toEqual({ kind: 'learned', key: 'nova', slot: 4 });
-    expect(b.inSlot(3)).toBe('fire');
-    expect(b.inSlot(4)).toBe('nova');
-    expect(b.inSlot(5)).toBeNull();
-    expect(b.inSlot(0)).toBeNull(); // slots 1–3 are skills
+const book = (hero: Parameters<Spellbook['reset']>[0]) => {
+  const b = new Spellbook();
+  b.reset(hero);
+  return b;
+};
+
+describe('spells', () => {
+  it('every hero can learn every spell, but only raises its specialities', () => {
+    const raised = (h: Parameters<typeof topLevel>[0]) => SPELL_KEYS.filter((k) => topLevel(h, k) === MAX_SPELL_LEVEL);
+    expect(HERO_MAGIC.mage.schools).toEqual(['fire', 'water', 'air', 'lightning', 'earth']); // light is the knight's
+    expect(raised('mage')).toEqual(SPELL_KEYS);
+    expect(raised('elf')).toEqual(['iceEnchant', 'electricEnchant', 'tidalWave', 'storm', 'haste', 'overcharge', 'thunderbolt']);
+    expect(raised('barbarian')).toEqual(['fireEnchant', 'electricEnchant', 'fireball', 'meteor', 'haste', 'overcharge', 'thunderbolt']);
+    expect(raised('beastmaster')).toEqual(['iceEnchant', 'tidalWave', 'storm']);
+    expect(raised('knight')).toEqual([]);
+    for (const h of HERO_CLASSES) for (const k of SPELL_KEYS) expect(topLevel(h, k)).toBeGreaterThanOrEqual(1);
+    expect(HERO_CLASSES.map((h) => HERO_MAGIC[h].active)).toEqual([2, 2, 5, 1, 3]);
   });
 
-  it('ranks a known spell up to III, then no further', () => {
-    const b = new Spellbook();
-    b.learn('frost');
-    expect(b.learn('frost')).toEqual({ kind: 'ranked', key: 'frost', rank: 2 });
-    expect(b.learn('frost')).toEqual({ kind: 'ranked', key: 'frost', rank: 3 });
-    expect(b.learn('frost')).toEqual({ kind: 'mastered' });
-    expect(b.rank('frost')).toBe(MAX_RANK);
-  });
-
-  it('reading books learns every spell while there are free slots, then only ranks up', () => {
-    const b = new Spellbook();
-    const rng = mulberry32(3);
-    for (let i = 0; i < 300; i++) b.read(rng);
-    expect(b.known.length).toBe(SPELL_KEYS.length);
-    for (const k of b.known) expect(b.rank(k)).toBe(MAX_RANK);
-    expect(b.read(rng)).toEqual({ kind: 'mastered' });
-  });
-
-  it('skips slots the skill tree has taken, and stops learning new spells when the rest are full', () => {
-    const b = new Spellbook();
-    const taken = new Set([3, 4, 5, 6, 7]); // five tree actives in slots 4–8
-    b.blocked = (slot) => taken.has(slot);
-    const rng = mulberry32(5);
-    for (let i = 0; i < 300; i++) b.read(rng);
-    expect(b.known.length).toBe(4);
-    for (const k of b.known) expect(taken.has(b.slots.indexOf(k) + 3)).toBe(false);
-  });
-
-  it('favours new spells while there is room', () => {
-    const b = new Spellbook();
-    const rng = mulberry32(9);
-    for (let i = 0; i < 6; i++) b.read(rng);
-    expect(b.known.length).toBeGreaterThanOrEqual(4);
-  });
-
-  it('has a name, icon and cost for every spell and rank', () => {
+  it('every spell has its own letters and says what each level does', () => {
+    expect(new Set(SPELL_KEYS.map((k) => SPELLBOOK[k].letters)).size).toBe(SPELL_KEYS.length);
     for (const k of SPELL_KEYS) {
-      for (let r = 1; r <= MAX_RANK; r++) {
-        expect(spellCost(k, r)).toBeGreaterThan(0);
-        expect(spellCost(k, r)).toBeLessThanOrEqual(100);
-        expect(ELF_SPELLS[k].describe(r).length).toBeGreaterThan(10);
-      }
+      expect(SPELLBOOK[k].letters).toMatch(/^[ZXCVB]+$/);
+      const lines = Array.from({ length: MAX_SPELL_LEVEL }, (_, i) => SPELLBOOK[k].describe(i + 1));
+      expect(new Set(lines).size).toBe(MAX_SPELL_LEVEL);
+      expect(lines.join()).not.toMatch(/undefined|NaN/);
     }
-    expect(spellTitle('chain', 2)).toBe('Chain Shot II');
+    expect(MAX_LETTERS).toBe(4);
+    expect(Spellbook.type('ZZZ', 'Z')).toBe('ZZZZ');
+    expect(Spellbook.type('ZZZZ', 'X')).toBe('X'); // a fifth starts over
   });
 
-  it('clears for a new run', () => {
-    const b = new Spellbook();
-    b.learn('bark');
-    b.clear();
-    expect(b.known).toEqual([]);
-    expect(b.slots.every((k) => k === null)).toBe(true);
+  it('wet foes take more from lightning, less from fire', () => {
+    expect([wetFactor('electric'), wetFactor('fire'), wetFactor('ice'), wetFactor('physical')]).toEqual([1.3, 0.7, 1, 1]);
+  });
+
+  it('only the storm costs more as it grows', () => {
+    expect([1, 2, 3, 4, 5].map((l) => manaCost('storm', l))).toEqual([50, 55, 60, 65, 70]);
+    expect(manaCost('meteor', 5)).toBe(40);
+  });
+
+  it('water magic turns to ice as it grows', () => {
+    for (const k of ['tidalWave', 'storm'] as const) {
+      expect(SPELLBOOK[k].describe(1)).not.toMatch(/slows|freezes/);
+      expect(SPELLBOOK[k].describe(3)).toMatch(/slows/);
+      expect(SPELLBOOK[k].describe(5)).toMatch(/slows .*freezes/);
+    }
+  });
+
+  it('learns, levels up to 5, then no further', () => {
+    const b = book('elf');
+    expect(b.learn('iceEnchant')).toBe('learned');
+    for (let i = 2; i <= MAX_SPELL_LEVEL; i++) expect(b.learn('iceEnchant')).toBe('raised');
+    expect(b.learn('iceEnchant')).toBe('mastered');
+    expect(b.level('iceEnchant')).toBe(5);
+    // Not an archer's school: learned, but never raised.
+    expect(b.learn('meteor')).toBe('learned');
+    expect(b.learn('meteor')).toBe('mastered');
+    expect(b.level('meteor')).toBe(1);
+    expect(b.learnable).toEqual(['fireEnchant', 'electricEnchant', 'fireball', 'tidalWave', 'storm', 'haste', 'overcharge', 'thunderbolt']);
+  });
+
+  it('keeps to the active limit, and swaps', () => {
+    const b = book('barbarian');
+    b.learn('fireEnchant');
+    b.learn('meteor');
+    expect(b.known).toEqual(['fireEnchant', 'meteor']);
+    expect(b.active).toEqual(['fireEnchant']);
+    expect(b.toggleActive('meteor')).toBe(false); // no room
+    expect(b.match('ZZZZ')).toBeNull();
+    b.toggleActive('fireEnchant');
+    expect(b.toggleActive('meteor')).toBe(true);
+    expect(b.match('ZZZZ')).toBe('meteor');
+    expect(b.toggleActive('fireball')).toBe(false); // not known
+    expect(b.swap('meteor', 'fireball')).toBe(false);
+    expect(b.swap('meteor', 'fireEnchant')).toBe(true);
+    expect(b.active).toEqual(['fireEnchant']);
+  });
+
+  it('reads letters: a match, and what they could still become', () => {
+    const b = book('mage');
+    expect(b.known).toEqual(['fireball']);
+    b.learn('meteor');
+    b.learn('fireEnchant');
+    expect(b.match('Z')).toBe('fireEnchant');
+    expect(b.match('ZZ')).toBe('fireball');
+    expect(b.match('ZZZ')).toBeNull();
+    expect(b.ahead('ZZ')).toEqual(['meteor']);
+    expect(b.match('X')).toBeNull();
+    expect(b.ahead('X')).toEqual([]);
+  });
+
+  it('a book offers three different spells that can still grow, or what is left', () => {
+    const rng = mulberry32(4);
+    const m = book('mage');
+    for (let i = 0; i < 40; i++) expect(new Set(m.offer(rng)).size).toBe(3);
+    const k = book('knight');
+    expect(k.offer(rng)).toHaveLength(3);
+    for (const s of SPELL_KEYS.slice(1)) k.learn(s);
+    expect(k.offer(rng)).toEqual(['fireEnchant']);
+    k.learn('fireEnchant');
+    expect(k.offer(rng)).toEqual([]);
+  });
+});
+
+describe('burning', () => {
+  const run = (b: Burns<string>, seconds: number) => {
+    let n = 0;
+    for (let i = 0; i < Math.round(seconds * 60); i++) n += b.tick(1 / 60, () => true).length;
+    return n;
+  };
+
+  it('ticks once a second for as long as it lasts', () => {
+    for (const s of [1, 3, 5]) {
+      const b = new Burns<string>();
+      b.light('a', s, 3);
+      expect(run(b, 10)).toBe(s);
+      expect(b.foes).toEqual([]);
+    }
+  });
+
+  it('starts over instead of adding up, and quick hits do not hold it back', () => {
+    const b = new Burns<string>();
+    let n = 0;
+    for (let i = 0; i < 12; i++) {
+      b.light('a', 2, 3);
+      n += run(b, 0.25);
+    }
+    expect(n).toBe(3); // three seconds of hits: a tick each
+    expect(run(b, 5)).toBeLessThanOrEqual(2);
+  });
+
+  it('goes out with its foe', () => {
+    const b = new Burns<string>();
+    b.light('a', 5, 3);
+    expect(b.tick(1, () => false)).toEqual([]);
+    expect(b.foes).toEqual([]);
   });
 });

@@ -45,6 +45,7 @@ describe('levels', () => {
     expect(runLabel(0, 5, 'fight', null)).toContain('The Woodland · 5 foes about');
     expect(runLabel(1, 1, 'fight', null)).toContain('1 foe about');
     expect(runLabel(1, 0, 'cleared', null)).toContain('exit door is open');
+    expect(runLabel(ROOMS.length - 1, 0, 'cleared', null)).toContain('golden gate');
     expect(runLabel(0, 0, 'ready', null)).toBe('The Woodland · ready when you are');
     expect(runLabel(5, 7, 'fight', 'The Inferno')).toContain('The Inferno');
   });

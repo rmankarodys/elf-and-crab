@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { attachAtPivot, loadParts } from './rig';
-import { toonify, toonifyMeshes } from './toon';
+import { toonifyMeshes } from './toon';
 import { Spring, angleDelta, cadence, damp, legPose, splitBody } from './gait';
 import { HEROES, HERO_CLASSES, type HeroClass } from '../game/heroes';
 import type { WeaponType } from '../game/items';
 import { AnimatedHero } from './animatedHero';
+import { Aura } from './aura';
+import { WeaponGlow } from './weaponGlow';
+import type { Move } from './moves';
+import { SKELETON, forge, weaponShape } from './heroLooks';
 
 const MODEL_SCALE = 0.42; // model is ~4.8 units tall → ~2 m
 const ORIGIN = new THREE.Vector3();
@@ -125,7 +129,7 @@ export class Elf {
     // Delivered, animated models (public/models/heroes/<hero>.glb) take precedence.
     await Promise.all(
       HERO_CLASSES.map(async (h) => {
-        const a = await AnimatedHero.load(`${base}models/heroes/${h}.glb`);
+        const a = await AnimatedHero.load(`${base}models/heroes/${SKELETON[h] ?? h}.glb`, h);
         if (!a) return;
         a.group.visible = false;
         a.onStep = (k) => this.onStep?.(k);
@@ -217,27 +221,6 @@ export class Elf {
     this.useModel('elf');
   }
 
-  private ghostly = false;
-
-  /** Wind Walk: see-through, no outline. */
-  setGhost(on: boolean): void {
-    this.active?.setGhost(on);
-    if (on === this.ghostly) return;
-    this.ghostly = on;
-    this.group.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      if (o.userData.outline) {
-        o.visible = !on;
-        return;
-      }
-      const m = o.material as THREE.Material;
-      m.transparent = on;
-      m.opacity = on ? 0.28 : 1;
-      m.depthWrite = !on;
-      m.needsUpdate = true;
-    });
-  }
-
   /** Release: the string snaps forward and the bow kicks; then it's redrawn (others: a swing, a cast, a throw). */
   shoot(): void {
     this.active?.attack(this.weaponLook);
@@ -247,9 +230,21 @@ export class Elf {
     this.swingSide = -this.swingSide;
   }
 
-  /** The knight raises the shield (Shield Wall). */
-  setGuard(on: boolean): void {
-    this.guard = on;
+  /** A skill's move. */
+  act(move: Move): void {
+    this.active?.act(move);
+  }
+
+  /** A glow at the hero's feet while a skill's effect lasts (0: none). */
+  setAura(color: number): void {
+    if (!color && !this.aura) return;
+    this.aura ??= new Aura(this.group);
+    this.aura.set(color);
+  }
+
+  /** The weapon glows while it's enchanted (bits; 0: it isn't). */
+  setEnchant(bits: number): void {
+    this.weaponGlow.set(bits);
   }
 
   private heroClass: HeroClass = 'elf';
@@ -261,8 +256,8 @@ export class Elf {
   private readonly offWeapons = new THREE.Group();
   private swing = 0;
   private swingSide = 1;
-  private guard = false;
-  private guardAmount = 0;
+  private aura: Aura | null = null;
+  private readonly weaponGlow = new WeaponGlow();
 
   get hero(): HeroClass {
     return this.heroClass;
@@ -325,7 +320,9 @@ export class Elf {
       if (o instanceof THREE.Mesh && ARCHER_KIT.test(o.name)) o.visible = this.weaponLook === 'bow';
     });
     this.buildWeapons(this.weaponLook);
+    this.weaponGlow.attach(this.weapons);
     if (this.active) {
+      this.active.setShield(this.weaponLook === 'onehand' || this.weaponLook === 'none');
       this.active.setWeapon(this.weapons.children.length ? this.weapons : null, MODEL_SCALE, this.weaponLook === 'bow' ? BOW_TURN : 0);
       return;
     }
@@ -336,57 +333,16 @@ export class Elf {
     this.bowElbow.add(this.weapons);
   }
 
-  /** Placeholder weapon models by type (grip at the origin, pointing up), until weapon art arrives. */
+  /** The weapon by type (grip at the origin, pointing up). */
   private buildWeapons(look: WeaponType | 'none'): void {
     if (look === 'none') return;
     if (look === 'bow') {
       for (const m of this.bowParts) this.weapons.add(m);
       return;
     }
-    const toon = (color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.5, ...extra });
-    const steel = toon(0xd8dde4, { metalness: 0.7, roughness: 0.3 });
-    const wood = toon(0x7a4a26);
-    const gold = toon(0xe0b040, { metalness: 0.7, roughness: 0.35 });
-    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      m.rotation.set(rx, ry, rz);
-      m.name = 'weapon';
-      this.weapons.add(m);
-      return m;
-    };
-    switch (look) {
-      case 'onehand':
-        // An arming sword: grip, guard, blade, pommel.
-        add(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 6), wood, 0, 0, 0);
-        add(new THREE.BoxGeometry(0.62, 0.1, 0.14), gold, 0, 0.28, 0);
-        add(new THREE.BoxGeometry(0.17, 2.1, 0.05), steel, 0, 1.38, 0);
-        add(new THREE.ConeGeometry(0.12, 0.32, 4), steel, 0, 2.58, 0, 0, Math.PI / 4);
-        add(new THREE.SphereGeometry(0.09, 8, 6), gold, 0, -0.3, 0);
-        break;
-      case 'twohand': {
-        // A greataxe: a long haft, a broad crescent head.
-        add(new THREE.CylinderGeometry(0.07, 0.07, 4.6, 7), wood, 0, 0.9, 0);
-        const blade = new THREE.Shape();
-        blade.moveTo(0, 0.25);
-        blade.lineTo(0.3, 0.3);
-        blade.quadraticCurveTo(0.9, 0.7, 0.95, 0);
-        blade.quadraticCurveTo(0.9, -0.7, 0.3, -0.3);
-        blade.lineTo(0, -0.25);
-        blade.closePath();
-        add(new THREE.ExtrudeGeometry(blade, { depth: 0.08, bevelEnabled: false }), steel, 0.02, 2.85, -0.04, 0, -Math.PI / 2, 0);
-        add(new THREE.BoxGeometry(0.2, 0.55, 0.2), toon(0x8a929c, { metalness: 0.6 }), 0, 2.85, 0);
-        break;
-      }
-      case 'staff': {
-        add(new THREE.CylinderGeometry(0.07, 0.09, 4.4, 7), wood, 0, 0.8, 0);
-        add(new THREE.TorusGeometry(0.28, 0.06, 6, 12), gold, 0, 3.05, 0);
-        const orb = add(new THREE.SphereGeometry(0.26, 14, 10), new THREE.MeshStandardMaterial({ color: 0xc8a8ff, emissive: 0x8f5fff, emissiveIntensity: 1.4 }), 0, 3.05, 0);
-        orb.name = 'weapon_orb';
-        break;
-      }
-    }
-    toonify(this.weapons, /^$/);
+    const weapon = forge(weaponShape(look, this.heroClass));
+    weapon.scale.setScalar(1 / MODEL_SCALE); // (this group is in the built rig's units)
+    this.weapons.add(weapon);
   }
 
   /** Recoil from a hit: a jolt back, the head snapping, a stagger. */
@@ -452,7 +408,6 @@ export class Elf {
   /** Arms for the heroes who don't use a bow: carried weapons, swings, casts, throws, the shield. */
   private heroArms(dt: number, s: number, move: number): void {
     this.swing = Math.max(0, this.swing - dt * 3.6);
-    this.guardAmount = damp(this.guardAmount, this.guard ? 1 : 0, 12, dt);
     const p = 1 - this.swing; // swing progress 0 → 1
     const active = this.swing > 0;
     const sw = Math.sin(p * Math.PI);
@@ -491,12 +446,11 @@ export class Elf {
     }
     this.bowShoulder.rotation.set(bx, by, bz);
     this.bowElbow.rotation.set(ex, 0, 0);
-    // The other arm: raised to guard behind a one-handed weapon (Shield Wall), helping with a
+    // The other arm: held ready behind a one-handed weapon, helping with a
     // two-handed one, otherwise swinging free.
     if (this.weaponLook === 'onehand' || this.weaponLook === 'none') {
-      const g = this.guardAmount;
-      this.drawShoulder.rotation.set(-0.15 - 1.1 * g + s * 0.15 * move * (1 - g), 0.1 + 0.5 * g, -0.15);
-      this.drawElbow.rotation.x = -0.35 - 0.6 * g;
+      this.drawShoulder.rotation.set(-0.15 + s * 0.15 * move, 0.1, -0.15);
+      this.drawElbow.rotation.x = -0.35;
     } else if (this.weaponLook === 'twohand' && active) {
       this.drawShoulder.rotation.set(bx * 0.85, -by * 0.6, 0.35);
       this.drawElbow.rotation.x = -0.6;
@@ -508,13 +462,10 @@ export class Elf {
   /** A hit stagger: a step back and a twist, decaying. */
   private stagger = 0;
 
-  /** A skill's flourish on an animated model ('Skill' — a roar —, 'Jump'…). */
-  special(name: string): void {
-    this.active?.special(name);
-  }
-
   update(dt: number, m: ElfMotion): void {
     if (dt <= 0) return;
+    this.aura?.update(dt);
+    this.weaponGlow.update(dt);
     if (this.active) {
       this.group.rotation.y = m.facing;
       this.active.update(dt, m);

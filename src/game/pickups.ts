@@ -4,6 +4,7 @@ import { POWER_UPS, type PowerUpType } from './powerups';
 import { PICKUP_CODES, q, type PickupTuple } from '../net/snapshot';
 import { glowTexture } from '../util/glow';
 import type { BagEntry } from './items';
+import { ELEMENT_COLOR, SPELLBOOK, SPELL_KEYS, type SpellKey } from './spells';
 
 const LIFETIME = 14; // power-ups; loot stays until picked up
 const BLINK_AT = 3; // seconds left when it starts blinking
@@ -12,8 +13,8 @@ const PICKUP_RADIUS = 1.4;
 const MAGNET_RADIUS = 3.5;
 const MAGNET_SPEED = 14;
 
-/** Anything lying on the floor to pick up: a power-up, or loot (gold, a spell book). */
-export type LootKind = 'gold' | 'book' | 'item_common' | 'item_rare' | 'item_epic' | 'potion_health' | 'potion_mana';
+/** Anything lying on the floor to pick up: a power-up, or loot (gold, a spell scroll or book). */
+export type LootKind = 'gold' | 'book' | `scroll_${SpellKey}` | 'item_common' | 'item_rare' | 'item_epic' | 'potion_health' | 'potion_mana';
 export type PickupKind = PowerUpType | LootKind;
 
 export interface Collected {
@@ -36,7 +37,10 @@ const LOOT_COLORS: Record<LootKind, number> = {
   item_epic: 0xc77dff,
   potion_health: 0xff4d5e,
   potion_mana: 0x5ea8ff,
+  ...(Object.fromEntries(SPELL_KEYS.map((k) => [`scroll_${k}`, ELEMENT_COLOR[SPELLBOOK[k].element]])) as Record<`scroll_${SpellKey}`, number>),
 };
+/** The spell on a scroll. */
+export const scrollSpell = (k: PickupKind): SpellKey | null => (k.startsWith('scroll_') ? (k.slice(7) as SpellKey) : null);
 const isLoot = (k: PickupKind): k is LootKind => k in LOOT_COLORS;
 const colorOf = (k: PickupKind) => (isLoot(k) ? LOOT_COLORS[k] : POWER_UPS[k].color);
 const FLOAT_HEIGHT = 1.1;
@@ -50,6 +54,8 @@ interface Pickup {
   payload?: BagEntry;
   group: THREE.Group;
   icon: THREE.Object3D;
+  /** The parts with a material of their own. */
+  own: (THREE.Sprite | THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>)[];
   life: number;
   age: number;
 }
@@ -60,6 +66,8 @@ export class Pickups {
   private readonly items: Pickup[] = [];
   private nextId = 1;
   private readonly icons: Record<PickupKind, () => THREE.Object3D>;
+  /** One of each kind, built when first needed; the ones on the floor are copies sharing its shapes. */
+  private readonly made = new Map<PickupKind, THREE.Object3D>();
   private readonly ringGeo = new THREE.RingGeometry(0.85, 1.2, 32).rotateX(-Math.PI / 2);
 
   constructor() {
@@ -188,6 +196,26 @@ export class Pickups {
       return g;
     };
 
+    // Scroll: rolled parchment, tied with a ribbon in its spell's colour.
+    const paperMat = new THREE.MeshStandardMaterial({ color: 0xeedcb0, roughness: 0.8, flatShading: true });
+    const rodMat = new THREE.MeshStandardMaterial({ color: 0x7a4a24, roughness: 0.6, flatShading: true });
+    const scroll = (color: number) => () => {
+      const g = new THREE.Group();
+      const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.66, 10), paperMat);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 6), rodMat);
+      const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 10), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.7 }));
+      g.add(roll, rod, ribbon);
+      for (const y of [-0.45, 0.45]) {
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 5), rodMat);
+        knob.position.y = y;
+        g.add(knob);
+      }
+      g.rotation.z = 0.5;
+      const turn = new THREE.Group();
+      turn.add(g);
+      return turn;
+    };
+
     // Gear: a leather pouch with a beam of light in its rarity's colour.
     const pouchMat = new THREE.MeshStandardMaterial({ color: 0x9a6438, roughness: 0.7, flatShading: true });
     const item = (color: number) => () => {
@@ -229,6 +257,7 @@ export class Pickups {
       item_epic: item(LOOT_COLORS.item_epic),
       potion_health: glass(LOOT_COLORS.potion_health),
       potion_mana: glass(LOOT_COLORS.potion_mana),
+      ...(Object.fromEntries(SPELL_KEYS.map((k) => [`scroll_${k}`, scroll(LOOT_COLORS[`scroll_${k}`])])) as Record<`scroll_${SpellKey}`, () => THREE.Group>),
     };
   }
 
@@ -247,9 +276,14 @@ export class Pickups {
     const color = colorOf(type);
     const group = new THREE.Group();
     group.position.set(x, 0, z);
-    const icon = this.icons[type]();
-    icon.scale.setScalar(type === 'gold' ? 0.48 : 1.35); // readable from the default camera distance (coins: small)
-    icon.traverse((o) => (o.castShadow = true));
+    let model = this.made.get(type);
+    if (!model) {
+      model = this.icons[type]();
+      model.scale.setScalar(type === 'gold' ? 0.48 : 1.35); // readable from the default camera distance (coins: small)
+      model.traverse((o) => (o.castShadow = true));
+      this.made.set(type, model);
+    }
+    const icon = model.clone();
     const glow = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: glowTexture(), color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 }),
     );
@@ -261,6 +295,9 @@ export class Pickups {
     );
     ring.position.y = 0.03;
     group.add(icon, glow, ring);
+    const spell = scrollSpell(type);
+    const name = spell && label(`${SPELLBOOK[spell].icon} ${SPELLBOOK[spell].name}`, color);
+    if (name) group.add(name);
     group.scale.setScalar(0.01);
     this.group.add(group);
     if (type === 'gold') {
@@ -268,7 +305,7 @@ export class Pickups {
       glow.position.y = COIN_HEIGHT;
       ring.scale.setScalar(0.3);
     }
-    this.items.push({ id, type, amount, payload, group, icon, life: isLoot(type) ? Infinity : LIFETIME, age: 0 });
+    this.items.push({ id, type, amount, payload, group, icon, own: [glow, ring, ...(name ? [name] : [])], life: isLoot(type) ? Infinity : LIFETIME, age: 0 });
     return id;
   }
 
@@ -281,7 +318,7 @@ export class Pickups {
     const wanted = new Map(list.map((t) => [t[0], t]));
     for (let i = this.items.length - 1; i >= 0; i--) {
       if (wanted.has(this.items[i].id)) continue;
-      this.group.remove(this.items[i].group);
+      this.remove(this.items[i]);
       this.items.splice(i, 1);
     }
     for (const [id, code, x, z, visible] of list) {
@@ -297,8 +334,16 @@ export class Pickups {
     }
   }
 
+  private remove(p: Pickup): void {
+    this.group.remove(p.group);
+    for (const o of p.own) {
+      if (o.material.map !== glowTexture()) o.material.map?.dispose(); // (its name; the glow is everyone's)
+      o.material.dispose();
+    }
+  }
+
   clear(): void {
-    for (const p of this.items) this.group.remove(p.group);
+    for (const p of this.items) this.remove(p);
     this.items.length = 0;
   }
 
@@ -334,12 +379,12 @@ export class Pickups {
       const by = p.age > 0.25 && canTake(p.type) ? collectors.findIndex((c) => Math.hypot(gp.x - c.x, gp.z - c.z) < PICKUP_RADIUS) : -1;
       if (by >= 0) {
         collected.push({ type: p.type, by, amount: p.amount, payload: p.payload, x: gp.x, z: gp.z });
-        this.group.remove(p.group);
+        this.remove(p);
         this.items.splice(i, 1);
         continue;
       }
       if (p.life <= 0) {
-        this.group.remove(p.group);
+        this.remove(p);
         this.items.splice(i, 1);
         continue;
       }
@@ -351,4 +396,29 @@ export class Pickups {
     }
     return collected;
   }
+}
+
+/** A name floating over a pickup (null without a DOM, in tests). */
+function label(text: string, color: number): THREE.Sprite | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 384;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  ctx.font = '800 38px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 9;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(12, 8, 16, 0.92)';
+  ctx.strokeText(text, 192, 34);
+  ctx.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
+  ctx.fillText(text, 192, 34);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
+  s.scale.set(3.6, 0.6, 1);
+  s.position.y = 2.5;
+  s.renderOrder = 9;
+  return s;
 }

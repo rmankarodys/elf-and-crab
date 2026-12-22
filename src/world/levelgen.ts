@@ -17,7 +17,7 @@ import { mulberry32 } from '../util/rng';
  */
 export type LayoutStyle = 'halls' | 'open' | 'cavern' | 'crypt' | 'fortress' | 'lair' | 'practice';
 
-export type PropKind = 'tree' | 'crystal' | 'pillar' | 'brazier' | 'lavapit' | 'spire' | 'pool' | 'throne' | 'landmark' | 'stalagmite' | 'chasm' | 'sarcophagus' | 'candles' | 'tent' | 'campfire' | 'rack';
+export type PropKind = 'tree' | 'crystal' | 'pillar' | 'brazier' | 'lavapit' | 'spire' | 'pool' | 'throne' | 'landmark' | 'stalagmite' | 'chasm' | 'sarcophagus' | 'candles' | 'tent' | 'campfire' | 'rack' | 'boiler';
 
 export interface LevelTheme {
   layout: LayoutStyle;
@@ -97,7 +97,7 @@ const COLS = 100;
 const ROWS = 200;
 const HALF_W = (COLS * TILE) / 2; // 100 m
 const HALF_H = (ROWS * TILE) / 2; // 200 m
-const BLOCKING: Record<PropKind, number> = { tree: 0.9, crystal: 1.4, pillar: 1.3, brazier: 1.3, lavapit: 3.6, spire: 1.6, pool: 3.3, throne: 3, landmark: 2.4, stalagmite: 0.9, chasm: 3.4, sarcophagus: 1.3, candles: 0.5, tent: 2.6, campfire: 1.1, rack: 0.9 };
+const BLOCKING: Record<PropKind, number> = { tree: 0.9, crystal: 1.4, pillar: 1.3, brazier: 1.3, lavapit: 3.6, spire: 1.6, pool: 3.3, throne: 3, landmark: 2.4, stalagmite: 0.9, chasm: 3.4, sarcophagus: 1.3, candles: 0.5, tent: 2.6, campfire: 1.1, rack: 0.9, boiler: 1.7 };
 
 export function generateLevel(theme: LevelTheme, seed: number): Level {
   const rng = mulberry32(seed);
@@ -316,10 +316,10 @@ class Gen {
     }
   }
 
-  /** A short alcove north of the boss hall, walled in, ending in the exit door. */
-  exitAlcove(boss: Hall): { x: number; z: number } {
+  /** A short alcove north of the boss hall (`aside` m east of its middle), walled in, ending in the exit door. */
+  exitAlcove(boss: Hall, aside = 0): { x: number; z: number } {
     const m = this.map;
-    const c = m.col(boss.x);
+    const c = m.col(boss.x + aside);
     let top = m.row(boss.z);
     const edge = m.row(boss.z - boss.r);
     while (top > edge && m.isFloor(c, top - 1)) top--;
@@ -411,15 +411,22 @@ class Gen {
         }
         const boss = halls.find((h) => h.kind === 'boss');
         if (boss) {
-          // Against the west wall of the boss hall, facing east into it.
-          this.prop('throne', boss.x - boss.r + 3, boss.z, [], Math.PI / 2);
-          for (const sz of [-1, 1]) for (const f of [-0.2, 0.35]) this.prop('pillar', boss.x + boss.r * f, boss.z + sz * boss.r * 0.6, keepClear);
-          scatter('rack', boss, 3, 0.8);
+          // Against the north wall, facing the gate; braziers beside it, a colonnade down each side.
+          const door = keepClear.slice(1, 2); // (the way to the exit stays open; the fight goes on round the pillars)
+          this.prop('throne', boss.x, boss.z - boss.r + 3.9, [], 0);
+          for (const sx of [-1, 1]) {
+            this.prop('brazier', boss.x + sx * 6.9, boss.z - boss.r + 4.5, door);
+            for (const dz of [-8, 0, 8, 16]) this.prop('pillar', boss.x + sx * 12, boss.z + dz, door);
+          }
         }
         break;
       }
       case 'puddles':
-        for (const h of inner) scatter('pillar', h, Math.round(h.r / 5), 0.7);
+        // Old pillars, and the goblins' boilers among them.
+        for (const h of inner) {
+          if (h.kind === 'normal' && h.r >= 9 && this.rng() < 0.6) scatter('boiler', h, 1, 0.7);
+          scatter('pillar', h, Math.round(h.r / 6), 0.7);
+        }
         break;
       case 'lava':
         for (const h of inner) {
@@ -466,7 +473,8 @@ class Gen {
     const boss = halls.find((h) => h.kind === 'boss');
     if (boss && theme.boss) {
       const escort = Object.entries(theme.escort).flatMap(([k, n]) => Array<EnemyKind>(n ?? 0).fill(k as EnemyKind));
-      packs.push({ x: boss.x, z: boss.z, kinds: [theme.boss, ...escort], boss: true });
+      // (The chieftain waits before the throne.)
+      packs.push({ x: boss.x, z: boss.z - (theme.layout === 'fortress' ? 5 : 0), kinds: [theme.boss, ...escort], boss: true });
     }
     const pool = Object.entries(theme.pool).filter(([, w]) => (w ?? 0) > 0) as [EnemyKind, number][];
     const total = pool.reduce((s, [, w]) => s + w, 0);
@@ -762,10 +770,21 @@ class Gen {
       if (r + 1 < grid.length) for (const h of grid[r]) gate(h, grid[r + 1].slice().sort((p, q) => Math.abs(p.x - h.x) - Math.abs(q.x - h.x))[0]);
     }
     const last = grid[grid.length - 1];
-    gate(last[0], boss);
-    gate(last[last.length - 1], boss);
+    // The throne hall: its great gate in the south, side gates near it, nothing behind the throne.
+    const m = this.map;
+    const side = m.row(boss.z + 11);
+    for (const h of last) {
+      const c = m.col(h.x);
+      if (Math.abs(h.x) < boss.r) {
+        this.run(m.col(boss.x), m.row(boss.z), m.col(boss.x), m.row(h.z), 5);
+        this.run(m.col(boss.x), m.row(h.z), c, m.row(h.z), 5);
+      } else {
+        this.run(c, m.row(h.z), c, side, 5);
+        this.run(c, side, m.col(boss.x), side, 5);
+      }
+    }
     this.treasureRooms(halls, 5);
-    const exit = this.exitAlcove(boss);
+    const exit = this.exitAlcove(boss, 14); // the door is beside the throne
     this.ensureSecondRoute(start, boss, 5); // after the exit alcove, which walls off rock round it
     const begin = { x: start.x, z: start.z + 4 };
     this.keepReachable(begin.x, begin.z);

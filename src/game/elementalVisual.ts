@@ -1,74 +1,84 @@
 import * as THREE from 'three';
 import { applyReaction } from './reactions';
-import { attachAtPivot, bounds, loadParts } from '../player/rig';
-import { MONSTER_NO_OUTLINE, toonifyMeshes } from '../player/toon';
+import { assemble, moodTint, type Bone } from './sculpt';
+import { fire, golem, water, wind } from './elements';
+import { woodlandModel } from './woodland';
 import { glowTexture } from '../util/glow';
 import type { BeastPose } from './beastVisual';
 import type { ElementalKind } from './enemies';
 
-/** Model files (public/models/elementals/) and how tall each stands in the world, in metres. */
-export const ELEMENTAL_MODELS: Record<ElementalKind, { file: string; height: number; hover: boolean }> = {
-  vine: { file: 'thorn-vine.glb', height: 2.1, hover: false },
-  golem: { file: 'rock-golem.glb', height: 2.7, hover: false },
-  treant: { file: 'treant.glb', height: 3.1, hover: false },
-  wind: { file: 'wind-elemental.glb', height: 2.5, hover: true },
-  water: { file: 'water-elemental.glb', height: 2.3, hover: true },
-  fire: { file: 'fire-elemental.glb', height: 2.1, hover: false },
+/** How tall each stands in the world, in metres (their shapes: woodland.ts, elements.ts). */
+export const ELEMENTAL_MODELS: Record<ElementalKind, { height: number; hover: boolean }> = {
+  vine: { height: 2.2, hover: false },
+  golem: { height: 2.7, hover: false },
+  treant: { height: 3.4, hover: false },
+  wind: { height: 2.5, hover: true },
+  water: { height: 2.4, hover: false },
+  fire: { height: 2.2, hover: false },
 };
-const MODEL_HEIGHT = 3.6;
 
-const templates = new Map<ElementalKind, Map<string, THREE.Mesh>>();
+type Look = ElementalKind | 'inferno';
+const made = new Map<Look, { model: Bone[]; height: number }>();
 
-/** Loads all elemental models once; call before any elemental is created. */
-export async function loadElementalTemplates(base: string): Promise<void> {
-  const kinds = Object.keys(ELEMENTAL_MODELS) as ElementalKind[];
-  const loaded = await Promise.all(kinds.map((k) => loadParts(`${base}models/elementals/${ELEMENTAL_MODELS[k].file}`).catch(() => null)));
-  kinds.forEach((k, i) => {
-    if (!loaded[i]) return;
-    toonifyMeshes(loaded[i]!.values(), MONSTER_NO_OUTLINE); // the hero's cartoon look: toon bands + outlines
-    templates.set(k, loaded[i]!);
-  });
+/** An elemental's shapes and joints (made once, then shared), and how tall they are as sculpted. */
+export function elementalModel(look: Look): { model: Bone[]; height: number } {
+  let m = made.get(look);
+  if (!m) {
+    const model = look === 'vine' || look === 'treant' ? woodlandModel(look) : (look === 'inferno' ? fire(true) : { fire, golem, water, wind }[look]()).build();
+    let height = 0;
+    for (const b of model) if (b.paint) height = Math.max(height, (b.paint.computeBoundingBox(), b.paint.boundingBox!.max.y + b.at.y));
+    made.set(look, (m = { model, height }));
+  }
+  return m;
 }
 
-const LEG = /^(leg|foot|boot|root|thorn_leg)_(-?1)(_|$)/;
-const ARM = /^(arm|fist|hand|finger|claw|thumb|thorn_arm|gust)_(-?1)(_|$)/;
-const HEAD = /^(head|eye|pupil|angry_brow|face_glow|flame|bud_tip|petal|crest)/;
-const CALM_TINT = new THREE.Color(0xf3c6ff);
-const STUN_TINT = new THREE.Color(0xd8ecff);
-const FLASH = new THREE.Color(0xff2020);
-const ORIGIN = new THREE.Vector3();
+/** Sculpts every elemental ahead of time, so the first one met doesn't cause a hitch. */
+export function prepareElementals(): void {
+  for (const look of [...(Object.keys(ELEMENTAL_MODELS) as ElementalKind[]), 'inferno' as const]) elementalModel(look);
+}
+
+/** What shines by itself. */
+const GLOW: Partial<Record<Look, THREE.Color>> = { fire: new THREE.Color(0x4a1a04), inferno: new THREE.Color(0x4a1a04), water: new THREE.Color(0x04222c), wind: new THREE.Color(0x101c30) };
 
 /**
- * One elemental's meshes, rigged in code from its model (cloned per enemy): legs swing from the
- * hips, arms from the shoulders, the head bobs; wind and water hover, the tornado spins, fire
- * flickers. Attacks raise the arms (casting / winding up) and punch or slam them forward.
+ * One elemental: its sculpted joints moved by a BeastPose. Legs step from hip and knee, arms rise to
+ * wind up (casting, or lifting for a slam) and come down hard; the twister whirls, flames flicker,
+ * drops and leaves hang in the air.
  */
 export class ElementalVisual {
   readonly group = new THREE.Group();
   private readonly body = new THREE.Group();
-  private readonly legs: { pivot: THREE.Group; side: number }[] = [];
-  private readonly arms: { pivot: THREE.Group; side: number }[] = [];
-  private head: THREE.Group | null = null;
-  private spin: THREE.Object3D | null = null;
-  private readonly flames: THREE.Object3D[] = [];
-  private readonly mats: { m: THREE.MeshToonMaterial | THREE.MeshStandardMaterial; color: THREE.Color; emissive: THREE.Color; intensity: number }[] = [];
+  private readonly joints: Map<string, THREE.Group>;
+  private readonly flames: THREE.Group[] = [];
+  private readonly spins: THREE.Group[] = [];
+  private readonly bobs: { joint: THREE.Group; y: number }[] = [];
+  private readonly material: THREE.MeshToonMaterial;
   private readonly stars = new THREE.Group();
   private readonly kind: ElementalKind;
-  private readonly scale: number;
+  private readonly glow: THREE.Color | null;
+  private readonly stride: number;
   private phase = Math.random() * 10;
+  /** Which way it falls when it dies. */
+  private readonly seed = Math.random() * 10;
+  /** Eased: how far it has wound up, and how far into its attack it is (0..1). */
+  private wind = 0;
+  private hit = 0;
 
-  /** `height` overrides the model's usual size (the giant Inferno). */
-  constructor(kind: ElementalKind, height = ELEMENTAL_MODELS[kind].height) {
+  /** `height` overrides the usual size; `look` a grander shape (the Inferno). */
+  constructor(kind: ElementalKind, height = ELEMENTAL_MODELS[kind].height, look: Look = kind) {
     this.kind = kind;
-    this.scale = height / MODEL_HEIGHT;
+    this.glow = GLOW[look] ?? null;
+    this.stride = Math.sqrt(2 / height);
+    const m = elementalModel(look);
     this.group.add(this.body);
-    this.body.scale.setScalar(this.scale);
-    const template = templates.get(kind);
-    if (template) this.build(template);
-    else {
-      const box = new THREE.Mesh(new THREE.BoxGeometry(1.5, 3.4, 1).translate(0, 1.7, 0), new THREE.MeshStandardMaterial({ color: 0x777777 }));
-      this.body.add(box);
-      this.track(box);
+    this.body.scale.setScalar(height / m.height);
+    const { joints, material } = assemble(m.model, this.body);
+    this.joints = joints;
+    this.material = material;
+    for (const [name, joint] of joints) {
+      if (name.startsWith('flame_')) this.flames.push(joint);
+      if (name.startsWith('spin_')) this.spins.push(joint);
+      if (name.startsWith('bob_')) this.bobs.push({ joint, y: joint.position.y });
     }
     const starMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff27a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
     for (let i = 0; i < 3; i++) {
@@ -83,103 +93,50 @@ export class ElementalVisual {
     this.group.add(this.stars);
   }
 
-  private track(mesh: THREE.Mesh): void {
-    const m = (mesh.material as THREE.MeshToonMaterial | THREE.MeshStandardMaterial).clone();
-    mesh.material = m;
-    this.mats.push({ m, color: m.color.clone(), emissive: m.emissive.clone(), intensity: m.emissiveIntensity });
+  private turn(name: string, x: number, y = 0, z = 0): void {
+    this.joints.get(name)?.rotation.set(x, y, z);
   }
-
-  private build(template: Map<string, THREE.Mesh>): void {
-    const parts = new Map<string, THREE.Mesh>();
-    for (const [name, mesh] of template) {
-      const clone = mesh.clone();
-      clone.castShadow = true;
-      this.track(clone);
-      parts.set(name, clone);
-    }
-    const take = (test: (n: string) => boolean) => [...parts.keys()].filter(test).map((n) => {
-      const m = parts.get(n)!;
-      parts.delete(n);
-      return m;
-    });
-
-    for (const side of [-1, 1]) {
-      const legParts = take((n) => LEG.exec(n)?.[2] === String(side));
-      const main = legParts.find((m) => m.name === `leg_${side}_0`);
-      if (main) {
-        const b = bounds(main);
-        this.legs.push({ pivot: attachAtPivot(this.body, ORIGIN, new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2), legParts), side });
-      } else for (const m of legParts) this.body.add(m);
-
-      const armParts = take((n) => ARM.exec(n)?.[2] === String(side));
-      const anchor = armParts.find((m) => m.name === `arm_${side}_0` || m.name === `gust_${side}`);
-      if (anchor) {
-        const b = bounds(anchor);
-        // Shoulder: the arm's inner, upper end.
-        const at = new THREE.Vector3(side > 0 ? b.min.x : b.max.x, b.max.y - (b.max.y - b.min.y) * 0.1, (b.min.z + b.max.z) / 2);
-        this.arms.push({ pivot: attachAtPivot(this.body, ORIGIN, at, armParts), side });
-      } else for (const m of armParts) this.body.add(m);
-    }
-
-    const headParts = take((n) => HEAD.test(n));
-    if (headParts.length) {
-      const anchor = headParts.find((m) => m.name === 'head') ?? headParts[0];
-      const b = bounds(anchor);
-      this.head = attachAtPivot(this.body, ORIGIN, new THREE.Vector3((b.min.x + b.max.x) / 2, b.min.y, (b.min.z + b.max.z) / 2), headParts);
-      for (const m of headParts) if (m.name.startsWith('flame_')) this.flames.push(m);
-    }
-    for (const m of parts.values()) {
-      if (m.name === 'vortex_body') this.spin = m;
-      this.body.add(m);
-    }
-  }
-
-  /** Which way it falls when it dies. */
-  private readonly seed = Math.random() * 10;
 
   apply(p: BeastPose, dt: number, time: number): void {
-    const g = this.group;
-    const hover = ELEMENTAL_MODELS[this.kind].hover;
-    g.position.set(p.x, p.y + (hover ? 0.25 + Math.sin(time * 2.2 + this.phase) * 0.12 : 0), p.z);
+    const { group: g, body, kind, seed } = this;
+    const floats = kind === 'wind' || kind === 'water';
+    g.position.set(p.x, p.y + (ELEMENTAL_MODELS[kind].hover ? 0.25 + Math.sin(time * 2.2 + seed) * 0.12 : 0), p.z);
     g.rotation.y = p.yaw;
     // Hit flinch and death (shared by every monster).
-    applyReaction(g, p.flash, p.death, 'crumble', time, this.seed);
+    applyReaction(g, p.flash, p.death, 'crumble', time, seed);
 
-    const move = Math.min(1, p.speed / 4);
+    const move = Math.min(1, p.speed / 3.5);
     const stunned = p.stun > 0.5 && p.death === 0;
     const calm = !stunned && p.calm > 0.5 && p.death === 0;
-    if (!stunned) this.phase += dt * (2 + p.speed * 2.2);
-    const s = Math.sin(this.phase);
+    if (!stunned) this.phase += dt * (1.5 + Math.min(p.speed, 9) * 2.1 * this.stride);
+    const up = p.mode === 1 ? p.act : 0;
+    this.wind = up > this.wind ? up : THREE.MathUtils.damp(this.wind, up, 18, dt);
+    this.hit = THREE.MathUtils.damp(this.hit, p.mode === 2 ? 1 : 0, p.mode === 2 ? 28 : 8, dt);
+    const { phase, hit, wind: w } = this;
+    const s = Math.sin(phase);
+    const idle = Math.sin(time * 1.8 + seed);
 
-    for (const leg of this.legs) leg.pivot.rotation.x = s * leg.side * 0.55 * move;
-
-    // Arms: swing while walking; raise to wind up (cast / lift for a slam), thrust forward to attack.
-    for (const arm of this.arms) {
-      let x = -s * arm.side * 0.4 * move;
-      if (p.mode === 1) x = -1.6 * p.act; // raised overhead
-      else if (p.mode === 2) x = -1.25; // thrown forward
-      arm.pivot.rotation.x = x;
-      arm.pivot.rotation.z = (hover ? Math.sin(time * 3 + arm.side) * 0.15 : 0) * arm.side;
+    for (const k of [-1, 1]) {
+      this.turn(`leg_${k}`, s * k * 0.55 * move);
+      this.turn(`shin_${k}`, Math.max(0, -Math.cos(phase) * k) * 0.8 * move);
+      const flow = floats ? Math.sin(time * 2.6 + k + seed) * 0.16 : 0;
+      this.turn(`arm_${k}`, -s * k * 0.4 * move * (floats ? 0.3 : 1) + flow - 2.3 * w - 0.85 * hit, 0, (flow - 0.25 * w) * k);
+      this.turn(`forearm_${k}`, -0.12 * move - 0.35 * w);
     }
-    if (this.head) this.head.rotation.x = Math.sin(time * 1.7 + this.phase) * 0.05 + (p.mode === 2 ? 0.15 : 0);
-    this.body.position.y = (Math.abs(s) * 0.05 * move) / this.scale;
-    if (stunned || p.mode === 3) this.body.rotation.z = Math.sin(time * 9) * 0.1;
-    else this.body.rotation.z = 0;
-    if (this.spin) this.spin.rotation.y += dt * (4 + p.speed);
-    for (const [i, f] of this.flames.entries()) f.scale.y = 0.85 + Math.abs(Math.sin(time * 9 + i * 1.7)) * 0.3;
+    this.turn('head', idle * 0.05 - w * 0.14 + hit * 0.16, Math.sin(time * 0.8 + seed) * 0.13 * (1 - move) * (1 - w));
+    body.position.y = floats ? 0 : Math.abs(Math.cos(phase)) * 0.05 * move * body.scale.y;
+    body.rotation.x = 0.08 * move - 0.14 * w + 0.24 * hit;
+    body.rotation.z = stunned ? Math.sin(time * 9) * 0.1 : floats ? idle * 0.06 : s * 0.04 * move;
 
-    for (const { m, color, emissive, intensity } of this.mats) {
-      m.color.copy(color);
-      if (stunned) m.color.lerp(STUN_TINT, 0.5);
-      else if (calm) m.color.lerp(CALM_TINT, 0.55);
-      if (p.flash > 0) {
-        m.emissive.copy(emissive).lerp(FLASH, p.flash);
-        m.emissiveIntensity = Math.max(intensity, p.flash * 1.4);
-      } else {
-        m.emissive.copy(emissive);
-        m.emissiveIntensity = intensity;
-      }
+    // Whorls turn at different paces, and faster as it gathers itself.
+    for (const [i, o] of this.spins.entries()) o.rotation.y -= dt * (5 + i * 1.3 + p.speed + w * 14);
+    for (const [i, f] of this.flames.entries()) {
+      f.scale.set(1, 0.9 + Math.abs(Math.sin(time * 7 + i * 1.7 + seed)) * 0.3 + w * 0.35, 1);
+      f.rotation.set(-0.3 * move + Math.sin(time * 6 + i) * 0.06, 0, Math.sin(time * 5 + i * 2.1) * 0.1);
     }
+    for (const [i, o] of this.bobs.entries()) o.joint.position.y = o.y + Math.sin(time * 2.4 + i * 2 + seed) * 0.09;
+
+    moodTint(this.material, stunned, calm, p.flash, this.glow);
     this.stars.visible = stunned;
     if (stunned) this.stars.rotation.y = time * 4;
   }

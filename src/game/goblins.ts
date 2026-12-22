@@ -1,0 +1,197 @@
+import { Sculpt, ball, block, drum, hoop, limb, skirt, spike, type V } from './sculpt';
+import { LEATHER, LEATHER_DARK, STEEL, STEEL_DARK, arms, belt, fist, legs, type Limbs } from './figures';
+
+/** The Flooded Hall's goblins and their gadgets, sculpted after the "Goblins" art sheet. */
+
+const SKIN = 0x93ab3c;
+const SHADE = 0x6c832a;
+const MUSTARD = 0xcb962c;
+const MUSTARD_DARK = 0x9a6c1c;
+const COPPER = 0xb0714a;
+const COPPER_DARK = 0x7a4a30;
+const COPPER_LIGHT = 0xd49a6c;
+const INK = 0x1b1714;
+
+type Hat = 'cap' | 'goggles' | 'hood';
+
+/** A goblin's head: a long sharp nose, sail ears, and something on top. */
+function goblinHead(s: Sculpt, bone: string, at: V, r: number, hat: Hat): void {
+  const [x, y, z] = at;
+  const p = (a: number, b: number, c: number): V => [x + a * r, y + b * r, z + c * r];
+  const head = limb([[...p(0, -0.6, 0.12), r * 0.5, r * 0.5], [...p(0, -0.1, 0.02), r * 0.9, r * 0.84], [...p(0, 0.45, -0.05), r * 0.9, r * 0.88], [...p(0, 0.8, -0.1), r * 0.5, r * 0.5]], { radial: 12 });
+  s.put(bone, head, (_, n) => (n.y < -0.4 ? SHADE : SKIN));
+  s.put(bone, limb([[...p(0, 0.2, 0.7), r * 0.2], [...p(0, 0.02, 1.2), r * 0.19], [...p(0, -0.24, 1.95), r * 0.03]], { radial: 7 }), SKIN);
+  s.put(bone, limb([[...p(-0.4, -0.52, 0.62), r * 0.05], [...p(0, -0.42, 0.78), r * 0.055], [...p(0.4, -0.52, 0.62), r * 0.05]], { radial: 5 }), INK, { ink: false });
+  s.both((k) => {
+    if (hat !== 'hood') s.eye(bone, head, k, p(k * 0.38, 0.2, 0), [k * 0.2, 0.2, 1], r * 0.28, { lid: hat === 'cap' ? LEATHER_DARK : SHADE, slant: 0.65 });
+    s.put(bone, limb([[...p(k * 0.8, 0.08, -0.05), r * 0.12, r * 0.3], [...p(k * 1.35, 0.35, -0.2), r * 0.1, r * 0.36], [...p(k * 2.1, 0.85, -0.45), 0.006]], { radial: 7 }), SKIN);
+    s.put(bone, limb([[...p(k * 1.0, 0.18, 0.1), r * 0.05, r * 0.14], [...p(k * 1.7, 0.6, -0.22), 0.006]], { radial: 5 }), SHADE, { ink: false });
+  });
+  if (hat === 'hood') {
+    s.put(bone, limb([[...p(0, 0.02, 0.36), r * 1.04, r * 1.08], [...p(0, 0.1, -0.25), r * 1.16, r * 1.18], [...p(0, 0.3, -0.85), r * 0.7, r * 0.74], [...p(0, 0.75, -1.5), r * 0.1]], { radial: 12, round: 0.05 }), (_, n) => (n.z > 0.75 ? 0x2a1c10 : n.y < -0.4 ? MUSTARD_DARK : MUSTARD));
+    s.put(bone, limb([[...p(0, -0.4, 0.4), r * 0.62, r * 0.5], [...p(0, -0.3, 0.5), r * 0.6, r * 0.5]], { radial: 10, steps: 1 }), SKIN);
+  } else {
+    // A leather flying cap.
+    s.put(bone, limb([[...p(0, 0.42, -0.06), r * 0.98, r * 0.96], [...p(0, 0.72, -0.1), r * 0.86, r * 0.84], [...p(0, 0.98, -0.12), r * 0.4, r * 0.4]], { radial: 12, round: 0.3 }), hat === 'cap' ? LEATHER : LEATHER_DARK);
+    s.both((k) => s.put(bone, limb([[...p(k * 0.86, 0.4, 0), r * 0.16, r * 0.4], [...p(k * 0.8, -0.35, 0.08), r * 0.13, r * 0.28]], { radial: 7 }), LEATHER_DARK).put(bone, drum(p(k * 0.9, 0.12, 0.1), p(k * 1.1, 0.12, 0.1), r * 0.27, r * 0.24, 9), COPPER));
+  }
+  if (hat !== 'cap') {
+    const [gy, gz] = hat === 'hood' ? [0.22, 0.86] : [0.72, 0.72];
+    s.both((k) => {
+      s.put(bone, drum(p(k * 0.4, gy, gz - 0.12), p(k * 0.44, gy + 0.08, gz + 0.3), r * 0.36, r * 0.38, 11), COPPER);
+      s.put(bone, drum(p(k * 0.44, gy + 0.075, gz + 0.27), p(k * 0.445, gy + 0.09, gz + 0.33), r * 0.27, r * 0.27, 11), hat === 'hood' ? 0x9fd6ea : 0x3b4a5a, { ink: false });
+    });
+    s.put(bone, limb([[...p(-0.86, gy, gz - 0.6), r * 0.1], [...p(0, gy, gz + 0.06), r * 0.1], [...p(0.86, gy, gz - 0.6), r * 0.1]], { radial: 6 }), LEATHER_DARK);
+  }
+}
+
+const frame = (o: Partial<Limbs> = {}): Limbs => ({
+  hip: [0.13, 0.48, 0], knee: [0.2, 0.3, 0.05], foot: [0.24, 0, 0.02], shoulder: [0.24, 0.86, 0], elbow: [0.42, 0.7, 0], hand: [0.47, 0.5, 0.16],
+  leg: [0.1, 0.075, 0.075], arm: [0.075, 0.075, 0.07], fist: 0.1, boot: [0.105, 0.25], thigh: LEATHER_DARK, shin: SKIN, shoe: LEATHER, sleeve: SKIN, forearm: SKIN, glove: SKIN, ...o,
+});
+
+function goblinBody(s: Sculpt, o: Limbs, { apron = false, sides = [-1, 1] as readonly number[] } = {}): void {
+  legs(s, o);
+  arms(s, o, sides);
+  s.put('body', limb([[0, 0.5, 0, 0.18, 0.15], [0, 0.68, 0.01, 0.23, 0.19], [0, 0.88, 0, 0.23, 0.17], [0, 0.96, 0, 0.13, 0.11]], { radial: 12 }), apron ? LEATHER : MUSTARD);
+  s.put('body', skirt(0.6, 0.2, 0.36, 0.28, 6, 0.09), apron ? LEATHER : MUSTARD);
+  belt(s, 0.6, 0.215, 0.07, { color: LEATHER_DARK });
+  s.both((k) => {
+    s.put(`shin_${k}`, drum([k * 0.22, 0.12, 0.03], [k * 0.212, 0.24, 0.04], 0.095, 0.115, 9), LEATHER_DARK);
+    if (sides.includes(k)) s.put(`forearm_${k}`, drum([k * 0.43, 0.67, 0.03], [k * 0.462, 0.55, 0.12], 0.092, 0.105, 9), LEATHER);
+  });
+}
+
+const straps = (s: Sculpt, color = LEATHER) => s.both((k) => s.put('body', limb([[k * 0.18, 0.95, 0.05, 0.032, 0.02], [0, 0.78, 0.2, 0.035, 0.02], [-k * 0.18, 0.62, 0.14, 0.032, 0.02]], { radial: 5 }), color));
+const scarf = (s: Sculpt) => s.put('body', skirt(1.0, 0.12, 0.84, 0.25, 6, 0.06), MUSTARD).put('body', spike([0, 0.92, 0.17], [0, 0.66, 0.25], 0.12, [0, 0, 0.03], 0.35), MUSTARD_DARK);
+/** Steel knuckles: four blocks on the face of a mechanical fist. */
+const knuckles = (s: Sculpt, bone: string, at: V, size: number) => {
+  for (const i of [-1, 1]) for (const j of [-1, 1]) s.put(bone, block([at[0] + i * size * 0.26, at[1] + j * size * 0.26, at[2]], [size * 0.49, size * 0.49, size * 0.42]), i * j > 0 ? STEEL : 0x82879a, { flat: true });
+};
+
+export function brawler(): Sculpt {
+  const s = new Sculpt();
+  goblinBody(s, frame());
+  straps(s);
+  s.bone('head', [0, 0.94, 0.03]);
+  goblinHead(s, 'head', [0, 1.18, 0.05], 0.225, 'cap');
+  // The fist that's bigger than he is.
+  const F = 'forearm_-1';
+  s.put(F, block([-0.55, 0.5, 0.26], [0.44, 0.42, 0.42]), COPPER, { flat: true });
+  s.put(F, block([-0.55, 0.5, 0.06], [0.32, 0.32, 0.14]), COPPER_DARK, { flat: true });
+  s.put(F, hoop([-0.55, 0.5, 0.42], 0.27, 0.035, { turn: [Math.PI / 2, 0, 0] }), COPPER_DARK);
+  knuckles(s, F, [-0.55, 0.5, 0.54], 0.4);
+  s.put(F, drum([-0.76, 0.52, 0.24], [-0.84, 0.52, 0.24], 0.13, 0.11, 10), COPPER_LIGHT).put(F, block([-0.55, 0.74, 0.2], [0.18, 0.1, 0.24]), STEEL_DARK, { flat: true });
+  return s;
+}
+
+export function riveter(): Sculpt {
+  const s = new Sculpt();
+  goblinBody(s, frame({ hand: [0.36, 0.58, 0.3], glove: LEATHER }));
+  scarf(s);
+  s.bone('head', [0, 0.94, 0.03]);
+  goblinHead(s, 'head', [0, 1.18, 0.05], 0.22, 'goggles');
+  s.both((k) => s.put('body', drum([k * 0.11, 0.5, -0.27], [k * 0.11, 0.98, -0.27], 0.105, 0.105, 9), COPPER).put('body', drum([k * 0.11, 0.98, -0.27], [k * 0.11, 1.08, -0.27], 0.06, 0.05, 8), STEEL_DARK));
+  // The cannon, slung at the hip in both hands, on a joint of its own to kick.
+  s.bone('gun', [0.06, 0.6, 0.2]);
+  s.put('gun', drum([0.06, 0.64, 0.12], [0.06, 0.66, 0.6], 0.13, 0.13, 10), STEEL_DARK);
+  s.put('gun', drum([0.06, 0.66, 0.56], [0.06, 0.68, 0.92], 0.17, 0.2, 12), COPPER).put('gun', hoop([0.06, 0.68, 0.92], 0.18, 0.035, { turn: [Math.PI / 2, 0, 0] }), COPPER_LIGHT);
+  s.put('gun', drum([0.06, 0.68, 0.9], [0.06, 0.68, 0.935], 0.155, 0.155, 12), INK, { ink: false });
+  s.put('gun', hoop([0.06, 0.645, 0.3], 0.135, 0.03, { turn: [Math.PI / 2, 0, 0] }), COPPER).put('gun', block([0.06, 0.5, 0.36], [0.14, 0.14, 0.2]), COPPER_DARK, { flat: true });
+  s.put('gun', limb([[0.18, 0.52, 0.42, 0.022], [0.28, 0.42, 0.42, 0.022], [0.38, 0.42, 0.42, 0.04]], { radial: 6, steps: 1 }), STEEL);
+  return s;
+}
+
+export function lobber(): Sculpt {
+  const s = new Sculpt();
+  const o = frame();
+  goblinBody(s, o, { sides: [1] });
+  // The right arm holds the bomb up over the shoulder.
+  s.bone('arm_-1', [-0.24, 0.86, 0]).bone('forearm_-1', [-0.46, 0.84, 0.02], 'arm_-1');
+  s.put('arm_-1', limb([[-0.24, 0.86, 0, 0.075], [-0.46, 0.84, 0.02, 0.075]], { radial: 7 }), SKIN);
+  s.put('forearm_-1', limb([[-0.46, 0.84, 0.02, 0.075], [-0.52, 1.04, 0.05, 0.07]], { radial: 7 }), SKIN).put('forearm_-1', drum([-0.475, 0.88, 0.025], [-0.505, 0.99, 0.04], 0.1, 0.095, 9), LEATHER);
+  fist(s, 'forearm_-1', [-0.53, 1.09, 0.05], 0.1, -1, SKIN);
+  straps(s);
+  s.put('body', skirt(1.0, 0.13, 0.76, 0.3, 7, 0.09), MUSTARD_DARK).put('body', block([0.2, 0.5, 0.15], [0.14, 0.13, 0.1], [0, 0.5, 0]), LEATHER, { flat: true });
+  s.bone('head', [0, 0.94, 0.03]);
+  goblinHead(s, 'head', [0, 1.18, 0.05], 0.22, 'hood');
+  s.bone('tool', [-0.53, 1.18, 0.05], 'forearm_-1');
+  s.put('tool', ball([-0.55, 1.4, 0.05], 0.26, [0, 0, 0], 14), 0x33323c);
+  s.put('tool', drum([-0.58, 1.62, 0.02], [-0.6, 1.73, 0], 0.095, 0.085, 9), COPPER).put('tool', limb([[-0.6, 1.72, 0, 0.018], [-0.55, 1.82, 0.02, 0.018], [-0.47, 1.83, 0.02, 0.014]], { radial: 5 }), 0xd8c49a).put('tool', ball([-0.46, 1.83, 0.02], 0.04, [0, 0, 0], 6), 0xffb03a, { ink: false });
+  // Its clock face, ticking toward you.
+  s.put('tool', drum([-0.54, 1.41, 0.26], [-0.54, 1.41, 0.325], 0.135, 0.13, 12), COPPER).put('tool', drum([-0.54, 1.41, 0.32], [-0.54, 1.41, 0.335], 0.1, 0.1, 12), 0xf3e8cc, { ink: false });
+  s.put('tool', limb([[-0.54, 1.41, 0.345, 0.012], [-0.54, 1.48, 0.345, 0.012]], { radial: 4, steps: 1 }), INK, { ink: false }).put('tool', limb([[-0.54, 1.41, 0.345, 0.012], [-0.495, 1.43, 0.345, 0.012]], { radial: 4, steps: 1 }), 0xb02a20, { ink: false });
+  return s;
+}
+
+export function tinkerer(): Sculpt {
+  const s = new Sculpt();
+  const o = frame({ glove: LEATHER_DARK });
+  goblinBody(s, o, { apron: true });
+  scarf(s);
+  s.put('body', block([0, 0.48, 0.25], [0.16, 0.12, 0.03], [-0.25, 0, 0]), LEATHER_DARK, { flat: true });
+  s.bone('head', [0, 0.96, 0.03]);
+  goblinHead(s, 'head', [0, 1.2, 0.06], 0.23, 'goggles');
+  // The boiler on his back, puffing.
+  const boiler = ball([0, 0.92, -0.42], [0.42, 0.42, 0.34], [0, 0, 0], 14);
+  s.put('body', boiler, (q, n) => (n.y > 0.7 ? COPPER_LIGHT : Math.abs(q.y - 0.92) < 0.05 ? COPPER_DARK : COPPER));
+  s.both((k) => s.put('body', drum([k * 0.36, 0.92, -0.42], [k * 0.46, 0.92, -0.42], 0.17, 0.14, 10), COPPER_LIGHT));
+  s.put('body', limb([[0.18, 1.22, -0.46, 0.085], [0.22, 1.5, -0.5, 0.085], [0.24, 1.62, -0.48, 0.09], [0.32, 1.7, -0.42, 0.095]], { radial: 9 }), COPPER_DARK).put('body', hoop([0.21, 1.42, -0.49], 0.09, 0.03), COPPER_LIGHT);
+  s.put('body', drum([-0.16, 1.28, -0.42], [-0.16, 1.4, -0.42], 0.06, 0.05, 8), STEEL);
+  const r: V = [-0.47, 0.5, 0.18];
+  s.bone('tool', r, 'forearm_-1');
+  s.put('tool', limb([[-0.47, 0.36, 0.1, 0.045, 0.03], [-0.47, 0.98, 0.46, 0.05, 0.03]], { radial: 6, steps: 1 }), STEEL);
+  s.both((k) => s.put('tool', limb([[-0.47, 0.96, 0.44, 0.08, 0.04], [-0.47 + k * 0.13, 1.08, 0.52, 0.055, 0.04], [-0.47 + k * 0.08, 1.21, 0.6, 0.035, 0.03]], { radial: 6 }), 0xb4b9c6));
+  return s;
+}
+
+export function rotor(): Sculpt {
+  const s = new Sculpt();
+  goblinBody(s, frame({ knee: [0.16, 0.27, 0.1], foot: [0.17, 0, -0.08] }));
+  straps(s);
+  s.bone('head', [0, 0.94, 0.03]);
+  goblinHead(s, 'head', [0, 1.16, 0.06], 0.215, 'goggles');
+  s.put('body', drum([-0.24, 0.78, -0.26], [0.24, 0.78, -0.26], 0.19, 0.19, 12), COPPER);
+  s.both((k) => s.put('body', hoop([k * 0.15, 0.78, -0.26], 0.195, 0.028, { turn: [0, 0, Math.PI / 2] }), COPPER_DARK).put('body', drum([k * 0.24, 0.78, -0.26], [k * 0.29, 0.78, -0.26], 0.1, 0.08, 10), COPPER_LIGHT));
+  s.put('body', drum([0, 0.94, -0.26], [0, 1.6, -0.22], 0.04, 0.035, 7), STEEL_DARK);
+  s.bone('spin', [0, 1.62, -0.22]);
+  s.put('spin', drum([0, 1.56, -0.22], [0, 1.68, -0.22], 0.08, 0.06, 9), COPPER);
+  s.both((k) => s.put('spin', limb([[k * 0.05, 1.63, -0.22, 0.03, 0.05], [k * 0.4, 1.64, -0.22, 0.022, 0.1], [k * 0.86, 1.65, -0.22, 0.012, 0.05]], { radial: 7 }), 0x8a5b3c));
+  return s;
+}
+
+export function scrapboss(): Sculpt {
+  const s = new Sculpt();
+  const steps: Limbs = {
+    hip: [0.42, 1.02, 0], knee: [0.52, 0.66, 0.06], foot: [0.56, 0, 0.04], shoulder: [0.98, 2.18, 0], elbow: [1.38, 1.72, 0.02], hand: [1.44, 1.2, 0.3],
+    leg: [0.22, 0.2, 0.17], arm: [0.18, 0.2, 0.17], fist: 0.01, boot: [0.1, 0.1], thigh: LEATHER_DARK, shin: STEEL_DARK, shoe: STEEL_DARK, sleeve: STEEL_DARK, forearm: STEEL_DARK, glove: STEEL_DARK,
+  };
+  legs(s, steps);
+  arms(s, steps);
+  // The barrel body: plates, rivets, a porthole.
+  s.put('body', drum([0, 1.28, 0], [0, 2.42, 0], 0.78, 0.98, 8), (_, n) => (n.y < -0.2 ? COPPER_DARK : n.x < -0.3 ? COPPER_LIGHT : COPPER), { flat: true });
+  s.put('body', drum([0, 0.96, 0], [0, 1.3, 0], 0.5, 0.62, 8), COPPER_DARK, { flat: true });
+  for (const [y, r] of [[1.32, 0.82], [2.36, 1.0]]) s.put('body', hoop([0, y, 0], r, 0.07), COPPER_DARK);
+  s.put('body', hoop([0, 2.46, 0], 0.72, 0.1), STEEL_DARK).put('body', drum([0, 2.4, 0], [0, 2.45, 0], 0.68, 0.68, 14), INK, { ink: false });
+  s.put('body', drum([0, 1.86, 0.78], [0, 1.88, 1.02], 0.36, 0.32, 14), COPPER_LIGHT).put('body', drum([0, 1.88, 1.0], [0, 1.885, 1.06], 0.24, 0.22, 14), 0xffb347);
+  s.put('body', limb([[-0.1, 1.96, 1.06, 0.05], [0.02, 1.98, 1.06, 0.04]], { radial: 5, steps: 1 }), 0xfff1c8, { ink: false });
+  for (let i = 0; i < 8; i++) {
+    const a = ((i + 0.5) / 8) * Math.PI * 2;
+    for (const [y, r] of [[1.48, 0.86], [2.22, 0.98]]) s.put('body', ball([Math.sin(a) * r, y, Math.cos(a) * r], 0.05, [0, 0, 0], 6), COPPER_LIGHT, { ink: false });
+  }
+  s.both((k) => {
+    s.put('body', drum([k * 0.3, 2.2, -0.86], [k * 0.36, 3.1, -0.95], 0.13, 0.15, 9), STEEL_DARK).put('body', hoop([k * 0.36, 3.08, -0.95], 0.15, 0.04), COPPER);
+    s.put(`arm_${k}`, ball([k * 1.04, 2.2, 0], [0.34, 0.36, 0.36], [0, 0, 0], 12), COPPER).put(`arm_${k}`, drum([k * 1.3, 2.2, 0], [k * 1.42, 2.2, 0], 0.2, 0.16, 10), COPPER_LIGHT);
+    s.put(`forearm_${k}`, ball([k * 1.38, 1.72, 0.02], 0.25, [0, 0, 0], 10), COPPER_DARK);
+    s.put(`forearm_${k}`, block([k * 1.46, 1.12, 0.3], [0.78, 0.8, 0.8], [0.15, 0, 0]), (_, n) => (n.y > 0.5 ? COPPER_LIGHT : n.y < -0.5 ? COPPER_DARK : COPPER), { flat: true });
+    knuckles(s, `forearm_${k}`, [k * 1.46, 1.04, 0.8], 0.72);
+    s.put(`shin_${k}`, ball([k * 0.52, 0.68, 0.08], [0.25, 0.25, 0.25], [0, 0, 0], 10), COPPER);
+    s.put(`shin_${k}`, block([k * 0.6, 0.18, 0.14], [0.56, 0.36, 0.84]), COPPER_DARK, { flat: true }).put(`shin_${k}`, block([k * 0.6, 0.38, 0.06], [0.44, 0.16, 0.56]), COPPER, { flat: true });
+  });
+  // The boss himself, peering out over the rim.
+  s.bone('head', [0, 2.44, 0.1]);
+  goblinHead(s, 'head', [0, 2.86, 0.22], 0.35, 'goggles');
+  s.put('head', limb([[0, 2.36, 0.08, 0.24, 0.2], [0, 2.62, 0.14, 0.2, 0.18]], { radial: 9, steps: 1 }), MUSTARD);
+  s.both((k) => fist(s, 'body', [k * 0.46, 2.58, 0.6], 0.12, k, SKIN));
+  return s;
+}

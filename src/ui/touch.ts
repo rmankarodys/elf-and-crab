@@ -23,7 +23,7 @@ export class TouchControls {
          <div class="touch-zone look"></div>
          <div class="stick" hidden><div class="knob"></div></div>
          <button type="button" class="tbtn shoot" aria-label="Shoot">🏹</button>
-         <button type="button" class="tbtn dash" aria-label="Dash">💨</button>
+         <button type="button" class="tbtn dash" aria-label="First skill">💨</button>
          <button type="button" class="tbtn pause" aria-label="Pause"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor"/></svg></button>
        </div>`,
     );
@@ -47,7 +47,7 @@ export class TouchControls {
       });
     }
     const dash = this.root.querySelector<HTMLElement>('.tbtn.dash')!;
-    dash.addEventListener('pointerdown', () => player.queueDash());
+    dash.addEventListener('pointerdown', () => player.onQuickSkill?.());
     this.root.querySelector('.tbtn.pause')!.addEventListener('click', () => player.deactivate());
 
     // No long-press menus or text selection while playing.
@@ -60,6 +60,11 @@ export class TouchControls {
       this.stick.hidden = true;
       this.player.setMove(0, 0);
     }
+  }
+
+  /** The quick button shows the hero's first skill. */
+  setQuickIcon(icon: string): void {
+    this.root.querySelector('.tbtn.dash')!.textContent = icon;
   }
 
   private bindMove(zone: HTMLElement): void {

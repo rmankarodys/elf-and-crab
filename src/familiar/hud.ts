@@ -118,13 +118,13 @@ export class FamiliarHud {
        <div class="overlay fam-overlay">
          <div class="card" data-f-card>
            <h1 data-f-title>You're the familiar</h1>
-           <p data-f-message>Help the elf survive. <b>Touch and drag anywhere</b> to steer — your creature bites any enemy it touches, grabs power-ups for the elf, and has <b>spells</b> to cast.</p>
+           <p data-f-message>Help the hero survive. <b>Touch and drag anywhere</b> to steer — your creature bites any enemy it touches, fetches loot for the hero, and has <b>spells</b> to cast.</p>
            <button type="button" data-f-action>Tap to join 🐾</button>
            <form class="join" data-f-retry hidden>
              <input maxlength="5" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code" />
              <button type="submit" class="join-btn">Join</button>
            </form>
-           <p class="fam-solo"><a href="./">Play solo as the elf instead</a></p>
+           <p class="fam-solo"><a href="./">Play solo as the hero instead</a></p>
          </div>
          <div class="picker" data-f-picker hidden>
            <h2>Choose your familiar</h2>
@@ -298,12 +298,12 @@ export class FamiliarHud {
     this.action.hidden = b === 'no-room' || b === 'room-full';
     if (b === 'no-room') {
       this.title.textContent = 'Room not found';
-      this.message.innerHTML = `There's no game with code <b>${code}</b>. Ask the elf player for the code on their screen.`;
+      this.message.innerHTML = `There's no game with code <b>${code}</b>. Ask the hero player for the code on their screen.`;
     } else if (b === 'room-full') {
       this.title.textContent = 'Already has a familiar';
       this.message.innerHTML = `Game <b>${code}</b> already has a familiar. Only one per game.`;
     } else if (b === 'hero-left') {
-      this.title.textContent = 'The elf left';
+      this.title.textContent = 'The hero left';
       this.message.innerHTML = 'The game has ended. Ask them for a new code to play again.';
       this.action.textContent = 'Try again';
     }
@@ -422,7 +422,7 @@ export class FamiliarHud {
       this.powersKey = key;
       this.powers.innerHTML = powerChipsHtml(list);
     }
-    const w = s.seal ? '🔮 Go to the exit door (follow the light) to break the rune seal' : s.rid?.k ? `🔵 Break Sir Aldric’s rune stones (${s.rid.n}/3)` : s.rid && !s.practice ? `🔮 Break the rune seal to open the door (${s.rid.n}/${s.rid.t})` : s.practice ? '🧪 Practice room' : s.phase === 'ready' ? 'Waiting for the elf to start…' : runLabel(s.room, s.remaining, s.phase, s.boss?.name ?? null);
+    const w = s.seal ? '🔮 Go to the exit door (follow the light) to break the rune seal' : s.rid?.k ? `🔵 Break Sir Aldric’s rune stones (${s.rid.n}/3)` : s.rid && !s.practice ? `🔮 Break the rune seal to open the door (${s.rid.n}/${s.rid.t})` : s.practice ? '🧪 Practice room' : s.phase === 'ready' ? 'Waiting for the hero to start…' : runLabel(s.room, s.remaining, s.phase, s.boss?.name ?? null);
     if (this.wave.textContent !== w) this.wave.textContent = w;
     this.score.textContent = String(s.score);
     const g = `🪙 ${s.gold ?? 0}`;

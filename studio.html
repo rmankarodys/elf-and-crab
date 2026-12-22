@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Character Studio · Elf & Crab</title>
+    <link rel="icon" href="/icons/icon-32.png" />
+    <link rel="stylesheet" href="/src/studio/style.css" />
+  </head>
+  <body>
+    <header>
+      <b><i>✦</i> Elf &amp; Crab</b><span>Character Studio</span><small>LOCAL</small
+      ><a href="/" target="_blank">Open game ↗</a>
+    </header>
+    <main>
+      <aside>
+        <h2>Cast</h2>
+        <label>Character<select id="cast"></select></label>
+        <div id="gear">
+          <label
+            >Equipment<select id="weapon">
+              <option value="bow">Bow &amp; quiver</option>
+              <option value="onehand">Sword</option>
+              <option value="twohand">Greataxe</option>
+              <option value="staff">Staff</option>
+              <option value="">Empty hands</option>
+            </select></label
+          >
+          <label
+            >Model<select id="variant">
+              <option>Original</option>
+              <option>Side by side</option>
+              <option>Experimental</option>
+            </select></label
+          >
+          <div id="portraitPanel">
+            <label class="row">Face close-up<input type="checkbox" id="closeup" /></label>
+            <label id="moodLabel"
+              >Expression<select id="mood">
+                <option>Automatic</option>
+              </select></label
+            >
+            <button id="restore" hidden>Use studio Elf again</button>
+          </div>
+          <label class="upload">＋ Load experimental GLB<input type="file" accept=".glb" id="file" /></label>
+          <p id="filename">Choose a hero GLB to compare.</p>
+        </div>
+        <h2>Stage</h2>
+        <label class="row">Key light<input id="light" type="range" min="0" max="6" step=".1" value="2.5" /></label>
+        <label class="row">Background<input id="bg" type="color" value="#344651" /></label>
+        <label class="row">Ground<input id="ground" type="checkbox" checked /></label>
+        <label class="row">Shadows<input id="shadow" type="checkbox" checked /></label>
+        <label class="row">Wireframe<input id="wire" type="checkbox" /></label>
+        <label class="row">Rig &amp; pivots<input id="rig" type="checkbox" /></label>
+        <h2>Reference</h2>
+        <label class="upload">＋ Open concept art<input type="file" accept="image/*" id="art" /></label>
+      </aside>
+      <section>
+        <div id="stage">
+          <div id="views">
+            <button data-view="Perspective" class="on">Perspective</button><button data-view="Front">Front</button
+            ><button data-view="Side">Side</button><button data-view="Back">Back</button>
+          </div>
+          <button id="shot">Capture PNG</button>
+          <div id="ref" hidden><img alt="Concept reference" /><button id="close">×</button></div>
+          <div id="notice" role="status">Loading models…</div>
+          <div id="metrics"></div>
+        </div>
+        <footer>
+          <div class="line">
+            <button id="inspect" class="on">Inspect</button><button id="move">Movement</button
+            ><span id="hint">Drag to orbit · Scroll to zoom · Right-drag to pan</span>
+          </div>
+          <div class="line" id="transport">
+            <select aria-label="Animation" id="clip"></select
+            ><button id="reset" title="Restart">↺</button><button id="prev" title="Previous frame">−1</button
+            ><button id="play">Pause</button><button id="next" title="Next frame">+1</button
+            ><select aria-label="Playback speed" id="rate">
+              <option value=".25">0.25×</option>
+              <option value=".5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+            </select>
+          </div>
+          <div id="timeline" class="line">
+            <input aria-label="Frame" type="range" min="0" value="0" id="seek" /><output id="time"></output>
+          </div>
+          <div id="pad" hidden>
+            <button data-key="KeyA">←</button><button data-key="KeyW">↑</button><button data-key="KeyS">↓</button
+            ><button data-key="KeyD">→</button><button data-key="ShiftLeft">Run</button
+            ><button data-key="Space">Dash</button><button data-key="KeyF">Attack</button>
+          </div>
+        </footer>
+      </section>
+    </main>
+    <script type="module" src="/src/studio/index.ts"></script>
+  </body>
+</html>

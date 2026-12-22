@@ -9,12 +9,12 @@ const BITE_EVERY = 0.85;
 const HEEL = 2.6;
 
 /**
- * The beast master's wolf (the dire wolf's model, tinted a friendly grey-blue): heels by the
+ * The beast master's wolf (the dire wolf's shape in a friendly blue-grey coat): heels by the
  * hero, runs at the nearest awake foe close by and bites it; Sic 'Em makes it leap at one.
  * Invulnerable — it's part of the hero's kit.
  */
 export class Pet {
-  readonly visual = new BeastVisual('direwolf');
+  readonly visual = new BeastVisual('direwolf', 'pet');
   private readonly pose: BeastPose = { x: 0, z: 0, yaw: 0, y: 0, speed: 0, act: 0, mode: 0, flash: 0, stun: 0, death: 0, calm: 0 };
   private biteTimer = 0;
   private leap = 0;
@@ -24,12 +24,6 @@ export class Pet {
   constructor(x: number, z: number) {
     this.pose.x = x;
     this.pose.z = z;
-    this.visual.group.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.MeshToonMaterial | undefined;
-      if (!m || !(o as THREE.Mesh).isMesh || o.userData.outline) return;
-      (o as THREE.Mesh).material = m.clone();
-      ((o as THREE.Mesh).material as THREE.MeshToonMaterial).color.lerp(new THREE.Color(0x9ab8e0), 0.35);
-    });
     this.visual.apply(this.pose, 0, 0);
   }
 

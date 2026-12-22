@@ -3,11 +3,19 @@ import { setWalkMap, type Circle } from '../game/combat';
 import { TILE, type WalkMap } from '../game/walkmap';
 import { glowTexture } from '../util/glow';
 import { mulberry32 } from '../util/rng';
-import type { Level, Prop } from './levelgen';
-import type { RoomDef } from './rooms';
+import type { Hall, Level, Prop } from './levelgen';
+import { MerchantTent, TENT_RADIUS } from './merchant';
+import { LOOKS } from './merchantLooks';
+import { freeze, refreeze } from '../util/matrices';
+import { SHRINE_RADIUS, Shrine } from './shrine';
+import { ROOMS, type RoomDef } from './rooms';
+import { bannerGeometry, boardwalkGeometry, boilerGeometry, carpetGeometry, gantryGeometry, pipesGeometry, throneGeometry, wheelGeometry, worksMaterial } from './works';
+import { basaltMaterial, clearTo, fallingLeaves, groundMaterial, keepFoot, lavaFallMaterial, masonryMaterial, meadowGrass, surfaceUniforms, waterMaterial, type SurfaceUniforms } from './surface';
 
 export const GATE_HALF_WIDTH = 2.2;
 const GATE_HEIGHT = 4;
+/** How deep the gate home lies buried until the Ash King falls (m). */
+const GATE_BURIED = 9;
 const PILLAR_RADIUS = 1.3;
 /** Walls are drawn (and faded) in square chunks of this many tiles. */
 const CHUNK = 8;
@@ -15,6 +23,8 @@ const CHUNK = 8;
 const LIGHT_POOL = 8;
 /** The sun / moon's shadow covers this far around the focus (m). */
 const SHADOW_REACH = 34;
+/** Height of the orc chieftain's stone hall (m). */
+const KEEP_HEIGHT = 6;
 
 interface Flame {
   sprite: THREE.Sprite;
@@ -46,8 +56,8 @@ interface Fadeable {
 }
 
 /**
- * One level of the dungeon, drawn from its generated Level and its theme (RoomDef): tiled floor,
- * walls (brick, or hedges and woods outdoors) round the halls and corridors, the props (trees,
+ * One level of the dungeon, drawn from its generated Level and its theme (RoomDef): one painted ground
+ * (surface.ts), walls (brick, or hedges and woods outdoors) round the halls and corridors, the props (trees,
  * pillars, crystals, braziers, lava…), the exit door, torches and lights. The sun / moon's shadow
  * and a small pool of point lights follow the camera's focus, so a big level stays fast.
  * dispose() frees it all.
@@ -182,10 +192,23 @@ export class Dungeon {
   private readonly lights: THREE.PointLight[] = [];
   private lightTimer = 0;
   private readonly moon: THREE.DirectionalLight;
+  private readonly surface: SurfaceUniforms;
+  /** A lighter level for tablets and phones. */
+  private readonly light: boolean;
   private readonly glowing: THREE.MeshStandardMaterial[] = [];
   private readonly chunks: WallChunk[] = [];
   private fadeables: Fadeable[] = [];
   private exitBars: THREE.Group | null = null;
+  private exitVeil: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
+  /** The gate home in the lair (buried until the Ash King falls), and its pillars once they stand. */
+  private gateHome: THREE.Group | null = null;
+  private gatePosts: Circle[] | null = null;
+  /** The merchant's tent (null where there is no level to go on to), and where it stands once he's come. */
+  private tent: MerchantTent | null = null;
+  tentAt: { x: number; z: number } | null = null;
+  /** The god of magic's statue (where the tent is, too), and where it stands once it has risen. */
+  private shrine: Shrine | null = null;
+  shrineAt: { x: number; z: number } | null = null;
   private exitPortal: THREE.Mesh | null = null;
   private exitLight: THREE.PointLight | null = null;
   /** The light column showing where to go (over the guardian's hall, then the exit door). */
@@ -201,6 +224,14 @@ export class Dungeon {
   private readonly ripples: { mesh: THREE.Mesh; age: number; life: number }[] = [];
   private readonly glints: { sprite: THREE.Sprite; seed: number }[] = [];
   private readonly bobbers: { obj: THREE.Object3D; base: number; seed: number; amp: number }[] = [];
+  /** Water wheels, turning about their own Z. */
+  private readonly wheels: { obj: THREE.Object3D; speed: number }[] = [];
+  /** Steam from the boilers' chimneys. */
+  private readonly steam: { sprite: THREE.Sprite; x: number; y: number; z: number; seed: number }[] = [];
+  /** The orc chieftain's stone hall in the camp (null in other levels). */
+  private readonly keep: Hall | null;
+  /** Wall already taken by banners, pipes and gantries: no torches there. */
+  private readonly taken: { x: number; z: number; r: number }[] = [];
   private readonly focus = new THREE.Vector3();
   /** Things only drawn near the focus (fog hides them further off anyway): [object, range m]. */
   private readonly nearOnly: [THREE.Object3D, number][] = [];
@@ -220,10 +251,20 @@ export class Dungeon {
     this.entry.set(level.start.x, 0, level.start.z);
     this.exit = level.exit ? new THREE.Vector3(level.exit.x, 0, level.exit.z + 0.6) : null;
     this.findEdges();
+    this.surface = surfaceUniforms(level.map);
+    this.keep = room.feature === 'throne' ? (level.halls.find((h) => h.kind === 'boss') ?? null) : null;
+    if (this.keep) this.surface.uKeep.value.set(this.keep.x, this.keep.z, this.keep.r);
+    this.light = shadowMapSize <= 1024;
 
-    this.buildFloor(rng);
+    this.buildFloor();
     this.buildWalls(rng);
     this.buildExit();
+    this.buildGateHome();
+    if (level.exit && ROOMS.includes(room)) {
+      this.tent = new MerchantTent(room.feature);
+      this.shrine = new Shrine(room.feature);
+      this.group.add(this.tent.group, this.shrine.group);
+    }
     this.buildChests();
     this.buildBeacon();
     level.props.forEach((p, i) => this.buildProp(p, rng, i));
@@ -231,6 +272,7 @@ export class Dungeon {
     this.buildRubble(rng);
     this.moon = this.buildLights(shadowMapSize, rng);
     this.fadeables = this.occluders.map((obj) => ({ obj, mats: ownMaterials(obj), opacity: 1 }));
+    for (const f of this.fadeables) for (const m of f.mats) if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) keepFoot(m, 0.9, 1.6);
     this.focus.copy(this.entry);
     this.update(0, 0, this.entry);
     this.freezeStatic();
@@ -252,40 +294,74 @@ export class Dungeon {
     for (const e of this.embers) top(e.sprite);
     for (const b of this.bobbers) top(b.obj);
     for (const r of this.ripples) top(r.mesh);
+    for (const w of this.wheels) top(w.obj);
+    for (const p of this.steam) top(p.sprite);
     for (const g of this.glints) top(g.sprite);
     for (const c of this.chestLids) top(c.lid);
     for (const l of this.lights) top(l);
     top(this.waterSheet);
     top(this.exitBars);
     top(this.exitPortal);
+    top(this.gateHome);
+    top(this.tent?.group ?? null);
+    top(this.shrine?.group ?? null);
     top(this.beacon);
     top(this.moon);
     top(this.moon.target);
     this.group.updateMatrixWorld(true);
     for (const child of this.group.children) {
       if (live.has(child)) continue;
-      child.traverse((o) => {
-        o.matrixAutoUpdate = false;
-        o.matrixWorldAutoUpdate = false;
-      });
+      freeze(child);
     }
   }
 
   /** Is (x, z) in the open exit doorway? */
   inExit(x: number, z: number): boolean {
     const e = this.level.exit;
+    const home = this.gateHome?.position;
+    if (home) return this.exitOpen > 0.95 && Math.abs(x - home.x) < GATE_HALF_WIDTH && Math.abs(z - home.z) < 0.9;
     return !!e && this.exitTarget === 1 && Math.abs(x - e.x) < GATE_HALF_WIDTH && z < e.z + 1.6;
+  }
+
+  /** The way out of the level: its exit door, or in the lair the gate home. */
+  get way(): { x: number; z: number } | null {
+    return this.level.exit ?? this.gateHome?.position ?? null;
   }
 
   setExitOpen(open: boolean): void {
     this.exitTarget = open ? 1 : 0;
+    // The gate home's pillars get in the way only once it stands.
+    if (open && this.gateHome && !this.gatePosts) {
+      const { x, z } = this.gateHome.position;
+      this.gatePosts = [-1, 1].map((k) => ({ x: x + k * (GATE_HALF_WIDTH + 0.7), z, radius: 0.8 }));
+      this.obstacles.push(...this.gatePosts);
+    }
   }
 
-  /** The guardian is beaten: the light column moves to the open exit door. */
+  /** The merchant pitches his tent at (x, z). */
+  pitchTent(x: number, z: number): void {
+    if (!this.tent || this.tentAt) return;
+    this.tentAt = { x, z };
+    this.tent.pitch(x, z);
+    this.obstacles.push({ x, z: z + 0.2, radius: TENT_RADIUS });
+    const { glow } = LOOKS[this.room.feature];
+    this.flame(x - 1.7, 2.3, z + 1.3, 1.1, 22, 16, glow, glow, 0);
+  }
+
+  /** The god of magic's statue rises at (x, z). */
+  raiseShrine(x: number, z: number): void {
+    if (!this.shrine || this.shrineAt) return;
+    this.shrineAt = { x, z };
+    this.shrine.raise(x, z);
+    this.obstacles.push({ x, z, radius: SHRINE_RADIUS });
+    this.flame(x, 3.2, z + 1.6, 0, 26, 15, 0xb090ff, 0xb090ff, 0);
+  }
+
+  /** The guardian is beaten: the light column moves to the way out. */
   beaconToExit(): void {
-    const e = this.level.exit;
+    const e = this.way;
     if (!this.beacon || !e) return;
-    this.beacon.position.set(e.x, 0, e.z + 2);
+    this.beacon.position.set(e.x, 0, e.z + (this.gateHome ? 0 : 2));
     for (const c of this.beacon.children) ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).color.setHex(0xfff1c0);
   }
 
@@ -296,8 +372,7 @@ export class Dungeon {
     lid.userData.open = true;
     lid.position.set(0.9, 0.5, 0.4);
     lid.rotation.set(0.2, 0.3, -0.5);
-    lid.updateMatrix();
-    lid.parent?.updateMatrixWorld(true);
+    refreeze(lid.parent!);
   }
 
   /** Swings chest `i`'s lid open. */
@@ -309,6 +384,8 @@ export class Dungeon {
   /** Torch flicker, the lights and shadow following `focus`, glowing things, water, the exit door. */
   update(time: number, dt: number, focus: THREE.Vector3): void {
     this.focus.copy(focus);
+    this.surface.uTime.value = time;
+    this.surface.uFocus.value.copy(focus);
     for (const f of this.flames) {
       f.flicker = 0.82 + Math.sin(time * 11 + f.seed) * 0.08 + Math.sin(time * 23.7 + f.seed * 3) * 0.06 + Math.sin(time * 5.3 + f.seed * 7) * 0.06;
       f.sprite.scale.setScalar(f.sprite.userData.size * (0.9 + f.flicker * 0.15));
@@ -347,7 +424,9 @@ export class Dungeon {
       }
     }
     // The shadow-casting sun / moon keeps the focus in the middle of its shadow.
-    this.moon.position.set(focus.x + 12, 40, focus.z + 18);
+    // (Low and golden in the Woodland, so the trees throw long shadows.)
+    if (this.room.outdoor) this.moon.position.set(focus.x - 24, 31, focus.z + 14);
+    else this.moon.position.set(focus.x + 12, 40, focus.z + 18);
     this.moon.target.position.set(focus.x, 0, focus.z);
 
     for (const [i, m] of this.glowing.entries()) m.emissiveIntensity = (m.userData.base as number) * (0.85 + Math.sin(time * 1.7 + i) * 0.15);
@@ -358,6 +437,13 @@ export class Dungeon {
     }
     if (this.waterSheet) this.waterSheet.position.y = 0.22 + Math.sin(time * 0.8) * 0.015;
     for (const g of this.glints) g.sprite.material.opacity = Math.max(0, Math.sin(time * 1.3 + g.seed * 3)) ** 3 * 0.8;
+    for (const w of this.wheels) w.obj.rotation.z = time * w.speed;
+    for (const p of this.steam) {
+      const t = (time * 0.32 + p.seed) % 1;
+      p.sprite.position.set(p.x + Math.sin(time * 0.7 + p.seed * 9) * 0.3 * t, p.y + t * 3.4, p.z);
+      p.sprite.scale.setScalar(0.9 + t * 2.6);
+      p.sprite.material.opacity = 0.32 * Math.min(1, t * 6) * (1 - t);
+    }
     for (const b of this.bobbers) {
       b.obj.position.y = b.base + Math.sin(time * 1.6 + b.seed) * b.amp;
       b.obj.rotation.x = Math.sin(time * 1.1 + b.seed) * 0.08;
@@ -382,7 +468,10 @@ export class Dungeon {
     }
 
     if (this.beacon) {
-      const pulse = 0.85 + Math.sin(time * 2.2) * 0.15;
+      // It shows the way from afar, and fades as you get there.
+      const away = THREE.MathUtils.smoothstep(Math.hypot(this.beacon.position.x - focus.x, this.beacon.position.z - focus.z), 22, 48);
+      const pulse = (0.85 + Math.sin(time * 2.2) * 0.15) * away;
+      this.beacon.visible = away > 0;
       this.beacon.children.forEach((c, i) => ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (i === 0 ? 0.22 : 0.9) * pulse);
       this.beacon.rotation.y = time * 0.3;
     }
@@ -392,10 +481,17 @@ export class Dungeon {
       c.glow.material.opacity = c.target ? Math.max(0, 0.9 - c.open * 0.9) : 0.35 + Math.sin(time * 3) * 0.15;
     }
     this.exitOpen += (this.exitTarget - this.exitOpen) * (1 - Math.exp(-3 * dt));
+    this.tent?.update(dt, time, focus);
+    this.shrine?.update(dt, time);
+    if (this.gateHome) {
+      // (Never hidden, only buried: a light coming into view would make every material rebuild.)
+      this.gateHome.position.y = -GATE_BURIED * (1 - Math.min(1, this.exitOpen * 1.03));
+    }
     if (this.exitBars) this.exitBars.position.y = this.exitOpen * (GATE_HEIGHT - 0.3);
+    if (this.exitVeil) this.exitVeil.material.opacity = this.exitOpen * 0.75;
     if (this.exitPortal && this.exitLight) {
       (this.exitPortal.material as THREE.MeshBasicMaterial).opacity = this.exitOpen * (0.75 + Math.sin(time * 4) * 0.1);
-      this.exitLight.intensity = this.exitOpen * 26;
+      this.exitLight.intensity = this.exitOpen * (this.gateHome ? 70 : 26);
     }
   }
 
@@ -405,6 +501,7 @@ export class Dungeon {
    */
   fadeBetween(camera: THREE.Vector3, focus: THREE.Vector3, dt: number): void {
     const fy = focus.y + 1;
+    clearTo.value = Math.hypot(camera.x - focus.x, camera.y - fy, camera.z - focus.z);
     // Only the part of the sight line below the wall tops can be blocked.
     const rise = camera.y - fy;
     // (In the Woodland the edge is tall trees: all the way up to the camera.)
@@ -416,7 +513,7 @@ export class Dungeon {
     const pad = this.room.outdoor ? 3 : 1;
     for (const c of this.chunks) {
       const hit = segmentHitsBox(focus.x, focus.z, ex, ez, c.minX - pad, c.maxX + pad, c.minZ - pad, c.maxZ + pad);
-      fade(c, hit ? 0.28 : 1, dt);
+      fade(c, hit ? (this.room.outdoor ? 0 : 0.14) : 1, dt); // (a wood fades right out: layers of ghostly leaves only hide the view)
     }
     const lx = camera.x - focus.x;
     const lz = camera.z - focus.z;
@@ -427,6 +524,7 @@ export class Dungeon {
       const cx = focus.x + lx * Math.max(0, Math.min(1, t));
       const cz = focus.z + lz * Math.max(0, Math.min(1, t));
       const near = Math.hypot(p.x - cx, p.z - cz) < 3 && t > -0.05 && t < 0.6;
+      // (Its foot stays: keepFoot.)
       fade(item, near || Math.hypot(p.x - focus.x, p.z - focus.z) < 2.5 ? 0.22 : 1, dt);
     }
   }
@@ -434,6 +532,7 @@ export class Dungeon {
   /** Removes the level from the scene and frees its GPU resources. */
   dispose(scene: THREE.Scene): void {
     scene.remove(this.group);
+    this.surface.uEdge.value.dispose();
     const seen = new Set<unknown>();
     this.group.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -462,6 +561,15 @@ export class Dungeon {
       }
   }
 
+  /** Stone for this level's walls (each chunk of wall fades on its own, so each has its own material). */
+  private masonry(): THREE.MeshStandardMaterial {
+    const { feature } = this.room;
+    if (feature === 'brazier') return masonryMaterial([1.9, 0.95], new THREE.Color(0x24452e), 0.9, 0, this.surface);
+    if (feature === 'puddles') return masonryMaterial([1.3, 0.62], new THREE.Color(0x1c4038), 1.3, 0, this.surface);
+    if (feature === 'throne') return masonryMaterial([1.8, 0.9], new THREE.Color(0x2c1c16), 0.8, 0, this.surface);
+    return masonryMaterial([1.5, 0.72], new THREE.Color(0x120c0c), 1.1, 0, this.surface);
+  }
+
   /** How many tiles from wall tile (c, r) to the nearest floor (1 = right next to it), up to 3. */
   private depth(c: number, r: number): number {
     for (let d = 1; d <= 3; d++)
@@ -470,38 +578,16 @@ export class Dungeon {
     return 99;
   }
 
-  private buildFloor(rng: () => number): void {
+  /** One sheet of ground under the whole level, painted to suit the place (surface.ts). */
+  private buildFloor(): void {
     const m = this.map;
-    const { floor } = this.room;
-    let count = 0;
-    for (const t of m.tiles) if (t) count++;
-    const tiles = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(TILE - 0.07, 0.3, TILE - 0.07),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, flatShading: true }),
-      count,
-    );
-    const mat = new THREE.Matrix4();
-    const c = new THREE.Color();
-    let i = 0;
-    const bump = this.room.outdoor ? 0.1 : 0.04; // grass is lumpier than flagstones
-    for (let r = 0; r < m.rows; r++)
-      for (let col = 0; col < m.cols; col++) {
-        if (!m.isFloor(col, r)) continue;
-        const p = m.centre(col, r);
-        mat.makeRotationY((rng() - 0.5) * 0.03).setPosition(p.x, -0.15 + (rng() - 0.5) * bump, p.z);
-        tiles.setMatrixAt(i, mat);
-        tiles.setColorAt(i, c.setHSL(floor.h + (rng() - 0.5) * 0.05, floor.s + (rng() - 0.5) * 0.06, floor.l + (rng() - 0.5) * 0.07));
-        i++;
-      }
-    tiles.receiveShadow = true;
-    tiles.computeBoundingSphere();
-    // Dark ground under everything (the grout between tiles, and beyond the walls).
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(m.cols * TILE + 80, m.rows * TILE + 80).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: this.room.outdoor ? 0x22381a : 0x0e0c10, roughness: 1 }),
-    );
-    ground.position.set(m.originX + (m.cols * TILE) / 2, -0.3, m.originZ + (m.rows * TILE) / 2);
-    this.group.add(tiles, ground);
+    const { floor, ground, outdoor } = this.room;
+    const [w, d] = [m.cols * TILE + 80, m.rows * TILE + 80];
+    const beyond = outdoor ? new THREE.Color(0x1c2f12) : new THREE.Color(0x0e0c10);
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), groundMaterial(ground, hsl(floor.h, floor.s, floor.l), beyond, this.surface));
+    sheet.position.set(m.originX + (m.cols * TILE) / 2, 0, m.originZ + (m.rows * TILE) / 2);
+    sheet.receiveShadow = true;
+    this.group.add(sheet);
   }
 
   /**
@@ -512,15 +598,15 @@ export class Dungeon {
     const m = this.map;
     const { wall } = this.room;
     const outdoor = !!this.room.outdoor;
-    // How the walls are made: the forest's edge, rough cave rock, pale cut stone, a palisade, or brick.
-    const style = outdoor ? 'forest' : this.room.feature === 'crystals' ? 'rock' : this.room.feature === 'throne' ? 'palisade' : 'brick';
+    // How the walls are made: the forest's edge, rough cave rock, pale cut stone, a palisade, columns of cooled lava, or brick.
+    const style = outdoor ? 'forest' : this.room.feature === 'crystals' ? 'rock' : this.room.feature === 'throne' ? 'palisade' : this.room.feature === 'lava' || this.room.feature === 'dragonlair' ? 'basalt' : 'brick';
     const crisp = this.room.feature === 'brazier'; // the crypt: even, pale cut stone
     const H = this.wallHeight;
-    const rows = Math.ceil(H);
     const rockGeo = new THREE.IcosahedronGeometry(1, 0);
     const stakeGeo = new THREE.CylinderGeometry(0.3, 0.34, 1, 6).translate(0, 0.5, 0);
     const tipGeo = new THREE.ConeGeometry(0.32, 0.9, 6).translate(0, 0.45, 0);
-    const blockGeo = new THREE.BoxGeometry(TILE - 0.06, 1 - 0.06, TILE - 0.06);
+    const columnGeo = new THREE.CylinderGeometry(0.94, 1, 1, 6).translate(0, 0.5, 0);
+    const blockGeo = new THREE.BoxGeometry(TILE, 1, TILE);
     const capGeo = new THREE.BoxGeometry(TILE, 0.5, TILE);
     const trunkGeo = new THREE.CylinderGeometry(0.35, 0.55, 1, 6).translate(0, 0.5, 0);
     const canopyGeo = new THREE.IcosahedronGeometry(1, 0);
@@ -553,6 +639,8 @@ export class Dungeon {
         const forest = { trunks, trunkColors, canopies, canopyColors, pines, pineColors, bushes, bushColors, flowers, flowerColors, rocks, rockColors };
         const stakes: THREE.Matrix4[] = [];
         const tips: THREE.Matrix4[] = [];
+        const columns: THREE.Matrix4[] = [];
+        const columnColors: THREE.Color[] = [];
         for (let r = cr; r < Math.min(cr + CHUNK, m.rows); r++)
           for (let col = cc; col < Math.min(cc + CHUNK, m.cols); col++) {
             if (m.isFloor(col, r)) continue;
@@ -573,13 +661,26 @@ export class Dungeon {
               }
               continue;
             }
-            if (style === 'palisade') {
+            if (style === 'basalt') {
+              // Cooled lava: six-sided columns packed together, broken off at every height, taller further back.
+              const column = (x: number, z: number, k: number, h: number) => {
+                q.setFromEuler(e.set((rng() - 0.5) * 0.05, rng() * 3, (rng() - 0.5) * 0.05));
+                columns.push(new THREE.Matrix4().compose(v.set(x, -0.1, z), q, s.set(k, h, k)));
+                columnColors.push(new THREE.Color().setHSL(wall.h + (rng() - 0.5) * 0.05, wall.s * (0.6 + rng() * 0.8), wall.l * (0.4 + rng() * 0.4)));
+              };
+              if (d === 1) for (const [ox, oz] of [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]]) column(p.x + ox + (rng() - 0.5) * 0.12, p.z + oz + (rng() - 0.5) * 0.12, 0.6 + rng() * 0.1, H * (0.55 + rng() * 0.4));
+              else if (d <= 3) column(p.x + (rng() - 0.5) * 0.4, p.z + (rng() - 0.5) * 0.4, 1.2 + rng() * 0.25, H * (d === 2 ? 0.75 + rng() * 0.4 : 0.9 + rng() * 0.6));
+              continue;
+            }
+            // (The chieftain's hall is stone, and taller than the camp's stakes.)
+            const keep = this.keep && Math.max(Math.abs(p.x - this.keep.x), Math.abs(p.z - this.keep.z)) < this.keep.r + 6 ? KEEP_HEIGHT : 0;
+            if (style === 'palisade' && !keep) {
               // Sharpened log stakes along the edge; beyond, the trodden ground of the camp.
               if (d === 1)
-                for (const off of [-0.5, 0.5]) {
+                for (const [ox, oz] of [[-0.68, -0.5], [0, -0.62], [0.68, -0.5], [-0.62, 0.5], [0, 0.62], [0.62, 0.5]]) {
                   const h = H + (rng() - 0.5) * 1.2;
-                  const jx = p.x + off * (rng() < 0.5 ? 1 : -1) * 0.9;
-                  const jz = p.z + (rng() - 0.5) * 0.9;
+                  const jx = p.x + ox + (rng() - 0.5) * 0.16;
+                  const jz = p.z + oz + (rng() - 0.5) * 0.2;
                   q.setFromEuler(e.set((rng() - 0.5) * 0.08, rng() * 3, (rng() - 0.5) * 0.08));
                   stakes.push(new THREE.Matrix4().compose(v.set(jx, 0, jz), q, s.set(1, h, 1)));
                   tips.push(new THREE.Matrix4().compose(v.set(jx, h, jz), q, s.set(1, 1, 1)));
@@ -587,23 +688,25 @@ export class Dungeon {
               continue;
             }
             if (d === 1) {
-              for (let row = 0; row < rows; row++) {
-                const h = Math.min(1, H - row);
+              const tall = keep || H;
+              for (let row = 0; row < Math.ceil(tall); row++) {
+                const h = Math.min(1, tall - row);
                 mat4.compose(v.set(p.x, row + h / 2, p.z), q.identity(), s.set(1, h, 1));
                 blocks.push(mat4.clone());
-                const vary = crisp ? 0.3 : 1; // cut stone is even
-                blockColors.push(new THREE.Color().setHSL(wall.h + (rng() - 0.5) * 0.08 * vary, wall.s + (rng() - 0.5) * 0.05 * vary, wall.l + (rng() - 0.5) * 0.08 * vary - (row === 0 ? 0.03 : 0) + (crisp && row === rows - 1 ? 0.05 : 0)));
+                const vary = 0.25; // the stones themselves are painted (masonryMaterial)
+                blockColors.push(new THREE.Color().setHSL(wall.h + (rng() - 0.5) * 0.08 * vary, wall.s + (rng() - 0.5) * 0.05 * vary, wall.l + (rng() - 0.5) * 0.08 * vary - (row === 0 ? 0.03 : 0) + (crisp && row === Math.ceil(tall) - 1 ? 0.05 : 0)));
               }
             } else if (d <= 3) {
               const jitter = (rng() - 0.5) * 0.4;
-              caps.push(new THREE.Matrix4().compose(v.set(p.x, H - 0.25 + jitter, p.z), q.identity(), s.set(1, 1, 1)));
+              caps.push(new THREE.Matrix4().compose(v.set(p.x, (keep || H) - 0.25 + jitter, p.z), q.identity(), s.set(1, 1, 1)));
             }
           }
-        if (!blocks.length && !caps.length && !trunks.length && !rocks.length && !stakes.length && !bushes.length && !pines.length) continue;
+        if (!blocks.length && !caps.length && !trunks.length && !rocks.length && !stakes.length && !columns.length && !bushes.length && !pines.length) continue;
         const chunk = new THREE.Group();
         const mats: THREE.Material[] = [];
         const add = (geo: THREE.BufferGeometry, list: THREE.Matrix4[], material: THREE.MeshStandardMaterial, colors?: THREE.Color[]) => {
           if (!list.length) return;
+          keepFoot(material, outdoor ? 0.9 : 0.6, outdoor ? 1.6 : 1.2);
           const mesh = new THREE.InstancedMesh(geo, material, list.length);
           list.forEach((mm, i) => {
             mesh.setMatrixAt(i, mm);
@@ -614,14 +717,16 @@ export class Dungeon {
           chunk.add(mesh);
           mats.push(material);
         };
-        add(blockGeo, blocks, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true }), blockColors);
-        add(capGeo, caps, new THREE.MeshStandardMaterial({ color: c.setHSL(wall.h, wall.s * 0.7, wall.l * 0.6).getHex(), roughness: 1, flatShading: true }));
+        const capColor = c.setHSL(wall.h, wall.s * 0.8, wall.l * 0.75).clone();
+        add(blockGeo, blocks, this.masonry(), blockColors);
+        add(capGeo, caps, this.masonry(), caps.map(() => capColor));
         add(trunkGeo, trunks, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), trunkColors);
         add(canopyGeo, canopies, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true }), canopyColors);
         add(pineGeo, pines, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true }), pineColors);
         add(bushGeo, bushes, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), bushColors);
         add(flowerGeo, flowers, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, flatShading: true }), flowerColors);
         add(rockGeo, rocks, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), rockColors);
+        add(columnGeo, columns, basaltMaterial(this.room.feature === 'dragonlair' ? 1 : 0.8, this.surface), columnColors);
         add(stakeGeo, stakes, new THREE.MeshStandardMaterial({ color: c.setHSL(wall.h, wall.s, wall.l).getHex(), roughness: 0.9, flatShading: true }));
         add(tipGeo, tips, new THREE.MeshStandardMaterial({ color: c.setHSL(wall.h, wall.s * 0.8, wall.l * 1.3).getHex(), roughness: 0.9, flatShading: true }));
         this.group.add(chunk);
@@ -662,12 +767,62 @@ export class Dungeon {
       new THREE.MeshBasicMaterial({ color: 0xfff1c0, map: glowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
     portal.position.set(0, GATE_HEIGHT / 2, 0.08);
+    const veil = new THREE.Mesh(new THREE.PlaneGeometry(GATE_HALF_WIDTH * 2, GATE_HEIGHT), new THREE.MeshBasicMaterial({ color: 0xffb53c, transparent: true, opacity: 0, depthWrite: false }));
+    veil.position.set(0, GATE_HEIGHT / 2, 0.06);
+    this.exitVeil = veil;
     this.exitPortal = portal;
     const light = new THREE.PointLight(0xffe0a0, 0, 16, 1.5);
     light.position.set(0, 2.2, 2);
     this.exitLight = light;
-    gate.add(voidPlane, lintel, postL, postR, bars, portal, light);
+    gate.add(voidPlane, veil, lintel, postL, postR, bars, portal, light);
     this.group.add(gate);
+  }
+
+  /**
+   * The gate home, in the lair: two dragon-horned basalt pillars round a golden light. It lies buried
+   * until the Ash King falls, then rises north of the middle; walking through it ends the run.
+   */
+  private buildGateHome(): void {
+    const lair = this.level.halls.find((h) => h.kind === 'boss');
+    if (this.level.exit || !lair) return;
+    const stone = new THREE.MeshStandardMaterial({ color: 0x9a8a80, roughness: 0.85, flatShading: true });
+    const gold = this.glow(0x5a3a08, 0xffb030, 1.5);
+    const g = new THREE.Group();
+    g.position.set(lair.x, 0, lair.z - lair.r * 0.42);
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z = 0, turn = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.rotation.z = turn;
+      m.castShadow = m.receiveShadow = true;
+      g.add(m);
+    };
+    const W = GATE_HALF_WIDTH + 0.7;
+    for (const k of [-1, 1]) {
+      add(new THREE.CylinderGeometry(0.62, 0.82, 5.4, 6), stone, k * W, 2.7);
+      add(new THREE.CylinderGeometry(1.0, 1.15, 0.6, 6), stone, k * W, 0.3);
+      for (const y of [1.3, 4.6]) add(new THREE.CylinderGeometry(0.76 - y * 0.02, 0.78 - y * 0.02, 0.16, 6), gold, k * W, y);
+      // Great horns curving up and in.
+      add(new THREE.CylinderGeometry(0.34, 0.6, 1.5, 6), stone, k * (W + 0.18), 5.9, 0, -k * 0.25);
+      add(new THREE.ConeGeometry(0.34, 1.8, 6), stone, k * (W + 0.02), 7.3, 0, k * 0.38);
+    }
+    add(new THREE.BoxGeometry(W * 2 + 0.6, 0.7, 0.9), stone, 0, 5.1);
+    add(new THREE.OctahedronGeometry(0.55, 0).scale(1, 1.3, 0.8), gold, 0, 5.3, 0.2);
+    const portal = new THREE.Mesh(
+      new THREE.PlaneGeometry(W * 2 - 1, 4.8),
+      new THREE.MeshBasicMaterial({ color: 0xffd070, map: glowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    portal.position.y = 2.4;
+    // The light itself, thick enough to read as a doorway from across the hall.
+    const veil = new THREE.Mesh(new THREE.PlaneGeometry(W * 2 - 1.2, 4.75), new THREE.MeshBasicMaterial({ color: 0xffb53c, transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    veil.position.set(0, 2.38, -0.05);
+    g.add(veil);
+    const light = new THREE.PointLight(0xffc860, 0, 18, 1.5);
+    light.position.set(0, 2.4, 1.5);
+    g.add(portal, light);
+    this.exitPortal = portal;
+    this.exitLight = light;
+    this.gateHome = g;
+    this.group.add(g);
   }
 
   /**
@@ -887,7 +1042,7 @@ export class Dungeon {
       }
       case 'pillar': {
         const stone = this.once('stone', () => new THREE.MeshStandardMaterial({ color: room.stone, roughness: 0.9, flatShading: true }));
-        const H = this.wallHeight;
+        const H = this.keep ? KEEP_HEIGHT : this.wallHeight;
         const shaft = new THREE.Mesh(this.once('shaft', () => new THREE.CylinderGeometry(PILLAR_RADIUS - 0.2, PILLAR_RADIUS - 0.1, H - 1.2, 8)), stone);
         shaft.position.y = H / 2;
         const blockGeo = this.once('pblock', () => new THREE.BoxGeometry(PILLAR_RADIUS * 2.1, 0.6, PILLAR_RADIUS * 2.1));
@@ -961,6 +1116,15 @@ export class Dungeon {
         }
         break;
       }
+      case 'boiler':
+        obj.add(new THREE.Mesh(this.once('boiler', boilerGeometry), this.once('works', worksMaterial)));
+        for (let i = 0; i < 3; i++) {
+          const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xdfe8ec, transparent: true, opacity: 0, depthWrite: false }));
+          this.group.add(sprite);
+          this.nearOnly.push([sprite, 45]);
+          this.steam.push({ sprite, x: p.x + 0.35, y: 6.2, z: p.z - 0.2, seed: i / 3 + rng() * 0.2 });
+        }
+        break;
       case 'landmark':
         this.buildLandmark(obj, rng);
         break;
@@ -1063,39 +1227,15 @@ export class Dungeon {
         break;
       }
       case 'throne': {
-        const stone = this.once('stone', () => new THREE.MeshStandardMaterial({ color: room.stone, roughness: 0.85, flatShading: true }));
-        const gold = this.once('gold', () => new THREE.MeshStandardMaterial({ color: 0xd8a83a, metalness: 0.7, roughness: 0.35, flatShading: true }));
-        const velvet = this.once('velvet', () => new THREE.MeshStandardMaterial({ color: 0x7a1424, roughness: 0.9, flatShading: true }));
-        [new THREE.BoxGeometry(7, 0.4, 4), new THREE.BoxGeometry(5.5, 0.4, 3)].forEach((g, i) => {
-          const st = new THREE.Mesh(g, stone);
-          st.position.set(0, 0.2 + i * 0.4, -i * 0.3);
-          obj.add(st);
-        });
-        const seat = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.5, 2), velvet);
-        seat.position.set(0, 1.3, -0.4);
-        const back = new THREE.Mesh(new THREE.BoxGeometry(2.6, 4.2, 0.5), gold);
-        back.position.set(0, 3.2, -1.3);
-        const backVelvet = new THREE.Mesh(new THREE.BoxGeometry(1.9, 3.2, 0.1), velvet);
-        backVelvet.position.set(0, 3.1, -1.0);
-        for (const sx of [-1, 1]) {
-          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.8, 2), gold);
-          arm.position.set(sx * 1.3, 1.8, -0.4);
-          obj.add(arm);
-        }
-        const crown = new THREE.Mesh(new THREE.ConeGeometry(0.6, 0.9, 5), gold);
-        crown.position.set(0, 5.75, -1.3);
-        obj.add(seat, back, backVelvet, crown);
+        obj.add(new THREE.Mesh(throneGeometry(), this.once('works', worksMaterial)));
         obj.rotation.y = p.angle ?? 0;
-        // A long red carpet running out in front of the throne.
-        const dir = new THREE.Vector3(Math.sin(obj.rotation.y), 0, Math.cos(obj.rotation.y));
-        const carpet = new THREE.Mesh(new THREE.PlaneGeometry(4, 22).rotateX(-Math.PI / 2), velvet);
-        const trim = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 22.6).rotateX(-Math.PI / 2), gold);
-        for (const [mesh, y] of [[carpet, 0.03], [trim, 0.02]] as const) {
-          mesh.position.set(p.x + dir.x * 13, y, p.z + dir.z * 13);
-          mesh.rotation.y = obj.rotation.y;
-          mesh.receiveShadow = true;
-          this.group.add(mesh);
-        }
+        // The carpet, from the steps to the gate.
+        const length = (this.keep?.r ?? 14) * 2 - 8;
+        const carpet = new THREE.Mesh(carpetGeometry(length), this.once('works', worksMaterial));
+        carpet.position.set(p.x + Math.sin(obj.rotation.y) * (length / 2 + 2.6), 0, p.z + Math.cos(obj.rotation.y) * (length / 2 + 2.6));
+        carpet.rotation.y = obj.rotation.y;
+        carpet.receiveShadow = true;
+        this.group.add(carpet);
         tall = false;
         break;
       }
@@ -1114,18 +1254,8 @@ export class Dungeon {
     const spot = (margin: number) => m.randomFloor(rng, margin);
     switch (room.feature) {
       case 'woodland': {
-        // Undergrowth: grass tufts, mushrooms and flowers (decoration only).
-        const tufts = new THREE.InstancedMesh(new THREE.ConeGeometry(0.12, 0.5, 3).translate(0, 0.25, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }), 2500);
-        const mat = new THREE.Matrix4();
-        const c = new THREE.Color();
-        for (let i = 0; i < tufts.count; i++) {
-          const p = spot(0.6);
-          mat.compose(new THREE.Vector3(p.x, 0, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler((rng() - 0.5) * 0.5, rng() * 3, (rng() - 0.5) * 0.5)), new THREE.Vector3(1, 0.6 + rng(), 1));
-          tufts.setMatrixAt(i, mat);
-          tufts.setColorAt(i, c.setHSL(0.26 + rng() * 0.06, 0.5, 0.25 + rng() * 0.12));
-        }
-        tufts.computeBoundingSphere();
-        this.group.add(tufts);
+        // Long grass and drifting leaves round wherever we're looking; mushrooms and flowers.
+        this.group.add(meadowGrass(this.light ? 3500 : 9000, this.surface), fallingLeaves(110, this.surface));
         const capMat = new THREE.MeshStandardMaterial({ color: 0xd8483a, flatShading: true });
         const stemMat = new THREE.MeshStandardMaterial({ color: 0xf2e6cc, flatShading: true });
         const petal = [0xffd34d, 0xffffff, 0xd98cff].map((col) => new THREE.MeshStandardMaterial({ color: col, flatShading: true }));
@@ -1163,23 +1293,12 @@ export class Dungeon {
         // pools, ripples, waterfalls pouring down the walls into foaming water, and floating debris.
         const sizeX = m.cols * TILE;
         const sizeZ = m.rows * TILE;
-        const sheetMat = new THREE.MeshStandardMaterial({ color: 0x2a9cc4, emissive: 0x0b4a66, emissiveIntensity: 0.55, roughness: 0.04, metalness: 0.25, transparent: true, opacity: 0.8, depthWrite: false });
-        const sheet = new THREE.Mesh(new THREE.PlaneGeometry(sizeX, sizeZ).rotateX(-Math.PI / 2), sheetMat);
+        const sheet = new THREE.Mesh(new THREE.PlaneGeometry(sizeX, sizeZ).rotateX(-Math.PI / 2), waterMaterial(this.surface));
         sheet.position.set(m.originX + sizeX / 2, 0.22, m.originZ + sizeZ / 2);
         sheet.receiveShadow = true;
         sheet.renderOrder = 1;
         this.group.add(sheet);
         this.waterSheet = sheet;
-        const deep = new THREE.MeshStandardMaterial({ color: 0x0b2836, roughness: 0.1, metalness: 0.3 });
-        const poolGeo = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
-        for (let i = 0; i < 24; i++) {
-          const pool = new THREE.Mesh(poolGeo, deep);
-          const p = spot(4);
-          pool.position.set(p.x, 0.03, p.z);
-          pool.scale.set(2 + rng() * 3.5, 1, 1.5 + rng() * 2.5);
-          pool.rotation.y = rng() * Math.PI;
-          this.decor(pool);
-        }
         const rippleGeo = new THREE.RingGeometry(0.85, 1, 32).rotateX(-Math.PI / 2);
         for (let i = 0; i < 26; i++) {
           const ring = new THREE.Mesh(rippleGeo, new THREE.MeshBasicMaterial({ color: 0xcff4ff, transparent: true, opacity: 0, depthWrite: false }));
@@ -1216,7 +1335,9 @@ export class Dungeon {
             this.bobbers.push({ obj: foam, base: 0.2, seed: rng() * 10, amp: 0.06 });
           }
           this.decor(fallGroup);
+          this.taken.push({ x, z, r: 3 });
         }
+        this.waterworks(rng);
         // Floating debris: barrels, planks and crates, bobbing.
         const wood = new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.85, flatShading: true });
         const band = new THREE.MeshStandardMaterial({ color: 0x3a3532, metalness: 0.5, roughness: 0.5, flatShading: true });
@@ -1239,30 +1360,26 @@ export class Dungeon {
         }
         break;
       }
-      case 'lava': {
-        const crackGeo = new THREE.PlaneGeometry(0.18, 1).rotateX(-Math.PI / 2);
-        const crackMat = this.glow(0x3a0a02, 0xff4a10, 1.2);
-        for (let i = 0; i < 60; i++) {
-          const crack = new THREE.Mesh(crackGeo, crackMat);
-          const p = spot(3);
-          crack.position.set(p.x, 0.02, p.z);
-          crack.scale.z = 2 + rng() * 4;
-          crack.rotation.y = rng() * Math.PI;
-          this.decor(crack);
-        }
+      case 'throne':
+        this.throneHall();
         break;
-      }
+      case 'lava':
+        this.lavaFalls(rng);
+        break;
+      case 'crystals':
+        this.caveGrowth(mulberry32(this.level.seed ^ 0xca7e)); // (its own dice: tablets grow fewer, and the rest must still match)
+        break;
       case 'dragonlair': {
         const lair = this.level.halls.find((h) => h.kind === 'boss')!;
         // Lavafalls pouring down the lair's walls into glowing basins.
-        const fall = this.glow(0x7a1a04, 0xff4a0a, 1.15, { side: THREE.DoubleSide });
+        const fall = lavaFallMaterial(this.surface);
         for (const a of [Math.PI * 0.2, -Math.PI * 0.2, Math.PI * 0.45, -Math.PI * 0.45, Math.PI * 0.8, -Math.PI * 0.8]) {
           const nx = -Math.sin(a);
           const nz = -Math.cos(a);
-          const d = lair.r - 0.6;
+          const d = lair.r - 1.3;
           for (let k = 0; k < 3; k++) {
-            const strip = new THREE.Mesh(new THREE.PlaneGeometry(1.1 - k * 0.25, this.wallHeight + 2), fall);
-            strip.position.set(lair.x + nx * (d - k * 0.05) + Math.cos(a) * (k - 1) * 0.9, (this.wallHeight + 2) / 2, lair.z + nz * (d - k * 0.05) - Math.sin(a) * (k - 1) * 0.9);
+            const strip = new THREE.Mesh(new THREE.PlaneGeometry([1.1, 1.7, 0.9][k], (this.wallHeight + 1.5) * [0.8, 1, 0.7][k]).translate(0, ((this.wallHeight + 1.5) * [0.8, 1, 0.7][k]) / 2, 0), fall);
+            strip.position.set(lair.x + nx * (d - k * 0.05) + Math.cos(a) * (k - 1) * 1.15, 0, lair.z + nz * (d - k * 0.05) - Math.sin(a) * (k - 1) * 1.15);
             strip.rotation.y = a;
             this.group.add(strip);
           }
@@ -1286,16 +1403,6 @@ export class Dungeon {
           mark.rotation.y = a;
           this.group.add(mark);
         }
-        const crackGeo = new THREE.PlaneGeometry(0.22, 1).rotateX(-Math.PI / 2);
-        const crackMat = this.glow(0x3a0a02, 0xff4a10, 1.2);
-        for (let i = 0; i < 50; i++) {
-          const crack = new THREE.Mesh(crackGeo, crackMat);
-          const p = spot(3);
-          crack.position.set(p.x, 0.02, p.z);
-          crack.scale.z = 2.5 + rng() * 5;
-          crack.rotation.y = rng() * Math.PI;
-          this.decor(crack);
-        }
         const emberMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffa040, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
         for (let i = 0; i < 90; i++) {
           const sprite = new THREE.Sprite(emberMat.clone());
@@ -1308,6 +1415,171 @@ export class Dungeon {
         this.flame(lair.x, 3, lair.z, 4, 26, 40, 0xff6a30, 0xff7a30, 2);
         break;
       }
+    }
+  }
+
+  /** The works' shared material: one mesh per thing, drawn only near the focus. */
+  private work(geo: THREE.BufferGeometry, x: number, y: number, z: number, turn = 0): THREE.Mesh {
+    const mesh = new THREE.Mesh(geo, this.once('works', worksMaterial));
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = turn;
+    mesh.castShadow = mesh.receiveShadow = true;
+    this.group.add(mesh);
+    this.nearOnly.push([mesh, 55]);
+    return mesh;
+  }
+
+  /** The chieftain's hall: banners between the pillars (the throne brings its own carpet). */
+  private throneHall(): void {
+    const k = this.keep;
+    if (!k) return;
+    this.taken.push({ x: k.x, z: k.z - k.r, r: 7 }); // the throne and its tusks
+    const banner = bannerGeometry();
+    const m = this.map;
+    const hang = (x: number, z: number, dx: number, dz: number) => {
+      // Only on solid wall: not over a gate or the exit door.
+      for (const off of [-1.4, 1.4]) if (m.floorAt(x + dx + (dz ? off : 0), z + dz + (dx ? off : 0))) return;
+      if (this.level.exit && Math.hypot(x - this.level.exit.x, z - this.level.exit.z) < 7) return;
+      this.work(banner, x - dx * 0.05, KEEP_HEIGHT - 0.7, z - dz * 0.05, Math.atan2(-dx, -dz));
+      this.taken.push({ x, z, r: 2.4 });
+    };
+    // The walls stand on the tile grid: find them from the hall's middle.
+    const wall = (dx: number, dz: number, across: number) => {
+      let [x, z] = [k.x + 1 + (dz ? across : 0), k.z + 1 + (dx ? across : 0)];
+      while (m.floorAt(x, z) && Math.max(Math.abs(x - k.x), Math.abs(z - k.z)) < k.r + 4) [x, z] = [x + dx * 0.25, z + dz * 0.25];
+      return [dx ? Math.round((x - m.originX) / TILE) * TILE + m.originX : x, dz ? Math.round((z - m.originZ) / TILE) * TILE + m.originZ : z] as const;
+    };
+    for (const at of [-14, -9.5, 9, 14]) hang(...wall(0, -1, at), 0, -1);
+    for (const dx of [-1, 1]) for (const at of [-14, -9, -4, 1, 18]) hang(...wall(dx, 0, at), dx, 0);
+  }
+
+  /** Straight stretches of wall facing (dx, dz) from the floor: their middle and length (m). */
+  private wallRuns(dx: number, dz: number, min: number): { x: number; z: number; length: number }[] {
+    const tiles = this.edges.filter(([, , dc, dr]) => dc === dx && dr === dz).sort((a, b) => (dz ? a[1] - b[1] || a[0] - b[0] : a[0] - b[0] || a[1] - b[1]));
+    const out: { x: number; z: number; length: number }[] = [];
+    let run: typeof tiles = [];
+    const close = () => {
+      if (run.length * TILE >= min) {
+        const [a, b] = [this.map.centre(run[0][0], run[0][1]), this.map.centre(run[run.length - 1][0], run[run.length - 1][1])];
+        const x = (a.x + b.x) / 2 + (dx * TILE) / 2;
+        const z = (a.z + b.z) / 2 + (dz * TILE) / 2;
+        const exit = this.level.exit;
+        if (!exit || Math.hypot(exit.x - x, exit.z - z) > run.length + 5) out.push({ x, z, length: run.length * TILE });
+      }
+      run = [];
+    };
+    for (const t of tiles) {
+      const last = run[run.length - 1];
+      if (last && !(dz ? t[1] === last[1] && t[0] === last[0] + 1 : t[0] === last[0] && t[1] === last[1] + 1)) close();
+      run.push(t);
+    }
+    close();
+    return out;
+  }
+
+  /** The goblins' works in the Flooded Hall: pipes and gantries on the walls, water wheels, boardwalks. */
+  private waterworks(rng: () => number): void {
+    const m = this.map;
+    const free = (x: number, z: number, r: number) => !this.taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + r);
+    let built = 0;
+    for (const [dx, dz] of [[0, -1], [-1, 0], [1, 0]] as const)
+      for (const run of this.wallRuns(dx, dz, 4)) {
+        const length = Math.min(run.length - 0.4, 11);
+        if (!free(run.x, run.z, length / 2)) continue;
+        const turn = Math.atan2(-dx, -dz);
+        const kind = built++ % 3;
+        if (kind === 2 && length >= 5) {
+          // A wheel in its frame, half in the water; it's solid.
+          const [x, z] = [run.x - dx * 1.1, run.z - dz * 1.1];
+          // Only where there's plenty of room to pass it.
+          if (![3, 5, 7].every((d) => m.clear(run.x - dx * d, run.z - dz * d, 1.8))) continue;
+          if (this.level.chests.some((c) => Math.hypot(c.x - x, c.z - z) < 4) || this.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.radius + 3.5)) continue;
+          const holder = new THREE.Group();
+          holder.position.set(x, 1.75, z);
+          holder.rotation.y = turn;
+          const wheel = new THREE.Mesh(this.once('wheel', () => wheelGeometry(2.1)), this.once('works', worksMaterial));
+          wheel.castShadow = wheel.receiveShadow = true;
+          holder.add(wheel);
+          this.wheels.push({ obj: wheel, speed: 0.5 + rng() * 0.3 });
+          this.group.add(holder);
+          this.nearOnly.push([holder, 55]);
+          this.obstacles.push({ x, z, radius: 1.3, low: true });
+        } else if (kind === 1) {
+          this.work(gantryGeometry(length, rng), run.x, 0, run.z, turn);
+          this.flame(run.x - dx * 2.4, 3.5, run.z - dz * 2.4, 1.5, 20, 20, this.room.torchLight, this.room.torchFlame, 0);
+        } else this.work(pipesGeometry(length, rng), run.x, 0, run.z, turn);
+        this.taken.push({ x: run.x, z: run.z, r: length / 2 + 0.5 });
+      }
+    // Boardwalks out in the open water, clear of anything solid.
+    for (let i = 0, tries = 0; i < 22 && tries < 400; tries++) {
+      const p = m.randomFloor(rng, 3);
+      const length = 8 + Math.floor(rng() * 5) * 2;
+      const across = rng() < 0.5;
+      let clear = true;
+      for (let s = -length / 2; s <= length / 2; s += 2) {
+        const [x, z] = [p.x + (across ? s : 0), p.z + (across ? 0 : s)];
+        if (!m.clear(x, z, 1.8) || this.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.radius + 1.9)) clear = false;
+      }
+      if (!clear || !free(p.x, p.z, length / 2)) continue;
+      this.work(boardwalkGeometry(length, rng), p.x, 0, p.z, across ? Math.PI / 2 : 0);
+      this.taken.push({ x: p.x, z: p.z, r: length / 2 });
+      i++;
+    }
+  }
+
+  /** Lava pouring down north walls (facing the camera) into small glowing pools. */
+  private lavaFalls(rng: () => number): void {
+    const fall = lavaFallMaterial(this.surface);
+    const pool = this.glow(0x4a1004, 0xff5010, 1.5);
+    for (const [x, z] of this.wallSpots(rng, 0, -1, 20, 13)) {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      for (let k = 0; k < 3; k++) {
+        const h = this.wallHeight * [0.78, 0.95, 0.68][k];
+        const strip = new THREE.Mesh(new THREE.PlaneGeometry([0.8, 1.2, 0.7][k], h), fall);
+        strip.position.set((k - 1) * 0.85, h / 2, 0.24 + (k === 1 ? 0.06 : 0));
+        g.add(strip);
+      }
+      const basin = new THREE.Mesh(new THREE.CircleGeometry(1.4, 9).rotateX(-Math.PI / 2), pool);
+      basin.position.set(0, 0.03, 0.6);
+      basin.scale.z = 0.7;
+      g.add(basin);
+      this.decor(g);
+      this.flame(x, 1.6, z + 1, 2.2, 22, 20, 0xff5a20, 0xff7a30, 0.6);
+    }
+  }
+
+  /** Glowing toadstools and small crystals along the cave's walls. */
+  private caveGrowth(rng: () => number): void {
+    const count = this.light ? 260 : 420;
+    const make = (geo: THREE.BufferGeometry, color: number, glow: number) => new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: glow, flatShading: true, roughness: 0.4 }), count);
+    const caps = make(new THREE.SphereGeometry(0.3, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), 0x49e6e0, 0.75);
+    const stems = make(new THREE.CylinderGeometry(0.06, 0.09, 1, 5).translate(0, 0.5, 0), 0xb8d8e8, 0.15);
+    const shards = [0x5f9dff, 0xb06aff].map((color) => make(new THREE.OctahedronGeometry(0.3, 0), color, 0.6));
+    const at = (spread: number): [number, number] => {
+      const [col, row, dc, dr] = this.edges[Math.floor(rng() * this.edges.length)];
+      const p = this.map.centre(col, row);
+      const along = (rng() - 0.5) * TILE;
+      const out = 0.75 - rng() * spread;
+      return [p.x + dc * out + (dr ? along : 0), p.z + dr * out + (dc ? along : 0)];
+    };
+    let spot = at(0.5);
+    for (let i = 0; i < count; i++) {
+      if (i % 4 === 0) spot = at(0.5); // toadstools grow in fours
+      const [x, z] = [spot[0] + (rng() - 0.5) * 0.9, spot[1] + (rng() - 0.5) * 0.9];
+      const h = 0.25 + rng() * 0.7;
+      const k = 0.6 + rng() * 0.9;
+      stems.setMatrixAt(i, new THREE.Matrix4().compose(fv.set(x, 0, z), fq.identity(), fs.set(k, h, k)));
+      caps.setMatrixAt(i, new THREE.Matrix4().compose(fv.set(x, h - 0.03, z), fq.identity(), fs.set(k, k * 0.8, k)));
+      for (const shard of shards) {
+        const [sx, sz] = at(0.3);
+        const s = 0.5 + rng() * 1.2;
+        shard.setMatrixAt(i, new THREE.Matrix4().compose(fv.set(sx, s * 0.35, sz), fq.setFromEuler(fe.set((rng() - 0.5) * 0.9, rng() * 3, (rng() - 0.5) * 0.9)), fs.set(s * 0.7, s * 2, s * 0.7)));
+      }
+    }
+    for (const mesh of [caps, stems, ...shards]) {
+      mesh.computeBoundingSphere();
+      this.group.add(mesh);
     }
   }
 
@@ -1406,6 +1678,7 @@ export class Dungeon {
     const spots: [number, number, number, number][] = [];
     for (const [dx, dz] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as const) for (const [x, z] of this.wallSpots(rng, dx, dz, 40, 13)) spots.push([x, z, dx, dz]);
     for (const [x, z, dx, dz] of spots) {
+      if (this.taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r)) continue;
       if (spots.some(([ox, oz]) => ox !== x && oz !== z && Math.hypot(ox - x, oz - z) < 6)) {
         if (rng() < 0.5) continue; // thin out torches crowding a corner
       }
@@ -1452,7 +1725,6 @@ function fade(item: { mats: THREE.Material[]; opacity: number }, target: number,
     m.opacity = item.opacity;
     if (was !== now) {
       m.transparent = now;
-      m.depthWrite = !now;
       m.needsUpdate = true;
     }
   }

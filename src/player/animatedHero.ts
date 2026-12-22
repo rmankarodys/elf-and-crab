@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { toonify } from './toon';
+import { heroOutline, paintMaterial, toonify } from './toon';
 import { damp } from './gait';
+import { bindBowstring, bowShot, dressArcher, fingertips, makeCloak, stance, stringRest } from './archer';
+import { CLOAKS, HERO_SCALE, SHIELD_RAISED, SHIELD_REST, SHIELD_YAW, STANCES, dressHero } from './heroLooks';
+import type { HeroClass } from '../game/heroes';
+import { buildPortrait, type Mood } from './archerPortrait';
 import type { ElfMotion } from './elf';
+import { MOVES, MOVE_DEFS, moveClip, type Move } from './moves';
 import type { WeaponType } from '../game/items';
 
 /** The attack clip for each weapon type ('Attack' when the model doesn't have that one). */
@@ -25,6 +30,9 @@ const ATTACK_TIME = 0.75;
 /** Ground speeds (m/s) the walk and run clips look right at. */
 const WALK_SPEED = 2.6;
 const RUN_SPEED = 7;
+const UP = new THREE.Vector3(0, 1, 0);
+/** A skill's move eases out over this long (s) at its end, or when cut short. */
+const MOVE_OUT = 0.14;
 
 /**
  * A hero delivered as an animated model (docs/hero-model-spec.md, prepared by
@@ -45,7 +53,6 @@ export class AnimatedHero {
   private pose: 'none' | 'dead' | 'victory' = 'none';
   private poseT = 0;
   private stepPhase = 0;
-  private ghost = false;
   /** The latest ground speed (an attack on the move is played on the upper body only). */
   private speed = 0;
   /** The right wrist (weapons are held there), and its rest-pose turn and size. */
@@ -54,27 +61,67 @@ export class AnimatedHero {
   private wristScale = 1;
   private weapon: THREE.Object3D | null = null;
 
-  static async load(url: string): Promise<AnimatedHero | null> {
+  /** The hero's drawn face (null: a face modelled into the head). */
+  readonly face: ReturnType<typeof buildPortrait> | null = null;
+  private readonly cloak: ((time: number, move: number) => void) | null = null;
+  private faceT = 0;
+  private winceT = 0;
+  private readonly model: THREE.Object3D;
+  /** The Elf, whose fingers draw the bow. */
+  private readonly archer: boolean;
+  /** Pulls the bow's string with the fingers (the archer with a bow in hand). */
+  private pull: ((t: number | null) => void) | null = null;
+  private shotReady = false;
+  private sinceShot = 10;
+
+  /** The Knight's shield, whether it's carried now, and how far it's turned square to the front (0..1). */
+  private readonly shield: THREE.Object3D | null = null;
+  private shieldOn = true;
+  private squared = 0;
+  /** The skill's move playing now, and whether it's easing out. */
+  private move: { name: Move; action: THREE.AnimationAction; legs: boolean; out: boolean } | null = null;
+
+  /** `look` dresses the model as that hero (archer.ts, heroLooks.ts) instead of its own parts. */
+  static async load(url: string, look?: HeroClass): Promise<AnimatedHero | null> {
     try {
       const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
-      return new AnimatedHero(gltf.scene, gltf.animations);
+      return new AnimatedHero(gltf.scene, gltf.animations, look);
     } catch {
       return null; // no such model: the hero keeps its built one
     }
   }
 
-  private constructor(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
+  private constructor(model: THREE.Object3D, clips: THREE.AnimationClip[], look?: HeroClass) {
+    this.model = model;
+    this.archer = look === 'elf';
     // Stand it HEIGHT tall, feet on the ground.
-    const box = new THREE.Box3().setFromObject(model);
-    const k = HEIGHT / Math.max(0.01, box.max.y - box.min.y);
-    model.scale.multiplyScalar(k);
-    model.position.y -= box.min.y * k;
+    if (look && look !== 'elf') model.scale.multiplyScalar(HERO_SCALE[look]); // (a tall hat shouldn't make for a short mage)
+    else {
+      const box = new THREE.Box3().setFromObject(model);
+      const k = HEIGHT / Math.max(0.01, box.max.y - box.min.y);
+      model.scale.multiplyScalar(k);
+      model.position.y -= box.min.y * k;
+    }
+    if (look && look !== 'elf') {
+      this.shield = dressHero(model, look).shield;
+      if (look === 'knight' || look === 'barbarian') {
+        const [fill, line] = [paintMaterial(), heroOutline()];
+        const layers = CLOAKS[look].map((c) => makeCloak(model.getObjectByName('cape')!, fill, line, c));
+        this.cloak = (time, move) => layers.forEach((sway) => sway(time, move));
+      }
+      this.face = buildPortrait(model.getObjectByName('head')!, look);
+      clips = clips.map((c) => (c.name === 'Idle' ? stance(c, STANCES[look], 0.012) : c));
+    } else if (look) {
+      this.cloak = dressArcher(model);
+      this.face = buildPortrait(model.getObjectByName('head')!);
+      clips = clips.map((c) => (c.name === 'Idle' ? stance(c) : c));
+    }
     model.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+      if ((o as THREE.Mesh).isMesh && !o.userData.outline) o.castShadow = true;
     });
     // Weapons are held separately: drop any the model came with.
     model.getObjectByName('Axe')?.removeFromParent();
-    toonify(model, FACE); // small face parts get no outline (it would turn them into black blobs)
+    if (!look) toonify(model, FACE); // small face parts get no outline (it would turn them into black blobs)
     this.group.add(model);
     // Where a weapon goes (measured in the rest pose, before any clip plays).
     model.updateMatrixWorld(true);
@@ -86,14 +133,55 @@ export class AnimatedHero {
     this.mixer = new THREE.AnimationMixer(model);
     // Every clip whole, and split into legs ("Walk:legs") and upper body ("Walk:upper"), so the legs
     // can keep walking while the arms attack.
-    for (const clip of clips) {
-      this.actions.set(clip.name, this.mixer.clipAction(clip));
-      for (const [part, keep] of [['legs', true], ['upper', false]] as const) {
-        const tracks = clip.tracks.filter((t) => LEGS.test(t.name) === keep);
-        if (tracks.length) this.actions.set(`${clip.name}:${part}`, this.mixer.clipAction(new THREE.AnimationClip(`${clip.name}:${part}`, clip.duration, tracks)));
-      }
-    }
+    for (const clip of clips) this.addClip(clip);
+    const hips = model.getObjectByName('pelvis');
+    if (hips) for (const m of MOVES) this.addClip(moveClip(m, hips.position));
     this.playLocomotion();
+  }
+
+  private addClip(clip: THREE.AnimationClip): void {
+    this.actions.set(clip.name, this.mixer.clipAction(clip));
+    for (const [part, keep] of [['legs', true], ['upper', false]] as const) {
+      const tracks = clip.tracks.filter((t) => LEGS.test(t.name) === keep);
+      if (tracks.length) this.actions.set(`${clip.name}:${part}`, this.mixer.clipAction(new THREE.AnimationClip(`${clip.name}:${part}`, clip.duration, tracks)));
+    }
+  }
+
+  /** The archer's bow: her fingers draw the string, in a shot made to fit where the string is. */
+  private takeBow(string: THREE.Mesh): void {
+    this.pull = bindBowstring(string, this.model);
+    const source = this.actions.get('AttackBow')?.getClip();
+    if (this.shotReady || !source) return;
+    this.shotReady = true;
+    this.mixer.stopAllAction();
+    for (const n of ['AttackBow', 'AttackBow:upper', 'AttackBow:legs']) this.mixer.uncacheClip(this.actions.get(n)!.getClip());
+    const clip = bowShot(source, this.model, (hold) => {
+      hold();
+      return string.localToWorld(stringRest(string)).sub(fingertips(this.model));
+    });
+    this.addClip(clip);
+    this.playLocomotion();
+  }
+
+  /** The string follows the fingers, whatever is playing now. */
+  syncBow(): void {
+    const shot = [this.actions.get('AttackBow'), this.actions.get('AttackBow:upper')].find((a) => a?.isRunning());
+    this.pull?.(shot ? shot.time : null);
+  }
+
+  private mood(aiming: boolean): Mood {
+    if (this.pose === 'dead') return 'Exhausted';
+    if (this.pose === 'victory') return 'Happy';
+    if (this.winceT > 0) return 'Surprised';
+    return aiming ? 'Focused' : 'Confident';
+  }
+
+  /** Blinks now and then (in three steps, so the face is redrawn only a few times). */
+  private animateFace(dt: number, aiming: boolean): void {
+    this.faceT += dt;
+    this.winceT = Math.max(0, this.winceT - dt);
+    const b = Math.max(0, 1 - Math.abs((this.faceT % 3.7) - 3.5) / 0.09);
+    this.face?.(this.mood(aiming), this.pose === 'dead' ? 1 : Math.round(b * 2) / 2, 12);
   }
 
   /** Locomotion plays as its two halves (legs, upper body), each weighted on its own. */
@@ -113,7 +201,9 @@ export class AnimatedHero {
     a.clampWhenFinished = false;
     a.timeScale = duration ? a.getClip().duration / duration : 1;
     a.setEffectiveWeight(1);
-    a.fadeIn(fade).play();
+    if (fade > 0) a.fadeIn(fade);
+    else a.stopFading();
+    a.play();
     return true;
   }
 
@@ -125,31 +215,103 @@ export class AnimatedHero {
   setWeapon(weapon: THREE.Object3D | null, unit: number, turn = 0): void {
     this.weapon?.removeFromParent();
     this.weapon = weapon;
+    this.pull?.(null); // let go of the string
+    this.pull = null;
     if (!weapon || !this.wrist) return;
     weapon.position.set(0, 0, 0);
     // Upright in the rest pose, then turned `turn` about its own length (a bow faces forward).
     weapon.quaternion.copy(this.wristRest).invert().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn));
     weapon.scale.setScalar(unit / this.wristScale);
     this.wrist.add(weapon);
+    const string = this.archer && weapon.children.find((o) => o.name.endsWith('_bowstring'));
+    if (string) this.takeBow(string as THREE.Mesh);
+  }
+
+  /** Shows the shield (put away for weapons that take both hands). */
+  setShield(on: boolean): void {
+    this.shieldOn = on;
+  }
+
+  /** Moves the clips on, and the shield with the arm. */
+  private animate(dt: number): void {
+    this.mixer.update(dt);
+    if (!this.shield) return;
+    // Out for the skills that use it, even with both hands on the weapon.
+    const raised = !!this.move && !!MOVE_DEFS[this.move.name].shield;
+    this.shield.visible = this.shieldOn || raised;
+    this.squared = damp(this.squared, raised ? 1 : 0, raised ? 30 : 10, dt);
+    if (!this.shield.visible) return;
+    // Ahead of the fist, which comes forward as the elbow bends (or as the arm is thrust out).
+    const bend = 2 * Math.acos(Math.min(1, Math.abs(this.shield.parent!.quaternion.w)));
+    this.shield.position.lerpVectors(SHIELD_REST, SHIELD_RAISED, Math.max(this.squared, Math.min(1, bend / 1.1)));
+    // The shield keeps mostly upright whatever the arm is doing; raised, it's square to the front.
+    this.model.updateWorldMatrix(true, true);
+    const upright = this.shield.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(this.group.getWorldQuaternion(new THREE.Quaternion()));
+    upright.multiply(new THREE.Quaternion().setFromAxisAngle(UP, SHIELD_YAW * (1 - this.squared)));
+    this.shield.quaternion.setFromAxisAngle(UP, SHIELD_YAW).slerp(upright, 0.75 + 0.25 * this.squared);
   }
 
   /** The basic attack (also what the game calls a "shot"): the clip for the weapon in hand. */
   attack(weapon: WeaponType | 'none' = 'onehand'): void {
     // On the move: the upper body only, so the legs keep running.
-    const part = this.speed > ATTACK_ON_THE_MOVE ? ':upper' : '';
+    // (Feet planted for a volley: the arms only, too.)
+    const planted = this.move?.name === 'Volley';
+    if (!planted) this.stopMove();
+    const part = planted || this.speed > ATTACK_ON_THE_MOVE ? ':upper' : '';
     const name = this.actions.has(ATTACK_CLIPS[weapon]) ? ATTACK_CLIPS[weapon] : [...this.actions.keys()].find((n) => /^Attack[^:]*$/.test(n)); // no clip for this weapon: any attack it has
     if (!name) return;
     // Stop the other version, if it's still playing from the last attack.
-    this.actions.get(part ? name : `${name}:upper`)?.stop();
+    const other = this.actions.get(part ? name : `${name}:upper`);
+    if (weapon === 'bow' && this.pull) {
+      // Shot after shot: from full draw straight into the release (no fade), and quicker when
+      // the shots come quicker than the hand gets back to full draw.
+      const inARow = !!other?.isRunning() || !!this.actions.get(name + part)?.isRunning();
+      other?.stop();
+      const length = this.actions.get(name + part)!.getClip().duration;
+      this.one(name + part, length * Math.min(1, inARow ? this.sinceShot / 0.3 : 1), inARow ? 0 : 0.04);
+      this.sinceShot = 0;
+      return;
+    }
+    other?.stop();
     this.one(name + part, ATTACK_TIME, 0.04);
   }
 
-  /** A skill's flourish (a roar, a jump…), if the model has that clip. */
-  special(name: string): void {
-    if (!this.one(name, undefined, 0.15) && name === 'Skill') this.one('Attack', ATTACK_TIME);
+  /** Plays a skill's move (moves.ts): over the whole body, or the upper half while the legs run on. */
+  act(name: Move): void {
+    if (this.pose !== 'none') return;
+    const def = MOVE_DEFS[name];
+    const legs = def.body === 'all' || (def.body === 'stand' && this.speed <= ATTACK_ON_THE_MOVE);
+    const key = legs ? name : `${name}:upper`;
+    if (!this.actions.has(key)) return; // (nothing for the upper body in this one)
+    this.stopMove();
+    for (const [n, a] of this.actions) if (n.startsWith('Attack') && a.isRunning()) a.fadeOut(0.05);
+    this.one(key, undefined, 0.05);
+    this.move = { name, action: this.actions.get(key)!, legs, out: false };
+  }
+
+  private stopMove(): void {
+    this.move?.action.stop();
+    this.move = null;
+  }
+
+  /** Ends the move when it's done, or as soon as it may be if the hero walks off. */
+  private updateMove(): void {
+    const m = this.move;
+    if (!m) return;
+    const def = MOVE_DEFS[m.name];
+    const t = m.action.time;
+    if (!m.action.isRunning() || (m.out && m.action.getEffectiveWeight() < 0.01)) {
+      this.stopMove();
+      return;
+    }
+    if (!m.out && (t > def.time - MOVE_OUT || (m.legs && t >= def.free && this.speed > ATTACK_ON_THE_MOVE))) {
+      m.out = true;
+      m.action.fadeOut(MOVE_OUT);
+    }
   }
 
   flinch(): void {
+    this.winceT = 0.35;
     if (!this.one('Hit', 0.35, 0.04)) this.flinchT = 1;
   }
 
@@ -157,6 +319,7 @@ export class AnimatedHero {
     if (pose === this.pose) return;
     this.pose = pose;
     this.poseT = 0;
+    this.stopMove();
     this.group.rotation.set(0, 0, 0);
     this.group.position.set(0, 0, 0);
     if (pose === 'dead') {
@@ -176,7 +339,10 @@ export class AnimatedHero {
   updatePose(dt: number): void {
     if (this.pose === 'none') return;
     this.poseT += dt;
-    this.mixer.update(dt);
+    this.animate(dt);
+    this.syncBow();
+    this.animateFace(dt, false);
+    this.cloak?.(this.faceT, 0);
     if (this.pose === 'dead' && !this.actions.has('Death')) {
       // No death clip: buckle, then keel over sideways.
       const k = Math.min(1, this.poseT / 0.9);
@@ -184,23 +350,6 @@ export class AnimatedHero {
       this.group.rotation.set(-0.15 * k, 0, fall);
       this.group.position.set(Math.sin(fall) * 0.6, -0.15 * k, 0);
     }
-  }
-
-  setGhost(on: boolean): void {
-    if (on === this.ghost) return;
-    this.ghost = on;
-    this.group.traverse((o) => {
-      if (!(o as THREE.Mesh).isMesh) return;
-      if (o.userData.outline) {
-        o.visible = !on;
-        return;
-      }
-      const m = (o as THREE.Mesh).material as THREE.Material;
-      m.transparent = on;
-      m.opacity = on ? 0.28 : 1;
-      m.depthWrite = !on;
-      m.needsUpdate = true;
-    });
   }
 
   update(dt: number, m: ElfMotion): void {
@@ -216,14 +365,24 @@ export class AnimatedHero {
     const target = { Idle: 1 - move, Walk: move * (1 - run), Run: move * run };
     const back = speed > 0.5 && Math.cos(m.moveYaw - m.facing) < -0.3 ? -1 : 1;
     this.speed = speed;
+    this.sinceShot += dt;
     // While attacking, the attack has the body — all of it standing (the legs keep a little of their
     // stride), only the upper body on the move (the legs keep running).
     let busyLegs = 1;
     let busyUpper = 1;
+    this.updateMove();
+    if (this.move) {
+      const rest = Math.max(0.01, 1 - this.move.action.getEffectiveWeight());
+      if (this.move.legs) busyLegs = rest;
+      if (this.move.name !== 'Volley') busyUpper = rest;
+    }
     for (const [n, a] of this.actions) {
       if (!n.startsWith('Attack') || !a.isRunning()) continue;
-      if (n.endsWith(':upper')) busyUpper = 0.02;
-      else if (!n.includes(':')) busyLegs = busyUpper = 0.2;
+      if (n.endsWith(':upper')) busyUpper = Math.min(busyUpper, 0.02);
+      else if (!n.includes(':')) {
+        busyLegs = Math.min(busyLegs, 0.2);
+        busyUpper = Math.min(busyUpper, 0.2);
+      }
     }
     for (const name of LOCOMOTION) {
       this.weights[name] = damp(this.weights[name], target[name], 10, dt);
@@ -235,7 +394,10 @@ export class AnimatedHero {
         if (name !== 'Idle') a.timeScale = back * scale;
       }
     }
-    this.mixer.update(dt);
+    this.animate(dt);
+    this.syncBow();
+    this.animateFace(dt, m.aiming);
+    this.cloak?.(this.faceT, this.weights.Run + 0.3 * this.weights.Walk);
 
     // Footsteps: twice per walk / run cycle.
     const lead = this.weights.Run > this.weights.Walk ? this.actions.get('Run:legs') : this.actions.get('Walk:legs');

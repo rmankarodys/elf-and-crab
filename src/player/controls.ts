@@ -4,9 +4,9 @@ import type { Elf, ElfMotion } from './elf';
 import { angleDelta } from './crab';
 
 const WALK_SPEED = 7.5;
-const DASH_SPEED = 24;
+/** The plain dash (heroes without a roll of their own). */
+const DASH_DISTANCE = 4.3;
 const DASH_TIME = 0.18;
-const DASH_COOLDOWN = 0.8;
 const RADIUS = 0.5;
 const TURN_RATE = 14; // rad/s
 const AIM_HOLD = 0.45; // seconds the elf keeps facing the shot direction
@@ -28,13 +28,15 @@ export interface Arena {
 }
 
 const TOUCH_LOOK_SENSITIVITY = 0.006;
+/** Metres an aimed spot moves for a turn of the mouse that would tilt the camera a radian. */
+const REACH_PER_RADIAN = 14;
 
 export type InputMode = 'mouse' | 'touch';
 
 /**
  * The elf and its third-person camera. Two input modes:
- * - mouse: pointer lock; mouse orbits, WASD moves, Space dashes, hold left button to shoot.
- * - touch: driven by the on-screen controls through setMove / look / setTouchTrigger / queueDash.
+ * - mouse: pointer lock; mouse orbits, WASD moves, Space uses the first skill, hold left button to shoot.
+ * - touch: driven by the on-screen controls through setMove / look / setTouchTrigger / onQuickSkill.
  * Movement is relative to the camera; the elf stays inside the arena.
  */
 export class Player {
@@ -47,9 +49,14 @@ export class Player {
   onActiveChange?: (active: boolean) => void;
   /** Walking speed multiplier (boots and other gear). */
   speedScale = 1;
-  onDash?: () => void;
-  /** Asked before each dash; return false to refuse (e.g. out of stamina — it pays for the dash). */
-  canDash?: () => boolean;
+  /** Space (or the touch button): the hero's first skill. */
+  onQuickSkill?: () => void;
+  /** The right button, or left Shift: casts the spell typed. */
+  onCast?: () => void;
+  /** How far off (m) something is being aimed on the ground: then up and down move it, not the camera (null: nothing is). */
+  reach: number | null = null;
+  /** The nearest and farthest that can be. */
+  reachRange: readonly [number, number] = [0, 0];
   /** What the elf did on the last step (sent to the familiar's tablet). */
   readonly motion: ElfMotion = { speed: 0, moveYaw: 0, facing: 0, aiming: false, dashing: false };
 
@@ -71,12 +78,12 @@ export class Player {
   private cameraDistance = CAMERA_DISTANCE;
   private aimTimer = 0;
   private aimFacing = 0;
-  private dashTimer = 0;
-  private dashQueued = false; // set on key-down so even a very quick tap dashes
+  /** A skill moving the hero (a roll, a leap, a charge): steering waits until it's over. */
+  private thrust: { x: number; z: number; speed: number; t: number; time: number; hop: number; lean: boolean } | null = null;
+  /** The way the player is steering, in the world (zero: not). */
+  private readonly steer = { x: 0, z: 0 };
   private slowTimer = 0;
   private slowFactor = 1;
-  private dashCooldown = 0;
-  private readonly dashDir = new THREE.Vector3();
 
   constructor(camera: THREE.PerspectiveCamera, dom: HTMLElement, elf: Elf, arena: Arena, mode: InputMode) {
     this.mode = mode;
@@ -90,15 +97,17 @@ export class Player {
     });
     document.addEventListener('mousemove', (e) => {
       if (!this.active || this.mode !== 'mouse') return;
-      this.yaw -= e.movementX * MOUSE_SENSITIVITY;
-      this.pitch = clamp(this.pitch + e.movementY * MOUSE_SENSITIVITY, MIN_PITCH, MAX_PITCH);
+      this.turn(e.movementX * MOUSE_SENSITIVITY, e.movementY * MOUSE_SENSITIVITY);
     });
     document.addEventListener('mousedown', (e) => {
-      if (this.active && this.mode === 'mouse' && e.button === 0) this.mouseDown = true;
+      if (!this.active || this.mode !== 'mouse') return;
+      if (e.button === 0) this.mouseDown = true;
+      if (e.button === 2) this.onCast?.();
     });
     document.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.mouseDown = false;
     });
+    dom.addEventListener('contextmenu', (e) => e.preventDefault());
     dom.addEventListener(
       'wheel',
       (e) => {
@@ -112,8 +121,9 @@ export class Player {
       this.keys.add(e.code);
       if (e.code === 'Space') {
         e.preventDefault();
-        if (!e.repeat) this.dashQueued = true;
+        if (!e.repeat) this.onQuickSkill?.();
       }
+      if (e.code === 'ShiftLeft' && !e.repeat) this.onCast?.(); // (easier than a right click on a touchpad)
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
   }
@@ -128,9 +138,36 @@ export class Player {
     return this.active && (this.mouseDown || this.touchTrigger);
   }
 
-  /** Invulnerable during a dash. */
+  /** Being moved by a skill (a dash, a leap, a charge): nothing hits the hero meanwhile. */
   get dashing(): boolean {
-    return this.dashTimer > 0;
+    return this.thrust !== null;
+  }
+
+  /** How high off the ground a leap has the hero. */
+  get hop(): number {
+    const t = this.thrust;
+    return t ? Math.sin((1 - t.t / t.time) * Math.PI) * t.hop : 0;
+  }
+
+  /** A dash the way you're steering, or straight ahead if you aren't. `lean`: a lean instead of a roll. */
+  dash(distance = DASH_DISTANCE, time = DASH_TIME, lean = true): void {
+    const { x, z } = this.steer;
+    if (x || z) this.launch(x, z, distance, time, 0, lean);
+    else this.launch(Math.sin(this.facing), Math.cos(this.facing), distance, time, 0, lean);
+  }
+
+  /** Moves the hero `distance` m along (dirX, dirZ) in `time` s, up to `hop` m off the ground on the way. */
+  launch(dirX: number, dirZ: number, distance: number, time: number, hop = 0, lean = false): void {
+    this.thrust = { x: dirX, z: dirZ, speed: distance / time, t: time, time, hop, lean };
+    this.aimTimer = 0;
+    this.knock.set(0, 0, 0);
+    this.facing = Math.atan2(dirX, dirZ);
+  }
+
+  /** Ends a leap or charge early. */
+  halt(): void {
+    this.thrust = null;
+    this.velocity.set(0, 0, 0);
   }
 
   /** Start playing: grabs the mouse (mouse mode) or just enables the touch controls. */
@@ -157,16 +194,17 @@ export class Player {
   /** Touch camera drag, in screen pixels. */
   look(dxPixels: number, dyPixels: number): void {
     if (!this.active) return;
-    this.yaw -= dxPixels * TOUCH_LOOK_SENSITIVITY;
-    this.pitch = clamp(this.pitch + dyPixels * TOUCH_LOOK_SENSITIVITY, MIN_PITCH, MAX_PITCH);
+    this.turn(dxPixels * TOUCH_LOOK_SENSITIVITY, dyPixels * TOUCH_LOOK_SENSITIVITY);
+  }
+
+  private turn(dx: number, dy: number): void {
+    this.yaw -= dx;
+    if (this.reach === null) this.pitch = clamp(this.pitch + dy, MIN_PITCH, MAX_PITCH);
+    else this.reach = clamp(this.reach - dy * REACH_PER_RADIAN, ...this.reachRange);
   }
 
   setTouchTrigger(down: boolean): void {
     this.touchTrigger = down;
-  }
-
-  queueDash(): void {
-    if (this.active) this.dashQueued = true;
   }
 
   private setActive(active: boolean): void {
@@ -187,9 +225,14 @@ export class Player {
 
   /** Turn to face a shot for a moment, and play the bow animation. */
   faceShot(dir: THREE.Vector3): void {
+    this.face(dir);
+    this.elf.shoot();
+  }
+
+  /** Turn to face `dir` for a moment (a skill). */
+  face(dir: THREE.Vector3): void {
     this.aimFacing = Math.atan2(dir.x, dir.z);
     this.aimTimer = AIM_HOLD;
-    this.elf.shoot();
   }
 
   /** Slowed (e.g. by a water bolt): walk at `factor` of normal speed for `seconds`. */
@@ -213,7 +256,8 @@ export class Player {
     this.knock.set(0, 0, 0);
     this.yaw = yaw;
     this.facing = yaw + Math.PI;
-    this.aimTimer = this.dashTimer = this.dashCooldown = 0;
+    this.aimTimer = 0;
+    this.thrust = null;
     this.slowTimer = 0;
     this.slowFactor = 1;
     this.cameraDistance = this.distance;
@@ -223,8 +267,6 @@ export class Player {
   update(dt: number, controlling: boolean): void {
     const k = controlling ? this.keys : NO_KEYS;
     this.aimTimer = Math.max(0, this.aimTimer - dt);
-    this.dashTimer = Math.max(0, this.dashTimer - dt);
-    this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     this.slowTimer = Math.max(0, this.slowTimer - dt);
     if (this.slowTimer === 0) this.slowFactor = 1;
 
@@ -244,19 +286,13 @@ export class Player {
     const wz = -cos * fwd - sin * strafe;
     const wlen = Math.hypot(wx, wz);
 
-    const wantsDash = controlling && this.dashQueued;
-    this.dashQueued = false;
-    if (wantsDash && this.dashCooldown === 0 && (this.canDash?.() ?? true)) {
-      this.dashTimer = DASH_TIME;
-      this.dashCooldown = DASH_COOLDOWN;
-      // Dash where you're steering, or straight ahead if you aren't.
-      if (wlen > 0) this.dashDir.set(wx / wlen, 0, wz / wlen);
-      else this.dashDir.set(Math.sin(this.facing), 0, Math.cos(this.facing));
-      this.onDash?.();
-    }
+    this.steer.x = wlen > 0 ? wx / wlen : 0;
+    this.steer.z = wlen > 0 ? wz / wlen : 0;
 
-    if (this.dashTimer > 0) {
-      this.velocity.copy(this.dashDir).multiplyScalar(DASH_SPEED);
+    const thrust = this.thrust;
+    if (thrust) {
+      // (The last step only goes what's left, so it lands where it should.)
+      this.velocity.set(thrust.x, 0, thrust.z).multiplyScalar(dt > 0 ? thrust.speed * Math.min(1, thrust.t / dt) : 0);
     } else {
       const slow = this.slowTimer > 0 ? this.slowFactor : 1;
       const speed = wlen > 0 ? (WALK_SPEED * this.speedScale * magnitude * slow) / wlen : 0;
@@ -269,7 +305,11 @@ export class Player {
     pos.x += (this.velocity.x + this.knock.x) * dt;
     pos.z += (this.velocity.z + this.knock.z) * dt;
     this.knock.multiplyScalar(Math.exp(-9 * dt));
-    pushOutOfCircles(pos, RADIUS, this.arena.obstacles);
+    if (thrust && (thrust.t -= dt) <= 1e-6) {
+      this.thrust = null;
+      this.velocity.multiplyScalar(0.3);
+    }
+    if (!this.thrust?.hop) pushOutOfCircles(pos, RADIUS, this.arena.obstacles); // (a leap clears rocks and pits)
     clampToArena(pos, RADIUS);
 
     // Face the last shot briefly, otherwise the direction of travel.
@@ -282,14 +322,14 @@ export class Player {
     this.facing += clamp(angleDelta(this.facing, want), -step, step);
 
     const g = this.elf.group;
-    g.position.copy(pos);
+    g.position.copy(pos).y = this.hop;
     g.rotation.y = this.facing;
     const m = this.motion;
     m.speed = Math.min(groundSpeed, WALK_SPEED * this.speedScale);
     m.moveYaw = groundSpeed > 0.3 ? Math.atan2(this.velocity.x, this.velocity.z) : this.facing;
     m.facing = this.facing;
     m.aiming = aiming;
-    m.dashing = this.dashTimer > 0;
+    m.dashing = !!this.thrust?.lean;
     this.elf.update(dt, m);
 
     this.updateCamera(dt);

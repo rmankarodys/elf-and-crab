@@ -1,137 +1,375 @@
 /**
- * The elf's spells, learned from spell books dropped by monsters: what each does at ranks I–III,
- * and the spellbook (which spells are known, at what rank, in which action slot). Spells cost
- * mana. Pure data and rules, unit tested; Game applies the effects.
+ * The heroes' magic: schools, spells and what each level does, the letters that cast them, and the
+ * spellbook a run fills from scrolls and books. Pure data and rules, unit tested; Game applies the
+ * effects.
+ *
+ * A spell is cast by typing its letters (one letter per element), then a right
+ * click. Every hero can learn every spell, but only raises those of its own schools above level 1.
+ * A hero may know more spells than it can have active; the active ones are changed at the god of
+ * magic's statue.
  */
+import type { HeroClass } from './heroes';
 
-export type SpellKey = 'fire' | 'frost' | 'chain' | 'volley' | 'roots' | 'nova' | 'bloom' | 'bark';
-export const SPELL_KEYS: SpellKey[] = ['fire', 'frost', 'chain', 'volley', 'roots', 'nova', 'bloom', 'bark'];
-export const MAX_RANK = 3;
-/** Spells go in action slots 4–12 (indices 3–11), sharing them with the skill tree's actives. */
-export const FIRST_SPELL_SLOT = 3;
-export const SPELL_SLOTS = 9;
+export type School = 'fire' | 'water' | 'air' | 'lightning' | 'earth' | 'light';
+export const SCHOOLS: Record<School, { name: string; icon: string }> = {
+  fire: { name: 'Fire', icon: '🔥' },
+  water: { name: 'Water', icon: '💧' },
+  air: { name: 'Air', icon: '🌪️' },
+  lightning: { name: 'Lightning', icon: '⚡' },
+  earth: { name: 'Earth', icon: '⛰️' },
+  light: { name: 'Light', icon: '☀️' },
+};
 
-export interface ElfSpellDef {
+/** Kinds of damage: weapon hits and skills are physical, magic is one of the elements. */
+export type Element = 'fire' | 'ice' | 'electric' | 'earth' | 'light' | 'air';
+export type DamageType = 'physical' | Element;
+export const ELEMENTS: Element[] = ['fire', 'ice', 'electric', 'earth', 'light', 'air']; // index = wire code: append only
+export const ELEMENT_COLOR: Record<Element, number> = { fire: 0xff6a2a, ice: 0x8fe0ff, electric: 0xfff06a, earth: 0xd0a060, light: 0xfff4c8, air: 0xb8f0dc };
+
+/** The letters: one for each element. */
+export type Letter = 'Z' | 'X' | 'C' | 'V' | 'B';
+export const LETTERS: Letter[] = ['Z', 'X', 'C', 'V', 'B'];
+export const LETTER_COLOR: Record<Letter, number> = { Z: ELEMENT_COLOR.fire, X: ELEMENT_COLOR.ice, C: ELEMENT_COLOR.air, V: ELEMENT_COLOR.earth, B: ELEMENT_COLOR.electric };
+
+export type EnchantKey = 'fireEnchant' | 'iceEnchant' | 'electricEnchant';
+export type SpellKey = EnchantKey | 'fireball' | 'meteor' | 'tidalWave' | 'storm' | 'haste' | 'overcharge' | 'thunderbolt';
+export const SPELL_KEYS: SpellKey[] = ['fireEnchant', 'iceEnchant', 'electricEnchant', 'fireball', 'meteor', 'tidalWave', 'storm', 'haste', 'overcharge', 'thunderbolt']; // index = wire code: append only
+export const ENCHANT_KEYS: EnchantKey[] = ['fireEnchant', 'iceEnchant', 'electricEnchant'];
+
+export const MAX_SPELL_LEVEL = 5;
+
+/** What each level does (index: level − 1). Shares are of the attack that set it off. */
+export const SPELL_VALUES = {
+  /** Burns for `seconds`, `share` of the hit every second. */
+  fireEnchant: { seconds: [1, 2, 3, 4, 5], share: 0.3 },
+  /** Leaps to `foes` others within `reach` metres. */
+  electricEnchant: { foes: [1, 2, 2, 3, 3], share: [0.4, 0.4, 0.5, 0.5, 0.6], reach: 6 },
+  /** Slows by `slow` for `seconds`, and adds `damage` of the hit as ice. */
+  iceEnchant: { slow: [0.1, 0.2, 0.3, 0.4, 0.5], damage: [0.15, 0.15, 0.2, 0.2, 0.25], seconds: 2 },
+  /** Flies like an arrow; `splash` of its damage to foes within `radius`. */
+  fireball: { damage: [1.5, 1.75, 2, 2.25, 2.5], radius: 2, splash: 0.5 },
+  /** Lands `delay` seconds after the cast, up to `reach` metres away. */
+  meteor: { damage: [2, 2.5, 3, 3.5, 4], radius: [3, 3.5, 4, 4.5, 5], delay: 1.5, reach: [3, 18] as [number, number] },
+  /** Rolls `length` metres ahead, `width` wide, and throws foes `push` metres on (off their feet for `stagger` seconds, or `slam` if it's into a wall). From level 2 it's ice water. */
+  tidalWave: { damage: [1, 1.15, 1.3, 1.45, 1.6], width: [5, 5.5, 6, 6.5, 7], push: [4, 5, 6, 7, 8], length: 10, seconds: 0.8, stagger: 0.8, slam: 1.6, slow: [0, 0.2, 0.3, 0.3, 0.3], slowSeconds: 3, freeze: [0, 0, 0, 1, 2] },
+  /** The hero runs and attacks faster by `speed` for `seconds`. */
+  haste: { speed: [0.15, 0.2, 0.25, 0.3, 0.35], seconds: 8 },
+  /** For `seconds`, every weapon hit and skill also calls a bolt on the foe it struck: `share` of the hit. */
+  overcharge: { share: [0.3, 0.35, 0.4, 0.45, 0.5], seconds: 8 },
+  /** One bolt, `delay` seconds after the cast, on the strongest foe in sight within `reach`. */
+  thunderbolt: { damage: [5, 6, 7, 8, 9], reach: 18, delay: 0.3 },
+  /** Rages for `seconds` around the hero, wherever it goes: `damage` every second to everyone in sight within `radius`. From level 2 the rain is hail; from 4 it freezes each foe once. */
+  storm: { damage: [0.5, 0.6, 0.7, 0.8, 0.9], radius: [9, 10, 11, 12, 13], seconds: 5, slow: [0, 0.2, 0.3, 0.3, 0.3], slowSeconds: 1.5, freeze: [0, 0, 0, 1, 2] },
+};
+
+/** Water magic leaves a foe wet for `seconds`: lightning hits it harder, fire less. */
+export const WET = { seconds: 5, electric: 1.3, fire: 0.7 };
+export function wetFactor(type: DamageType): number {
+  return type === 'electric' ? WET.electric : type === 'fire' ? WET.fire : 1;
+}
+
+/** An enchantment blocks this share of the mana pool while it's on, per level. */
+export const ENCHANT_BLOCK = 0.1;
+/** Several can be on together, as long as their levels add up to no more than the whole pool. */
+export const MAX_ENCHANT_LEVELS = 10;
+
+/** The colours of the enchantments in `bits` (bit i: ENCHANT_KEYS[i]). */
+export function enchantColors(bits: number): number[] {
+  return ENCHANT_KEYS.filter((_, i) => bits & (1 << i)).map((k) => ELEMENT_COLOR[SPELLBOOK[k].element]);
+}
+
+export interface SpellDef {
   name: string;
   icon: string;
-  color: number;
-  /** Mana per cast at ranks I, II, III. */
-  cost: [number, number, number];
-  /** What it does, per rank (for the tooltip and toasts). */
-  describe: (rank: number) => string;
+  school: School;
+  element: Element;
+  /** What to type. */
+  letters: string;
+  /** Aimed at a spot: one click brings up its circle, the next sends it there. */
+  area?: boolean;
+  /** Mana per cast (enchantments cost none: they block a share of the pool). */
+  mana: number;
+  /** And this much more for every level above the first. */
+  manaGrows?: number;
+  description: string;
+  describe: (level: number) => string;
 }
 
-/** Numbers per rank (index rank − 1). */
-export const SPELL_POWER = {
-  /** Fire Arrows: shots enchanted, blast radius, blast damage. */
-  fire: { shots: [3, 4, 5], radius: [2.5, 3, 3.5], damage: [14, 20, 26] },
-  /** Frost Arrows: shots enchanted, slow (factor, seconds); rank III also freezes briefly. */
-  frost: { shots: [3, 4, 5], slow: [0.5, 0.45, 0.4], seconds: [3, 3.5, 4], freeze: [0, 0, 1.2] },
-  /** Chain Shot: shots enchanted, extra enemies the bolt jumps to, its reach and damage share. */
-  chain: { shots: [3, 4, 5], jumps: [2, 3, 4], reach: 9, share: [0.6, 0.7, 0.8] },
-  /** Arcane Volley: arrows in the fan. */
-  volley: { arrows: [7, 9, 11], spread: 0.16 },
-  /** Entangling Roots: where (m ahead), radius, seconds rooted. */
-  roots: { ahead: 10, radius: [4, 5, 6], seconds: [2, 2.5, 3] },
-  /** Frost Nova: radius around the elf, seconds frozen, damage. */
-  nova: { radius: [6, 7, 8], seconds: [1.5, 2, 2.5], damage: [10, 15, 20] },
-  /** Healing Bloom: health over `seconds`. */
-  bloom: { heal: [30, 40, 50], seconds: 5 },
-  /** Bark Skin: share of damage taken away, for `seconds`. */
-  bark: { reduce: [0.4, 0.5, 0.6], seconds: 6 },
-};
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+const V = SPELL_VALUES;
+/** What the ice in a water spell does at level `l`. */
+const chill = (v: { slow: number[]; freeze: number[] }, l: number) => (v.slow[l - 1] ? ` · slows ${pct(v.slow[l - 1])}` : '') + (v.freeze[l - 1] ? ` · freezes ${v.freeze[l - 1]} s` : '');
 
-const P = SPELL_POWER;
-const roman = (r: number) => ['I', 'II', 'III'][r - 1] ?? '';
-
-export const ELF_SPELLS: Record<SpellKey, ElfSpellDef> = {
-  fire: { name: 'Fire Arrows', icon: '🔥', color: 0xff7a2a, cost: [20, 22, 24], describe: (r) => `Your next ${P.fire.shots[r - 1]} shots explode on hit (${P.fire.damage[r - 1]} damage around).` },
-  frost: {
-    name: 'Frost Arrows',
-    icon: '❄️',
-    color: 0x9fe4ff,
-    cost: [20, 22, 24],
-    describe: (r) => `Your next ${P.frost.shots[r - 1]} shots chill foes (${Math.round((1 - P.frost.slow[r - 1]) * 100)}% slower)${r === 3 ? ' and freeze them for a moment' : ''}.`,
+export const SPELLBOOK: Record<SpellKey, SpellDef> = {
+  fireEnchant: {
+    name: 'Fire Enchant',
+    icon: '🔥',
+    school: 'fire',
+    element: 'fire',
+    letters: 'Z',
+    mana: 0,
+    description: 'On or off. Your weapon and your fire spells set foes burning, 30% of the hit every second.',
+    describe: (l) => `Burns ${V.fireEnchant.seconds[l - 1]} s · blocks ${pct(l * ENCHANT_BLOCK)} mana`,
   },
-  chain: { name: 'Chain Shot', icon: '⚡', color: 0xfff27a, cost: [30, 32, 34], describe: (r) => `Your next ${P.chain.shots[r - 1]} shots arc lightning to ${P.chain.jumps[r - 1]} more foes.` },
-  volley: { name: 'Arcane Volley', icon: '✨', color: 0xc79bff, cost: [45, 48, 50], describe: (r) => `Loose a fan of ${P.volley.arrows[r - 1]} arcane arrows at once.` },
-  roots: { name: 'Entangling Roots', icon: '🌿', color: 0x6fdc5a, cost: [30, 30, 30], describe: (r) => `Roots grab every foe in a ${P.roots.radius[r - 1]} m circle ahead for ${P.roots.seconds[r - 1]} s.` },
-  nova: { name: 'Frost Nova', icon: '🧊', color: 0xbff0ff, cost: [35, 38, 40], describe: (r) => `Freeze every foe within ${P.nova.radius[r - 1]} m for ${P.nova.seconds[r - 1]} s (${P.nova.damage[r - 1]} damage).` },
-  bloom: { name: 'Healing Bloom', icon: '💚', color: 0x7dff8a, cost: [40, 40, 40], describe: (r) => `Heal ${P.bloom.heal[r - 1]} health over ${P.bloom.seconds} s.` },
-  bark: { name: 'Bark Skin', icon: '🌳', color: 0xb98a4a, cost: [35, 35, 35], describe: (r) => `Take ${Math.round(P.bark.reduce[r - 1] * 100)}% less damage for ${P.bark.seconds} s.` },
+  iceEnchant: {
+    name: 'Ice Enchant',
+    icon: '❄️',
+    school: 'water',
+    element: 'ice',
+    letters: 'X',
+    mana: 0,
+    description: 'On or off. Your weapon slows foes and adds ice damage.',
+    describe: (l) => `Slows ${pct(V.iceEnchant.slow[l - 1])}, +${pct(V.iceEnchant.damage[l - 1])} ice · blocks ${pct(l * ENCHANT_BLOCK)} mana`,
+  },
+  electricEnchant: {
+    name: 'Electric Enchant',
+    icon: '⚡',
+    school: 'lightning',
+    element: 'electric',
+    letters: 'B',
+    mana: 0,
+    description: 'On or off. Lightning leaps from the foe you hit to others nearby.',
+    describe: (l) => `${V.electricEnchant.foes[l - 1]} nearby at ${pct(V.electricEnchant.share[l - 1])} · blocks ${pct(l * ENCHANT_BLOCK)} mana`,
+  },
+  fireball: {
+    name: 'Fireball',
+    icon: '☄️',
+    school: 'fire',
+    element: 'fire',
+    letters: 'ZZ',
+    mana: 20,
+    description: 'Flies straight like an arrow and bursts on the first foe: half damage to others within 2 m.',
+    describe: (l) => `${pct(V.fireball.damage[l - 1])} damage`,
+  },
+  meteor: {
+    name: 'Meteor',
+    icon: '🌋',
+    school: 'fire',
+    element: 'fire',
+    letters: 'ZZZZ',
+    area: true,
+    mana: 40,
+    description: 'Aim the circle on the ground: a meteor comes down from the sky and crashes into it.',
+    describe: (l) => `${pct(V.meteor.damage[l - 1])} damage, ${V.meteor.radius[l - 1]} m circle`,
+  },
+  tidalWave: {
+    name: 'Tidal Wave',
+    icon: '🌊',
+    school: 'water',
+    element: 'ice',
+    letters: 'XX',
+    mana: 25,
+    description: 'A wave rolls ahead and carries foes away, off their feet; thrown against a wall, they stay down longer. They stay wet for 5 s: +30% lightning damage, −30% fire damage.',
+    describe: (l) => `${pct(V.tidalWave.damage[l - 1])}, pushes ${V.tidalWave.push[l - 1]} m${chill(V.tidalWave, l)}`,
+  },
+  overcharge: {
+    name: 'Overcharge',
+    icon: '🔋',
+    school: 'lightning',
+    element: 'electric',
+    letters: 'BB',
+    mana: 25,
+    description: 'For 8 s, every hit of your weapon and skills calls a small bolt on that foe too.',
+    describe: (l) => `Bolts of ${pct(V.overcharge.share[l - 1])} of the hit`,
+  },
+  thunderbolt: {
+    name: 'Thunderbolt',
+    icon: '🌩️',
+    school: 'lightning',
+    element: 'electric',
+    letters: 'BBBB',
+    mana: 50,
+    description: 'One huge bolt from the sky on the strongest foe in sight, within 18 m. No need to aim.',
+    describe: (l) => `${pct(V.thunderbolt.damage[l - 1])} damage to one foe`,
+  },
+  haste: {
+    name: 'Haste',
+    icon: '💨',
+    school: 'air',
+    element: 'air',
+    letters: 'CC',
+    mana: 25,
+    description: 'The wind carries you: you run and attack faster for 8 s.',
+    describe: (l) => `+${pct(V.haste.speed[l - 1])} running and attack speed`,
+  },
+  storm: {
+    name: 'Storm',
+    icon: '⛈️',
+    school: 'water',
+    element: 'ice',
+    letters: 'XXXX',
+    mana: 50,
+    manaGrows: 5,
+    description: 'A huge storm rages around you for 5 s and moves with you. Every foe in it stays wet: +30% lightning damage, −30% fire damage.',
+    describe: (l) => `${pct(V.storm.damage[l - 1])} a second, ${V.storm.radius[l - 1]} m${chill(V.storm, l)} · ${manaCost('storm', l)} mana`,
+  },
 };
 
-export function spellTitle(key: SpellKey, rank: number): string {
-  return `${ELF_SPELLS[key].name} ${roman(rank)}`;
+/** A hero's specialities (the schools whose spells it can raise; of others it only learns level 1), how many spells it can have active, and what it starts with. */
+export const HERO_MAGIC: Record<HeroClass, { schools: School[]; active: number; start: SpellKey[] }> = {
+  mage: { schools: ['fire', 'water', 'air', 'lightning', 'earth'], active: 5, start: ['fireball'] },
+  beastmaster: { schools: ['earth', 'water'], active: 3, start: [] },
+  elf: { schools: ['air', 'lightning', 'water'], active: 2, start: [] },
+  knight: { schools: ['light', 'earth'], active: 2, start: [] },
+  barbarian: { schools: ['fire', 'air', 'lightning'], active: 1, start: [] },
+};
+
+/** How far a hero can take a spell: all the way in its specialities, else only learn it. */
+export function topLevel(hero: HeroClass, k: SpellKey): number {
+  return HERO_MAGIC[hero].schools.includes(SPELLBOOK[k].school) ? MAX_SPELL_LEVEL : 1;
 }
 
-export function spellCost(key: SpellKey, rank: number): number {
-  return ELF_SPELLS[key].cost[Math.max(1, Math.min(MAX_RANK, rank)) - 1];
+export const isEnchant = (k: SpellKey): k is EnchantKey => (ENCHANT_KEYS as SpellKey[]).includes(k);
+
+/** What a cast costs at level `l`. */
+export function manaCost(k: SpellKey, l: number): number {
+  return SPELLBOOK[k].mana + (SPELLBOOK[k].manaGrows ?? 0) * (l - 1);
 }
 
-/** What reading a spell book did. */
-export type BookResult = { kind: 'learned'; key: SpellKey; slot: number } | { kind: 'ranked'; key: SpellKey; rank: number } | { kind: 'mastered' };
+/** The most letters any spell takes. */
+export const MAX_LETTERS = Math.max(...SPELL_KEYS.map((k) => SPELLBOOK[k].letters.length));
 
-/** The spells the elf knows this run, their ranks, and which action slot each sits in. */
+export type LearnResult = 'learned' | 'raised' | 'mastered';
+
+/** The spells a run has taught the hero: their levels, and which are active. */
 export class Spellbook {
-  private readonly ranks = new Map<SpellKey, number>();
-  /** Slot contents for action slots 4–12. */
-  readonly slots: (SpellKey | null)[] = Array(SPELL_SLOTS).fill(null);
-  /** Action slots taken by something else (the skill tree's actives): spells skip them. */
-  blocked: (slot: number) => boolean = () => false;
+  private readonly levels = new Map<SpellKey, number>();
+  private actives: SpellKey[] = [];
+  hero: HeroClass = 'elf';
 
-  /** The first slot (index into `slots`) a new spell can go in, or −1. */
-  private freeSlot(): number {
-    return this.slots.findIndex((k, i) => k === null && !this.blocked(i + FIRST_SPELL_SLOT));
+  /** A new run (or another hero): only what the hero starts with. */
+  reset(hero: HeroClass): void {
+    this.hero = hero;
+    this.all = false;
+    this.levels.clear();
+    this.actives = [];
+    for (const k of HERO_MAGIC[hero].start) this.learn(k);
   }
 
-  rank(key: SpellKey): number {
-    return this.ranks.get(key) ?? 0;
+  /** 0: not known. */
+  level(k: SpellKey): number {
+    return this.levels.get(k) ?? 0;
   }
 
   get known(): SpellKey[] {
-    return [...this.ranks.keys()];
+    return SPELL_KEYS.filter((k) => this.level(k) > 0);
   }
 
-  /** The spell in action slot `slot` (0-based over all the slots), if any. */
-  inSlot(slot: number): SpellKey | null {
-    return this.slots[slot - FIRST_SPELL_SLOT] ?? null;
+  get active(): readonly SpellKey[] {
+    return this.actives;
   }
 
-  /** Reads a spell book: a new spell (into the first free slot), or a rank up for one you know. */
-  read(rng: () => number): BookResult {
-    const open = SPELL_KEYS.filter((k) => this.rank(k) < MAX_RANK);
-    if (!open.length) return { kind: 'mastered' };
-    // New spells come first while there's room for them; then rank-ups.
-    const fresh = open.filter((k) => this.rank(k) === 0);
-    const free = this.freeSlot();
-    const pool = fresh.length && free >= 0 && rng() < 0.7 ? fresh : open.filter((k) => this.rank(k) > 0 || free >= 0);
-    const key = (pool.length ? pool : open)[Math.floor(rng() * (pool.length ? pool : open).length)];
-    return this.learn(key);
-  }
-
-  /** Learns `key` (or ranks it up). */
-  learn(key: SpellKey): BookResult {
-    const r = this.rank(key);
-    if (r >= MAX_RANK) return { kind: 'mastered' };
-    if (r > 0) {
-      this.ranks.set(key, r + 1);
-      return { kind: 'ranked', key, rank: r + 1 };
+  /** (Trying things out: every spell known, and active.) */
+  private all = false;
+  learnAll(level: number): void {
+    this.all = true;
+    for (const k of SPELL_KEYS) {
+      if (!this.level(k)) this.learn(k);
+      this.levels.set(k, level);
     }
-    const free = this.freeSlot();
-    if (free < 0) return { kind: 'mastered' };
-    this.ranks.set(key, 1);
-    this.slots[free] = key;
-    return { kind: 'learned', key, slot: free + FIRST_SPELL_SLOT };
+  }
+
+  get limit(): number {
+    return this.all ? SPELL_KEYS.length : HERO_MAGIC[this.hero].active;
+  }
+
+  isActive(k: SpellKey): boolean {
+    return this.actives.includes(k);
+  }
+
+  /** What scrolls and books can still teach: those that aren't as good as the hero can get them. */
+  get learnable(): SpellKey[] {
+    return SPELL_KEYS.filter((k) => this.level(k) < topLevel(this.hero, k));
+  }
+
+  /** Learns a spell, or raises it a level. A new one becomes active while there's room. */
+  learn(k: SpellKey): LearnResult {
+    const l = this.level(k);
+    if (l >= topLevel(this.hero, k)) return 'mastered';
+    this.levels.set(k, l + 1);
+    if (l) return 'raised';
+    if (this.actives.length < this.limit) this.actives.push(k);
+    return 'learned';
+  }
+
+  /** Makes a known spell active, or puts it away; false if it can't (no room). */
+  toggleActive(k: SpellKey): boolean {
+    if (!this.level(k)) return false;
+    if (this.isActive(k)) this.actives = this.actives.filter((a) => a !== k);
+    else if (this.actives.length < this.limit) this.actives.push(k);
+    else return false;
+    return true;
+  }
+
+  /** Puts known spell `k` in the place of active one `out`. */
+  swap(out: SpellKey, k: SpellKey): boolean {
+    if (!this.isActive(out) || this.isActive(k) || !this.level(k)) return false;
+    this.actives = this.actives.map((a) => (a === out ? k : a));
+    return true;
+  }
+
+  /** A book's pages: up to `n` different spells to pick from. */
+  offer(rng: () => number, n = 3): SpellKey[] {
+    const from = this.learnable;
+    const out: SpellKey[] = [];
+    while (out.length < n && from.length) out.push(from.splice(Math.floor(rng() * from.length), 1)[0]);
+    return out;
+  }
+
+  /** The active spell these letters cast. */
+  match(letters: string): SpellKey | null {
+    return this.actives.find((k) => SPELLBOOK[k].letters === letters) ?? null;
+  }
+
+  /** The letters after one more: past the longest spell they start over. */
+  static type(letters: string, l: Letter): string {
+    return letters.length >= MAX_LETTERS ? l : letters + l;
+  }
+
+  /** Active spells these letters could still become. */
+  ahead(letters: string): SpellKey[] {
+    return this.actives.filter((k) => SPELLBOOK[k].letters !== letters && SPELLBOOK[k].letters.startsWith(letters));
+  }
+}
+
+/** The spells aimed at a spot on the ground. */
+export type AreaKey = 'meteor';
+export const isArea = (k: SpellKey | null): k is AreaKey => !!k && !!SPELLBOOK[k].area;
+
+/** Foes on fire: the newest hit counts (it doesn't add up), a tick every second. */
+export class Burns<T> {
+  private readonly on = new Map<T, { left: number; next: number; damage: number }>();
+
+  light(foe: T, seconds: number, damage: number): void {
+    const b = this.on.get(foe);
+    // Struck again: the burn starts over, but its next tick isn't put off (or quick hits would never let it burn).
+    this.on.set(foe, { left: seconds, next: b?.next ?? 1, damage });
+  }
+
+  /** Moves the burns on; returns this step's ticks. */
+  tick(dt: number, alive: (foe: T) => boolean): { foe: T; damage: number }[] {
+    const out: { foe: T; damage: number }[] = [];
+    for (const [foe, b] of this.on) {
+      if (!alive(foe)) {
+        this.on.delete(foe);
+        continue;
+      }
+      b.left -= dt;
+      b.next -= dt;
+      if (b.next <= 1e-6) {
+        out.push({ foe, damage: b.damage });
+        b.next += 1;
+      }
+      if (b.left <= 1e-6) this.on.delete(foe);
+    }
+    return out;
+  }
+
+  get foes(): T[] {
+    return [...this.on.keys()];
   }
 
   clear(): void {
-    this.ranks.clear();
-    this.slots.fill(null);
-  }
-
-  /** Network / save form: [key index, rank] per slot (0 = empty). */
-  encode(): number[] {
-    return this.slots.map((k) => (k ? SPELL_KEYS.indexOf(k) * 4 + this.rank(k) : -1));
+    this.on.clear();
   }
 }

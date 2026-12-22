@@ -4,6 +4,7 @@ import { mulberry32 } from '../util/rng';
 
 const gold = (d: Drop[]) => d.reduce((s, x) => s + (x.kind === 'gold' ? x.amount : 0), 0);
 const books = (runs: Drop[][]) => runs.filter((d) => d.some((x) => x.kind === 'book')).length / runs.length;
+const magic = (runs: Drop[][]) => runs.filter((d) => d.some((x) => x.kind === 'book' || x.kind === 'scroll')).length / runs.length;
 
 describe('loot', () => {
   it('sorts monsters into tiers', () => {
@@ -25,13 +26,13 @@ describe('loot', () => {
     expect(avg('normal', 5)).toBeGreaterThan(avg('normal', 1));
   });
 
-  it('drops spell books rarely from monsters, always from guardians, often from chests', () => {
+  it('drops spells rarely from monsters, a book always from guardians, a scroll or book often from chests', () => {
     const rng = mulberry32(2);
     const runs = (f: () => Drop[]) => Array.from({ length: 4000 }, f);
-    expect(books(runs(() => rollLoot('normal', 1, rng)))).toBeGreaterThan(0.015);
-    expect(books(runs(() => rollLoot('normal', 1, rng)))).toBeLessThan(0.05);
+    expect(magic(runs(() => rollLoot('normal', 1, rng)))).toBeGreaterThan(0.02);
+    expect(magic(runs(() => rollLoot('normal', 1, rng)))).toBeLessThan(0.06);
     expect(books(runs(() => rollLoot('guardian', 3, rng)))).toBe(1);
-    expect(books(runs(() => chestLoot(2, rng)))).toBeGreaterThan(0.5);
+    expect(magic(runs(() => chestLoot(2, rng)))).toBeGreaterThan(0.5);
   });
 
   it('drops gear now and then (guardians always, never common), and potions', () => {

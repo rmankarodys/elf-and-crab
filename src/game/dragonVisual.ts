@@ -1,56 +1,77 @@
 import * as THREE from 'three';
 import { applyReaction } from './reactions';
-import { attachAtPivot, bounds, loadParts } from '../player/rig';
-import { MONSTER_NO_OUTLINE, toonifyMeshes } from '../player/toon';
+import { assemble, moodTint, type Bone } from './sculpt';
+import { ashking } from './dragon';
 import { glowTexture } from '../util/glow';
 import type { BeastPose } from './beastVisual';
 
-/** Small dragon parts that shouldn't get an outline (on top of the monster list). */
-const NO_OUTLINE = new RegExp(`${MONSTER_NO_OUTLINE.source}|plate|nostril|jaw_mouth|spike|horn|claw|thumb|finger|tooth|membrane`);
-const ORIGIN = new THREE.Vector3();
-const NECK_BASE = new THREE.Vector3(0, 3.3, 1.3);
-const JAW_HINGE = new THREE.Vector3(0, 5.0, 2.85);
-const TAIL_BASE = new THREE.Vector3(0, 2.6, -1.6);
-const STUN_TINT = new THREE.Color(0xd8ecff);
-const FLASH = new THREE.Color(0xff2020);
+/** He is a size larger than he was sculpted. */
+const SIZE = 1.18;
+/** How far his claws reach ahead of the ankle (m, as sculpted). */
+const TOE = 1.25;
+const foot = new THREE.Vector3();
 
-let template: Map<string, THREE.Mesh> | null = null;
+let made: Bone[] | null = null;
 
-/** Loads the Ash King's model once; call before the boss is created. */
-export async function loadDragonTemplate(base: string): Promise<void> {
-  try {
-    const parts = await loadParts(`${base}models/ashking.glb`);
-    toonifyMeshes(parts.values(), NO_OUTLINE);
-    template = parts;
-  } catch {
-    template = null; // shows a placeholder block
-  }
+/** The Ash King's shapes and joints (made once). Call ahead of time, so meeting him doesn't cause a hitch. */
+export function dragonModel(): Bone[] {
+  return (made ??= ashking().build());
 }
 
 /**
- * The Ash King (public/models/ashking.glb, built by scripts/models/build-dragon.mjs), rigged in
- * code by part name: four legs stride, the wings beat (and rise high to wind up a big attack), the
- * neck rears back and the jaw drops before fire, the tail sways. Model units are metres.
+ * The Ash King (dragon.ts), moved by a BeastPose: four legs stride from hip and knee, the wings beat
+ * (and rise high to wind up a big attack), the neck rears back and the jaw drops before fire, the
+ * tail sways.
  */
 export class DragonVisual {
   readonly group = new THREE.Group();
   private readonly body = new THREE.Group();
-  private readonly legs: { pivot: THREE.Group; phase: number }[] = [];
-  private readonly wings: { pivot: THREE.Group; side: number }[] = [];
-  private neck: THREE.Group | null = null;
-  private jaw: THREE.Group | null = null;
-  private tail: THREE.Group | null = null;
-  private readonly mats: { m: THREE.MeshToonMaterial; color: THREE.Color; emissive: THREE.Color; intensity: number }[] = [];
+  private readonly joints: Map<string, THREE.Group>;
+  private readonly material: THREE.MeshToonMaterial;
+  /** The fire inside: its seams, eyes and mouth, brighter as an attack builds. */
+  private readonly fire = new THREE.MeshBasicMaterial({ vertexColors: true });
+  private readonly breath: THREE.Sprite;
+  private readonly eyes: THREE.Sprite[] = [];
+  /** Smoke curling from the nostrils. */
+  private readonly smoke: THREE.Sprite[] = [];
   private readonly stars = new THREE.Group();
   private phase = 0;
+  private clear = 1;
+  private readonly outlines: THREE.Object3D[] = [];
+  /** Which way it falls when it dies. */
+  private readonly seed = Math.random() * 10;
+  /** Eased: how far he has wound up, and how far into his attack he is (0..1). */
+  private wind = 0;
+  private hit = 0;
 
   constructor() {
     this.group.add(this.body);
-    if (template) this.build(template);
-    else {
-      const box = new THREE.Mesh(new THREE.BoxGeometry(3, 4, 5).translate(0, 2, 0), new THREE.MeshToonMaterial({ color: 0xc8322a }));
-      this.body.add(box);
-      this.track(box);
+    const { joints, material } = assemble(dragonModel(), this.body);
+    this.joints = joints;
+    this.material = material;
+    for (const [name, joint] of joints) if (name.endsWith('glow')) joint.children.forEach((o) => ((o as THREE.Mesh).material = this.fire));
+    // (Always drawn as see-through, at full strength: switching over mid-fight would stutter.)
+    this.material.transparent = this.fire.transparent = true;
+    this.body.traverse((o) => o.userData.outline && this.outlines.push(o));
+    this.body.scale.setScalar(SIZE);
+    const glow = (color: number, blending: THREE.Blending) => new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color, blending, depthWrite: false, transparent: true, opacity: 0 }));
+    this.breath = glow(0xff7a1a, THREE.AdditiveBlending);
+    this.breath.position.set(0, -0.2, 1.9);
+    this.breath.raycast = () => {};
+    joints.get('head')!.add(this.breath);
+    for (const k of [-1, 1]) {
+      const eye = glow(0xffa020, THREE.AdditiveBlending);
+      eye.position.set(k * 0.62, 0.3, 0.98);
+      eye.scale.setScalar(0.95);
+      eye.raycast = () => {};
+      joints.get('head')!.add(eye);
+      this.eyes.push(eye);
+    }
+    for (let i = 0; i < 6; i++) {
+      const s = glow(0x2a2226, THREE.NormalBlending);
+      s.raycast = () => {};
+      joints.get('head')!.add(s);
+      this.smoke.push(s);
     }
     const starMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff27a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
     for (let i = 0; i < 4; i++) {
@@ -60,103 +81,89 @@ export class DragonVisual {
       s.position.set(Math.cos(a) * 1.1, 0, Math.sin(a) * 1.1);
       this.stars.add(s);
     }
-    this.stars.position.set(0, 6.6, 2.8);
+    this.stars.position.set(0, 8.2, 4.2);
     this.stars.visible = false;
     this.group.add(this.stars);
   }
 
-  private track(mesh: THREE.Mesh): void {
-    mesh.traverse((o) => {
-      if (!(o instanceof THREE.Mesh) || o.userData.outline) return;
-      const m = (o.material as THREE.MeshToonMaterial).clone();
-      o.material = m;
-      this.mats.push({ m, color: m.color.clone(), emissive: m.emissive.clone(), intensity: m.emissiveIntensity });
-    });
+  /** Turns him see-through while he stands between the camera and `focus`, so the hero is never lost behind a wing. */
+  clearView(camera: THREE.Vector3, focus: THREE.Vector3, dt: number): void {
+    const { x, z } = this.group.position;
+    const [lx, lz] = [camera.x - focus.x, camera.z - focus.z];
+    const t = THREE.MathUtils.clamp(((x - focus.x) * lx + (z - focus.z) * lz) / (lx * lx + lz * lz || 1), 0, 1);
+    const hides = t > 0.05 && Math.hypot(x - focus.x - lx * t, z - focus.z - lz * t) < 6.5;
+    this.clear = THREE.MathUtils.damp(this.clear, hides ? 0.28 : 1, 9, dt);
+    this.material.opacity = this.fire.opacity = this.clear;
+    // (The outline is one flat colour and can't fade: it goes while he's faint.)
+    for (const o of this.outlines) o.visible = this.clear > 0.9;
   }
 
-  private build(src: Map<string, THREE.Mesh>): void {
-    const parts = new Map<string, THREE.Mesh>();
-    for (const [name, mesh] of src) {
-      const clone = mesh.clone();
-      clone.castShadow = true;
-      this.track(clone);
-      parts.set(name, clone);
-    }
-    const take = (test: (n: string) => boolean) => {
-      const out = [...parts.keys()].filter(test).map((n) => parts.get(n)!);
-      for (const m of out) parts.delete(m.name);
-      return out;
-    };
-    for (const sx of [-1, 1])
-      for (const sz of [-1, 1]) {
-        const meshes = take((n) => n.startsWith(`leg_${sx}_${sz}`));
-        const top = meshes.find((m) => m.name === `leg_${sx}_${sz}`);
-        if (!top) continue;
-        const b = bounds(top);
-        const hip = new THREE.Vector3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2 + 0.2, (b.min.z + b.max.z) / 2);
-        this.legs.push({ pivot: attachAtPivot(this.body, ORIGIN, hip, meshes), phase: sx * sz > 0 ? 0 : Math.PI });
-      }
-    for (const side of [-1, 1]) {
-      const meshes = take((n) => n.startsWith(`wing_${side}_`));
-      if (meshes.length) this.wings.push({ pivot: attachAtPivot(this.body, ORIGIN, new THREE.Vector3(side * 1.0, 3.7, 0.5), meshes), side });
-    }
-    const jawMeshes = take((n) => n.startsWith('jaw'));
-    const neckMeshes = take((n) => n.startsWith('neck') || n.startsWith('head'));
-    if (neckMeshes.length) {
-      this.neck = attachAtPivot(this.body, ORIGIN, NECK_BASE, neckMeshes);
-      if (jawMeshes.length) this.jaw = attachAtPivot(this.neck, NECK_BASE, JAW_HINGE, jawMeshes);
-    }
-    const tailMeshes = take((n) => n.startsWith('tail'));
-    if (tailMeshes.length) this.tail = attachAtPivot(this.body, ORIGIN, TAIL_BASE, tailMeshes);
-    for (const m of parts.values()) this.body.add(m);
+  private turn(name: string, x: number, y = 0, z = 0): void {
+    this.joints.get(name)!.rotation.set(x, y, z);
   }
-
-  /** Which way it falls when it dies. */
-  private readonly seed = Math.random() * 10;
 
   apply(p: BeastPose, dt: number, time: number): void {
     const g = this.group;
     g.position.set(p.x, p.y, p.z);
     g.rotation.y = p.yaw;
-    // Hit flinch and death (shared by every monster).
-    applyReaction(g, p.flash, p.death, 'topple', time, this.seed);
+    // Hit flinch (slight: he is huge) and death.
+    applyReaction(g, p.flash * 0.15, p.death, 'topple', time, this.seed);
 
     const move = Math.min(1, p.speed / 4);
     const stunned = p.stun > 0.5 && p.death === 0;
-    if (!stunned) this.phase += dt * (1.6 + Math.min(p.speed, 18) * 1.1);
-    const s = Math.sin(this.phase);
-    const windup = p.mode === 1 ? p.act : 0;
-    const attack = p.mode === 2 ? 1 : 0;
+    if (!stunned) this.phase += dt * (1.6 + Math.min(p.speed, 18) * 0.9);
+    const up = p.mode === 1 ? p.act : 0;
+    this.wind = up > this.wind ? up : THREE.MathUtils.damp(this.wind, up, 14, dt);
+    this.hit = THREE.MathUtils.damp(this.hit, p.mode === 2 ? 1 : 0, p.mode === 2 ? 20 : 6, dt);
+    const { phase, hit, wind: w } = this;
 
-    for (const leg of this.legs) leg.pivot.rotation.x = Math.sin(this.phase + leg.phase) * 0.45 * move;
-    this.body.position.y = Math.abs(s) * 0.08 * move + Math.sin(time * 1.4) * 0.04;
-    this.body.rotation.x = -0.12 * windup + 0.1 * attack;
-
-    // Wings: slow idle beats; flap hard while moving fast; raised high to wind up.
-    const beat = Math.sin(time * (1.6 + move * 3)) * (0.12 + 0.25 * move);
-    for (const w of this.wings) {
-      w.pivot.rotation.z = w.side * (beat - 0.55 * windup + 0.25 * attack);
-      w.pivot.rotation.y = -w.side * 0.15 * windup;
-    }
-    if (this.neck) {
-      // Rear back to wind up, lunge forward to strike / breathe; idle sway.
-      this.neck.rotation.x = -0.35 * windup + 0.3 * attack + Math.sin(time * 1.1) * 0.04;
-      this.neck.rotation.y = Math.sin(time * 0.7) * 0.12 * (1 - move);
-    }
-    if (this.jaw) this.jaw.rotation.x = 0.5 * Math.max(windup, attack) + Math.max(0, Math.sin(time * 2.3)) * 0.05;
-    if (this.tail) this.tail.rotation.y = Math.sin(time * 1.5 + this.phase * 0.3) * (0.18 + 0.15 * move);
-
-    for (const { m, color, emissive, intensity } of this.mats) {
-      m.color.copy(color);
-      if (stunned) m.color.lerp(STUN_TINT, 0.45);
-      if (p.flash > 0) {
-        m.emissive.copy(emissive).lerp(FLASH, p.flash);
-        m.emissiveIntensity = Math.max(intensity, p.flash * 1.2);
-      } else {
-        m.emissive.copy(emissive);
-        m.emissiveIntensity = intensity;
+    for (const side of [-1, 1])
+      for (const i of [0, 1]) {
+        const a = phase + (side * (i ? 1 : -1) > 0 ? 0 : Math.PI); // diagonal pairs
+        this.turn(`leg_${side}_${i}`, Math.sin(a) * 0.32 * move - (i ? w * 0.12 : 0));
+        this.turn(`shin_${side}_${i}`, Math.max(0, -Math.cos(a)) * 0.42 * move);
       }
-    }
+        this.body.rotation.x = -0.1 * w + 0.05 * hit;
+    this.body.rotation.z = stunned ? Math.sin(time * 9) * 0.05 : 0;
+
+    // He rides on whichever foot reaches lowest, so no claw sinks into the floor.
+    this.body.position.y = 0;
+    let low = 0;
+    for (const side of [-1, 1])
+      for (const i of [0, 1])
+        for (const toe of [0.2, TOE]) {
+          foot.set(0, i ? -1.5 : -1.35, i ? toe + 0.5 : toe - 0.6);
+          for (let o: THREE.Object3D = this.joints.get(`shin_${side}_${i}`)!; o !== this.group; o = o.parent!) foot.applyEuler(o.rotation).multiply(o.scale).add(o.position);
+          low = Math.min(low, foot.y);
+        }
+    this.body.position.y = -low + Math.sin(time * 1.4) * 0.02;
+
+    // Wings: slow idle beats; flap hard while moving fast; raised high to wind up, then slammed down.
+    const beat = Math.sin(time * (1.6 + move * 3)) * (0.1 + 0.25 * move);
+    for (const k of [-1, 1]) this.turn(`wing_${k}`, 0, -k * (0.12 + 0.2 * w - 0.25 * hit), k * (beat * (1 - hit) - 0.12 + 0.5 * w - 0.2 * hit));
+    // The neck rears back in an S, then drives forward; the head keeps its eyes on you.
+    this.turn('neck', -0.4 * w + 0.42 * hit + Math.sin(time * 1.1) * 0.04, Math.sin(time * 0.7) * 0.14 * (1 - move));
+    this.turn('head', 0.12 + 0.3 * w - 0.22 * hit + Math.sin(time * 1.1 + 1) * 0.04, Math.sin(time * 0.7 + 0.6) * 0.1 * (1 - move));
+    this.turn('jaw', 0.1 + 0.4 * Math.max(w, hit * 1.25) + Math.max(0, Math.sin(time * 2.3)) * 0.05);
+    this.turn('tail', Math.sin(time * 0.9) * 0.04, Math.sin(time * 1.5 + phase * 0.3) * (0.14 + 0.12 * move));
+    this.turn('tail2', -0.06, Math.sin(time * 1.5 + phase * 0.3 - 0.9) * (0.24 + 0.15 * move));
+
+    // The fire inside beats like a heart, and swells before he strikes; it goes out when he dies.
+    const beatHeart = 0.78 + 0.22 * Math.sin(time * 2.6) ** 2;
+    const heat = (beatHeart + 0.7 * Math.max(w, hit)) * (stunned ? 0.45 : 1) * (1 - p.death * 0.9);
+    this.fire.color.setScalar(heat);
+    const mouth = this.breath.material;
+    mouth.opacity = Math.min(1, 0.18 * beatHeart + 0.75 * Math.max(w, hit)) * (1 - p.death);
+    this.breath.scale.setScalar(1.6 + 1.8 * Math.max(w, hit));
+    for (const e of this.eyes) e.material.opacity = Math.min(1, 0.6 * heat);
+    this.smoke.forEach((s, i) => {
+      const t = (time * 0.45 + i / this.smoke.length) % 1;
+      s.position.set((i % 2 ? 1 : -1) * (0.2 + t * 0.5), 0.1 + t * 1.6, 2.4 + t * 0.2);
+      s.scale.setScalar(0.35 + t * 1.3);
+      s.material.opacity = 0.5 * Math.sin(Math.PI * t) * (1 - p.death);
+    });
+
+    moodTint(this.material, stunned, false, p.flash);
     this.stars.visible = stunned;
     if (stunned) this.stars.rotation.y = time * 4;
   }

@@ -343,6 +343,8 @@ const INFERNO_HEIGHT = 5;
 
 export interface MonsterLook {
   readonly group: THREE.Group;
+  /** Giants only: turns see-through while it stands between the camera and what you follow. */
+  clearView?(camera: THREE.Vector3, focus: THREE.Vector3, dt: number): void;
   apply(p: BeastPose, dt: number, time: number): void;
 }
 
@@ -351,7 +353,7 @@ export function createMonsterVisual(kind: MonsterKind): MonsterLook {
   if (kind === 'ashking') return new DragonVisual();
   if (kind === 'horntotem') return new HornTotemVisual();
   if (kind === 'runestone') return new RuneStoneVisual();
-  return kind === 'inferno' ? new ElementalVisual('fire', INFERNO_HEIGHT) : new MonsterVisual(kind);
+  return kind === 'inferno' ? new ElementalVisual('fire', INFERNO_HEIGHT, 'inferno') : new MonsterVisual(kind);
 }
 
 let nextMonsterId = 300000; // separate from beast / elemental ids
@@ -409,6 +411,8 @@ export class Monster implements Enemy {
   private flash = 0;
   private stunTimer = 0;
   private calmTimer = 0;
+  /** Seconds left of running scared (part of being calmed). */
+  private scared = 0;
   private deathTimer = 0;
   private sinceHurt = 0;
   private healTimer: number;
@@ -536,6 +540,12 @@ export class Monster implements Enemy {
     this.soakFactor = factor;
   }
 
+  scare(seconds: number): void {
+    if (this.dying || this.bossName || this.hidden) return;
+    this.calm(seconds);
+    this.scared = seconds;
+  }
+
   calm(seconds: number): void {
     if (this.dying || this.bossName || this.hidden) return; // bosses can't be calmed
     this.calmTimer = Math.max(this.calmTimer, seconds);
@@ -608,8 +618,9 @@ export class Monster implements Enemy {
       this.calmTimer = Math.max(0, this.calmTimer - dt);
       this.wander += (Math.random() - 0.5) * dt * 3;
       const away = Math.atan2(p.x - target.x, p.z - target.z);
-      const dir = away * 0.4 + this.wander * 0.6;
-      speed = this.def.speed * this.speedMul * 0.45 * this.slow;
+      this.scared = Math.max(0, this.scared - dt);
+      const dir = this.scared > 0 ? away : away * 0.4 + this.wander * 0.6;
+      speed = this.def.speed * this.speedMul * (this.scared > 0 ? 1 : 0.45) * this.slow;
       this.move(Math.sin(dir), Math.cos(dir), speed, dt, others, walls);
     } else if (!this.def.inert) {
       [speed, spits] = this.think(dt, target, others, walls);

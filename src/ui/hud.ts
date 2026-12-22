@@ -1,9 +1,11 @@
 import type { Best } from '../game/highscore';
 import type { InputMode } from '../player/controls';
 import type { PowerUpType } from '../game/powerups';
-import { BossBar, Fade, Popups, TeamPops, hpBarHtml, powerChipsHtml, powerChipsKey, questTrackerHtml, xpBarHtml } from './shared';
+import { BossBar, Fade, Popups, TeamPops, powerChipsHtml, powerChipsKey, questTrackerHtml, xpBarHtml } from './shared';
 import { normalizeCode } from '../net/protocol';
 import { ActionBar } from './actionbar';
+import { CastBar } from './castbar';
+import { Vitals, type HeldMana } from './vitals';
 import { DIFFICULTIES, DIFFICULTY_LIST, difficulty, setDifficulty, type Difficulty } from '../game/difficulty';
 import { HEROES, HERO_CLASSES, loadHero, saveHero, type HeroClass } from '../game/heroes';
 import { loadProgress, type Progress } from '../game/progress';
@@ -13,12 +15,13 @@ import QRCode from 'qrcode';
 import { FAMILIARS, type FamiliarKind } from '../game/familiars';
 
 const KEYS_MOUSE =
-  '<kbd>W A S D</kbd> move · <kbd>Mouse</kbd> aim · <kbd>Click</kbd> shoot (hold) · <kbd>Space</kbd> dash · <kbd>Scroll</kbd> zoom · <kbd>M</kbd> mute · <kbd>Esc</kbd> pause';
-const KEYS_TOUCH = 'Left thumb: move · Right thumb: look · Hold 🏹 to shoot · 💨 to dash';
+  '<kbd>W A S D</kbd> move · <kbd>Mouse</kbd> aim · <kbd>Click</kbd> shoot (hold) · <kbd>Space</kbd> first skill · <kbd>Z X C V B</kbd> then <kbd>Shift</kbd> or <kbd>Right click</kbd> cast a spell · <kbd>Scroll</kbd> zoom · <kbd>M</kbd> map · <kbd>N</kbd> mute · <kbd>Esc</kbd> pause';
+const KEYS_TOUCH = 'Left thumb: move · Right thumb: look · Hold 🏹 to shoot · round button: first skill · Letters, then Cast: cast a spell';
 
-/** DOM overlay: hearts, wave and score, wave banners, hurt flash, and the title / pause / game-over screen. */
+/** DOM overlay: health and mana, wave and score, wave banners, hurt flash, and the title / pause / game-over screen. */
 export class Hud {
-  private readonly hearts: HTMLElement;
+  private readonly vitals: Vitals;
+  readonly castBar: CastBar;
   private readonly xp: HTMLElement;
   private xpKey = '';
   private readonly quests: HTMLElement;
@@ -56,7 +59,6 @@ export class Hud {
       'beforeend',
       `<div class="hud" hidden>
          <div class="left">
-           <div class="hearts" data-hearts></div>
            <div class="xp-row" data-xp></div>
            <div class="powers" data-powers></div>
          </div>
@@ -135,7 +137,6 @@ export class Hud {
          </div>
        </div>`,
     );
-    this.hearts = root.querySelector('[data-hearts]')!;
     this.xp = root.querySelector('[data-xp]')!;
     this.quests = root.querySelector('[data-quests]')!;
     this.wave = root.querySelector('[data-wave]')!;
@@ -144,7 +145,10 @@ export class Hud {
     this.muted = root.querySelector('[data-muted]')!;
     this.powers = root.querySelector('[data-powers]')!;
     this.popups = new Popups(root);
-    this.actionBar = new ActionBar(root.querySelector('.hud .left')!, root, mode === 'touch');
+    this.actionBar = new ActionBar(root, mode === 'touch');
+    this.castBar = new CastBar(root, mode === 'touch');
+    this.vitals = new Vitals(root.querySelector('.hud')!);
+    root.classList.toggle('touch-hud', mode === 'touch');
     this.bossBar = new BossBar(root);
     this.fade = new Fade(root);
     this.hud = root.querySelector('.hud')!;
@@ -328,7 +332,12 @@ export class Hud {
   }
 
   setHealth(health: number): void {
-    this.hearts.innerHTML = hpBarHtml(health, this.maxHealth);
+    this.vitals.setHealth(health, this.maxHealth);
+  }
+
+  /** `held`: the shares of the pool the enchantments hold back, each in its colour. */
+  setMana(mana: number, max: number, held: readonly HeldMana[]): void {
+    this.vitals.setMana(mana, max, held);
   }
 
   /** Active power-up chips with a countdown bar; only touches the DOM when something visible changes. */
@@ -397,15 +406,8 @@ export class Hud {
   }
 
   /** The "Start" prompt before the first wave: a button on touch screens, a hint for Enter with a mouse (the pointer is locked). */
-  /** The big prompt at the bottom: "Press Enter to start" — or, after the last boss, to finish. */
-  setStartPrompt(visible: boolean, finish = false): void {
-    if (this.startPrompt.hidden === visible && this.startPrompt.dataset.finish === String(finish)) return;
-    this.startPrompt.hidden = !visible;
-    this.startPrompt.dataset.finish = String(finish);
-    const touch = this.startPrompt.dataset.touch === '1';
-    this.startPrompt.innerHTML = finish
-      ? touch ? '👑 Finish the run' : 'Press <kbd>Enter</kbd> to finish the run'
-      : touch ? '▶ Start' : 'Press <kbd>Enter</kbd> to start';
+  setStartPrompt(visible: boolean): void {
+    if (this.startPrompt.hidden === visible) this.startPrompt.hidden = !visible;
   }
 
   /** The run label (room, wave, foes left…). */

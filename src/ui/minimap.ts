@@ -6,6 +6,22 @@ const PX = 2; // canvas pixels per tile
 const REDRAW = 0.2; // seconds between redraws
 /** The map shows this many tiles across around the elf (a level is much bigger). */
 const VIEW = 70;
+/** The big map shows everything explored, but never less than this many tiles across, and this many round its edge. */
+const BIG_VIEW = 60;
+const BIG_MARGIN = 5;
+
+const LEGEND: [string, string][] = [['#ffffff', 'You'], ['#7dffcf', 'Familiar'], ['#ff4d5e', 'Guardian'], ['#fff1c0', 'Exit'], ['#ffd34d', 'Chest'], ['#9fe0ff', 'Landmark'], ['#ffc24a', 'Merchant'], ['#c58bff', 'God of magic']];
+
+/** A window onto the level map: its size on the canvas, the tile at its corner, the scale (px a tile), and the size of the marks. */
+interface View {
+  ctx: CanvasRenderingContext2D;
+  w: number;
+  h: number;
+  c0: number;
+  r0: number;
+  px: number;
+  mark: number;
+}
 
 export interface MinimapMarks {
   hero: { x: number; z: number; facing?: number };
@@ -16,6 +32,10 @@ export interface MinimapMarks {
   chests?: readonly { x: number; z: number }[];
   /** The guardian, when its hall has been seen. */
   boss?: { x: number; z: number } | null;
+  /** The merchant's tent, once he's there. */
+  tent?: { x: number; z: number } | null;
+  /** The god of magic's statue, once it has risen. */
+  shrine?: { x: number; z: number } | null;
   /** Landmarks (shown once seen). */
   landmarks?: readonly { x: number; z: number }[];
   /** Where to head (the guardian, then the exit): an arrow on the map's edge while it's off the map. */
@@ -27,6 +47,7 @@ export interface MinimapMarks {
 /**
  * The level map in a corner of the screen, centred on the elf: halls and corridors appear as you
  * explore them, with the elf, the familiar, the exit door and anything worth finding marked on it.
+ * M (or a tap on it) lays out everything explored so far, large, over the game, which goes on.
  */
 export class Minimap {
   private readonly canvas: HTMLCanvasElement;
@@ -35,16 +56,41 @@ export class Minimap {
   private seen = new Uint8Array(0);
   private timer = 0;
   private readonly base: HTMLCanvasElement;
+  private readonly big: HTMLElement;
+  private readonly bigCanvas: HTMLCanvasElement;
+  /** What's been explored, in tiles: [left, top, right, bottom]. */
+  private bounds: [number, number, number, number] = [0, 0, 0, 0];
 
   constructor(root: HTMLElement) {
-    root.insertAdjacentHTML('beforeend', '<canvas class="minimap" hidden></canvas>');
+    root.insertAdjacentHTML('beforeend', `<canvas class="minimap" hidden></canvas>
+      <div class="big-map" hidden><canvas></canvas><div class="big-map-key">${LEGEND.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div></div>`);
     this.canvas = root.querySelector<HTMLCanvasElement>('canvas.minimap')!;
     this.ctx = this.canvas.getContext('2d')!;
     this.base = document.createElement('canvas');
+    this.big = root.querySelector<HTMLElement>('.big-map')!;
+    this.bigCanvas = this.big.querySelector('canvas')!;
+    for (const el of [this.canvas, this.big])
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.toggle();
+      });
   }
 
   setVisible(v: boolean): void {
     this.canvas.hidden = !v;
+    if (!v) this.big.hidden = true;
+  }
+
+  /** Opens or closes the big map. */
+  toggle(): void {
+    if (this.canvas.hidden) return;
+    this.big.hidden = !this.big.hidden;
+    this.timer = 0;
+  }
+
+  get open(): boolean {
+    return !this.big.hidden;
   }
 
   /** A new level: everything unexplored again. */
@@ -56,6 +102,7 @@ export class Minimap {
     this.base.height = map.rows * PX;
     this.canvas.width = this.canvas.height = VIEW * PX;
     this.base.getContext('2d')!.clearRect(0, 0, this.base.width, this.base.height);
+    this.bounds = [map.cols, map.rows, 0, 0];
     this.timer = 0;
   }
 
@@ -76,18 +123,36 @@ export class Minimap {
     this.timer -= dt;
     if (this.timer > 0) return;
     this.timer = REDRAW;
-    const ctx = this.ctx;
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     // The window of the map round the elf (kept inside the level where it can be).
     const fit = (centre: number, size: number) => (size <= VIEW ? (size - VIEW) / 2 : Math.max(0, Math.min(size - VIEW, centre - VIEW / 2)));
     const c0 = fit((marks.hero.x - m.originX) / TILE, m.cols);
     const r0 = fit((marks.hero.z - m.originZ) / TILE, m.rows);
-    ctx.drawImage(this.base, -c0 * PX, -r0 * PX);
-    const sx = (x: number) => ((x - m.originX) / TILE - c0) * PX;
-    const sz = (z: number) => ((z - m.originZ) / TILE - r0) * PX;
+    this.draw({ ctx: this.ctx, w: this.canvas.width, h: this.canvas.height, c0, r0, px: PX, mark: 1 }, m, marks);
+    if (this.open) this.drawBig(m, marks);
+  }
+
+  /** Everything explored, as large as it fits. */
+  private drawBig(m: WalkMap, marks: MinimapMarks): void {
+    const canvas = this.bigCanvas;
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const w = Math.round(canvas.clientWidth * dpr);
+    const h = Math.round(canvas.clientHeight * dpr);
+    if (!w || !h) return;
+    if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
+    const [left, top, right, bottom] = this.bounds;
+    const px = Math.min(w / Math.max(BIG_VIEW, right - left + 1 + BIG_MARGIN * 2), h / Math.max(BIG_VIEW * 0.6, bottom - top + 1 + BIG_MARGIN * 2));
+    this.draw({ ctx: canvas.getContext('2d')!, w, h, c0: (left + right + 1 - w / px) / 2, r0: (top + bottom + 1 - h / px) / 2, px, mark: 1.5 * dpr }, m, marks);
+  }
+
+  private draw({ ctx, w, h: high, c0, r0, px, mark }: View, m: WalkMap, marks: MinimapMarks): void {
+    ctx.clearRect(0, 0, w, high);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.base, -c0 * px, -r0 * px, m.cols * px, m.rows * px);
+    const sx = (x: number) => ((x - m.originX) / TILE - c0) * px;
+    const sz = (z: number) => ((z - m.originZ) / TILE - r0) * px;
     const dot = (x: number, z: number, r: number, fill: string, ring = 'rgba(0,0,0,0.7)') => {
       ctx.beginPath();
-      ctx.arc(sx(x), sz(z), r, 0, Math.PI * 2);
+      ctx.arc(sx(x), sz(z), r * mark, 0, Math.PI * 2);
       ctx.fillStyle = fill;
       ctx.fill();
       ctx.lineWidth = 1.5;
@@ -101,10 +166,10 @@ export class Minimap {
       const x = sx(l.x);
       const y = sz(l.z);
       ctx.beginPath();
-      ctx.moveTo(x, y - 6);
-      ctx.lineTo(x + 5, y);
-      ctx.lineTo(x, y + 6);
-      ctx.lineTo(x - 5, y);
+      ctx.moveTo(x, y - 6 * mark);
+      ctx.lineTo(x + 5 * mark, y);
+      ctx.lineTo(x, y + 6 * mark);
+      ctx.lineTo(x - 5 * mark, y);
       ctx.closePath();
       ctx.fillStyle = '#9fe0ff';
       ctx.fill();
@@ -116,17 +181,14 @@ export class Minimap {
     if (goal) {
       const gx = sx(goal.x);
       const gy = sz(goal.z);
-      const size = VIEW * PX;
-      if (gx < 0 || gy < 0 || gx > size || gy > size) {
+      if (gx < 0 || gy < 0 || gx > w || gy > high) {
         // Off the map: an arrow on the edge, pointing the way.
-        const hx = sx(marks.hero.x);
-        const hy = sz(marks.hero.z);
-        const a = Math.atan2(gy - hy, gx - hx);
-        const half = size / 2 - 9;
-        const k = half / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+        const a = Math.atan2(gy - sz(marks.hero.z), gx - sx(marks.hero.x));
+        const k = Math.min((w / 2 - 9 * mark) / Math.max(1e-6, Math.abs(Math.cos(a))), (high / 2 - 9 * mark) / Math.max(1e-6, Math.abs(Math.sin(a))));
         ctx.save();
-        ctx.translate(size / 2 + Math.cos(a) * k, size / 2 + Math.sin(a) * k);
+        ctx.translate(w / 2 + Math.cos(a) * k, high / 2 + Math.sin(a) * k);
         ctx.rotate(a);
+        ctx.scale(mark, mark);
         ctx.beginPath();
         ctx.moveTo(8, 0);
         ctx.lineTo(-5, -6);
@@ -141,18 +203,20 @@ export class Minimap {
       }
     }
     if (marks.exit && (marks.exit.open || this.explored(marks.exit.x, marks.exit.z + 2))) dot(marks.exit.x, marks.exit.z, 4, marks.exit.open ? '#fff1c0' : '#8a7a5a');
+    if (marks.tent) dot(marks.tent.x, marks.tent.z, 4, '#ffc24a');
+    if (marks.shrine) dot(marks.shrine.x, marks.shrine.z, 4, '#c58bff');
     if (marks.boss && this.explored(marks.boss.x, marks.boss.z)) dot(marks.boss.x, marks.boss.z, 4, '#ff4d5e');
     if (marks.familiar) dot(marks.familiar.x, marks.familiar.z, 3, '#7dffcf');
     for (const ping of marks.pings ?? []) {
       const pulse = (performance.now() / 600) % 1;
       ctx.beginPath();
-      ctx.arc(sx(ping.x), sz(ping.z), 5 + pulse * 9, 0, Math.PI * 2);
-      ctx.lineWidth = 2.5;
+      ctx.arc(sx(ping.x), sz(ping.z), (5 + pulse * 9) * mark, 0, Math.PI * 2);
+      ctx.lineWidth = 2.5 * mark;
       ctx.strokeStyle = ping.color;
       ctx.globalAlpha = 1 - pulse;
       ctx.stroke();
       ctx.globalAlpha = 1;
-      ctx.font = '13px system-ui, sans-serif';
+      ctx.font = `${13 * mark}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(ping.icon, sx(ping.x), sz(ping.z));
@@ -165,6 +229,7 @@ export class Minimap {
       ctx.save();
       ctx.translate(cx, cz);
       ctx.rotate(-h.facing + Math.PI);
+      ctx.scale(mark * (mark > 1 ? 1.3 : 1), mark * (mark > 1 ? 1.3 : 1));
       ctx.beginPath();
       ctx.moveTo(0, -6);
       ctx.lineTo(4, 4);
@@ -205,6 +270,8 @@ export class Minimap {
           g.fillStyle = 'rgba(70, 62, 52, 0.9)';
         }
         g.fillRect(c * PX, r * PX, PX, PX);
+        const b = this.bounds;
+        this.bounds = [Math.min(b[0], c), Math.min(b[1], r), Math.max(b[2], c), Math.max(b[3], r)];
       }
   }
 

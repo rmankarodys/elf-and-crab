@@ -15,11 +15,12 @@ playing her crab familiar on a tablet.
 | Click (hold) | Shoot |
 | Space | Dash (invulnerable while dashing) |
 | Scroll | Zoom |
-| M | Mute |
+| M | The big map: everything explored so far, over the game (touch: tap the small map) |
+| N | Mute |
 | Esc | Pause |
 
 On phones and tablets (touch-first devices) the game shows on-screen controls instead:
-left thumb moves (floating joystick), right thumb drags the camera, hold 🏹 to shoot, tap 💨 to dash.
+left thumb moves (floating joystick), right thumb drags the camera, hold 🏹 to shoot, tap the round button for the hero's first skill.
 Aim assist is wider on touch.
 
 ## Difficulty, progress and options
@@ -29,7 +30,7 @@ Aim assist is wider on touch.
 - **Continue:** the furthest level you've reached is remembered; the title screen then lets you **start in** any level up
   to it. Beating the Ash King on a difficulty earns a trophy shown on the title screen.
 - **Music:** every level has its own theme (composed in code, like the sound effects), switching to a heavier version
-  during boss fights. **M** mutes everything.
+  during boss fights. **N** mutes everything.
 - **Feedback:** damage numbers over every hit, camera shake on heavy hits and slams, a brief freeze on big blows.
 - **Performance:** models are compressed at build time and level art loads one level ahead (first load ~5 MB). If a
   device keeps dropping below ~40 fps the game lowers its resolution, then turns shadows off.
@@ -43,24 +44,27 @@ play and the final level have no seal. In the practice room, the 🔮 button sta
 
 ## Heroes
 
-Pick your hero on the title screen (remembered). Each fights differently; skills sit in slots 1–3
-(stamina), skill-tree skills and spells from books in 4–12. Each hero has its own animated model, delivered to the
+Pick your hero on the title screen (remembered). Each fights differently; skills sit in slots 1–4
+(stamina), spells are cast with letters (mana). Each hero has its own animated model, delivered to the
 spec below with idle, walk, run, an attack per weapon type, skill, hit, death, victory and jump clips (older
 built-in-code versions, `scripts/models/build-heroes.mjs`, are the fallback).
 
 | Hero | Preferred weapon | Skills | |
 | --- | --- | --- | --- |
-| 🏹 Elf Archer | 🏹 bow | Dash, Wind Walk, Double Shot | 100 health |
-| 🛡️ Knight | 🗡️ one-handed | Dash, Shield Wall (−60% damage, 4 s), Shield Bash (stun in front) | 150 health, 25% armour |
-| 🔮 Mage | 🔮 staff | Blink (8 m), Fireball (32 round where it lands), Frost Ring (freeze within 5 m) | 85 health, +4 mana/s |
-| 🪓 Barbarian | 🪓 two-handed | Dash, Whirlwind (26 to all around), Rage (+50% speed, +30% damage, 6 s) | 125 health, 10% armour |
-| 🐺 Beast Master | 🪓 two-handed, and a wolf that fights beside you | Dash, Sic ’Em (wolf leaps at a foe, 30), Mend (heal 25 and the wolf) | 105 health |
+| 🏹 Elf Archer | 🏹 bow | Dash, Double Shot, Headshot, Bågskytt | 100 health |
+| 🛡️ Knight | 🗡️ one-handed | Sword Sweep, Shield Bash, Shield Block, Shield Charge | 150 health, 25% armour |
+| 🔮 Mage | 🔮 staff | Blink (8 m), Frost Ring (freeze within 5 m, 8 damage) | 85 health, +1 mana/s |
+| 🪓 Barbarian | 🪓 two-handed | Leaping Chop, Battle Roar, Wild Blood, Rampage | 125 health, 10% armour |
+| 🐺 Beast Master | 🪓 two-handed, and a wolf that fights beside you | Dash, Sic ’Em (wolf leaps at a foe, 30), Mend (heal 25) | 105 health |
+
+Each hero belongs to a **race**: humans (Knight, Mage, Barbarian) have 1 more stamina, elves (Archer, Beast Master)
+dodge 1 hit in 10, and gnomes (two heroes still to come) will find 15% more gold.
 
 ### Weapons and attack types
 
 **The weapon in hand decides how a hero attacks**, whoever the hero is. Each run starts with a common weapon of
 the hero's preferred type, which also deals **+15% damage** in that hero's hands. Any hero can wear any weapon
-found later (in the **Weapon** slot); with none, it's fists. Fire / Frost / Chain enchant the next hits of any weapon.
+found later (in the **Weapon** slot); with none, it's fists. An enchantment (fire, ice, electric) works with any weapon.
 
 | Type | Attack | Damage | Every |
 | --- | --- | --- | --- |
@@ -85,66 +89,96 @@ Death / Victory): see [`docs/hero-model-spec.md`](docs/hero-model-spec.md).
 
 ## Skills and spells
 
-The elf has **stamina** (5 charges, one back every 4 s) and **mana** (a 100-point bar, refilling 4 per second).
-Skills cost stamina, spells cost mana. Twelve action slots, used with keys **1–9, 0, -, =** (rebind them under
-**⚙️ Keys** on the title / pause screen; saved in your browser); on touch screens, tap the slots. Then the ⭐ skill
-tree (**T**) and the 🎒 bag (**I**).
+A hero has **stamina** (4 charges, 5 for humans; one back every 4 s) for skills and **mana** (a 100-point pool, refilling 1
+per second; gear can add to both) for spells. Health is the body in the bottom left corner, mana the brain in the bottom right. Skills sit on keys
+**1–4** (rebind them under **⚙️ Keys** on the title / pause screen; saved in your browser), or tap them. **Space** always
+uses slot 1. Then the ⭐ skills (**T**), the 🪄 spells (**R**) and the 🎒 bag (**I**).
 
-| Slot | | Cost | |
-| --- | --- | --- | --- |
-| 1 | 💨 **Dash** (also Space) | 1 stamina | a quick dash; you can't be hit while dashing |
-| 2 | 🌬️ **Wind Walk** | 2 stamina | invisible for 3 s: enemies lose track of you and head for where you vanished; shooting breaks it |
-| 3 | 🏹 **Double Shot** | 1 stamina | the next 3 shots fire two arrows side by side |
-| 4–12 | skill-tree skills and spells | stamina / mana | from the **skill tree** (next) and **spell books** (below), each into the first free slot |
-
-### Levels and the skill tree
+### Levels and skills
 
 Every kill gives the party **experience** (the foe's score) — shared by the hero and the familiar, so they're always
 the same level. Levels go from **1 to 12** and start over each run (a run continued from a later level starts with
 about the experience it would have by then); clearing about half of each level's foes reaches ~4 after the Woodland
-and 12 by the Ash King. The level and the way to the next show under the health bar (on the tablet too); a level-up
-plays a golden ring and a banner.
+and 12 by the Ash King. The level and the way to the next show in the top left corner (on the tablet too).
 
-Each level after the first gives a **skill point** (11 in a run) for the hero's **skill tree** (**T**, or the ⭐
-button, which glows while points wait). There are no other stat gains — the tree's passive skills are the stats.
-Every skill has three ranks; some need another first. With 27 ranks in the tree and 11 points, a run never takes
-everything. The tree pauses a solo game (not with a familiar along). At the **merchant's camp**, the points can be
-reset for gold (40 × level).
+Every level, the first included, gives a **skill point**. A hero starts knowing no skill: the first point picks one
+(a small strip over the skill bar: press the skill's key, or tap it; the game goes on meanwhile),
+later points learn the others or raise them (4 levels each). The same skill can't be raised twice in a row, and the
+**ultimate** opens at level 8. Spend points in the skills panel (**T**), with the **+** over a skill, or with **Shift**
+and its key. At the **merchant's tent** they can be reset for gold (40 × level).
 
-**The Elf Archer's tree** (the other heroes' come next; until then they level up and keep their points):
-
-| | Marksman | Ranger | Wildcraft |
+| Archer | Stamina | Cooldown | |
 | --- | --- | --- | --- |
-| 1 | 🎯 **Keen Eye** (passive): +10 / 20 / 30% arrow damage | 🍃 **Fleet Foot** (passive): +6 / 12 / 18% speed, stamina back 10 / 20 / 30% faster | 🌰 **Toughness** (passive): +15 / 30 / 45 max health |
-| 2 | ➶ **Piercing Arrow** (2 stamina; needs Keen Eye I): a heavy arrow through every foe in its line, 30 / 45 / 60 | 🤸 **Tumble** (Dash upgrade; needs Fleet Foot I): a dash leaves a decoy the foes chase for 2 / 3.5 / 5 s; at III one dash every 8 s is free | 🌿 **Thorn Trap** (1 stamina; needs Toughness I): a trap at your feet roots the first foes in it 2 / 2.5 / 3 s and deals 15 / 25 / 35; two at once |
-| 3 | 🌧️ **Rain of Arrows** (3 stamina; needs Piercing Arrow II): arrows rain on a 5 m circle where you aim for 3 s, 4 / 6 / 8 to each foe every ¼ s | 👁️ **Hunter's Mark** (1 stamina; needs Tumble I): the foe you aim at takes +20 / 30 / 40% damage from both of you for 8 s, and shows through walls | 🌳 **Call of the Forest** (3 stamina; needs Thorn Trap II): a treant rises and fights beside you for 12 / 16 / 20 s (slams for 14 / 18 / 22 round where it hits) |
+| 💨 Dash | 1 | 5 / 4 / 3 / 2 s | roll 4 m, then 5.5 m, untouchable; at 4 the next shot comes at once |
+| 🏹 Double Shot | 1 | 10 / 9 / 8 / 7 s | the next 3 shots loose 2 arrows / 2 stronger / 3 / 3 fanned out |
+| 🎯 Headshot | passive | | 3 / 6 / 9 / 13% per arrow to kill outright (bosses: double damage) |
+| 🌠 Bågskytt | 3 | 30 s | five arrows in a blink at one foe, then the next; twice the headshot chance; Double Shot multiplies them |
 
-The tree's data and rules are in `src/game/progression.ts` (unit tested); the panel is `src/ui/skilltree.ts`.
+| Knight | Stamina | Cooldown | |
+| --- | --- | --- | --- |
+| ⚔️ Sword Sweep | 2 | 10 / 9 / 8 / 7 s | half circle, 150 / 175 / 200%; at 4 a full circle, 225% |
+| 💥 Shield Bash | 1 | 8 / 7 / 6 / 5 s | stuns one foe 1 / 1.5 / 2 / 2.5 s; at 4 knocks it back |
+| 🛡️ Shield Block | passive | | 30 / 40 / 50 / 65% to stop a hit from the front |
+| 🐏 Shield Charge | 3 | 35 s | 10 m, carrying foes along: 200% and a 2 s stun, then +30% damage for 6 s (bosses stay put, half the stun) |
 
-### Spells and loot
+| Barbarian | Stamina | Cooldown | |
+| --- | --- | --- | --- |
+| 🪓 Leaping Chop | 1 | 9 / 8 / 7 / 6 s | leap 5 m (7 m from 3), 150 / 175 / 200 / 225% round the landing; at 4 they stagger |
+| 😤 Battle Roar | 2 | 14 / 13 / 12 / 10 s | pushes back and scares off foes within 4 / 5 / 6 / 7 m; bosses hit 30% weaker |
+| 🩸 Wild Blood | passive | | heals up to 1 / 2 / 3 / 5% of max health a second, more the lower the health |
+| 😡 Rampage | 3 | 40 s | 8 s of free leaps, readied again by every kill (every 2 s against a boss) |
 
-Monsters drop **gold** (more from tough ones, guardians and later levels) and now and then a **spell book**;
-guardians always drop one, and **treasure chests** in the levels' dead-end side rooms hold gold and often a book.
-Coins fly to whoever's near — the familiar can pick up loot too, for the party. A book teaches a new spell into the
-first free slot (4–12, shared with the skill tree's skills), or raises one you know a rank (I → II → III); once the
-slots are full, books only rank up.
+The Mage and the Beast Master keep their first three skills until their kits are made. The rules are in
+`src/game/skills.ts` and `src/game/progression.ts` (unit tested), the animations in `src/player/moves.ts`, the panel in
+`src/ui/skillpanel.ts`.
 
-| Spell | Mana | Rank I (II and III are stronger) |
-| --- | --- | --- |
-| 🔥 Fire Arrows | 20 | the next 3 shots explode on hit (14 damage round them) |
-| ❄️ Frost Arrows | 20 | the next 3 shots slow foes to half speed for 3 s (rank III also freezes) |
-| ⚡ Chain Shot | 30 | the next 3 shots arc lightning on to 2 more foes |
-| ✨ Arcane Volley | 45 | a fan of 7 piercing arcane arrows |
-| 🌿 Entangling Roots | 30 | roots every foe in a 4 m circle ahead for 2 s |
-| 🧊 Frost Nova | 35 | freezes every foe within 6 m for 1.5 s (10 damage) |
-| 💚 Healing Bloom | 40 | heals 30 over 5 s |
-| 🌳 Bark Skin | 35 | take 40% less damage for 6 s |
+### Magic
+
+Type a spell's letters (**Z** fire, **X** water, **C** air, **V** earth, **B** lightning), then **right click** or press **left Shift**. A fifth
+letter starts over. A spell for an area (Meteor) takes two clicks: the first brings up its circle, the second
+sends it there. Left click always attacks, also with letters typed. You can cast on the move, if your
+fingers manage. Letters that make no spell fizzle. On touch screens there are buttons for them. Every spell has 5 levels.
+
+| Spell | School | Letters | Mana | Levels 1–5 |
+| --- | --- | --- | --- | --- |
+| 🔥 Fire Enchant | fire | Z | blocks 10–50% | hits (and fire spells) burn for 1–5 s, 30% of the hit a second; doesn't add up |
+| ❄️ Ice Enchant | water | X | blocks 10–50% | slows 10–50% for 2 s, and 15 / 15 / 20 / 20 / 25% extra ice damage |
+| 🔋 Overcharge | lightning | BB | 25 | for 8 s every weapon hit and skill also calls a bolt on that foe: 30 / 35 / 40 / 45 / 50% of the hit |
+| 🌩️ Thunderbolt | lightning | BBBB | 50 | one bolt on the strongest foe in sight within 18 m (a boss first): 500–900% |
+| 💨 Haste | air | CC | 25 | run and attack 15 / 20 / 25 / 30 / 35% faster for 8 s |
+| ⚡ Electric Enchant | lightning | B | blocks 10–50% | leaps to 1 / 2 / 2 / 3 / 3 foes nearby for 40 / 40 / 50 / 50 / 60% |
+| ☄️ Fireball | fire | ZZ | 20 | flies like an arrow, 150–250%; half to foes within 2 m |
+| 🌋 Meteor | fire | ZZZZ | 40 | aim the circle; falls for 1.5 s (you can walk off meanwhile): 200–400% in 3–5 m |
+| 🌊 Tidal Wave | water | XX | 25 | rolls 10 m ahead: 100–160%, pushes 4–8 m and knocks down for 0.8 s (against a wall 1.6 s); slows 20% at level 2 and 30% from level 3, for 3 s; freezes 1 s at level 4, 2 s at 5 |
+| ⛈️ Storm | water | XXXX | 50–70 | a huge storm around the hero for 5 s, moving with it: 50–90% a second to everyone in sight within 9–13 m; slows 20% at level 2, 30% from level 3; freezes each foe once, 1 s at level 4, 2 s at 5 |
+
+Water magic leaves foes **wet** for 5 s: they take 30% more from lightning and 30% less from fire (the goldfish's water
+does it too).
+
+An **enchantment** is on or off, and several can be on together; each blocks its share of the mana, up to the whole pool
+(10 levels in all). Weapon hits and skills deal
+**physical** damage, magic that of its element, shown as a number of its own in the element's colour.
+
+**Resists** (`src/game/resists.ts`): each kind of foe shrugs off a share of at most two types of damage, 80% at most: fire
+elementals fire, golems earth, ghosts weapons, the undead cold (and dark, later). A number with a 🛡 was largely resisted;
+a boss's resists stand beside its name. Resisting water also weakens the Ice Enchant's slow.
+
+Every hero can learn **every** spell, but raises only those of its **specialities** above level 1: Mage fire, water,
+air, lightning and earth; Beast Master earth and water; Archer air, lightning and water; Knight light and earth; Barbarian fire, air and lightning. How many can be **active** at
+once differs too: Mage 5 (starts with Fireball), Beast Master 3, Archer 2, Knight 2, Barbarian 1. (Earth and light spells
+are still to come.) The rules are in `src/game/spells.ts`.
+
+### The god of magic
+
+When a guardian falls, a statue of the **god of magic** rises on the other side of the exit door (a violet dot on the map).
+Walk up and press **F** for the **spell wheel**: click a spell to light it up (make it active) or put it out; scrolls for sale
+show their price on their spell, and a book lets you pick one of three. **R** shows the same wheel anywhere, to look at.
 
 ### Gear, the bag and the merchant
 
 Monsters, guardians and chests also drop **gear** — common (white), rare (blue) or epic (purple), with more and
 bigger bonuses the rarer it is and the later the level — and **potions**. Everything goes into the party's
-**16-slot bag** (**I** or **B**, or the 🎒 button; on the tablet too). Tap an item to see it (compared with what's
+**16-slot bag** (**I**, or the 🎒 button; on the tablet too). Tap an item to see it (compared with what's
 worn), then equip it, drink it or drop it — or drag it: onto a slot on the paper doll to wear it, back into the
 bag, onto the merchant to sell, onto the bin to drop. **Q** / **E** drink a health / mana potion.
 
@@ -156,9 +190,9 @@ bag, onto the merchant to sell, onto the bin to drop. **Q** / **E** drink a heal
 Bows, armor, helmets, capes, belts, gloves, boots, rings and amulets have painted icons (`public/art/items/`, cut from the art sheets by
 `python3 scripts/make-item-icons.py`); plainer designs come as commons, gilded and steel ones as epics.
 
-Through the exit door you reach the **merchant's camp**: four pieces of gear, two potions and a spell book for sale,
-and anything in the bag sells for 30% of its worth. Both players can buy from the shared purse; the elf decides when
-to move on. The bag pauses a solo game; with a familiar along, the game keeps going.
+When a guardian falls, the **merchant** pitches his tent near the exit door (a golden dot on the map; the tent and his clothes suit each level). Walk up and press
+**F** (or tap the prompt) to trade, as often as you like before you leave: four pieces of gear, two potions for sale,
+and anything in the bag sells for 30% of its worth. Both players can buy from the shared purse. The bag pauses a solo game; with a familiar along, the game keeps going.
 
 ## Team play: the familiar's power meter, combos and pings
 
@@ -193,7 +227,7 @@ both screens. Combos within 4 s chain (×2, ×3…), and the fifth is a **Super 
 **Pings:** the tablet's 📣 button sends 👀 *Look here!*, ⚠️ *Danger!* (on the nearest awake foes), 🎁 *Loot here!* or
 ❤️ hearts. Each shows as a big marker in the world and on the minimap for 4 s, at most one every 1.5 s.
 
-**Highlights:** at each merchant's camp (and at the end of a run), both screens show the familiar's card:
+**Highlights:** at the merchant's tent, or the exit door for those who don't stop (and at the end of a run), both screens show the familiar's card:
 - foes stunned, calmed or slowed;
 - saves;
 - combos;
@@ -251,12 +285,12 @@ You arrive in the south. **Packs** of 3–6 monsters wait asleep around the leve
 its escort) holds the big hall in the north; beat it and the **exit door** behind it opens — walk through to the next
 level (your familiar comes along, and you're healed to full). Other packs can be left behind. Out of a fight for a
 few seconds, the elf's health comes back. A **map** in the top right, centred on the elf, fills in as you explore. Walls and trees between
-the camera and the elf turn see-through.
+the camera and the elf turn see-through, but keep a solid foot, so you can always see where you can't walk.
 
 The run waits in the Woodland until you're ready — press **Enter** (or tap **Start**) and the monsters stir; handy
 while a friend joins as your familiar. Every level opens with an intro card — its foes' illustration
 (`public/art/`), name and guardian — and a random one shows while the game loads. The last level ends with **the
-Ash King**, a volcanic dragon; beat him to win.
+Ash King**, a volcanic dragon; beat him and a golden gate rises in his hall: walk through it to win.
 
 | Level | Who lives there | Guardian |
 | --- | --- | --- |
@@ -365,8 +399,8 @@ Two roles:
   "Got a code?", then **picks a creature**. The view is third person, following your creature and always facing north;
   arrows at the screen edge point to the elf and the boss when they're off screen, and trees and pillars in the way
   fade out, as does the bottom (south) wall — to half see-through — when the creature is near it. Touch anywhere and drag to steer — a virtual joystick appears under
-  your finger (drag further to run faster, let go to stop); it bites any enemy it touches. It can grab power-ups too — they go
-  straight to the elf. Familiars
+  your finger (drag further to run faster, let go to stop); it bites any enemy it touches. It can fetch loot too — it goes
+  straight to the hero. Familiars
   can't be hurt: monsters only ever go for the elf.
   Spell buttons have their own cooldowns. The corners button in the top bar puts the browser in **full screen** (tap again
   to leave); it's hidden where the browser can't do it — iPhone Safari, or when opened from the home screen, which is already full screen.
@@ -375,7 +409,7 @@ Two roles:
   instead — opened from there it runs full screen as an app.
 - **Practice room:** type **TEST** as the code (or open `…/?join=TEST`) to practise as the familiar on your own:
   no server, no other player, no monsters. The elf stands in the Woodland (a little hurt, so heals show),
-  power-ups drop every few seconds, and the creature can be swapped any time. The **👾 Monsters**
+  and the creature can be swapped any time. The **👾 Monsters**
   button brings in any monster or boss from the game, behaving just as in its room — but here the elf can't die. The hero's game runs hidden in
   the same browser (`src/net/local.ts`).
  The creature can be changed between runs or while the elf is paused.
@@ -398,7 +432,9 @@ How it works: the hero's browser runs the game and streams snapshots (20/s) to t
 The small Node server in `server/` only manages rooms and relays messages over WebSockets (`/ws`), and also serves
 the built game, so one URL does everything.
 
-## Power-ups
+## Power-ups (switched off)
+
+Off until they're rebalanced against skills and spells: `POWER_UPS_ON` in `src/game/Game.ts`. When on:
 
 They appear at random on the floor every 10-18 s (max two at a time, gone after 14 s) and are sometimes
 dropped by defeated enemies (tougher ones more often). Walk over one to collect it; timed ones stack and extend.
