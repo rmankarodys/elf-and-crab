@@ -4,10 +4,11 @@ import { RESOURCES } from './abilities';
 import { Cooldowns, KITS, SKILLS, SKILL_IDS, SKILL_VALUES, blastRadius, blinkDistance, fromTheFront, wildBloodRegen } from './skills';
 
 describe('hero skills', () => {
-  it('a kit is two actives, a passive and an ultimate, in that order, with 13 levels between them (the Mage: two actives and an ultimate that grows: 12, one for each hero level)', () => {
+  it('a kit is two actives, a passive and an ultimate, in that order, with 13 levels between them (the Mage and the Gnome Warrior: two skills and an ultimate that grows: 12, one for each hero level)', () => {
     expect(KITS.mage!.map((id) => [SKILLS[id].kind, SKILLS[id].levels.length])).toEqual([['active', 4], ['active', 4], ['ultimate', 4]]);
+    expect(KITS.gnomewarrior.map((id) => [SKILLS[id].kind, SKILLS[id].levels.length])).toEqual([['active', 4], ['passive', 4], ['ultimate', 4]]);
     for (const [hero, kit] of Object.entries(KITS)) {
-      if (hero === 'mage') continue;
+      if (hero === 'mage' || hero === 'gnomewarrior') continue;
       expect(kit.map((id) => SKILLS[id].kind)).toEqual(['active', 'active', 'passive', 'ultimate']);
       expect(kit.map((id) => SKILLS[id].levels.length)).toEqual([4, 4, 4, 1]);
     }

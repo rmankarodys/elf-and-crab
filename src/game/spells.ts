@@ -325,6 +325,7 @@ export const HERO_MAGIC: Record<HeroClass, { schools: School[]; active: number; 
   elf: { schools: ['air', 'lightning', 'water'], active: 2, start: [] },
   knight: { schools: ['light', 'earth'], active: 2, start: [] },
   barbarian: { schools: ['fire', 'air', 'lightning'], active: 1, start: [] },
+  gnomewarrior: { schools: ['earth', 'fire'], active: 2, start: [] },
 };
 
 /** How far a hero can take a spell: all the way in its specialities, else only learn it. */

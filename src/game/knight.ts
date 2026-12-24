@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { solid } from '../world/hills';
 import { toonify, MONSTER_NO_OUTLINE } from '../player/toon';
 import { glowTexture } from '../util/glow';
 import type { KnightPlan, KnightState } from './quests';
@@ -12,7 +13,7 @@ const RUNE_BLUE = 0x8fd8ff;
  * shows a solo hero which to break, and a gold ring fills while the blade is being taken.
  */
 export class KnightSite {
-  readonly group = new THREE.Group();
+  readonly group = solid(new THREE.Group());
   private readonly lid: THREE.Group;
   private readonly runeMat: THREE.MeshBasicMaterial;
   private readonly glow: THREE.Sprite;

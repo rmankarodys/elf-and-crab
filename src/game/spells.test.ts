@@ -19,7 +19,7 @@ describe('spells', () => {
     expect(raised('beastmaster')).toEqual(['iceEnchant', 'tidalWave', 'storm', 'stoneSkin', 'rockWall', 'petrify']);
     expect(raised('knight')).toEqual(['stoneSkin', 'rockWall', 'petrify', 'flash', 'healingCircle', 'secondChance']);
     for (const h of HERO_CLASSES) for (const k of SPELL_KEYS) expect(topLevel(h, k)).toBeGreaterThanOrEqual(1);
-    expect(HERO_CLASSES.map((h) => HERO_MAGIC[h].active)).toEqual([2, 2, 5, 1, 3]);
+    expect(HERO_CLASSES.map((h) => HERO_MAGIC[h].active)).toEqual([2, 2, 5, 1, 3, 2]);
   });
 
   it('every spell has its own letters and says what each level does', () => {

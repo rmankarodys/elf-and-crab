@@ -7,7 +7,8 @@ import type { Level, LevelTheme } from './levelgen';
  * Hills and valleys. The game itself is played on a flat map (walking, aiming, arrows and monsters never
  * ask how high anything is); the land is raised only as it's drawn. Every material's shader lifts each
  * point by the height of the land under it, so the ground, the trees on it, whoever walks there, the
- * arrows over it and the rings painted on it all follow it together. Heights are measured from where the
+ * arrows over it and the rings painted on it all follow it together. (Whoever walks there rises in one
+ * piece, see `solid`: lifted point by point, a body would be pulled askew on a slope.) Heights are measured from where the
  * camera's hero stands, so that one is always at 0 and the camera needn't know either.
  *
  * The heights come from the level's seed: the tablet makes the same hills.
@@ -214,12 +215,39 @@ float hillAt(vec2 p) { return texture2D(uHills, (p - uHillMap.xy) * uHillMap.zw)
 vec3 hillSlope(vec2 p) {
   return normalize(vec3(hillAt(p - vec2(2.0, 0.0)) - hillAt(p + vec2(2.0, 0.0)), 4.0, hillAt(p - vec2(0.0, 2.0)) - hillAt(p + vec2(0.0, 2.0))));
 }
+/* How far to lift the point \`at\` (in the world) of what \`model\` places. Something solid goes up with the land under its middle, but its feet (near the ground) with what's under them. */
+float hillLift(mat4 model, vec4 at) {
+  float here = hillAt(at.xz);
+  return model[2].w < 0.5 ? here : mix(here, hillAt(vec2(model[0].w, model[1].w)), smoothstep(0.05, 0.6, at.y));
+}
 `;
-const LIFT = '(viewMatrix * vec4(0.0, hillAt((modelMatrix * AT).xz), 0.0, 0.0)).xyz';
+const LIFT = '(viewMatrix * vec4(0.0, hillLift(modelMatrix, modelMatrix * AT), 0.0, 0.0)).xyz';
+
+/** Marks a creature's root: everything in it rises with the land in one piece, instead of point by point. */
+export function solid<T extends THREE.Object3D>(root: T): T {
+  root.userData.solid = true;
+  return root;
+}
+
+/**
+ * The shader hears where a solid thing's middle is through the last row of its world matrix, which is
+ * always 0 0 0 1 (and is again once it's drawn): x, z, and a 1 to say so.
+ */
+function tellMiddle(o: THREE.Object3D): void {
+  let root: THREE.Object3D | null = o;
+  while (root && !root.userData.solid) root = root.parent;
+  if (!root) return;
+  const m = o.matrixWorld.elements;
+  [m[3], m[7], m[11]] = [root.matrixWorld.elements[12], root.matrixWorld.elements[14], 1];
+}
+function forgetMiddle(o: THREE.Object3D): void {
+  const m = o.matrixWorld.elements;
+  m[3] = m[7] = m[11] = 0;
+}
 
 /** Something that doesn't follow the land: still water, level at the land's zero. */
 export function lieLevel(shader: { vertexShader: string }): void {
-  const still = (chunk: string) => (THREE.ShaderChunk as Record<string, string>)[chunk].replace(/hillAt\((?:[^()]|\([^()]*\))*\)/, '-uHillBase.x');
+  const still = (chunk: string) => (THREE.ShaderChunk as Record<string, string>)[chunk].replace(/hillLift\([^()]*\)/, '-uHillBase.x');
   shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', still('project_vertex')).replace('#include <worldpos_vertex>', still('worldpos_vertex'));
 }
 
@@ -234,8 +262,8 @@ function install(): void {
     return text.replace(from, to);
   };
   chunk.common += GLSL;
-  chunk.project_vertex = swap(chunk.project_vertex, 'mvPosition = modelViewMatrix * mvPosition;', `vec3 hillLift = ${LIFT.replace('AT', 'mvPosition')};\nmvPosition = modelViewMatrix * mvPosition;\nmvPosition.xyz += hillLift;`);
-  chunk.worldpos_vertex = swap(chunk.worldpos_vertex, 'worldPosition = modelMatrix * worldPosition;', 'worldPosition = modelMatrix * worldPosition;\nworldPosition.y += hillAt(worldPosition.xz);');
+  chunk.project_vertex = swap(chunk.project_vertex, 'mvPosition = modelViewMatrix * mvPosition;', `vec3 lifted = ${LIFT.replace('AT', 'mvPosition')};\nmvPosition = modelViewMatrix * mvPosition;\nmvPosition.xyz += lifted;`);
+  chunk.worldpos_vertex = swap(chunk.worldpos_vertex, 'worldPosition = modelMatrix * worldPosition;', 'worldPosition = modelMatrix * worldPosition;\nworldPosition.y += hillLift(modelMatrix, worldPosition);\nworldPosition.w = 1.0;');
   const lib = THREE.ShaderLib as unknown as Record<string, { vertexShader: string; uniforms: Record<string, unknown> }>;
   lib.sprite.vertexShader = swap(lib.sprite.vertexShader, 'vec4 mvPosition = modelViewMatrix[ 3 ];', 'vec4 mvPosition = modelViewMatrix[ 3 ];\nmvPosition.xyz += (viewMatrix * vec4(0.0, hillAt(modelMatrix[3].xz), 0.0, 0.0)).xyz;');
   for (const s of Object.values(lib)) Object.assign(s.uniforms, HILL_UNIFORMS);
@@ -249,6 +277,12 @@ function install(): void {
     for (const { normal: n, constant } of this.planes) if (n.x * x + n.y * up + n.z * z + constant < reach) return false;
     return true;
   };
+  // (The model-view matrix is worked out before these are called, so the row only reaches the shader.)
+  THREE.Material.prototype.onBeforeRender = (_r, _s, _c, _g, o) => tellMiddle(o as unknown as THREE.Object3D);
+  THREE.Object3D.prototype.onAfterRender = function () { forgetMiddle(this); };
+  THREE.Object3D.prototype.onBeforeShadow = function () { tellMiddle(this); };
+  THREE.Object3D.prototype.onAfterShadow = function () { forgetMiddle(this); };
+
   // Lamps stand on the land, too.
   const update = THREE.Object3D.prototype.updateMatrixWorld;
   THREE.PointLight.prototype.updateMatrixWorld = function (this: THREE.PointLight) {

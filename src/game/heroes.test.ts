@@ -16,12 +16,14 @@ describe('heroes', () => {
     expect(HEROES.mage.hp).toBeLessThan(HEROES.elf.hp);
   });
 
-  it('humans have the stamina, elves the evasion', () => {
+  it('humans have the stamina, elves the evasion, gnomes the gold', () => {
     expect(HEROES.knight.race).toBe('human');
     expect(HEROES.barbarian.race).toBe('human');
     expect(HEROES.elf.race).toBe('elf');
     expect(RACES.human).toMatchObject({ stamina: 1, evasion: 0 });
     expect(RACES.elf).toMatchObject({ stamina: 0, evasion: 0.1 });
+    expect(HEROES.gnomewarrior.race).toBe('gnome');
+    expect(RACES.gnome).toMatchObject({ stamina: 0, evasion: 0, gold: 0.15 });
   });
 
   it('gives each weapon type its own attack, in the same damage-per-second range', () => {

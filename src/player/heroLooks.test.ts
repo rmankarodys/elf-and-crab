@@ -40,17 +40,18 @@ describe('the sculpted heroes', () => {
     expect(triangles).toBeLessThan(13000);
   });
 
-  it('gives only the Knight a shield', () => {
+  it('gives only the Knight and the Gnome Warrior a shield', () => {
     for (const h of HEROES) {
       const root = new THREE.Group();
       for (const b of heroModel(h)) root.add(Object.assign(new THREE.Group(), { name: b.name }));
-      expect(!!dressHero(root, h).shield).toBe(h === 'knight');
+      expect(!!dressHero(root, h).shield).toBe(h === 'knight' || h === 'gnomewarrior');
     }
   });
 
   it('forges a weapon for each type, held by a grip at the origin', () => {
     expect(weaponShape('twohand', 'barbarian')).toBe('axe');
     expect(weaponShape('twohand', 'beastmaster')).toBe('quarterstaff');
+    expect(weaponShape('twohand', 'gnomewarrior')).toBe('gnomeaxe');
     for (const type of ['onehand', 'twohand', 'staff'] as const) {
       const box = new THREE.Box3().setFromObject(forge(weaponShape(type, 'knight')));
       expect(box.min.y).toBeLessThan(-0.05);

@@ -12,9 +12,10 @@ export type SkillId =
   | 'sweep' | 'bash' | 'block' | 'shieldcharge'
   | 'leap' | 'roar' | 'wildblood' | 'rampage'
   | 'blink' | 'reserve' | 'manablast'
-  | 'bear' | 'wildroar' | 'wolfpack' | 'werebear';
+  | 'bear' | 'wildroar' | 'wolfpack' | 'werebear'
+  | 'quake' | 'thickarmour' | 'mountainking';
 
-export const SKILL_IDS: SkillId[] = ['roll', 'doubleshot', 'headshot', 'bagskytt', 'sweep', 'bash', 'block', 'shieldcharge', 'leap', 'roar', 'wildblood', 'rampage', 'blink', 'reserve', 'manablast', 'bear', 'wildroar', 'wolfpack', 'werebear']; // index = wire code: append only
+export const SKILL_IDS: SkillId[] = ['roll', 'doubleshot', 'headshot', 'bagskytt', 'sweep', 'bash', 'block', 'shieldcharge', 'leap', 'roar', 'wildblood', 'rampage', 'blink', 'reserve', 'manablast', 'bear', 'wildroar', 'wolfpack', 'werebear', 'quake', 'thickarmour', 'mountainking']; // index = wire code: append only
 
 export interface HeroSkill {
   id: SkillId;
@@ -70,6 +71,12 @@ export const SKILL_VALUES = {
   wildroar: { faster: [0.2, 0.3, 0.4, 0.5], heal: [0.2, 0.3, 0.4, 0.5], seconds: 6 },
   /** Werebear: seconds, the claws' share of a normal hit, their reach and sweep, seconds between swipes, and the share of damage it shrugs off. */
   werebear: { seconds: 12, damage: 2, reach: 3.8, arc: 1.2, every: 0.62, tough: 0.4 },
+  /** Ground Slam: how far the crack runs, how wide it is either side, its speed (m/s), seconds until the axe lands, and seconds the tripped lie there. */
+  quake: { length: [6, 7, 8, 10], damage: [1.25, 1.5, 1.75, 2], trip: [0.8, 1, 1.3, 1.6], half: 1.1, speed: 22, windup: 0.28 },
+  /** Thick Armour: each hit taken takes this share off the next ones, up to `most` times over, until `seconds` pass without one. */
+  thickarmour: { each: [0.04, 0.05, 0.06, 0.07], most: 5, seconds: 5 },
+  /** Mountain King: seconds, a swing's share of a normal hit, its reach and sweep, how far it throws foes, the share of damage shrugged off, and how many times the size. */
+  mountainking: { seconds: 10, damage: [1.5, 1.75, 2, 2.25], reach: 4.8, arc: 1.4, shove: 1.5, tough: 0.3, size: 1.9 },
 } as const;
 
 const V = SKILL_VALUES;
@@ -171,15 +178,31 @@ export const SKILLS: Record<SkillId, HeroSkill> = {
     description: 'Turn into a bear for 12 s: claws for 200% damage at everyone in front, and 40% less damage taken. Paws can’t cast spells.',
     levels: ['12 s as a bear'],
   },
+  quake: {
+    id: 'quake', name: 'Ground Slam', icon: '⛏️', kind: 'active', cost: 2, cooldown: [10, 9, 8, 7],
+    description: 'Bring the axe down on the ground: a crack runs ahead and trips everyone on it.',
+    levels: V.quake.length.map((m, i) => `${m} m, ${pct(V.quake.damage[i])} damage, down for ${V.quake.trip[i]} s`),
+  },
+  thickarmour: {
+    id: 'thickarmour', name: 'Thick Armour', icon: '🪨', kind: 'passive', cost: 0, cooldown: [],
+    description: 'Every hit you take makes the next ones weaker, up to 5 times over. Wears off after 5 s without a hit.',
+    levels: V.thickarmour.each.map((e) => `${pct(e)} less damage for each hit, up to ${pct(e * V.thickarmour.most)}`),
+  },
+  mountainking: {
+    id: 'mountainking', name: 'Mountain King', icon: '👑', kind: 'ultimate', cost: 3, cooldown: [45, 45, 45, 45],
+    description: 'Grow into a giant for 10 s: huge swings that throw foes back, 30% less damage taken, and nothing pushes you.',
+    levels: V.mountainking.damage.map((d) => `Swings for ${pct(d)} damage`),
+  },
 };
 
-/** Each hero's kit, in slot order: actives, then the passive, the ultimate last. The Mage has two skills, spells being its main thing, and an ultimate that grows. */
+/** Each hero's kit, in slot order: actives, then the passive, the ultimate last. The Mage and the Gnome Warrior have two skills and an ultimate that grows. */
 export const KITS: Record<HeroClass, readonly SkillId[]> = {
   elf: ['roll', 'doubleshot', 'headshot', 'bagskytt'],
   knight: ['sweep', 'bash', 'block', 'shieldcharge'],
   barbarian: ['leap', 'roar', 'wildblood', 'rampage'],
   mage: ['blink', 'reserve', 'manablast'],
   beastmaster: ['bear', 'wildroar', 'wolfpack', 'werebear'],
+  gnomewarrior: ['quake', 'thickarmour', 'mountainking'],
 };
 
 /** Wild Blood: health back per second at `health` of `max`. */

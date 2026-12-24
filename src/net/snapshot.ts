@@ -63,6 +63,8 @@ export interface HeroState {
   ch?: 1;
   /** The hero is a werebear: 1. */
   wb?: 1;
+  /** The hero is the Mountain King, a giant: 1. */
+  mk?: 1;
 }
 
 export interface FamState {
@@ -145,6 +147,8 @@ export type GameEvent =
   | { e: 'claws'; x: number; z: number; h: number; r: number; a: number; me?: 1 }
   /** A bear's roar out of (x, z), r metres, coloured c (q: quiet). */
   | { e: 'roar'; x: number; z: number; r: number; c: number; q?: 1 }
+  /** The ground cracks open from (x, z) towards h, for r metres. */
+  | { e: 'crack'; x: number; z: number; h: number; r: number }
   /** The Mage blinks from (x, z) to (x2, z2). */
   | { e: 'blink'; x: number; z: number; x2: number; z2: number }
   /** Light bursts r metres out of (x, z), blinding; and the hero comes back from the dead there. */

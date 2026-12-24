@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { solid } from '../world/hills';
 import { applyReaction } from './reactions';
 import { assemble, moodTint } from './sculpt';
 import { woodlandModel, type Coat } from './woodland';
@@ -53,7 +54,7 @@ const BEAR_HIND = -0.95;
  * jaws open for a bite, the snake sways, coils and strikes, the bear rears, the boar paws the ground.
  */
 export class BeastVisual {
-  readonly group = new THREE.Group();
+  readonly group = solid(new THREE.Group());
   private readonly body = new THREE.Group();
   private readonly legs: Leg[] = [];
   private readonly joint: (name: string) => THREE.Group | undefined;

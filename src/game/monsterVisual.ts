@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { solid } from '../world/hills';
 import { applyReaction } from './reactions';
 import { assemble, moodTint, type Bone, type Sculpt } from './sculpt';
 import * as goblins from './goblins';
@@ -75,7 +76,7 @@ const GHOST_GLOW = new THREE.Color(0x0d3a28);
  * below zero sinks it into the ground (the worm burrowing).
  */
 export class MonsterVisual {
-  readonly group = new THREE.Group();
+  readonly group = solid(new THREE.Group());
   private readonly body = new THREE.Group();
   private readonly joints: Map<string, THREE.Group>;
   private readonly crawl: { hip: THREE.Group; side: number; i: number }[] = [];

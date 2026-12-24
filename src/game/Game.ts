@@ -261,6 +261,16 @@ export class Game {
   /** Seconds left of hitting harder after a charge, and of Rampage. */
   private momentum = 0;
   private rampage = 0;
+  /** Cracks running through the ground (Ground Slam): `at` metres along so far (negative: the axe is still in the air). */
+  private cracks: { x: number; z: number; dx: number; dz: number; at: number; far: number; rank: number; hit: Set<Enemy> }[] = [];
+  /** Thick Armour: hits felt lately, and seconds until they're forgotten. */
+  private hardened = 0;
+  private hardLeft = 0;
+  /** Seconds left as the Mountain King, and its level. */
+  private kingLeft = 0;
+  private kingRank = 0;
+  /** What the gnomes' extra gold comes to beyond whole coins. */
+  private spareGold = 0;
   /** Bosses whose second phase has been announced. */
   private readonly enragedShown = new Set<number>();
   /** The party's level and the hero's skills (this run). */
@@ -430,7 +440,7 @@ export class Game {
           // The run is given up: whatever it scored still counts.
           if (this.state === 'playing' && this.score > 0) recordRun({ score: this.score, wave: this.wave });
           this.state = 'ready';
-          this.bearLeft = 0;
+          this.bearLeft = this.kingLeft = 0;
           this.elf.setPose('none');
           this.hud.setBest(loadBest());
           this.hud.showTitle();
@@ -1406,6 +1416,11 @@ export class Game {
       this.meleeSwing(dir, V.reach, V.arc, V.damage);
       return;
     }
+    if (this.kingLeft > 0 && attack.kind === 'melee') {
+      const V = SKILL_VALUES.mountainking;
+      this.meleeSwing(dir, V.reach, V.arc, 0, V.damage[this.kingRank]);
+      return;
+    }
     if (attack.kind === 'melee') {
       // Frenzy: the swing hits everything around you, with more reach.
       const frenzy = this.powers.has('multishot');
@@ -1481,7 +1496,7 @@ export class Game {
   }
 
   /** A sword / twin-blade swing: everything in the arc in front takes the hit (and the enchantment with it). */
-  private meleeSwing(dir: THREE.Vector3, range: number, arc: number, claws = 0): void {
+  private meleeSwing(dir: THREE.Vector3, range: number, arc: number, claws = 0, giant = 0): void {
     const p = this.player.position;
     // Gentle aim assist toward the nearest foe in reach.
     const near = this.enemies.all
@@ -1496,10 +1511,14 @@ export class Game {
     for (const s of struck) {
       if (!s.alive) continue; // the lightning already got it
       this.enemies.wake(s);
-      const base = this.arrowDamage() * (claws || 1);
+      const base = this.arrowDamage() * (claws || giant || 1);
       this.damage(s, s.x - p.x, s.z - p.z, base, true);
       if (enchant) this.enchantHit(s, dir.x, dir.z, base, enchant);
       this.overchargeHit(s, base);
+      if (giant && s.alive && !s.bossName && !s.inert) {
+        const d = Math.hypot(s.x - p.x, s.z - p.z) || 1;
+        s.shove((s.x - p.x) / d, (s.z - p.z) / d, SKILL_VALUES.mountainking.shove);
+      }
       enchant = afterFirstHit(enchant);
     }
     if (claws) {
@@ -1513,7 +1532,11 @@ export class Game {
       this.effects.burst(p.x + Math.sin(a) * range * 0.75, 1.2, p.z + Math.cos(a) * range * 0.75, new THREE.Color(0xf4f6ff), 3, 2, 0.08);
     }
     this.sfx.whoosh();
-    if (struck.length) this.shake = Math.max(this.shake, 0.08);
+    if (giant) {
+      this.slash(dir, range, arc, 0xffd36b);
+      this.sfx.slam();
+    }
+    if (struck.length) this.shake = Math.max(this.shake, giant ? 0.22 : 0.08);
     this.events.push({ e: 'twang' });
   }
 
@@ -1991,7 +2014,7 @@ export class Game {
       t: q(this.time),
       state,
       ...(this.practice ? { practice: 1 } : {}),
-      hero: { c: HERO_CLASSES.indexOf(this.heroClass), wt: WEAPON_TYPES.indexOf(this.weaponType() ?? ('' as WeaponType)), x: q(p.x), z: q(p.z), f: q(m.facing), s: q(m.speed), m: q(m.moveYaw), a: m.aiming ? 1 : 0, d: m.dashing ? 1 : 0, v: this.elf.group.visible ? 1 : 0, ...(this.player.hop > 0.02 ? { y: q(this.player.hop) } : {}), ...(this.auraColor ? { u: this.auraColor } : {}), ...(this.enchants.size ? { en: this.enchantBits } : {}), ...(this.ward > 0 ? { w: 1 } : {}), ...(this.plates ? { sk: this.plates } : {}), ...(this.chanceLeft > 0 ? { ch: 1 as const } : {}), ...(this.bearLeft > 0 ? { wb: 1 as const } : {}), ...(this.stored.length ? { rs: this.storedColors } : {}) },
+      hero: { c: HERO_CLASSES.indexOf(this.heroClass), wt: WEAPON_TYPES.indexOf(this.weaponType() ?? ('' as WeaponType)), x: q(p.x), z: q(p.z), f: q(m.facing), s: q(m.speed), m: q(m.moveYaw), a: m.aiming ? 1 : 0, d: m.dashing ? 1 : 0, v: this.elf.group.visible ? 1 : 0, ...(this.player.hop > 0.02 ? { y: q(this.player.hop) } : {}), ...(this.auraColor ? { u: this.auraColor } : {}), ...(this.enchants.size ? { en: this.enchantBits } : {}), ...(this.ward > 0 ? { w: 1 } : {}), ...(this.plates ? { sk: this.plates } : {}), ...(this.chanceLeft > 0 ? { ch: 1 as const } : {}), ...(this.bearLeft > 0 ? { wb: 1 as const } : {}), ...(this.kingLeft > 0 ? { mk: 1 as const } : {}), ...(this.stored.length ? { rs: this.storedColors } : {}) },
       fam: c.kind
         ? { k: FAMILIAR_KINDS.indexOf(c.kind), x: q(c.position.x), z: q(c.position.z), h: q(c.facing), s: q(c.speed), y: q(c.height), hp: Math.ceil(c.life.health), mx: c.life.max, m: FAMILIAR_MODES.indexOf(c.life.mode), ...(c.life.up ? {} : { d: q(c.life.waking) }) }
         : null,
@@ -2337,6 +2360,7 @@ export class Game {
       this.sfx.whoosh();
       return false;
     }
+    if (this.kingLeft > 0) knock = 0;
     const block = this.leveling.rank('block');
     if (block && fromTheFront(this.player.facing, dirX, dirZ) && Math.random() < SKILL_VALUES.block.chance[block - 1]) {
       this.invulnerable = Math.max(this.invulnerable, 0.35);
@@ -2353,14 +2377,16 @@ export class Game {
       this.shieldHits--;
       if (this.shieldHits <= 0) this.powers.end('shield');
       this.invulnerable = 0.8;
-      this.player.knockback(dirX, dirZ, 10);
+      this.player.knockback(dirX, dirZ, knock && 10);
       this.effects.burst(p.x, 1.2, p.z, new THREE.Color(POWER_UPS.shield.color), 24, 6, 0.14);
       this.sfx.shieldBreak();
       this.events.push({ e: 'shield', x: q(p.x), z: q(p.z) });
       return false;
     }
-    const armour = Math.min(0.75, this.heroGear.armor + HEROES[this.heroClass].armor);
-    const taken = this.soakUp(Math.max(1, Math.round(scaledDamage(amount) * (1 - armour) * (this.bearLeft > 0 ? 1 - SKILL_VALUES.werebear.tough : 1))));
+    const armour = Math.min(0.75, this.heroGear.armor + HEROES[this.heroClass].armor + this.thickArmour);
+    this.harden();
+    const tough = this.bearLeft > 0 ? SKILL_VALUES.werebear.tough : this.kingLeft > 0 ? SKILL_VALUES.mountainking.tough : 0;
+    const taken = this.soakUp(Math.max(1, Math.round(scaledDamage(amount) * (1 - armour) * (1 - tough))));
     if (!taken) {
       this.invulnerable = HERO.hurtInvulnerable;
       this.player.knockback(dirX, dirZ, knock * 0.4);
@@ -2600,6 +2626,19 @@ export class Game {
       case 'werebear':
         this.turnBear(true);
         return true;
+      case 'quake': {
+        const dir = this.player.aimDirection(this.aim).clone();
+        const Q = V.quake;
+        this.player.face(dir);
+        this.act('Quake');
+        this.sfx.whoosh();
+        const far = Q.length[r] * (walkMap().raycast(p.x, p.z, p.x + dir.x * Q.length[r], p.z + dir.z * Q.length[r], 0.3) ?? 1);
+        this.cracks.push({ x: p.x, z: p.z, dx: dir.x, dz: dir.z, at: -Q.windup * Q.speed, far, rank: r, hit: new Set() });
+        return true;
+      }
+      case 'mountainking':
+        this.setKing(true, r);
+        return true;
       case 'rampage':
         this.rampage = V.rampage.seconds;
         this.cooldowns.cut('leap');
@@ -2775,11 +2814,12 @@ export class Game {
     }
     if (this.burst) this.updateBurst(dt);
     if (this.charge) this.updateCharge();
+    this.updateGnome(dt);
     if (this.leaping && !this.player.dashing) this.land();
   }
 
   private get auraColor(): number {
-    return this.rampage > 0 ? 0xff3a24 : this.momentum > 0 ? 0xffd36b : this.overLeft > 0 ? ELEMENT_COLOR.electric : this.haste ? ELEMENT_COLOR.air : this.bearLeft > 2 || (this.bearLeft > 0 && Math.floor(this.bearLeft * 5) % 2 === 0) ? 0xffa53a : 0; // (the werebear's flickers as it runs out)
+    return this.kingLeft > 2 || (this.kingLeft > 0 && Math.floor(this.kingLeft * 5) % 2 === 0) ? 0xffc64a : this.rampage > 0 ? 0xff3a24 : this.momentum > 0 ? 0xffd36b : this.overLeft > 0 ? ELEMENT_COLOR.electric : this.haste ? ELEMENT_COLOR.air : this.bearLeft > 2 || (this.bearLeft > 0 && Math.floor(this.bearLeft * 5) % 2 === 0) ? 0xffa53a : 0; // (the werebear's flickers as it runs out)
   }
 
   /** Bågskytt: the next arrow, at the same foe while it stands, then at the nearest other. */
@@ -2850,6 +2890,81 @@ export class Game {
     this.act('Slam');
   }
 
+  // ── The Gnome Warrior ───────────────────────────────────────────────────────────────────────
+
+  /** The share of damage Thick Armour takes away now. */
+  private get thickArmour(): number {
+    const r = this.leveling.rank('thickarmour');
+    return r ? SKILL_VALUES.thickarmour.each[r - 1] * this.hardened : 0;
+  }
+
+  /** A hit taken: Thick Armour is thicker for the next one. */
+  private harden(): void {
+    if (!this.leveling.rank('thickarmour')) return;
+    const V = SKILL_VALUES.thickarmour;
+    this.hardLeft = V.seconds;
+    if (this.hardened >= V.most) return;
+    this.hardened++;
+    this.showHardened();
+    const p = this.player.position;
+    this.effects.burst(p.x, 1, p.z, new THREE.Color(0xc3c1cd), 8, 3, 0.08);
+  }
+
+  private showHardened(): void {
+    if (this.heroClass === 'gnomewarrior') this.hud.actionBar.setSlotCharges(KITS.gnomewarrior.indexOf('thickarmour'), this.hardened);
+  }
+
+  /** Mountain King: a giant, and back. */
+  private setKing(on: boolean, rank = 0): void {
+    if (on === this.kingLeft > 0) return;
+    this.kingLeft = on ? SKILL_VALUES.mountainking.seconds : 0;
+    this.kingRank = rank;
+    this.elf.setGiant(on);
+    const p = this.player.position;
+    if (on) {
+      this.act('Roar');
+      this.fireCooldown = 0;
+      this.shake = Math.max(this.shake, 0.55);
+    }
+    this.roarAt(p.x, p.z, on ? 5 : 2.4, 0xffc64a, !on);
+    this.dust(p.x, p.z, on ? 26 : 12);
+  }
+
+  /** The cracks run on, the armour thins, the giant shrinks. */
+  private updateGnome(dt: number): void {
+    if (this.kingLeft > 0) {
+      if (this.kingLeft <= dt) this.setKing(false);
+      else this.kingLeft -= dt;
+    }
+    if (this.hardened && (this.hardLeft -= dt) <= 0) {
+      this.hardened = 0;
+      this.showHardened();
+    }
+    const V = SKILL_VALUES.quake;
+    for (const c of this.cracks) {
+      const before = c.at;
+      c.at += V.speed * dt;
+      if (c.at < 0) continue;
+      if (before < 0) {
+        this.magic.crack(c.x, c.z, Math.atan2(c.dx, c.dz), c.far);
+        this.events.push({ e: 'crack', x: q(c.x), z: q(c.z), h: q(Math.atan2(c.dx, c.dz)), r: q(c.far) });
+        this.dust(c.x + c.dx * 1.2, c.z + c.dz * 1.2, 16);
+        this.sfx.slam();
+        this.shake = Math.max(this.shake, 0.35);
+      }
+      for (const s of [...this.enemies.all]) {
+        if (!s.alive || s.hidden || s.inert || c.hit.has(s)) continue;
+        const [x, z] = [s.x - c.x, s.z - c.z];
+        const along = x * c.dx + z * c.dz;
+        if (along < -s.radius || along > Math.min(c.at, c.far) + s.radius || Math.abs(x * c.dz - z * c.dx) > V.half + s.radius) continue;
+        c.hit.add(s);
+        this.strikeFoe(s, V.damage[c.rank]);
+        if (s.alive) s.stun(V.trip[c.rank]);
+      }
+    }
+    this.cracks = this.cracks.filter((c) => c.at < c.far);
+  }
+
   /** Leaping Chop comes down. */
   private land(): void {
     const V = SKILL_VALUES.leap;
@@ -2902,6 +3017,10 @@ export class Game {
     this.charge = null;
     this.leaping = 0;
     this.momentum = this.rampage = 0;
+    this.cracks = [];
+    this.hardened = 0;
+    this.showHardened();
+    this.setKing(false);
     this.quickShot = false;
     this.doubleShots = 0;
     this.stored = [];
@@ -3133,6 +3252,7 @@ export class Game {
     }
     this.touch?.setQuickIcon(SKILLS[kit[0]].icon);
     this.showDoubleShots();
+    this.showHardened();
     this.showStored();
     this.syncLevel();
   }
@@ -3481,10 +3601,14 @@ export class Game {
       if (c.type === 'gold') this.famStats.gold += c.amount;
     }
     if (c.type === 'gold') {
-      this.inv.addGold(c.amount);
+      // Gnomes find more; parts of a coin are kept for the next find.
+      const found = c.amount * (1 + RACES[HEROES[this.heroClass].race].gold) + this.spareGold;
+      const gold = Math.floor(found + 1e-6);
+      this.spareGold = Math.max(0, found - gold);
+      this.inv.addGold(gold);
       this.hud.setGold(this.inv.gold);
-      this.numbers.show(c.amount, c.x, 1.6, c.z, 'gold');
-      this.events.push({ e: 'loot', k: 0, x: q(c.x), z: q(c.z), n: c.amount });
+      this.numbers.show(gold, c.x, 1.6, c.z, 'gold');
+      this.events.push({ e: 'loot', k: 0, x: q(c.x), z: q(c.z), n: gold });
       this.sfx.coin();
       return;
     }
@@ -4693,7 +4817,7 @@ export class Game {
   private victory(): void {
     this.victoryPending = false;
     this.state = 'won';
-    this.bearLeft = 0;
+    this.bearLeft = this.kingLeft = 0;
     this.elf.group.visible = true;
     this.elf.setPose('victory');
     this.score += Math.max(0, this.health) * VICTORY_SCORE_PER_HP; // a bonus for health left
@@ -4725,7 +4849,7 @@ export class Game {
       return;
     }
     this.state = 'over';
-    this.bearLeft = 0;
+    this.bearLeft = this.kingLeft = 0;
     this.elf.group.visible = true;
     this.elf.setPose('dead');
     const run = { score: this.score, wave: this.wave };

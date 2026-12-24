@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { solid } from '../world/hills';
 import type { FamiliarKind } from '../game/familiars';
 import { Crab } from './crab';
 import { attachAtPivot, bounds, loadParts } from './rig';
@@ -24,7 +25,7 @@ const NO_OUTLINE = /pupil|catchlight|iris|claw|toe|crest|leaf|emerald|cheek|shin
  * origin at the feet; model units are metres.
  */
 class Quadruped implements FamiliarBody {
-  readonly group = new THREE.Group();
+  readonly group = solid(new THREE.Group());
   onStep?: (strength: number) => void;
   private readonly body = new THREE.Group();
   private readonly head: THREE.Group;

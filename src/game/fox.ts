@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { solid } from '../world/hills';
 import { BeastVisual, type BeastPose } from './beastVisual';
 import { pushOutOfCircles, type Circle } from './combat';
 import { glowTexture } from '../util/glow';
@@ -125,7 +126,7 @@ export class FoxKit {
  * family opens them), and the mother fox, who comes out when her kit is home.
  */
 export class FoxSite {
-  readonly group = new THREE.Group();
+  readonly group = solid(new THREE.Group());
   private readonly prints: THREE.InstancedMesh;
   private readonly printMat: THREE.MeshBasicMaterial;
   private readonly glows: THREE.Sprite[] = [];

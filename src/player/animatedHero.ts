@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { heroOutline, paintMaterial, toonify } from './toon';
 import { damp } from './gait';
 import { bindBowstring, bowShot, dressArcher, fingertips, makeCloak, stance, stringRest } from './archer';
-import { CLOAKS, HERO_SCALE, SHIELD_RAISED, SHIELD_REST, SHIELD_YAW, STANCES, dressHero } from './heroLooks';
+import { BUILDS, CLOAKS, HERO_SCALE, SHIELD_RAISED, SHIELD_REST, SHIELD_YAW, STANCES, dressHero } from './heroLooks';
 import type { HeroClass } from '../game/heroes';
 import { buildPortrait, type Mood } from './archerPortrait';
 import type { ElfMotion } from './elf';
@@ -33,6 +33,13 @@ const RUN_SPEED = 7;
 const UP = new THREE.Vector3(0, 1, 0);
 /** A skill's move eases out over this long (s) at its end, or when cut short. */
 const MOVE_OUT = 0.14;
+
+/** A clip for legs this much shorter: the hips ride lower. */
+function shortLegs(source: THREE.AnimationClip, legs: number): THREE.AnimationClip {
+  const clip = source.clone();
+  for (const t of clip.tracks) if (t.name === 'pelvis.position') t.values = t.values.map((v) => v * legs);
+  return clip;
+}
 
 /**
  * A hero delivered as an animated model (docs/hero-model-spec.md, prepared by
@@ -104,12 +111,13 @@ export class AnimatedHero {
     }
     if (look && look !== 'elf') {
       this.shield = dressHero(model, look).shield;
-      if (look === 'knight' || look === 'barbarian') {
+      if (look in CLOAKS) {
         const [fill, line] = [paintMaterial(), heroOutline()];
-        const layers = CLOAKS[look].map((c) => makeCloak(model.getObjectByName('cape')!, fill, line, c));
+        const layers = CLOAKS[look as keyof typeof CLOAKS].map((c) => makeCloak(model.getObjectByName('cape')!, fill, line, c));
         this.cloak = (time, move) => layers.forEach((sway) => sway(time, move));
       }
       this.face = buildPortrait(model.getObjectByName('head')!, look);
+      if (BUILDS[look]) clips = clips.map((c) => shortLegs(c, BUILDS[look]!.legs));
       clips = clips.map((c) => (c.name === 'Idle' ? stance(c, STANCES[look], 0.012) : c));
     } else if (look) {
       this.cloak = dressArcher(model);
@@ -135,7 +143,7 @@ export class AnimatedHero {
     // can keep walking while the arms attack.
     for (const clip of clips) this.addClip(clip);
     const hips = model.getObjectByName('pelvis');
-    if (hips) for (const m of MOVES) this.addClip(moveClip(m, hips.position));
+    if (hips) for (const m of MOVES) this.addClip(moveClip(m, hips.position, (look && BUILDS[look]?.legs) ?? 1));
     this.playLocomotion();
   }
 

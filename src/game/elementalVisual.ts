@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { solid } from '../world/hills';
 import { applyReaction } from './reactions';
 import { assemble, moodTint, type Bone } from './sculpt';
 import { fire, golem, water, wind } from './elements';
@@ -46,7 +47,7 @@ const GLOW: Partial<Record<Look, THREE.Color>> = { fire: new THREE.Color(0x4a1a0
  * drops and leaves hang in the air.
  */
 export class ElementalVisual {
-  readonly group = new THREE.Group();
+  readonly group = solid(new THREE.Group());
   private readonly body = new THREE.Group();
   private readonly joints: Map<string, THREE.Group>;
   private readonly flames: THREE.Group[] = [];

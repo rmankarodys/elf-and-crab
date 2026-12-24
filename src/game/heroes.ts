@@ -6,8 +6,8 @@
 import { profileKey } from './profiles';
 import type { WeaponType } from './items';
 
-export type HeroClass = 'elf' | 'knight' | 'mage' | 'barbarian' | 'beastmaster';
-export const HERO_CLASSES: HeroClass[] = ['elf', 'knight', 'mage', 'barbarian', 'beastmaster'];
+export type HeroClass = 'elf' | 'knight' | 'mage' | 'barbarian' | 'beastmaster' | 'gnomewarrior';
+export const HERO_CLASSES: HeroClass[] = ['elf', 'knight', 'mage', 'barbarian', 'beastmaster', 'gnomewarrior']; // index = wire code: append only
 
 /** arrow / bolt / spear: projectiles · melee: a swing that hits everything in an arc in front. */
 export type AttackKind = 'arrow' | 'bolt' | 'spear' | 'melee';
@@ -39,12 +39,13 @@ export const FISTS: Attack = { kind: 'melee', damage: 6, interval: 0.45, range: 
 /** Damage bonus with the hero's preferred weapon type. */
 export const PREFERRED_BONUS = 0.15;
 
-export type Race = 'human' | 'elf';
+export type Race = 'human' | 'elf' | 'gnome';
 
-/** What each people brings: humans last longer, elves are hard to hit. */
-export const RACES: Record<Race, { stamina: number; evasion: number; perk: string }> = {
-  human: { stamina: 1, evasion: 0, perk: 'Human: +1 stamina' },
-  elf: { stamina: 0, evasion: 0.1, perk: 'Elf: dodges 1 hit in 10' },
+/** What each people brings: humans last longer, elves are hard to hit, gnomes find more gold (`gold`: the extra share). */
+export const RACES: Record<Race, { stamina: number; evasion: number; gold: number; perk: string }> = {
+  human: { stamina: 1, evasion: 0, gold: 0, perk: 'Human: +1 stamina' },
+  elf: { stamina: 0, evasion: 0.1, gold: 0, perk: 'Elf: dodges 1 hit in 10' },
+  gnome: { stamina: 0, evasion: 0, gold: 0.15, perk: 'Gnome: finds 15% more gold' },
 };
 
 export interface HeroDef {
@@ -118,6 +119,17 @@ export const HEROES: Record<HeroClass, HeroDef> = {
     mana: 0,
     preferred: 'twohand',
     colors: [0x6a5030, 0x4a7a3a],
+  },
+  gnomewarrior: {
+    name: 'Gnome Warrior',
+    race: 'gnome',
+    icon: '⛰️',
+    blurb: 'Small, armoured and stubborn; swings a two-handed axe in one hand.',
+    hp: 140,
+    armor: 0.2,
+    mana: 0,
+    preferred: 'twohand',
+    colors: [0x6e1f38, 0x8a8794],
   },
 };
 

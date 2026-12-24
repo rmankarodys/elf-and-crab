@@ -2,6 +2,7 @@ import { patchGeometry } from '../world/hills';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPELL_VALUES } from './spells';
+import { SKILL_VALUES } from './skills';
 import { TidalWave } from './teamfx';
 import { glowTexture } from '../util/glow';
 
@@ -386,6 +387,42 @@ export class SpellFx {
     this.walls.set(id, wall);
     wall.move(0);
     for (const p of at) this.debris(p.x, p.z, 3, 3.2);
+  }
+
+  /** The ground breaks open from (x, z) towards `heading`, for `length` metres: slabs tip up along it, then sink back. */
+  crack(x: number, z: number, heading: number, length: number): void {
+    const group = new THREE.Group();
+    const [dx, dz] = [Math.sin(heading), Math.cos(heading)];
+    const slabs: { m: THREE.Mesh; at: number; tall: number }[] = [];
+    const n = Math.round(length * 2.2);
+    for (let i = 0; i < n; i++) {
+      const at = 0.7 + (i / n) * (length - 0.7);
+      const k = i % 2 ? 1 : -1;
+      const wave = Math.sin(i * 2.3 + x) * 0.16;
+      const out = k * (0.26 + 0.16 * Math.abs(Math.sin(i * 1.7))) + wave;
+      const s = 0.3 + 0.16 * Math.abs(Math.sin(i * 3.1 + z));
+      const m = new THREE.Mesh(this.slabGeo, i % 3 ? this.slabMat : this.slabDark);
+      m.position.set(x + dx * at + dz * out, -1, z + dz * at - dx * out);
+      // Turned along the crack, tipped away from it.
+      m.rotation.set(0.25 * Math.sin(i * 4.1), heading, -k * (0.45 + 0.2 * Math.sin(i * 1.3)), 'YXZ');
+      m.scale.set(s * 0.6, s * 1.35, s * 1.1);
+      m.castShadow = m.receiveShadow = true;
+      group.add(m);
+      slabs.push({ m, at: at / SKILL_VALUES.quake.speed, tall: s });
+    }
+    this.group.add(group);
+    const time = 1.5;
+    const wind = { group, t: 0, life: time + 0.6, move: (t: number) => {
+      for (const { m, at, tall } of slabs) {
+        const up = Math.max(0, Math.min(1, (t - at) / 0.1));
+        const sink = Math.max(0, Math.min(1, (t - time) / 0.5));
+        m.visible = up > 0;
+        m.position.y = tall * (0.25 + 0.35 * Math.sin(up * Math.PI)) - 1.4 * (1 - up) - 1.6 * sink * sink;
+      }
+    } };
+    this.winds.push(wind);
+    wind.move(0);
+    for (let d = 1; d < length; d += 1.6) this.debris(x + dx * d, z + dz * d, 3, 3.4);
   }
 
   /** A wall broken by a boss. */

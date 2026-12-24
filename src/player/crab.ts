@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { solid } from '../world/hills';
 import { attachAtPivot, bounds, loadParts, take } from './rig';
 import { mergeParts, toonify } from './toon';
 
@@ -18,7 +19,7 @@ interface Limb {
  * (sideways, like a real crab). The group's origin sits at its feet.
  */
 export class Crab {
-  readonly group = new THREE.Group();
+  readonly group = solid(new THREE.Group());
   private readonly body = new THREE.Group();
   private readonly legs: Limb[] = [];
   private readonly arms: Limb[] = [];

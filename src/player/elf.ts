@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { solid } from '../world/hills';
 import { attachAtPivot, loadParts } from './rig';
 import { toonifyMeshes } from './toon';
 import { Spring, angleDelta, cadence, damp, legPose, splitBody } from './gait';
@@ -10,6 +11,7 @@ import { Halo } from './halo';
 import { Kept } from './kept';
 import { Plates } from './plates';
 import { Werebear } from './werebear';
+import { SKILL_VALUES } from '../game/skills';
 import { WeaponGlow } from './weaponGlow';
 import type { Move } from './moves';
 import { SKELETON, forge, weaponShape } from './heroLooks';
@@ -84,7 +86,7 @@ interface Leg {
  * physics on the cloak and ponytail; idle breathing and glances; a bow draw and release; a flinch.
  */
 export class Elf {
-  readonly group = new THREE.Group();
+  readonly group = solid(new THREE.Group());
   /** Called when a foot lands while walking; `strength` 0..1 follows speed. */
   onStep?: (strength: number) => void;
 
@@ -243,7 +245,7 @@ export class Elf {
       this.beast.attack();
       return;
     }
-    this.active?.attack(this.weaponLook);
+    this.active?.attack(this.oneHanded ? 'onehand' : this.weaponLook);
     this.recoil = 1;
     this.draw = 0;
     this.swing = 1;
@@ -278,6 +280,16 @@ export class Elf {
     if (!on && !this.halo) return;
     this.halo ??= new Halo(this.group);
     this.halo.set(on);
+  }
+
+  /** The Gnome Warrior swings a two-handed axe in one hand, and keeps the shield. */
+  private get oneHanded(): boolean {
+    return this.heroClass === 'gnomewarrior' && this.weaponLook === 'twohand';
+  }
+
+  /** Mountain King: a giant, or no longer (it takes a moment). */
+  setGiant(on: boolean): void {
+    this.giant = on;
   }
 
   /** The hero is a werebear, or no longer. */
@@ -320,6 +332,9 @@ export class Elf {
   private halo: Halo | null = null;
   private kept: Kept | null = null;
   private bear: Werebear | null = null;
+  private giant = false;
+  /** How much of a giant it is now (0 … 1). */
+  private grown = 0;
   private readonly weaponGlow = new WeaponGlow();
 
   get hero(): HeroClass {
@@ -337,6 +352,7 @@ export class Elf {
       return;
     }
     this.setBear(false);
+    this.shrink();
     this.heroClass = h;
     const def = HEROES[h];
     // An animated model of its own: show it instead of the built rig.
@@ -386,7 +402,7 @@ export class Elf {
     this.buildWeapons(this.weaponLook);
     this.weaponGlow.attach(this.weapons);
     if (this.active) {
-      this.active.setShield(this.weaponLook === 'onehand' || this.weaponLook === 'none');
+      this.active.setShield(this.oneHanded || this.weaponLook === 'onehand' || this.weaponLook === 'none');
       this.active.setWeapon(this.weapons.children.length ? this.weapons : null, MODEL_SCALE, this.weaponLook === 'bow' ? BOW_TURN : 0);
       return;
     }
@@ -419,7 +435,10 @@ export class Elf {
 
   /** End-of-run poses, played on top of everything: falling over, or bow raised in triumph. */
   setPose(pose: 'none' | 'dead' | 'victory'): void {
-    if (pose !== 'none') this.setBear(false);
+    if (pose !== 'none') {
+      this.setBear(false);
+      this.shrink();
+    }
     this.active?.setPose(pose);
     if (pose === this.pose) return;
     this.pose = pose;
@@ -428,6 +447,13 @@ export class Elf {
       this.body.rotation.set(0, 0, 0);
       this.body.position.set(0, 0, 0);
     }
+  }
+
+  /** Back to the usual size, at once. */
+  private shrink(): void {
+    this.giant = false;
+    this.grown = 0;
+    this.active?.group.scale.setScalar(1);
   }
 
   /** Advances the end pose while the game itself is stopped (game over / victory screen). */
@@ -542,6 +568,12 @@ export class Elf {
     }
     if (this.active) {
       this.group.rotation.y = m.facing;
+      if (this.grown !== +this.giant) {
+        this.grown = THREE.MathUtils.clamp(this.grown + (this.giant ? dt : -dt) / 0.45, 0, 1);
+        const k = this.grown;
+        // It overshoots a little on the way up.
+        this.active.group.scale.setScalar(1 + (SKILL_VALUES.mountainking.size - 1) * k * k * (3 - 2 * k) + (this.giant ? Math.sin(k * Math.PI) * 0.18 : 0));
+      }
       this.active.update(dt, m);
       return;
     }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { solid } from '../world/hills';
 import { Aura } from '../player/aura';
 import { BeastVisual, type BeastPose } from './beastVisual';
 import { clampToArena, pushOutOfCircles, type Circle, type Point } from './combat';
@@ -76,7 +77,7 @@ export class Bar {
 
 /** One of the Beast Master's animals: a wolf or the bear. */
 export class Animal {
-  readonly group = new THREE.Group();
+  readonly group = solid(new THREE.Group());
   readonly kind: AnimalKind;
   /** Wolves 0-3, the bear 9. */
   readonly id: number;

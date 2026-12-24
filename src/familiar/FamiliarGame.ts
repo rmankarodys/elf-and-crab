@@ -437,6 +437,10 @@ export class FamiliarGame {
           this.magic.roar(ev.x, ev.z, ev.r, ev.c);
           if (!ev.q) this.sfx.bearRoar();
           break;
+        case 'crack':
+          this.magic.crack(ev.x, ev.z, ev.h, ev.r);
+          this.sfx.slam();
+          break;
         case 'blink':
           this.magic.blink(ev.x, ev.z, ev.x2, ev.z2);
           this.sfx.blink();
@@ -653,6 +657,7 @@ export class FamiliarGame {
     if (!this.pack.group.parent) this.scene.add(this.pack.group);
     this.pack.show(s.pack ?? [], dt, this.time);
     this.elf.setBear(s.hero.wb === 1);
+    this.elf.setGiant(s.hero.mk === 1);
     const here = new Set<string>();
     const counted = new Map<AllyKind, number>();
     for (const t of s.allies ?? []) {

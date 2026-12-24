@@ -30,7 +30,7 @@ interface MoveDef {
   keys: Key[];
 }
 
-export const MOVES = ['Roll', 'Nock', 'Volley', 'Sweep', 'Spin', 'Bash', 'Block', 'Charge', 'Slam', 'Leap', 'Roar'] as const; // index = wire code: append only
+export const MOVES = ['Roll', 'Nock', 'Volley', 'Sweep', 'Spin', 'Bash', 'Block', 'Charge', 'Slam', 'Leap', 'Roar', 'Quake'] as const; // index = wire code: append only
 export type Move = (typeof MOVES)[number];
 
 const LUNGE = { hipL: [-42], kneeL: [48], ankleL: [-6], hipR: [24], kneeR: [22], ankleR: [-40] } satisfies Record<string, Turn>;
@@ -153,6 +153,18 @@ export const MOVE_DEFS: Record<Move, MoveDef> = {
       { at: 0.86, hips: 0, pose: { spine: [4], chest: [2], head: [0], shR: [-24, 0, -8], elR: [-30], wrR: [85], shL: [-10, 0, 10], elL: [-30], ...STAND, cape: [4] } },
     ],
   },
+  // Ground Slam: the axe heaved up over the head, and down into the ground ahead.
+  Quake: {
+    time: 0.86, body: 'all', free: 0.55,
+    keys: [
+      { at: 0, hips: -0.08, pose: { spine: [10], chest: [6], head: [-6], shR: [-50, 0, -16], elR: [-50], wrR: [110], shL: [-20, 0, 26], elL: [-60], ...STAND } },
+      { at: 0.14, hips: 0.04, pose: { spine: [-16], chest: [-14], head: [14], shR: [-168, 10, 0], elR: [-40], wrR: [150], shL: [-40, 0, 46], elL: [-50], hipL: [-22], kneeL: [26], hipR: [14], kneeR: [16], cape: [-6] } },
+      { at: 0.2, pose: { shR: [-176, 10, 0], elR: [-52], wrR: [156] } },
+      { at: 0.28, hips: -0.3, pose: { spine: [34], chest: [20], head: [-34], shR: [-56, 8, 0], elR: [-6], wrR: [118], shL: [24, 0, 48], elL: [-40], hipL: [-66], kneeL: [80], ankleL: [-12], hipR: [20], kneeR: [50], ankleR: [-50], cape: [40] } },
+      { at: 0.52, hips: -0.3, pose: { spine: [36], cape: [14] } },
+      { at: 0.86, hips: 0, pose: { spine: [2], chest: [0], head: [0], shR: [-14, 0, -8], elR: [-30], wrR: [60], shL: [-6, 0, 10], elL: [-30], ...STAND, cape: [4] } },
+    ],
+  },
   // Battle Roar: a breath in, arms flung wide, chest and voice out.
   Roar: {
     time: 1.05, body: 'stand', free: 0.5,
@@ -171,8 +183,8 @@ export const MOVE_DEFS: Record<Move, MoveDef> = {
 
 const RAD = Math.PI / 180;
 
-/** Makes the clip for `move`, for a model whose hips rest at `hips`. */
-export function moveClip(move: Move, hips: THREE.Vector3Like): THREE.AnimationClip {
+/** Makes the clip for `move`, for a model whose hips rest at `hips`; `size`: how long its legs are, next to a human's. */
+export function moveClip(move: Move, hips: THREE.Vector3Like, size = 1): THREE.AnimationClip {
   const { keys, time } = MOVE_DEFS[move];
   const times = keys.map((k) => k.at);
   const joints = new Set(keys.flatMap((k) => Object.keys(k.pose)));
@@ -187,7 +199,7 @@ export function moveClip(move: Move, hips: THREE.Vector3Like): THREE.AnimationCl
   }
   if (keys.some((k) => k.hips !== undefined)) {
     let y = 0;
-    tracks.push(new THREE.VectorKeyframeTrack('pelvis.position', times, keys.flatMap((k) => [hips.x, hips.y + (y = k.hips ?? y), hips.z])));
+    tracks.push(new THREE.VectorKeyframeTrack('pelvis.position', times, keys.flatMap((k) => [hips.x, hips.y + (y = k.hips ?? y) * size, hips.z])));
   }
   return new THREE.AnimationClip(move, time, tracks);
 }

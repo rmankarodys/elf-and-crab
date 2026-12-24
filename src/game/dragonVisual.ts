@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { solid } from '../world/hills';
 import { applyReaction } from './reactions';
 import { assemble, moodTint, type Bone } from './sculpt';
 import { ashking } from './dragon';
@@ -24,7 +25,7 @@ export function dragonModel(): Bone[] {
  * tail sways.
  */
 export class DragonVisual {
-  readonly group = new THREE.Group();
+  readonly group = solid(new THREE.Group());
   private readonly body = new THREE.Group();
   private readonly joints: Map<string, THREE.Group>;
   private readonly material: THREE.MeshToonMaterial;

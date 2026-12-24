@@ -37,7 +37,7 @@ function outlineMaterial(width = OUTLINE_WIDTH, max = OUTLINE_MAX): THREE.Shader
       varying float vFar;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        mv.xyz += (viewMatrix * vec4(0.0, hillAt((modelMatrix * vec4(position, 1.0)).xz), 0.0, 0.0)).xyz;
+        mv.xyz += (viewMatrix * vec4(0.0, hillLift(modelMatrix, modelMatrix * vec4(position, 1.0)), 0.0, 0.0)).xyz;
         vec3 n = normalize(normalMatrix * normal);
         mv.xyz += n * min(uWidth * max(-mv.z, 0.5), uMax);
         vFar = -mv.z;

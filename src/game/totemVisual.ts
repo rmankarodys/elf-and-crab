@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { solid } from '../world/hills';
 import type { BeastPose } from './beastVisual';
 import { toonify, MONSTER_NO_OUTLINE } from '../player/toon';
 import { glowTexture } from '../util/glow';
@@ -8,7 +9,7 @@ import { glowTexture } from '../util/glow';
  * a ragged red war banner, a skull on top. It doesn't move; hit, it flashes; broken, it topples.
  */
 export class HornTotemVisual {
-  readonly group = new THREE.Group();
+  readonly group = solid(new THREE.Group());
   private readonly body = new THREE.Group();
   private readonly mats: THREE.MeshToonMaterial[] = [];
 
@@ -68,7 +69,7 @@ export class HornTotemVisual {
  * broken, it cracks apart and sinks in a flare of light.
  */
 export class RuneStoneVisual {
-  readonly group = new THREE.Group();
+  readonly group = solid(new THREE.Group());
   private readonly halves: THREE.Mesh[] = [];
   private readonly rune: THREE.Mesh;
   private readonly runeMat: THREE.MeshBasicMaterial;
