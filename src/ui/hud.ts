@@ -12,9 +12,6 @@ import type { ConnStatus } from '../net/client';
 import QRCode from 'qrcode';
 import { FAMILIARS, type FamiliarKind } from '../game/familiars';
 
-const KEYS_MOUSE =
-  '<kbd>W A S D</kbd> move · <kbd>Mouse</kbd> aim · <kbd>Click</kbd> shoot (hold) · <kbd>Space</kbd> first skill · <kbd>Z X C V B N</kbd> then <kbd>Shift</kbd> or <kbd>Right click</kbd> cast a spell · <kbd>Scroll</kbd> zoom · <kbd>M</kbd> map · <kbd>U</kbd> mute · <kbd>Esc</kbd> pause';
-const KEYS_TOUCH = 'Left thumb: move · Right thumb: look · Hold 🏹 to shoot · round button: first skill · Letters, then Cast: cast a spell';
 
 /** DOM overlay: health and mana, wave and score, wave banners, hurt flash, and the title / pause / game-over screen. */
 export class Hud {
@@ -85,7 +82,7 @@ export class Hud {
     this.overlay = root.querySelector('.overlay')!;
     // Absolute: a relative url() in a CSS variable resolves against the stylesheet (assets/) in the build.
     this.overlay.style.setProperty('--landing-art', `url(${new URL(`${import.meta.env.BASE_URL}art/landing.jpg`, location.href).href})`);
-    this.menu = new StartMenu(this.overlay, mode === 'touch' ? KEYS_TOUCH : KEYS_MOUSE, { ...events, keys: () => this.actionBar.openPanel() });
+    this.menu = new StartMenu(this.overlay, mode === 'touch', { ...events, keys: () => this.actionBar.openPanel() });
     this.best = root.querySelector('[data-best]')!;
     this.familiarBadge = root.querySelector('[data-familiar]')!;
     this.team = new TeamPops(root);

@@ -197,11 +197,11 @@ kbd {
 
 /* The menu's screens (ui/startmenu.ts). */
 .start-menu:not([data-at='pause']) { padding: 0; cursor: default; background: linear-gradient(rgba(16, 12, 30, 0.05) 60%, rgba(16, 12, 30, 0.55)), var(--landing-art) 50% 45% / cover no-repeat, #10141f; }
-.start-menu[data-at='pick'] { background: linear-gradient(90deg, transparent 55%, rgba(10, 12, 24, 0.5)); }
+.start-menu.staged[data-at='home'] { background: linear-gradient(90deg, transparent 55%, rgba(10, 12, 24, 0.5)); }
 .start-menu[data-at='pause'] { cursor: default; }
 .start-menu .screen { position: relative; width: 100%; height: 100%; color: #fff8e8; }
 .start-menu .screen[hidden] { display: none !important; }
-.start-menu .big-btn, .start-menu .soft-btn, .start-menu .mini-btn, .start-menu .seg button, .start-menu .levels button, .start-menu .pick-names button, .start-menu .who-main, .start-menu .who-new { font: inherit; color: inherit; cursor: pointer; border: 0; }
+.start-menu .big-btn, .start-menu .soft-btn, .start-menu .mini-btn, .start-menu .seg button, .start-menu .levels button, .start-menu .pick-names button, .start-menu .who-main, .start-menu .players button { font: inherit; color: inherit; cursor: pointer; border: 0; }
 .start-menu .big-btn {
   display: block; min-width: 230px; padding: 13px 34px 14px; border-radius: 14px; border: 3px solid #4a2408;
   background: linear-gradient(#ffd976, #f49a2c); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), 0 5px 0 #8a4310, 0 12px 26px rgba(0, 0, 0, 0.45);
@@ -213,27 +213,40 @@ kbd {
 .start-menu .soft-btn { padding: 10px 18px; border-radius: 12px; border: 2px solid rgba(255, 226, 160, 0.4); background: rgba(24, 18, 38, 0.82); font-size: 15px; font-weight: 600; }
 .start-menu .soft-btn:hover, .start-menu .mini-btn:hover { background: rgba(66, 50, 88, 0.95); }
 .start-menu .sure { background: #b3322c !important; color: #fff !important; }
-.start-menu :is(.big-btn, .soft-btn, .mini-btn, .seg button, .levels button, .pick-names button, .who-main, .who-new, .who-chip):focus-visible { outline: 3px solid #7fe9ff; outline-offset: 2px; }
+.start-menu :is(.big-btn, .soft-btn, .mini-btn, .seg button, .levels button, .pick-names button, .who-main, .players button):focus-visible { outline: 3px solid #7fe9ff; outline-offset: 2px; }
 
-.start-menu .home { display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: max(3vh, 12px) 16px max(1.5vh, 10px); box-sizing: border-box; }
-.start-menu .logo { margin: 2vh 0 0; display: flex; align-items: baseline; gap: 0.2em; font-family: Cinzel, Georgia, serif; font-size: min(15vw, 19vh, 132px); font-weight: 900; line-height: 1; filter: drop-shadow(0.018em 0 0 #4a1f06) drop-shadow(-0.018em 0 0 #4a1f06) drop-shadow(0 -0.018em 0 #4a1f06) drop-shadow(0 0.05em 0 #4a1f06) drop-shadow(0 0.08em 0.1em rgba(20, 6, 0, 0.7)); }
+.start-menu .logo { position: absolute; top: max(16px, 2.4vh); left: 0; right: var(--card); justify-content: center; margin: 0; display: flex; align-items: baseline; gap: 0.2em; font-family: Cinzel, Georgia, serif; font-size: min(8.5vw, 14vh, 92px); font-weight: 900; line-height: 1; filter: drop-shadow(0.018em 0 0 #4a1f06) drop-shadow(-0.018em 0 0 #4a1f06) drop-shadow(0 -0.018em 0 #4a1f06) drop-shadow(0 0.05em 0 #4a1f06) drop-shadow(0 0.08em 0.1em rgba(20, 6, 0, 0.7)); }
 .start-menu .logo span { background: linear-gradient(#fff6cf 18%, #ffcf5c 50%, #e07a1e 82%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .start-menu .logo i { font-size: 0.55em; color: #7ff0d2; font-style: normal; }
-.start-menu .home-nav { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.start-menu .home-nav > .big-btn { min-width: 270px; padding: 9px 34px 11px; font-size: 29px; }
 .start-menu .home-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .start-menu .home-best { margin: 0; display: flex; gap: 18px; font-size: 14px; color: #ffe3a0; text-shadow: 0 1px 3px #000; }
-.start-menu .help { max-width: 620px; padding: 12px 18px; border-radius: 12px; background: rgba(14, 10, 24, 0.92); font-size: 14px; line-height: 2; text-align: center; }
-.start-menu .who-chip { position: absolute; z-index: 1; top: max(16px, env(safe-area-inset-top)); right: 18px; display: flex; align-items: center; gap: 10px; padding: 7px 16px 7px 10px; border-radius: 14px; border: 2px solid rgba(255, 226, 160, 0.45); background: rgba(24, 18, 38, 0.82); color: inherit; font: inherit; cursor: pointer; text-align: left; }
-.start-menu .who-chip small, .start-menu .who-main small { display: block; font-size: 12px; opacity: 0.75; }
-.start-menu .who-chip b { font-size: 16px; }
+.start-menu .who-main small { display: block; font-size: 12px; opacity: 0.75; }
 .start-menu .crest { width: 32px; height: 37px; flex: none; }
 
-.start-menu .who, .start-menu .together, .start-menu .pause { display: grid; place-items: center; padding: 14px; box-sizing: border-box; overflow-y: auto; }
+.start-menu { --card: min(364px, calc(38vw + 44px)); }
+.start-menu .player { margin-bottom: 12px; }
+.start-menu .player .name-form { margin-bottom: 0; }
+.start-menu .players { display: flex; flex-wrap: wrap; gap: 6px; }
+.start-menu .name-form:not([hidden]) ~ .players:not(:empty) { margin-top: 8px; }
+.start-menu .players button { display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 6px; min-height: 36px; border-radius: 10px; background: rgba(255, 255, 255, 0.1); font-size: 14px; font-weight: 700; }
+.start-menu .players button:not([data-profile]) { padding-left: 10px; font-weight: 600; }
+.start-menu .players .edit { background: none; opacity: 0.75; text-decoration: underline; }
+.start-menu .players .crest { width: 21px; height: 25px; }
+.start-menu .players .on { background: #ffcf5c; color: #3a1a04; }
+.start-menu .sheet h3 { margin: 0 0 10px; font-size: 16px; color: #8fe6d2; }
+.start-menu .help-cols { display: grid; grid-template-columns: 1.25fr 1fr; gap: 30px; }
+.start-menu .help .sheet.wide { width: min(980px, 100%); }
+.start-menu .controls { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; align-items: center; font-size: 14px; line-height: 1.35; }
+.start-menu .controls dt { white-space: nowrap; font-weight: 700; }
+.start-menu .controls dd { margin: 0; }
+.start-menu kbd { display: inline-block; min-width: 14px; padding: 3px 7px 4px; border-radius: 6px; border: 1px solid #8d7a58; border-bottom-width: 3px; background: #3a2f4c; text-align: center; font-weight: 700; font-size: 12px; }
+.start-menu .rules { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.45; }
+.start-menu .rules b { color: #ffdc8a; }
+.start-menu .who, .start-menu .help, .start-menu .together, .start-menu .pause { display: grid; place-items: center; padding: 14px; box-sizing: border-box; overflow-y: auto; }
 .start-menu .pause { height: auto; }
 .start-menu .sheet { width: min(460px, 100%); box-sizing: border-box; padding: 22px 24px; border-radius: 20px; border: 3px solid #c99a4b; background: rgba(27, 20, 42, 0.95); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55); display: flex; flex-direction: column; gap: 14px; }
 .start-menu .sheet.wide { width: min(640px, 100%); }
-.start-menu .sheet h2, .start-menu .pick-head h2, .start-menu .pick-about h3 { margin: 0; font-family: Cinzel, Georgia, serif; font-weight: 900; color: #ffdc8a; }
+.start-menu .sheet h2, .start-menu .pick-about h3 { margin: 0; font-family: Cinzel, Georgia, serif; font-weight: 900; color: #ffdc8a; }
 .start-menu .sheet h2 { font-size: 27px; text-align: center; }
 .start-menu .sheet .lead { margin: 0; text-align: center; line-height: 1.5; opacity: 0.9; }
 .start-menu .sheet-foot { display: flex; justify-content: space-between; align-items: center; }
@@ -245,14 +258,11 @@ kbd {
 .start-menu .who-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 4px; background: none; text-align: left; }
 .start-menu .who-main b { font-size: 18px; }
 .start-menu .mini-btn { padding: 8px 10px; border-radius: 9px; background: rgba(255, 255, 255, 0.1); font-size: 13px; }
-.start-menu .who-new { padding: 13px; border-radius: 14px; border: 2px dashed rgba(255, 226, 160, 0.45); background: none; font-weight: 700; }
 .start-menu .name-form { display: flex; flex-wrap: wrap; gap: 10px; }
 .start-menu .name-form input { flex: 1; min-width: 0; padding: 11px 14px; border-radius: 12px; border: 2px solid rgba(255, 226, 160, 0.5); background: rgba(0, 0, 0, 0.4); color: #fff; font: inherit; font-size: 20px; font-weight: 700; user-select: text; -webkit-user-select: text; }
-.start-menu .bad-name { flex-basis: 100%; margin: 0; min-height: 18px; font-size: 14px; color: #ff9d8a; }
+.start-menu .bad-name { margin: 6px 0 0; font-size: 14px; color: #ff9d8a; }
 .start-menu .sheet .back { align-self: center; }
 
-.start-menu .pick-head { position: absolute; top: 18px; left: 18px; display: flex; align-items: center; gap: 18px; }
-.start-menu .pick-head h2 { font-size: clamp(20px, 3.2vw, 34px); text-shadow: 0 2px 6px #000; }
 .start-menu .hero-card { position: absolute; top: 50%; right: 22px; transform: translateY(-50%); width: min(320px, 38vw); max-height: calc(100% - 28px); overflow-y: auto; box-sizing: border-box; padding: 18px 20px 20px; border-radius: 20px; border: 3px solid #c99a4b; background: rgba(27, 20, 42, 0.92); }
 .start-menu .pick-about h3 { font-size: 27px; }
 .start-menu .pick-about p { margin: 6px 0 10px; font-size: 14px; line-height: 1.4; }
@@ -270,26 +280,29 @@ kbd {
 .start-menu .levels button:disabled { opacity: 0.3; cursor: default; }
 .start-menu .seg .on, .start-menu .levels .on, .start-menu .pick-names .on { background: #ffcf5c; color: #3a1a04; }
 .start-menu .hero-card .big-btn { width: 100%; min-width: 0; margin-top: 14px; position: sticky; bottom: 4px; }
-.start-menu .pick-names { position: absolute; left: 0; right: min(364px, calc(38vw + 44px)); bottom: 20px; display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 0 12px; }
+.start-menu .stage-foot { position: absolute; left: 0; right: var(--card); bottom: 14px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.start-menu .home-best:not(:has(:not([hidden]))) { display: none; }
+.start-menu .pick-names { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 0 12px; }
 .start-menu .pick-names button { padding: 10px 16px; border-radius: 12px; background: rgba(24, 18, 38, 0.85); font-size: 15px; font-weight: 700; }
-.start-menu .stage-wait { position: absolute; left: 0; right: min(364px, 40vw); top: 46%; margin: 0; text-align: center; font-size: 18px; }
 @media (max-width: 700px) and (orientation: portrait) {
   .start-menu .hero-card { top: auto; bottom: 10px; right: 10px; left: 10px; width: auto; transform: none; max-height: 52%; padding: 12px 14px 14px; }
-  .start-menu .pick-names { right: 0; bottom: calc(52% + 18px); gap: 5px; }
+  .start-menu { --card: 0px; }
+  .start-menu .stage-foot { bottom: calc(52% + 16px); gap: 7px; }
+  .start-menu .pick-names { gap: 5px; }
+  .start-menu .soft-btn { padding: 6px 12px; font-size: 13px; }
+  .start-menu .help-cols { grid-template-columns: 1fr; }
+  .start-menu .bar, .start-menu .kit { display: none; }
   .start-menu .pick-names button { padding: 7px 9px; font-size: 12px; }
-  .start-menu .stage-wait { right: 0; top: 24%; }
-  .start-menu .logo { margin-top: 62px; }
-  .start-menu .hero-card .big-btn { padding: 8px 20px 10px; margin-top: 8px; }
+    .start-menu .hero-card .big-btn { padding: 8px 20px 10px; margin-top: 8px; }
   .start-menu .kit { margin: 6px 0; }
 }
 @media (max-height: 520px) {
-  .start-menu .home-nav { gap: 8px; }
-  .start-menu .home-nav > .big-btn { font-size: 24px; padding: 8px 30px; }
-  .start-menu .soft-btn { padding: 7px 14px; font-size: 13px; }
+      .start-menu .soft-btn { padding: 7px 14px; font-size: 13px; }
   .start-menu .hero-card { padding: 10px 14px 12px; }
   .start-menu .pick-about p { margin: 4px 0; font-size: 12px; }
   .start-menu .kit { margin: 6px 0; }
-  .start-menu .pick-names { bottom: 8px; }
+  .start-menu .stage-foot { bottom: 8px; gap: 7px; }
+  .start-menu .bar, .start-menu .kit { display: none; }
   .start-menu .pick-names button { padding: 7px 10px; font-size: 12px; }
   .start-menu .sheet { padding: 14px 18px; gap: 9px; }
 }

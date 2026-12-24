@@ -1287,7 +1287,7 @@ export class Game {
       stage.load().then(() => menu.stageReady(), (err) => console.error(err));
       menu.onStageClick = (x, y) => stage.at((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
     }
-    if (menu.screen !== 'pick') return;
+    if (menu.screen !== 'home' || !this.stage.ready) return; // (the painting is shown)
     this.stage.choose(menu.hero);
     const { right, below } = menu.covered();
     this.stage.resize(innerWidth, innerHeight, right, below);

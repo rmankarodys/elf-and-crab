@@ -34,8 +34,10 @@ export function difficulty(): Difficulty {
   return current;
 }
 
-export function setDifficulty(d: Difficulty): void {
+/** `keep`: remembered for whoever is playing. */
+export function setDifficulty(d: Difficulty, keep = true): void {
   current = d;
+  if (!keep) return;
   try {
     localStorage.setItem(profileKey('difficulty'), d);
   } catch {
