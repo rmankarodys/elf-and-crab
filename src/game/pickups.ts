@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Point } from './combat';
 import { POWER_UPS, type PowerUpType } from './powerups';
 import { PICKUP_CODES, q, type PickupTuple } from '../net/snapshot';
 import { glowTexture } from '../util/glow';
-import type { BagEntry } from './items';
+import type { BagEntry, Rarity } from './items';
+import { gearCode, gearFromCode, gearModel, gearName, lookOf, potionModel, type GearLook } from './gearModels';
 import { ELEMENT_COLOR, SPELLBOOK, SPELL_KEYS, type SpellKey } from './spells';
 
 const LIFETIME = 14; // power-ups; loot stays until picked up
@@ -35,8 +37,8 @@ const LOOT_COLORS: Record<LootKind, number> = {
   item_common: 0xf2ecdc,
   item_rare: 0x5ea8ff,
   item_epic: 0xc77dff,
-  potion_health: 0xff4d5e,
-  potion_mana: 0x5ea8ff,
+  potion_health: 0xff2436,
+  potion_mana: 0x2a62ff,
   ...(Object.fromEntries(SPELL_KEYS.map((k) => [`scroll_${k}`, ELEMENT_COLOR[SPELLBOOK[k].element]])) as Record<`scroll_${SpellKey}`, number>),
 };
 /** The spell on a scroll. */
@@ -44,6 +46,11 @@ export const scrollSpell = (k: PickupKind): SpellKey | null => (k.startsWith('sc
 const isLoot = (k: PickupKind): k is LootKind => k in LOOT_COLORS;
 const colorOf = (k: PickupKind) => (isLoot(k) ? LOOT_COLORS[k] : POWER_UPS[k].color);
 const FLOAT_HEIGHT = 1.1;
+/** Gear tumbles out of the monster in a hop this long (s) and high (m), and can be taken once it has landed. */
+const HOP = { seconds: 0.7, height: 2.3 };
+/** Its light, by rarity: how tall the beam is, and how strong. */
+const BEAM: Record<Rarity, [height: number, strength: number]> = { common: [1.6, 0.14], rare: [4, 0.3], epic: [6.5, 0.42] };
+const rarityOf = (t: PickupKind) => (t.startsWith('item_') ? (t.slice(5) as Rarity) : null);
 /** Coins hover lower (they're small). */
 const COIN_HEIGHT = 0.45;
 
@@ -52,6 +59,8 @@ interface Pickup {
   type: PickupKind;
   amount: number;
   payload?: BagEntry;
+  /** Gear: which model. */
+  look?: GearLook;
   group: THREE.Group;
   icon: THREE.Object3D;
   /** The parts with a material of their own. */
@@ -68,6 +77,9 @@ export class Pickups {
   private readonly icons: Record<PickupKind, () => THREE.Object3D>;
   /** One of each kind, built when first needed; the ones on the floor are copies sharing its shapes. */
   private readonly made = new Map<PickupKind, THREE.Object3D>();
+  /** A beam 1 m tall, fading out to the top. */
+  private readonly beamGeo = beamGeometry();
+  private readonly sparkGeo = mergeGeometries(Array.from({ length: 5 }, (_, i) => new THREE.OctahedronGeometry(i % 2 ? 0.05 : 0.075, 0).translate(Math.sin(i * 1.257) * 0.95, Math.sin(i * 2.4) * 0.35, Math.cos(i * 1.257) * 0.95)));
   private readonly ringGeo = new THREE.RingGeometry(0.85, 1.2, 32).rotateX(-Math.PI / 2);
 
   constructor() {
@@ -216,33 +228,6 @@ export class Pickups {
       return turn;
     };
 
-    // Gear: a leather pouch with a beam of light in its rarity's colour.
-    const pouchMat = new THREE.MeshStandardMaterial({ color: 0x9a6438, roughness: 0.7, flatShading: true });
-    const item = (color: number) => () => {
-      const g = new THREE.Group();
-      const pouch = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), pouchMat);
-      pouch.scale.y = 0.85;
-      const tie = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.05, 5, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.8 }));
-      tie.position.y = 0.26;
-      const beam = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.12, 0.3, 4, 10, 1, true).translate(0, 1.4, 0),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
-      );
-      g.add(pouch, tie, beam);
-      return g;
-    };
-    // Potions: a round bottle with a cork.
-    const glass = (color: number) => () => {
-      const g = new THREE.Group();
-      const bottle = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.5, roughness: 0.15, transparent: true, opacity: 0.85 }));
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.22, 8), new THREE.MeshStandardMaterial({ color: 0xdff4ff, roughness: 0.1, transparent: true, opacity: 0.7 }));
-      neck.position.y = 0.32;
-      const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.1, 8), new THREE.MeshStandardMaterial({ color: 0x9a6438 }));
-      cork.position.y = 0.46;
-      g.add(bottle, neck, cork);
-      return g;
-    };
-
     this.icons = {
       multishot,
       rapid,
@@ -252,11 +237,12 @@ export class Pickups {
       swift,
       gold,
       book,
-      item_common: item(LOOT_COLORS.item_common),
-      item_rare: item(LOOT_COLORS.item_rare),
-      item_epic: item(LOOT_COLORS.item_epic),
-      potion_health: glass(LOOT_COLORS.potion_health),
-      potion_mana: glass(LOOT_COLORS.potion_mana),
+      // (Gear has a model for every piece: gearModels.ts.)
+      item_common: () => new THREE.Group(),
+      item_rare: () => new THREE.Group(),
+      item_epic: () => new THREE.Group(),
+      potion_health: () => potionModel('health'),
+      potion_mana: () => potionModel('mana'),
       ...(Object.fromEntries(SPELL_KEYS.map((k) => [`scroll_${k}`, scroll(LOOT_COLORS[`scroll_${k}`])])) as Record<`scroll_${SpellKey}`, () => THREE.Group>),
     };
   }
@@ -272,18 +258,19 @@ export class Pickups {
   }
 
   /** Puts a pickup on the floor; loot (gold, books) never expires. Returns its id. */
-  spawn(type: PickupKind, x: number, z: number, id = this.nextId++, amount = 0, payload?: BagEntry): number {
+  spawn(type: PickupKind, x: number, z: number, id = this.nextId++, amount = 0, payload?: BagEntry, look: GearLook | null = payload?.kind === 'item' ? lookOf(payload) : null): number {
     const color = colorOf(type);
+    const rarity = rarityOf(type);
     const group = new THREE.Group();
     group.position.set(x, 0, z);
     let model = this.made.get(type);
     if (!model) {
       model = this.icons[type]();
-      model.scale.setScalar(type === 'gold' ? 0.48 : 1.35); // readable from the default camera distance (coins: small)
+      model.scale.setScalar(type === 'gold' ? 0.48 : type.startsWith('potion_') ? 1 : 1.35); // readable from the default camera distance (coins: small)
       model.traverse((o) => (o.castShadow = true));
       this.made.set(type, model);
     }
-    const icon = model.clone();
+    const icon = rarity && look ? gearModel(look, rarity) : model.clone();
     const glow = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: glowTexture(), color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 }),
     );
@@ -295,8 +282,30 @@ export class Pickups {
     );
     ring.position.y = 0.03;
     group.add(icon, glow, ring);
+    const own: Pickup['own'] = [glow, ring];
+    if (rarity) {
+      // (Its own colours show: the light stands behind it and over it.)
+      glow.material.opacity = 0.32;
+      glow.scale.setScalar(2.4);
+      const [height, strength] = BEAM[rarity];
+      const beam = new THREE.Mesh(this.beamGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: strength, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, vertexColors: true }));
+      beam.scale.set(rarity === 'epic' ? 1.3 : 1, height, rarity === 'epic' ? 1.3 : 1);
+      beam.position.y = 1.75; // (over the piece, so it doesn't wash out its colours)
+      group.add(beam);
+      own.push(beam);
+      if (rarity === 'epic') {
+        // Sparks going round it.
+        const spark = new THREE.MeshBasicMaterial({ color: 0xf0d8ff });
+        const sparks = new THREE.Mesh(this.sparkGeo, spark);
+        sparks.name = 'sparks';
+        sparks.position.y = FLOAT_HEIGHT;
+        group.add(sparks);
+        own.push(sparks);
+      }
+    }
     const spell = scrollSpell(type);
-    const name = spell && label(`${SPELLBOOK[spell].icon} ${SPELLBOOK[spell].name}`, color);
+    const text = spell ? `${SPELLBOOK[spell].icon} ${SPELLBOOK[spell].name}` : payload?.kind === 'item' ? payload.name : look ? gearName(look) : '';
+    const name = text ? label(text, color) : null;
     if (name) group.add(name);
     group.scale.setScalar(0.01);
     this.group.add(group);
@@ -305,12 +314,13 @@ export class Pickups {
       glow.position.y = COIN_HEIGHT;
       ring.scale.setScalar(0.3);
     }
-    this.items.push({ id, type, amount, payload, group, icon, own: [glow, ring, ...(name ? [name] : [])], life: isLoot(type) ? Infinity : LIFETIME, age: 0 });
+    if (name) own.push(name);
+    this.items.push({ id, type, amount, payload, look: look ?? undefined, group, icon, own, life: isLoot(type) ? Infinity : LIFETIME, age: 0 });
     return id;
   }
 
   snapshot(): PickupTuple[] {
-    return this.items.map((p) => [p.id, PICKUP_CODES.indexOf(p.type), q(p.group.position.x), q(p.group.position.z), p.group.visible ? 1 : 0]);
+    return this.items.map((p) => [p.id, PICKUP_CODES.indexOf(p.type), q(p.group.position.x), q(p.group.position.z), p.group.visible ? 1 : 0, ...(p.look ? [gearCode(p.look)] : [])] as PickupTuple);
   }
 
   /** Shows exactly these pickups (familiar's view): creates new ones, removes gone ones, animates. */
@@ -321,16 +331,38 @@ export class Pickups {
       this.remove(this.items[i]);
       this.items.splice(i, 1);
     }
-    for (const [id, code, x, z, visible] of list) {
-      if (!this.items.some((p) => p.id === id)) this.spawn(PICKUP_CODES[code] ?? 'multishot', x, z, id);
+    for (const [id, code, x, z, visible, look] of list) {
+      if (!this.items.some((p) => p.id === id)) this.spawn(PICKUP_CODES[code] ?? 'multishot', x, z, id, 0, undefined, look ? gearFromCode(look) : null);
       const p = this.items.find((it) => it.id === id)!;
       p.group.position.x = x;
       p.group.position.z = z;
       p.age += dt;
       p.group.scale.setScalar(Math.min(1, p.age / 0.25));
-      p.icon.position.y = (p.type === 'gold' ? COIN_HEIGHT : FLOAT_HEIGHT) + Math.sin(time * 2.4 + x) * 0.15;
-      p.icon.rotation.y = time * 2;
+      this.float(p, time);
       p.group.visible = visible === 1;
+    }
+  }
+
+  /** Bobs and turns; gear first hops out of whatever dropped it, tumbling, and lands with a ring of light. */
+  private float(p: Pickup, time: number): void {
+    const rest = (p.type === 'gold' ? COIN_HEIGHT : FLOAT_HEIGHT) + Math.sin(time * 2.4 + p.group.position.x) * 0.15;
+    p.icon.position.y = rest;
+    p.icon.rotation.y = time * (p.look ? 1.3 : 2);
+    if (!p.look) return;
+    const t = Math.min(1, p.age / HOP.seconds);
+    p.icon.position.y = rest * Math.min(1, t * 2) + Math.sin(t * Math.PI) * HOP.height;
+    p.icon.rotation.x = (1 - t) * Math.PI * 2;
+    const [glow, ring, beam] = p.own;
+    // The light comes on as it lands: the ring runs out from it, the beam shoots up.
+    const since = Math.max(0, p.age - HOP.seconds);
+    const flare = t < 1 ? 0 : Math.max(0, 1 - since / 0.5);
+    ring.scale.setScalar(t < 1 ? 0.01 : 1 + flare * (1 - flare) * 4);
+    glow.visible = t >= 1;
+    beam.visible = t >= 1;
+    beam.scale.y = BEAM[rarityOf(p.type)!][0] * Math.min(1, since / 0.25);
+    for (const o of p.own) {
+      if (o.name === 'sparks') o.rotation.set(0.25, time * 2.2, 0);
+      if (o.name === 'name') o.visible = t >= 1;
     }
   }
 
@@ -376,7 +408,7 @@ export class Pickups {
           gp.z += ((best.z - gp.z) / bestD) * step;
         }
       }
-      const by = p.age > 0.25 && canTake(p.type) ? collectors.findIndex((c) => Math.hypot(gp.x - c.x, gp.z - c.z) < PICKUP_RADIUS) : -1;
+      const by = p.age > (p.look ? HOP.seconds : 0.25) && canTake(p.type) ? collectors.findIndex((c) => Math.hypot(gp.x - c.x, gp.z - c.z) < PICKUP_RADIUS) : -1;
       if (by >= 0) {
         collected.push({ type: p.type, by, amount: p.amount, payload: p.payload, x: gp.x, z: gp.z });
         this.remove(p);
@@ -390,35 +422,46 @@ export class Pickups {
       }
       // Pop in, bob and spin; blink faster and faster before vanishing.
       p.group.scale.setScalar(Math.min(1, p.age / 0.25) * (1 + Math.max(0, 0.3 - p.age) * 0.8));
-      p.icon.position.y = (p.type === 'gold' ? COIN_HEIGHT : FLOAT_HEIGHT) + Math.sin(time * 2.4 + gp.x) * 0.15;
-      p.icon.rotation.y = time * 2;
+      this.float(p, time);
       p.group.visible = p.life > BLINK_AT || Math.sin(p.life * (22 - p.life * 4)) > -0.3;
     }
     return collected;
   }
 }
 
+function beamGeometry(): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(0.2, 0.38, 1, 12, 4, true).translate(0, 0.5, 0);
+  const p = g.getAttribute('position');
+  const c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) c.fill((1 - p.getY(i)) ** 1.4, i * 3, i * 3 + 3);
+  return g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+}
+
 /** A name floating over a pickup (null without a DOM, in tests). */
 function label(text: string, color: number): THREE.Sprite | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
-  canvas.width = 384;
+  canvas.width = 640;
   canvas.height = 64;
   const ctx = canvas.getContext('2d')!;
   ctx.font = '800 38px system-ui, sans-serif';
+  // (A long name is written smaller.)
+  const wide = ctx.measureText(text).width;
+  if (wide > 610) ctx.font = `800 ${Math.floor((38 * 610) / wide)}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 9;
   ctx.lineJoin = 'round';
   ctx.strokeStyle = 'rgba(12, 8, 16, 0.92)';
-  ctx.strokeText(text, 192, 34);
+  ctx.strokeText(text, 320, 34);
   ctx.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
-  ctx.fillText(text, 192, 34);
+  ctx.fillText(text, 320, 34);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
-  s.scale.set(3.6, 0.6, 1);
+  s.scale.set(6, 0.6, 1);
   s.position.y = 2.5;
+  s.name = 'name';
   s.renderOrder = 9;
   return s;
 }

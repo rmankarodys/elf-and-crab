@@ -25,8 +25,8 @@ export type SlimeTuple = [number, number, number, number, number, number, number
 export type ArrowTuple = [number, number, number, number, number];
 /** [poolIndex, x, z, projectile kind] */
 export type GlobTuple = [number, number, number, number];
-/** [id, power, x, z, visible(0/1)] */
-export type PickupTuple = [number, number, number, number, number];
+/** [id, power, x, z, visible(0/1), which gear (gearCode, gearModels.ts)] */
+export type PickupTuple = [number, number, number, number, number, number?];
 
 export interface HeroState {
   /** Which hero (index into HERO_CLASSES). */

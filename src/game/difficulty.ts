@@ -1,3 +1,5 @@
+import { profileKey } from './profiles';
+
 /**
  * Difficulty levels: how tough enemies are, how hard they hit the elf, and how score counts.
  * Chosen on the title screen and remembered in the browser; applied when enemies are created
@@ -12,16 +14,20 @@ export const DIFFICULTIES: Record<Difficulty, { label: string; icon: string; ene
 };
 export const DIFFICULTY_LIST: Difficulty[] = ['easy', 'normal', 'hard'];
 
-const KEY = 'elf-and-crab:difficulty';
 let current: Difficulty = load();
 
 function load(): Difficulty {
   try {
-    const v = localStorage.getItem(KEY);
+    const v = localStorage.getItem(profileKey('difficulty'));
     return v === 'easy' || v === 'hard' ? v : 'normal';
   } catch {
     return 'normal';
   }
+}
+
+/** Another profile plays: its own choice. */
+export function reloadDifficulty(): void {
+  current = load();
 }
 
 export function difficulty(): Difficulty {
@@ -31,7 +37,7 @@ export function difficulty(): Difficulty {
 export function setDifficulty(d: Difficulty): void {
   current = d;
   try {
-    localStorage.setItem(KEY, d);
+    localStorage.setItem(profileKey('difficulty'), d);
   } catch {
     // not remembered, still applies to this session
   }

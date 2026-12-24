@@ -1,4 +1,5 @@
 import type { Difficulty } from './difficulty';
+import { profileKey } from './profiles';
 
 /**
  * What the player has achieved, kept in the browser: the furthest room reached (runs can
@@ -11,7 +12,6 @@ export interface Progress {
   wins: Difficulty[];
 }
 
-const KEY = 'elf-and-crab:progress';
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 function store(): Store | null {
@@ -24,7 +24,7 @@ function store(): Store | null {
 
 export function loadProgress(s: Store | null = store()): Progress {
   try {
-    const v = JSON.parse(s?.getItem(KEY) ?? 'null') as Partial<Progress> | null;
+    const v = JSON.parse(s?.getItem(profileKey('progress')) ?? 'null') as Partial<Progress> | null;
     const furthest = Number.isInteger(v?.furthest) ? Math.max(0, v!.furthest!) : 0;
     const wins = Array.isArray(v?.wins) ? v!.wins!.filter((d): d is Difficulty => d === 'easy' || d === 'normal' || d === 'hard') : [];
     return { furthest, wins };
@@ -35,7 +35,7 @@ export function loadProgress(s: Store | null = store()): Progress {
 
 function save(p: Progress, s: Store | null): void {
   try {
-    s?.setItem(KEY, JSON.stringify(p));
+    s?.setItem(profileKey('progress'), JSON.stringify(p));
   } catch {
     // not saved: progress just won't carry over
   }

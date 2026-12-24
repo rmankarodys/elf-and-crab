@@ -1,3 +1,4 @@
+import { patchGeometry } from '../world/hills';
 import * as THREE from 'three';
 import { glowTexture } from '../util/glow';
 
@@ -54,7 +55,7 @@ function starShape(): THREE.BufferGeometry {
 export class SpringPools {
   readonly group = new THREE.Group();
   private readonly pools = new Map<number, PoolVisual>();
-  private readonly discGeo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
+  private readonly discGeo = patchGeometry(1, 40);
   private readonly rimGeo = new THREE.RingGeometry(0.93, 1.05, 48).rotateX(-Math.PI / 2);
   private readonly starGeo = starShape();
   private readonly steamMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xe8fbff, transparent: true, opacity: 0.35, depthWrite: false });

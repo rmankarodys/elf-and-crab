@@ -1,3 +1,5 @@
+import { hillAt, standAt } from '../world/hills';
+import { menuIcon } from '../ui/menuIcons';
 import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
 import { DragonVisual } from '../game/dragonVisual';
@@ -151,7 +153,7 @@ export class FamiliarGame {
     this.minimap = new Minimap(root);
     this.bagPanel = new InventoryPanel(root, 'familiar');
     this.bagPanel.onAction = (req) => this.session.send({ type: 'inv', req });
-    root.insertAdjacentHTML('beforeend', '<button type="button" class="bag-btn" data-f-bag hidden title="Bag">🎒</button>');
+    root.insertAdjacentHTML('beforeend', '<button type="button" class="bag-btn" data-f-bag hidden title="Bag">' + menuIcon('bag') + '</button>');
     const bagBtn = root.querySelector<HTMLElement>('[data-f-bag]')!;
     bagBtn.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -921,6 +923,7 @@ export class FamiliarGame {
     const d = FOLLOW_DISTANCE * (this.camera.aspect < 1 ? 1.35 : 1);
     this.camera.position.set(this.camFocus.x, Math.sin(FOLLOW_PITCH) * d, this.camFocus.z + Math.cos(FOLLOW_PITCH) * d);
     this.camera.lookAt(this.camFocus.x, 0.5, this.camFocus.z - 1);
+    standAt(this.camFocus.x, this.camFocus.z);
   }
 
   /** Arrows at the screen edge toward the elf and the boss when they're off screen. */
@@ -931,7 +934,9 @@ export class FamiliarGame {
         p.el.hidden = true;
         continue;
       }
-      v.copy(p.at).project(this.camera);
+      v.copy(p.at);
+      v.y += hillAt(v.x, v.z);
+      v.project(this.camera);
       const behind = v.z > 1;
       const onScreen = !behind && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.92;
       p.el.hidden = onScreen;

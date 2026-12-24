@@ -14,7 +14,7 @@ export class Aura {
 
   constructor(parent: THREE.Object3D) {
     const glow = { map: glowTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false };
-    this.disc = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial(glow));
+    this.disc = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2, 4, 4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial(glow));
     this.disc.position.y = 0.06;
     this.group.add(this.disc);
     for (let i = 0; i < SPARKS; i++) {

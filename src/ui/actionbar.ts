@@ -1,4 +1,6 @@
 import { DEFAULT_KEYS, SLOT_COUNT, bindKey, keyLabel, loadKeys, saveKeys, type Resources } from '../game/abilities';
+import { LETTER_COLOR, SPELLBOOK, type Letter, type SpellKey } from '../game/spells';
+import { menuIcon, type MenuIcon } from './menuIcons';
 
 /** What a slot shows: a skill. */
 export interface SlotDef {
@@ -15,10 +17,20 @@ export interface SlotDef {
   passive?: boolean;
 }
 
+/** An active spell as the bar shows it. */
+export interface SpellTile {
+  key: SpellKey;
+  level: number;
+  /** Not enough mana for it. */
+  poor: boolean;
+  /** An enchantment that's on. */
+  on: boolean;
+}
+
 /**
- * The hero's skills on screen: the action bar along the bottom (tap a slot on touch screens) with the
- * skills, spells and bag buttons, the stamina pips over it, and the key-binding panel opened from the
- * title / pause screen.
+ * The hero's skills and active spells on screen: the action bar along the bottom (tap a slot on touch
+ * screens), the skills, magic and bag buttons over the brain, the stamina pips, and the key-binding
+ * panel opened from the title / pause screen.
  */
 export class ActionBar {
   /** Current key for each slot (KeyboardEvent.code). */
@@ -28,13 +40,18 @@ export class ActionBar {
   onUse?: (slot: number) => void;
   /** The + over a skill that can take a point (or Shift and its key). */
   onLearn?: (slot: number) => void;
-  /** The bag, spells and skills buttons at the end of the bar. */
+  /** A tap on an active spell. */
+  onSpell?: (k: SpellKey) => void;
+  /** The bag, spells and skills buttons over the brain. */
   onBag?: () => void;
   onTree?: () => void;
   onSpells?: () => void;
   /** The interact prompt is held (pressed with a finger or the mouse) or let go. */
   onPromptHold?: (down: boolean) => void;
   private readonly bar: HTMLElement;
+  /** The skills, magic and bag buttons, over the brain. */
+  private readonly menu: HTMLElement;
+  private spellKey = '';
   private readonly slots: HTMLElement[];
   private readonly pips: HTMLElement;
   private readonly panel: HTMLElement;
@@ -53,13 +70,13 @@ export class ActionBar {
     this.pips = root.querySelector('.stamina')!;
 
     const slotHtml = this.defs.map((_, i) => `<button type="button" class="slot" data-slot="${i}"></button>`).join('');
-    const treeHtml = '<button type="button" class="slot tree-slot" data-tree-open title="Skills (T)"><span class="slot-key">T</span><span class="slot-icon">⭐</span><span class="tree-badge" hidden></span></button>';
-    const spellsHtml = '<button type="button" class="slot spells-slot" data-spells-open title="Spells (R)"><span class="slot-key">R</span><span class="slot-icon">🪄</span><span class="tree-badge" hidden></span></button>';
-    const bagHtml = '<button type="button" class="slot bag-slot" data-bag-open title="Bag (I)"><span class="slot-key">I</span><span class="slot-icon">🎒</span></button>';
-    root.insertAdjacentHTML('beforeend', `<div class="action-bar${touch ? ' touch-bar' : ''}" hidden>${slotHtml}${treeHtml}${spellsHtml}${bagHtml}</div>`);
+    root.insertAdjacentHTML('beforeend', `<div class="action-bar${touch ? ' touch-bar' : ''}" hidden>${slotHtml}<div class="spell-tiles"></div></div>`);
+    const button = (name: MenuIcon, title: string, key: string, attr: string) => `<button type="button" class="menu-btn ${name}" ${attr} title="${title} (${key})">${menuIcon(name)}<span class="menu-key">${key}</span><span class="tree-badge" hidden></span></button>`;
+    root.insertAdjacentHTML('beforeend', `<div class="menu-bar${touch ? ' touch-menu' : ''}" hidden>${button('skills', 'Skills', 'T', 'data-tree-open')}${button('magic', 'Magic', 'R', 'data-spells-open')}${button('bag', 'Bag', 'I', 'data-bag-open')}</div>`);
+    this.menu = root.querySelector('.menu-bar')!;
     this.bar = root.querySelector('.action-bar')!;
     this.slots = [...this.bar.querySelectorAll<HTMLElement>('.slot[data-slot]')];
-    this.treeBadge = this.bar.querySelector('.tree-slot .tree-badge')!;
+    this.treeBadge = this.menu.querySelector('.skills .tree-badge')!;
     // The interact prompt (quests): "Hold F — …", over the bar; also held by touch / mouse.
     root.insertAdjacentHTML('beforeend', '<button type="button" class="interact-prompt" hidden><kbd>F</kbd><span></span><i></i></button>');
     this.prompt = root.querySelector('.interact-prompt')!;
@@ -71,23 +88,22 @@ export class ActionBar {
     this.prompt.addEventListener('pointerdown', hold(true));
     for (const type of ['pointerup', 'pointerleave', 'pointercancel']) this.prompt.addEventListener(type, hold(false));
     this.defs.forEach((_, i) => this.renderSlot(i));
+    this.menu.addEventListener('pointerdown', (e) => {
+      const b = (e.target as HTMLElement).closest('button');
+      if (!b) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (b.matches('[data-bag-open]')) this.onBag?.();
+      else if (b.matches('[data-spells-open]')) this.onSpells?.();
+      else this.onTree?.();
+    });
     this.bar.addEventListener('pointerdown', (e) => {
-      if ((e.target as HTMLElement).closest('[data-bag-open]')) {
+      const spell = (e.target as HTMLElement).closest<HTMLElement>('[data-spell]');
+      if (spell) {
         e.preventDefault();
         e.stopPropagation();
-        this.onBag?.();
-        return;
-      }
-      if ((e.target as HTMLElement).closest('[data-spells-open]')) {
-        e.preventDefault();
-        e.stopPropagation();
-        this.onSpells?.();
-        return;
-      }
-      if ((e.target as HTMLElement).closest('[data-tree-open]')) {
-        e.preventDefault();
-        e.stopPropagation();
-        this.onTree?.();
+        if (spell.dataset.spell) this.onSpell?.(spell.dataset.spell as SpellKey);
+        else this.onSpells?.();
         return;
       }
       const slot = (e.target as HTMLElement).closest<HTMLElement>('[data-slot]');
@@ -127,7 +143,7 @@ export class ActionBar {
   }
 
   setVisible(v: boolean): void {
-    this.bar.hidden = this.pips.hidden = !v;
+    this.bar.hidden = this.menu.hidden = this.pips.hidden = !v;
   }
 
   openPanel(): void {
@@ -189,19 +205,36 @@ export class ActionBar {
     (this.prompt.querySelector('i') as HTMLElement).style.width = `${Math.round(progress * 100)}%`;
   }
 
+  /** The active spells, after the skills; `free`: places for more. `letters`: what's typed (the spells it can't become dim). */
+  setSpells(spells: readonly SpellTile[], free: number, letters: string): void {
+    const key = `${spells.map((s) => `${s.key}${s.level}${s.poor ? 'p' : ''}${s.on ? 'o' : ''}`).join()}:${free}:${letters}`;
+    if (key === this.spellKey) return;
+    this.spellKey = key;
+    const el = this.bar.querySelector<HTMLElement>('.spell-tiles')!;
+    el.classList.toggle('many', spells.length > 6); // (trying things out)
+    el.innerHTML = spells
+      .map(({ key: k, level, poor, on }) => {
+        const d = SPELLBOOK[k];
+        const state = `${poor ? ' poor' : ''}${on ? ' on' : ''}${!letters ? '' : d.letters === letters ? ' typed' : d.letters.startsWith(letters) ? '' : ' off'}`;
+        const color = `#${LETTER_COLOR[d.letters[0] as Letter].toString(16).padStart(6, '0')}`;
+        return `<button type="button" class="spell-tile${state}" data-spell="${k}" style="--c:${color}" title="${d.name} — ${d.describe(level)}"><span class="st-icon">${d.icon}</span><span class="st-letters">${d.letters}</span></button>`;
+      })
+      .join('') + '<button type="button" class="spell-tile free" data-spell="" title="Room for a spell"></button>'.repeat(free);
+  }
+
   /** The skills button's badge: points waiting to be spent (0 hides it). */
   setTreePoints(n: number): void {
     this.treeBadge.hidden = n <= 0;
     this.treeBadge.textContent = String(n);
-    this.bar.querySelector('.tree-slot')!.classList.toggle('has-points', n > 0);
+    this.menu.querySelector('.skills')!.classList.toggle('has-points', n > 0);
   }
 
   /** The spells button's badge: books waiting to be read (0 hides it). */
   setBooks(n: number): void {
-    const b = this.bar.querySelector<HTMLElement>('.spells-slot .tree-badge')!;
+    const b = this.menu.querySelector<HTMLElement>('.magic .tree-badge')!;
     b.hidden = n <= 0;
     b.textContent = `📖${n > 1 ? n : ''}`;
-    this.bar.querySelector('.spells-slot')!.classList.toggle('has-points', n > 0);
+    this.menu.querySelector('.magic')!.classList.toggle('has-points', n > 0);
   }
 
   /** Puts a skill (or nothing) in slot `i`. */

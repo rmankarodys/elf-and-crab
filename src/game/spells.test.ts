@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Burns, HERO_MAGIC, MAX_LETTERS, MAX_SPELL_LEVEL, SPELLBOOK, SPELL_KEYS, SPELL_VALUES, Spellbook, manaCost, liftHeight, topLevel, wallRocks, wetFactor } from './spells';
+import { Burns, HERO_MAGIC, MAX_LETTERS, MAX_SPELL_LEVEL, SPELLBOOK, SPELL_KEYS, SPELL_VALUES, Spellbook, manaCost, liftHeight, topLevel, wallRocks, wetFactor, raisePrice, rollSpell } from './spells';
 import { HERO_CLASSES } from './heroes';
 import { mulberry32 } from '../util/rng';
 
@@ -124,6 +124,23 @@ describe('spells', () => {
     expect(k.offer(rng)).toEqual(['fireEnchant']);
     k.learn('fireEnchant');
     expect(k.offer(rng)).toEqual([]);
+  });
+});
+
+describe('how rare a spell is', () => {
+  it('the more letters, the seldomer it turns up', () => {
+    const rng = mulberry32(9);
+    const n = { fireEnchant: 0, fireball: 0, meteor: 0 };
+    for (let i = 0; i < 7000; i++) n[rollSpell(rng, ['fireEnchant', 'fireball', 'meteor']) as keyof typeof n]++;
+    expect(n.fireEnchant / 4000).toBeCloseTo(1, 1);
+    expect(n.fireball / 2000).toBeCloseTo(1, 1);
+    expect(n.meteor / 1000).toBeCloseTo(1, 0);
+  });
+
+  it('raising costs more with every level and letter', () => {
+    expect([1, 2, 3, 4].map((l) => raisePrice('fireEnchant', l))).toEqual([100, 150, 200, 250]);
+    expect(raisePrice('fireball', 1)).toBe(120);
+    expect(raisePrice('meteor', 4)).toBe(400);
   });
 });
 

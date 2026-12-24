@@ -1,3 +1,4 @@
+import { landAt } from '../world/hills';
 import * as THREE from 'three';
 import { clampToArena, insideArena, pushOutOfCircles, type Circle } from '../game/combat';
 import type { Elf, ElfMotion } from './elf';
@@ -346,6 +347,7 @@ export class Player {
     // (outside the arena and below the wall top). Ease back out afterwards.
     const { wallHeight } = this.arena;
     let allowed = this.distance;
+    const ground = landAt(this.position.x, this.position.z);
     const steps = 20;
     for (let i = 1; i <= steps; i++) {
       const d = (this.distance * i) / steps;
@@ -353,7 +355,8 @@ export class Player {
       const y = this.target.y + dy * d;
       const z = this.target.z + dz * d;
       const outside = !insideArena(x, z, 0.5);
-      if (outside && y < wallHeight + 0.5) {
+      // (Nor a hill between it and the hero.)
+      if ((outside && y < wallHeight + 0.5) || y < landAt(x, z) - ground + 0.9) {
         allowed = Math.max(2.5, (this.distance * (i - 1)) / steps);
         break;
       }

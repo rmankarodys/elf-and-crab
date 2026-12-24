@@ -63,7 +63,7 @@ play and the final level have no seal. In the practice room, the 🔮 button sta
 
 ## Heroes
 
-Pick your hero on the title screen (remembered). Each fights differently; skills sit in slots 1–4
+Give your name (up to 6 players, each with their own hero, difficulty, levels and best score), then pick your hero at the campfire (remembered). Each fights differently; skills sit in slots 1–4
 (stamina), spells are cast with letters (mana). Each hero has its own animated model, delivered to the
 spec below with idle, walk, run, an attack per weapon type, skill, hit, death, victory and jump clips (older
 built-in-code versions, `scripts/models/build-heroes.mjs`, are the fallback).
@@ -111,7 +111,8 @@ Death / Victory): see [`docs/hero-model-spec.md`](docs/hero-model-spec.md).
 A hero has **stamina** (4 charges, 5 for humans; one back every 4 s) for skills and **mana** (a 100-point pool, refilling 1
 per second; gear can add to both) for spells. Health is the body in the bottom left corner, mana the brain in the bottom right. Skills sit on keys
 **1–4** (rebind them under **⚙️ Keys** on the title / pause screen; saved in your browser), or tap them. **Space** always
-uses slot 1. Then the ⭐ skills (**T**), the 🪄 spells (**R**) and the 🎒 bag (**I**).
+uses slot 1. Next to them are the active spells with their letters: a tap types a spell, a second tap casts it.
+The skills (**T**), magic (**R**) and bag (**I**) buttons are over the brain.
 
 ### Levels and skills
 
@@ -210,14 +211,15 @@ once differs too: Mage 5 (starts with Fireball), Beast Master 3, Archer 2, Knigh
 ### The god of magic
 
 When a guardian falls, a statue of the **god of magic** rises on the other side of the exit door (a violet dot on the map).
-Walk up and press **F** for the **spell wheel**: click a spell to light it up (make it active) or put it out; scrolls for sale
-show their price on their spell, and a book lets you pick one of three. **R** shows the same wheel anywhere, to look at.
+Walk up and press **F** for the **spell wheel**: click a spell to light it up (make it active) or put it out; any spell
+you know can be raised a level for gold (50 × the new level, a fifth more for each letter after the first); scrolls of two
+new spells show their price on the wheel, and a book lets you pick one of three. **R** shows the same wheel anywhere, to look at.
 
 ### Gear, the bag and the merchant
 
-Monsters, guardians and chests also drop **gear** — common (white), rare (blue) or epic (purple), with more and
+Monsters, guardians and chests also drop **gear**, lying there as a 3D model of its own (`src/game/gearModels.ts`) — common (white), rare (blue) or epic (purple), with more and
 bigger bonuses the rarer it is and the later the level — and **potions**. Everything goes into the party's
-**16-slot bag** (**I**, or the 🎒 button; on the tablet too). Tap an item to see it (compared with what's
+**16-slot bag** (**I**, or its button over the brain; on the tablet too). Tap an item to see it (compared with what's
 worn), then equip it, drink it or drop it — or drag it: onto a slot on the paper doll to wear it, back into the
 bag, onto the merchant to sell, onto the bin to drop. **Q** / **E** drink a health / mana potion.
 

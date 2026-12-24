@@ -1,3 +1,4 @@
+import { patchGeometry } from '../world/hills';
 import * as THREE from 'three';
 
 /** [x, z, radius, progress 0→1] — where an attack is about to land. */
@@ -11,7 +12,7 @@ export class TelegraphRings {
   readonly group = new THREE.Group();
   private readonly rings: { root: THREE.Group; rim: THREE.Mesh; fill: THREE.Mesh }[] = [];
   private readonly rimGeo = new THREE.RingGeometry(0.94, 1, 64).rotateX(-Math.PI / 2);
-  private readonly fillGeo = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2);
+  private readonly fillGeo = patchGeometry(1);
 
   sync(list: readonly TelegraphTuple[], time: number): void {
     while (this.rings.length < list.length) {

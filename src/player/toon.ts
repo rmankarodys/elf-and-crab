@@ -1,3 +1,4 @@
+import { HILL_UNIFORMS } from '../world/hills';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -28,19 +29,25 @@ const OUTLINE_COLOR = new THREE.Color(0x1d1410);
 
 function outlineMaterial(width = OUTLINE_WIDTH, max = OUTLINE_MAX): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { uWidth: { value: width }, uMax: { value: max }, uColor: { value: OUTLINE_COLOR } },
+    uniforms: { ...HILL_UNIFORMS, uWidth: { value: width }, uMax: { value: max }, uColor: { value: OUTLINE_COLOR } },
     vertexShader: /* glsl */ `
+      #include <common>
       uniform float uWidth;
       uniform float uMax;
+      varying float vFar;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        mv.xyz += (viewMatrix * vec4(0.0, hillAt((modelMatrix * vec4(position, 1.0)).xz), 0.0, 0.0)).xyz;
         vec3 n = normalize(normalMatrix * normal);
         mv.xyz += n * min(uWidth * max(-mv.z, 0.5), uMax);
+        vFar = -mv.z;
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
-      void main() { gl_FragColor = vec4(uColor, 1.0); }`,
+      varying float vFar;
+      // (Far off, the fog has the creature: its outline mustn't be left hanging there.)
+      void main() { if (vFar > 48.0) discard; gl_FragColor = vec4(uColor, 1.0); }`,
     side: THREE.BackSide,
   });
 }

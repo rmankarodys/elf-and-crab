@@ -85,8 +85,8 @@ export interface Potion {
 export type BagEntry = Item | Potion;
 
 export const POTIONS: Record<PotionKind, { name: string; icon: string; amount: number; value: number; color: number }> = {
-  health: { name: 'Health Potion', icon: '🧪', amount: 40, value: 18, color: 0xff4d5e },
-  mana: { name: 'Mana Potion', icon: '🔮', amount: 50, value: 18, color: 0x5ea8ff },
+  health: { name: 'Health Potion', icon: '❤️', amount: 40, value: 18, color: 0xff2436 },
+  mana: { name: 'Mana Potion', icon: '💙', amount: 50, value: 18, color: 0x3a78ff },
 };
 
 export const SLOT_INFO: Record<ItemSlot | 'ring2', { label: string; icon: string; nouns: string[]; stats: StatKey[]; familiar: boolean }> = {

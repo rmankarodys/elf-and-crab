@@ -3,7 +3,7 @@
  * shared by both, and the gold purse. Plus the merchant's stock between levels. Pure rules, unit
  * tested; the hero's game owns the one true inventory and the familiar's tablet sends requests.
  */
-import type { SpellKey } from './spells';
+import { rollSpell, type SpellKey } from './spells';
 import { FAM_SLOTS, HERO_SLOTS, ITEM_SLOTS, RARITIES, fits, itemScore, makeItem, makePotion, rollRarity, sellPrice, totalStats, type BagEntry, type GearSlot, type Item, type Stats } from './items';
 
 export const BAG_SIZE = 16;
@@ -180,11 +180,11 @@ export function makeStock(level: number, rng: () => number): StockEntry[] {
   return stock;
 }
 
-/** What the god of magic gives for an offering after level `level`, to a hero with `spells` left to learn: two scrolls and a book. */
-export function makeGifts(level: number, rng: () => number, spells: readonly SpellKey[]): StockEntry[] {
+/** What the god of magic gives for an offering after level `level`, to a hero with `spells` it doesn't know yet: scrolls of two of them, and a book while there's anything to learn (`book`). (Spells it knows are raised there for gold: raisePrice.) */
+export function makeGifts(level: number, rng: () => number, spells: readonly SpellKey[], book = spells.length > 0): StockEntry[] {
   const stock: StockEntry[] = [];
   const from = [...spells];
-  for (let i = 0; i < 2 && from.length; i++) stock.push({ what: { kind: 'scroll', spell: from.splice(Math.floor(rng() * from.length), 1)[0] }, price: 60 + level * 20, sold: false });
-  if (spells.length) stock.push({ what: { kind: 'book' }, price: 90 + level * 30, sold: false });
+  for (let i = 0; i < 2 && from.length; i++) stock.push({ what: { kind: 'scroll', spell: from.splice(from.indexOf(rollSpell(rng, from)), 1)[0] }, price: 60 + level * 20, sold: false });
+  if (book) stock.push({ what: { kind: 'book' }, price: 90 + level * 30, sold: false });
   return stock;
 }

@@ -1,3 +1,4 @@
+import { patchGeometry } from '../world/hills';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPELL_VALUES } from './spells';
@@ -59,7 +60,7 @@ export class SpellFx {
   private readonly slabDark = new THREE.MeshStandardMaterial({ color: 0x6f6252, roughness: 0.95, flatShading: true });
   private readonly falls: Fall[] = [];
   private readonly bolts: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; t: number; life: number }[] = [];
-  private readonly disc = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2);
+  private readonly disc = patchGeometry(1);
   private readonly ring = new THREE.RingGeometry(0.94, 1.02, 64).rotateX(-Math.PI / 2);
   private readonly rockGeo: THREE.BufferGeometry;
   private readonly rockMat = new THREE.MeshStandardMaterial({ color: 0x5a4034, emissive: 0x8a2200, emissiveIntensity: 0.6, roughness: 0.9, flatShading: true });
@@ -788,7 +789,7 @@ export class SpellFx {
     if (!big) return;
     const light = this.glow(0xffe97a, 1);
     light.map = glowTexture();
-    add(new THREE.PlaneGeometry(12, 12).rotateX(-Math.PI / 2).translate(x, 0.08, z), light, 0.4);
+    add(new THREE.PlaneGeometry(12, 12, 8, 8).rotateX(-Math.PI / 2).translate(x, 0.08, z), light, 0.4);
   }
 
   clear(): void {

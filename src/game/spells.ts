@@ -342,6 +342,20 @@ export function manaCost(k: SpellKey, l: number): number {
 /** The most letters any spell takes. */
 export const MAX_LETTERS = Math.max(...SPELL_KEYS.map((k) => SPELLBOOK[k].letters.length));
 
+/** How likely a spell is to turn up: the longer (and stronger) it is, the rarer. One letter 1, two ½, four ¼. */
+export const spellWeight = (k: SpellKey): number => 1 / SPELLBOOK[k].letters.length;
+
+/** One of `from`, simple spells likelier than complicated ones. */
+export function rollSpell(rng: () => number, from: readonly SpellKey[]): SpellKey {
+  let x = rng() * from.reduce((sum, k) => sum + spellWeight(k), 0);
+  return from.find((k) => (x -= spellWeight(k)) < 0) ?? from[from.length - 1];
+}
+
+/** Gold for the god of magic to raise `k` from level `l`: more for each level, and for longer spells. */
+export function raisePrice(k: SpellKey, l: number): number {
+  return Math.round((50 * (l + 1) * (1 + 0.2 * (SPELLBOOK[k].letters.length - 1))) / 10) * 10;
+}
+
 export type LearnResult = 'learned' | 'raised' | 'mastered';
 
 /** The spells a run has taught the hero: their levels, and which are active. */
@@ -425,7 +439,7 @@ export class Spellbook {
   offer(rng: () => number, n = 3): SpellKey[] {
     const from = this.learnable;
     const out: SpellKey[] = [];
-    while (out.length < n && from.length) out.push(from.splice(Math.floor(rng() * from.length), 1)[0]);
+    while (out.length < n && from.length) out.push(from.splice(from.indexOf(rollSpell(rng, from)), 1)[0]);
     return out;
   }
 

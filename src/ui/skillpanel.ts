@@ -1,3 +1,4 @@
+import { menuIcon } from './menuIcons';
 import { HEROES, RACES, type HeroClass } from '../game/heroes';
 import { MAX_LEVEL, type LearnBlock } from '../game/progression';
 import { KITS, SKILLS, ULTIMATE_LEVEL, type HeroSkill, type SkillId } from '../game/skills';
@@ -25,7 +26,7 @@ const WHY: Record<LearnBlock, string> = {
 };
 
 /**
- * The hero's skills (T, or the ⭐ button): a card for each, with what every level does. A click on
+ * The hero's skills (T, or its button over the brain): a card for each, with what every level does. A click on
  * a card that can grow spends a point. At the merchant's camp the points can be reset for gold.
  */
 export class SkillPanel {
@@ -86,7 +87,7 @@ export class SkillPanel {
     const hero = HEROES[v.hero];
     const first = v.level === 1 && v.points > 0;
     const head = `<div class="tree-head">
-        <h2>${first ? 'Choose your first skill' : '⭐ Skills'}</h2>
+        <h2>${first ? 'Choose your first skill' : `${menuIcon('skills')} Skills`}</h2>
         <span class="tree-who">${hero.icon} ${hero.name} · level ${v.level}${v.level >= MAX_LEVEL ? ' (max)' : ` · ${Math.round(v.progress * 100)}% to ${v.level + 1}`} · ${RACES[hero.race].perk}</span>
         ${kit ? `<span class="tree-points${v.points ? ' some' : ''}">${v.points} point${v.points === 1 ? '' : 's'} to spend</span>` : ''}
         <button type="button" class="bag-close" data-tree-close title="Close (T / Esc)">✕</button>

@@ -128,6 +128,18 @@ export class Elf {
     return new Elf(await loadParts(url));
   }
 
+  /** One hero on their own, weapon in hand (the hero picker's). */
+  static async loadAs(base: string, h: HeroClass): Promise<Elf> {
+    const [elf, own] = await Promise.all([Elf.load(`${base}models/elf.glb`), AnimatedHero.load(`${base}models/heroes/${SKELETON[h] ?? h}.glb`, h)]);
+    if (own) {
+      elf.group.add(own.group);
+      elf.animated.set(h, own);
+    }
+    elf.setHeroClass(h);
+    elf.setWeapon(HEROES[h].preferred);
+    return elf;
+  }
+
   /** Loads the other heroes' models (they share the elf's skeleton), to swap in with setHeroClass. */
   async loadHeroModels(base: string): Promise<void> {
     // Delivered, animated models (public/models/heroes/<hero>.glb) take precedence.

@@ -1,3 +1,4 @@
+import { lieLevel } from './hills';
 import * as THREE from 'three';
 import { TILE, type WalkMap } from '../game/walkmap';
 import { mulberry32 } from '../util/rng';
@@ -276,9 +277,20 @@ function painted(params: THREE.MeshStandardMaterialParameters, key: string, u: S
   return mat;
 }
 
+/** Lights the ground by the way the land faces (a little more than it does: the hills should show). */
+function facingSlope(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const compile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    compile.call(mat, shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', `${SLOPE('position')}\nvec3 objectNormal = normalize(vec3(land.x * 1.7, land.y, land.z * 1.7));`);
+  };
+  return mat;
+}
+const SLOPE = (at: string) => `vec3 land = hillSlope((modelMatrix * vec4(${at}, 1.0)).xz);`;
+
 /** The ground of the whole level, `tint` its stone or soil. Beyond the walls it sinks into the dark (indoors). */
 export function groundMaterial(kind: Ground, tint: THREE.Color, beyond: THREE.Color, u: SurfaceUniforms): THREE.MeshStandardMaterial {
-  return painted(
+  return facingSlope(painted(
     { roughness: 0.95 },
     `ground-${GROUNDS.indexOf(kind)}`,
     u,
@@ -292,7 +304,7 @@ export function groundMaterial(kind: Ground, tint: THREE.Color, beyond: THREE.Co
       ${PAINT[kind]}
       diffuseColor.rgb = mix(col, uBeyond, smoothstep(1.5, 5.0, e.y));
     }`,
-  );
+  ));
 }
 
 /** Walls of cut stone (`size`: one stone, m): staggered courses, with `foot` colour creeping up from the ground. */
@@ -399,7 +411,7 @@ export function keepFoot(mat: THREE.Material, from: number, to: number): void {
 
 /** The Flooded Hall's water: clear at the walls and deeper out, with light playing in it and foam along the edges. */
 export function waterMaterial(u: SurfaceUniforms): THREE.MeshStandardMaterial {
-  return painted(
+  const mat = painted(
     { roughness: 0.12, metalness: 0.1, transparent: true, depthWrite: false },
     'water',
     u,
@@ -421,6 +433,12 @@ export function waterMaterial(u: SurfaceUniforms): THREE.MeshStandardMaterial {
       diffuseColor = vec4(col, mix(0.55, 0.86, deep) + 0.2 * foam);
     }`,
   );
+  const compile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    compile.call(mat, shader, renderer);
+    lieLevel(shader);
+  };
+  return mat;
 }
 
 /**
@@ -457,13 +475,15 @@ export function meadowGrass(count: number, u: SurfaceUniforms): THREE.InstancedM
         float sway = sin(uTime * 1.7 + at.x * 0.6 + at.y * 0.3) * 0.5 + sin(uTime * 3.1 + at.x) * 0.2;
         transformed.x += position.y * position.y * sway * 0.5 * grow;
         vBlade = lawn(m) * (1.0 + 1.0 * position.y);
-        vec2 slide = at - home;`,
+        vec2 slide = at - home;
+        vNormal = normalize((viewMatrix * vec4(hillSlope(at) * vec3(1.7, 1.0, 1.7), 0.0)).xyz);`,
       )
       // The wrap is in world space; the instance matrix (a turn and a size) comes before it.
       .replace(
         '#include <project_vertex>',
         `vec4 bladeAt = instanceMatrix * vec4(transformed, 1.0);
         bladeAt.xz += slide;
+        bladeAt.y += hillAt(at);
         vec4 mvPosition = viewMatrix * bladeAt;
         gl_Position = projectionMatrix * mvPosition;`,
       )

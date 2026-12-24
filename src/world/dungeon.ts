@@ -1,3 +1,4 @@
+import { landAt, makeHills, setHills } from './hills';
 import * as THREE from 'three';
 import { setWalkMap, type Circle } from '../game/combat';
 import { TILE, type WalkMap } from '../game/walkmap';
@@ -216,6 +217,8 @@ export class Dungeon {
     this.room = room;
     this.level = level;
     this.map = level.map;
+    // (The practice clearing borrows the Woodland's look, but it's flat.)
+    setHills(makeHills(level, !level.exit && room.layout !== 'lair' ? 'practice' : room.layout));
     this.wallHeight = room.wallHeight;
     setWalkMap(level.map); // every walkability check (movement, arrows, bolts, camera) follows this level
     const rng = mulberry32(level.seed ^ 0x5eed);
@@ -439,6 +442,7 @@ export class Dungeon {
         const p = this.map.randomFloor(Math.random, 1, focus, 0, 26);
         r.mesh.position.x = p.x;
         r.mesh.position.z = p.z;
+        r.mesh.visible = landAt(p.x, p.z) < 0.1; // (not on the dry mounds)
       }
       const k = r.age / r.life;
       r.mesh.scale.setScalar(0.3 + k * 2.2);
@@ -565,7 +569,7 @@ export class Dungeon {
     const { floor, ground, outdoor } = this.room;
     const [w, d] = [m.cols * TILE + 80, m.rows * TILE + 80];
     const beyond = outdoor ? new THREE.Color(0x1c2f12) : new THREE.Color(0x0e0c10);
-    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), groundMaterial(ground, hsl(floor.h, floor.s, floor.l), beyond, this.surface));
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, d, w / TILE, d / TILE).rotateX(-Math.PI / 2), groundMaterial(ground, hsl(floor.h, floor.s, floor.l), beyond, this.surface));
     sheet.position.set(m.originX + (m.cols * TILE) / 2, 0, m.originZ + (m.rows * TILE) / 2);
     sheet.receiveShadow = true;
     this.group.add(sheet);
@@ -1291,6 +1295,7 @@ export class Dungeon {
           const p = spot(1);
           glint.position.set(p.x, 0.3, p.z);
           glint.scale.set(0.9, 0.25, 1);
+          if (landAt(p.x, p.z) > 0.1) continue;
           this.decor(glint);
           this.glints.push({ sprite: glint, seed: rng() * 10 });
         }

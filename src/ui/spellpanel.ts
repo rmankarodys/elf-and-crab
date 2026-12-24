@@ -1,6 +1,7 @@
+import { menuIcon } from './menuIcons';
 import { HEROES, type HeroClass } from '../game/heroes';
 import type { StockEntry } from '../game/inventory';
-import { ELEMENT_COLOR, HERO_MAGIC, MAX_SPELL_LEVEL, SCHOOLS, SPELLBOOK, SPELL_KEYS, topLevel, type Element, type School, type SpellKey } from '../game/spells';
+import { ELEMENT_COLOR, HERO_MAGIC, MAX_SPELL_LEVEL, SCHOOLS, SPELLBOOK, SPELL_KEYS, raisePrice, topLevel, type Element, type School, type SpellKey } from '../game/spells';
 import { lettersHtml } from './castbar';
 
 /** What the panel shows (the hero's browser fills it from the run's Spellbook). */
@@ -36,7 +37,7 @@ const PLACED = WHEEL.flatMap((s) => {
 });
 
 /**
- * The hero's spells (R, the 🪄 button, or before the god of magic): a wheel of all there are, the
+ * The hero's spells (R, its button over the brain, or before the god of magic): a wheel of all there are, the
  * active ones lit; before the statue a click lights or puts out, and scrolls are bought where their
  * spell stands. And a book's three to pick from.
  */
@@ -47,6 +48,8 @@ export class SpellPanel {
   onSwap?: (out: SpellKey, k: SpellKey) => void;
   /** Gold for gift `i`. */
   onOffer?: (i: number) => void;
+  /** Gold to raise a known spell. */
+  onRaise?: (k: SpellKey) => void;
   onClose?: () => void;
   private readonly el: HTMLElement;
   private view: SpellView | null = null;
@@ -71,6 +74,7 @@ export class SpellPanel {
         this.onClose?.();
       } else if (d.pick) this.onPick?.(d.pick as SpellKey);
       else if (d.gift) this.onOffer?.(Number(d.gift));
+      else if (d.raise) this.onRaise?.(d.raise as SpellKey);
       else if (d.spell) this.choose(d.spell as SpellKey);
       else if ('use' in d) this.choose(this.sel);
     });
@@ -136,7 +140,7 @@ export class SpellPanel {
     const names = mine.map((s) => `${SCHOOLS[s].icon} ${SCHOOLS[s].name}`);
     const special = `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
     const head = `<div class="tree-head">
-        <h2>${v.offer ? '📖 Pick a spell' : v.here ? '🔮 The god of magic' : '🪄 Spells'}</h2>
+        <h2>${v.offer ? '📖 Pick a spell' : v.here ? '🔮 The god of magic' : `${menuIcon('magic')} Magic`}</h2>
         <span class="tree-who">${hero.icon} ${hero.name}, specialises in ${special}</span>
         <span class="tree-points">🪙 ${v.gold}</span>
         <button type="button" class="bag-close" data-spells-close title="Close (R / Esc)">✕</button>
@@ -148,7 +152,7 @@ export class SpellPanel {
     const how = this.arm
       ? `No room for ${SPELLBOOK[this.arm].name}: click the lit spell it should replace.`
       : v.here
-        ? 'Click a spell to light it up, click again to put it out. Lit spells are the ones you can cast.'
+        ? 'Click a spell to light it up, click again to put it out. Lit spells are the ones you can cast. Gold raises a spell you know.'
         : 'Lit spells are the ones you can cast. Change them at the god of magic’s statue, near each exit.';
     const book = v.gifts?.findIndex((g) => g.what.kind === 'book') ?? -1;
     const bookBtn = book >= 0 ? `<button type="button" class="spell-book" data-gift="${book}" ${v.gifts![book].sold || v.gold < v.gifts![book].price ? 'disabled' : ''}><span>📖 Spell book: pick one of three</span><span class="price">${v.gifts![book].sold ? 'given' : `${v.gifts![book].price} gold`}</span></button>` : '';
@@ -200,8 +204,11 @@ export class SpellPanel {
     const l = v.level(k);
     const use = v.here && l ? `<button type="button" class="spell-act${this.isActive(k) || this.arm === k ? '' : ' go'}" data-use>${this.arm === k ? 'Cancel' : this.isActive(k) ? 'Put out' : this.active < v.limit ? 'Light up' : 'Swap in'}</button>` : '';
     const g = this.gift(k);
-    const buy = g ? `<button type="button" class="spell-act go" data-gift="${v.gifts!.indexOf(g)}" ${v.gold < g.price ? 'disabled' : ''}>${l ? `Raise to level ${l + 1}` : 'Learn'} for ${g.price} gold</button>` : '';
-    return use + buy + (l || g ? '' : '<p class="only">Not learned yet: scrolls and books teach it. Monsters and chests drop them, and the god of magic gives them for gold.</p>');
+    const buy = g ? `<button type="button" class="spell-act go" data-gift="${v.gifts!.indexOf(g)}" ${v.gold < g.price ? 'disabled' : ''}>Learn for ${g.price} gold</button>` : '';
+    // A spell the hero knows can always be raised here, for gold.
+    const price = v.here && l && l < topLevel(v.hero, k) ? raisePrice(k, l) : 0;
+    const raise = price ? `<button type="button" class="spell-act go" data-raise="${k}" ${v.gold < price ? 'disabled' : ''}>Raise to level ${l + 1} for ${price} gold</button>${v.gold < price ? `<p class="only">You have ${v.gold} gold.</p>` : ''}` : '';
+    return use + raise + buy + (l || g ? '' : '<p class="only">Not learned yet: scrolls and books teach it. Monsters and chests drop them, and the god of magic gives them for gold.</p>');
   }
 
   private details(k: SpellKey, actions: string): string {

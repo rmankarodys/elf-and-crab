@@ -1,9 +1,9 @@
+import { profileKey } from './profiles';
+
 export interface Best {
   score: number;
   wave: number;
 }
-
-const KEY = 'elf-and-crab:best';
 
 /** Minimal Storage shape, so tests can pass a fake. */
 type KeyValueStore = Pick<Storage, 'getItem' | 'setItem'>;
@@ -19,7 +19,7 @@ function defaultStore(): KeyValueStore | null {
 /** Best run so far, or null if there isn't one (or storage is unavailable/corrupt). */
 export function loadBest(store: KeyValueStore | null = defaultStore()): Best | null {
   try {
-    const raw = store?.getItem(KEY);
+    const raw = store?.getItem(profileKey('best'));
     if (!raw) return null;
     const v = JSON.parse(raw) as Partial<Best>;
     return Number.isFinite(v.score) && Number.isFinite(v.wave) ? { score: v.score!, wave: v.wave! } : null;
@@ -34,7 +34,7 @@ export function recordRun(run: Best, store: KeyValueStore | null = defaultStore(
   const isBest = !best || run.score > best.score || (run.score === best.score && run.wave > best.wave);
   if (isBest) {
     try {
-      store?.setItem(KEY, JSON.stringify(run));
+      store?.setItem(profileKey('best'), JSON.stringify(run));
     } catch {
       // Quota or blocked storage: the run still counts as a best for this session's message.
     }

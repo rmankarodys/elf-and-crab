@@ -1,3 +1,4 @@
+import { patchGeometry, standAt } from '../world/hills';
 import * as THREE from 'three';
 import { Dungeon } from '../world/dungeon';
 import { generateLevel, mapTint, type Level } from '../world/levelgen';
@@ -34,12 +35,13 @@ import { Hud } from '../ui/hud';
 import { Minimap } from '../ui/minimap';
 import { InventoryPanel } from '../ui/inventory';
 import { Sfx } from './audio';
+import { HeroStage } from '../ui/heroStage';
 import { loadBest, recordRun } from './highscore';
 import { ActivePowers, POWER_UPS, pickPowerUp, randomSpawnPoint, spreadDirections, type PowerUpType } from './powerups';
 import { Pickups, scrollSpell, type Collected } from './pickups';
 import { resist, resistText } from './resists';
 import type { HeldMana } from '../ui/vitals';
-import { Burns, ELEMENT_COLOR, ENCHANT_BLOCK, ENCHANT_KEYS, LETTERS, MAX_ENCHANT_LEVELS, MAX_SPELL_LEVEL, SPELLBOOK, SPELL_VALUES, liftHeight, wallRocks, Spellbook, WET, isArea, isEnchant, manaCost, wetFactor, type AreaKey, type DamageType, type EnchantKey, type Letter, type SpellKey } from './spells';
+import { Burns, ELEMENT_COLOR, ENCHANT_BLOCK, ENCHANT_KEYS, LETTERS, MAX_ENCHANT_LEVELS, MAX_SPELL_LEVEL, SPELLBOOK, SPELL_VALUES, liftHeight, wallRocks, Spellbook, WET, isArea, isEnchant, manaCost, wetFactor, type AreaKey, type DamageType, type EnchantKey, type Letter, type SpellKey, raisePrice, rollSpell } from './spells';
 import { SpellFx } from './spellfx';
 import { SpellPanel, type SpellView } from '../ui/spellpanel';
 import { chestLoot, rollLoot, tierOf, type Drop } from './loot';
@@ -104,7 +106,7 @@ const ONE_ARROW: Volley = { arrows: 1, power: 1, spread: 0 };
 export function jadeRing(radius: number): THREE.Group {
   const g = new THREE.Group();
   const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.18, radius, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: JADE, transparent: true, opacity: 0.85, depthWrite: false }));
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: JADE, transparent: true, opacity: 0.18, depthWrite: false }));
+  const disc = new THREE.Mesh(patchGeometry(radius), new THREE.MeshBasicMaterial({ color: JADE, transparent: true, opacity: 0.18, depthWrite: false }));
   ring.position.y = 0.08;
   disc.position.y = 0.06;
   g.add(disc, ring);
@@ -216,6 +218,8 @@ export class Game {
   private accumulator = 0;
   private time = 0;
   private state: State = 'ready';
+  /** The hero picker's 3D stage (made when the menu is first shown). */
+  private stage: HeroStage | null = null;
   private health: number = HERO.maxHp;
   private score = 0;
   private wave = 0;
@@ -410,12 +414,31 @@ export class Game {
       mode,
     );
 
-    this.hud = new Hud(root, HERO.maxHp, mode, () => {
-      this.sfx.unlock();
-      if (this.state !== 'playing') this.newGame(this.hud.startRoom);
-      this.banner(`${ROOMS[this.room].name}`);
-      this.player.activate();
-    }, () => this.pressStart());
+    this.hud = new Hud(
+      root,
+      HERO.maxHp,
+      mode,
+      {
+        play: () => {
+          this.sfx.unlock();
+          if (this.state !== 'playing') this.newGame(this.hud.startRoom);
+          this.banner(`${ROOMS[this.room].name}`);
+          this.player.activate();
+        },
+        hero: (h) => this.setHero(h),
+        leave: () => {
+          // The run is given up: whatever it scored still counts.
+          if (this.state === 'playing' && this.score > 0) recordRun({ score: this.score, wave: this.wave });
+          this.state = 'ready';
+          this.bearLeft = 0;
+          this.elf.setPose('none');
+          this.hud.setBest(loadBest());
+          this.hud.showTitle();
+        },
+        profile: () => this.hud.setBest(loadBest()),
+      },
+      () => this.pressStart(),
+    );
     this.minimap = new Minimap(root);
     this.bagPanel = new InventoryPanel(root, 'hero');
     this.bagPanel.onAction = (req) => this.applyInv(req, false);
@@ -434,7 +457,9 @@ export class Game {
     this.spellPanel.onSwap = (out, k) => this.swapSpell(out, k);
     this.spellPanel.onClose = () => this.closeSpells();
     this.hud.actionBar.onSpells = () => this.toggleSpells();
+    this.hud.actionBar.onSpell = (k) => this.tapSpell(k);
     this.spellPanel.onOffer = (i) => this.makeOffering(i);
+    this.spellPanel.onRaise = (k) => this.raiseSpell(k);
     this.hud.castBar.onLetter = (l) => this.typeLetter(l);
     this.hud.castBar.onCast = () => this.cast();
     this.hud.actionBar.onTree = () => this.toggleSkills();
@@ -443,7 +468,6 @@ export class Game {
       if (e.code === 'KeyF') this.interactHeld = false;
     });
     addEventListener('blur', () => (this.interactHeld = false));
-    this.hud.onHero = (h) => this.setHero(h);
     this.minimap.setLevel(this.level.map, mapTint(this.level));
     if (mode === 'touch') this.touch = new TouchControls(root, this.player);
     this.player.onActiveChange = (active) => {
@@ -556,6 +580,7 @@ export class Game {
     this.pack.arrive(e);
     this.companion.reset(e.x + 2.5, e.z + 0.5);
     this.telegraph.sync([], 0);
+    this.enemies.cull(e, 50);
     this.hud.bossBar.set(null);
     this.zones = [];
     this.burn = 0;
@@ -1237,7 +1262,8 @@ export class Game {
     }
     this.sfx.music.play(this.state === 'playing' || this.state === 'won' ? this.room : -1, this.musicZone);
     this.sfx.music.update();
-    if (!this.headless) {
+    if (!this.headless && this.hud.menu.open && this.hud.menu.screen !== 'pause') this.drawMenu(real);
+    else if (!this.headless) {
       // Walls and trees between the camera and the elf fade out.
       this.dungeon.fadeBetween(this.camera.position, this.player.position, real);
       for (const e of this.enemies.all) if (e instanceof Monster) e.visual.clearView?.(this.camera.position, this.player.position, real);
@@ -1245,10 +1271,28 @@ export class Game {
       this.shake = Math.max(0, this.shake - real * 2.2);
       this.shakeOffset.set((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
       this.camera.position.add(this.shakeOffset);
+      standAt(this.player.position.x, this.player.position.z);
       this.renderer.render(this.scene, this.camera);
       this.camera.position.sub(this.shakeOffset);
     }
     this.onFrame?.();
+  }
+
+  /** Behind the menu: the hero picker's stage (the other screens cover the picture). */
+  private drawMenu(dt: number): void {
+    const { menu } = this.hud;
+    if (!this.stage) {
+      this.stage = new HeroStage(import.meta.env.BASE_URL, menu.hero);
+      const stage = this.stage;
+      stage.load().then(() => menu.stageReady(), (err) => console.error(err));
+      menu.onStageClick = (x, y) => stage.at((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
+    }
+    if (menu.screen !== 'pick') return;
+    this.stage.choose(menu.hero);
+    const { right, below } = menu.covered();
+    this.stage.resize(innerWidth, innerHeight, right, below);
+    this.stage.update(dt);
+    this.stage.render(this.renderer);
   }
 
   private update(dt: number): void {
@@ -1282,6 +1326,7 @@ export class Game {
     this.cooldowns.tick(dt);
     this.hud.actionBar.update(this.resources);
     this.showMana();
+    this.showSpells();
     this.showCooldowns();
     this.player.update(dt, !panel);
     this.playTime += dt;
@@ -3226,9 +3271,9 @@ export class Game {
     this.applyInv({ op: 'use', i }, false);
   }
 
-  /** The bag button on the action bar (not in the practice room). */
+  /** The bag button over the brain (not in the practice room). */
   private setBagButton(show: boolean): void {
-    const btn = document.querySelector<HTMLElement>('.action-bar [data-bag-open]');
+    const btn = document.querySelector<HTMLElement>('.menu-bar [data-bag-open]');
     if (btn && btn.hidden === show) btn.hidden = !show;
   }
 
@@ -3292,6 +3337,20 @@ export class Game {
       this.setBooks(this.books + 1);
       this.openBook();
     }
+    this.sfx.coin();
+    this.spellPanel.update(this.spellView());
+  }
+
+  /** Gold to raise a known spell a level. */
+  private raiseSpell(k: SpellKey): void {
+    const l = this.spellbook.level(k);
+    if (this.state !== 'playing' || !this.atShrine || !l || !this.spellbook.learnable.includes(k)) return;
+    const price = raisePrice(k, l);
+    if (this.inv.gold < price) return;
+    this.inv.addGold(-price);
+    this.hud.setGold(this.inv.gold);
+    const p = this.player.position;
+    this.learnSpell(k, p.x, p.z);
     this.sfx.coin();
     this.spellPanel.update(this.spellView());
   }
@@ -3408,7 +3467,7 @@ export class Game {
         const from = this.spellbook.learnable;
         // (Nothing left to learn: a few coins instead.)
         if (!from.length) this.pickups.spawn('gold', spot.x, spot.z, undefined, 25);
-        else this.pickups.spawn(d.kind === 'book' ? 'book' : `scroll_${from[Math.floor(Math.random() * from.length)]}`, spot.x, spot.z);
+        else this.pickups.spawn(d.kind === 'book' ? 'book' : `scroll_${rollSpell(Math.random, from)}`, spot.x, spot.z);
       }
       else if (d.kind === 'item') this.pickups.spawn(`item_${d.rarity}`, spot.x, spot.z, undefined, 0, makeItem(Math.random, d.rarity, this.room + 1));
       else this.pickups.spawn(`potion_${d.potion}`, spot.x, spot.z, undefined, 0, makePotion(d.potion));
@@ -3436,7 +3495,7 @@ export class Game {
     }
     if (c.type === 'book') {
       this.setBooks(this.books + 1);
-      const text = `📖 Spell book! ${this.mode === 'touch' ? 'Tap 🪄' : 'Press R'} to pick a spell`;
+      const text = `📖 Spell book! ${this.mode === 'touch' ? 'Tap the spell book' : 'Press R'} to pick a spell`;
       this.hud.toast(text, 0xc79bff);
       this.effects.burst(c.x, 1.2, c.z, new THREE.Color(0xc79bff), 30, 6, 0.14);
       this.events.push({ e: 'loot', k: 1, x: q(c.x), z: q(c.z), n: 0, t: text });
@@ -3506,7 +3565,7 @@ export class Game {
 
   private spellView(): SpellView {
     const b = this.spellbook;
-    return { hero: this.heroClass, known: b.known.map((key) => ({ key, level: b.level(key), active: b.isActive(key) })), limit: b.limit, offer: this.offer, level: (k) => b.level(k), here: this.atShrine, gifts: this.atShrine ? (this.gifts ??= makeGifts(this.room + 1, Math.random, b.learnable)) : null, gold: this.inv.gold };
+    return { hero: this.heroClass, known: b.known.map((key) => ({ key, level: b.level(key), active: b.isActive(key) })), limit: b.limit, offer: this.offer, level: (k) => b.level(k), here: this.atShrine, gifts: this.atShrine ? (this.gifts ??= makeGifts(this.room + 1, Math.random, b.learnable.filter((k) => !b.level(k)), b.learnable.length > 0)) : null, gold: this.inv.gold };
   }
 
   /** Opens / closes the spells; a waiting book opens with them. */
@@ -3569,6 +3628,24 @@ export class Game {
     this.putOut(k);
     this.sfx.coin();
     this.spellPanel.update(this.spellView());
+  }
+
+  /** A tap on an active spell in the bar: types its letters; tapped again, casts it. */
+  private tapSpell(k: SpellKey): void {
+    const { letters } = SPELLBOOK[k];
+    if (this.letters === letters) {
+      this.cast();
+      return;
+    }
+    this.letters = '';
+    for (const l of letters) this.typeLetter(l as Letter);
+  }
+
+  /** The active spells on the action bar. */
+  private showSpells(): void {
+    const b = this.spellbook;
+    const tiles = b.active.map((key) => ({ key, level: b.level(key), poor: !isEnchant(key) && this.resources.mana < manaCost(key, b.level(key)), on: isEnchant(key) && this.enchants.has(key) }));
+    this.hud.actionBar.setSpells(tiles, Math.max(0, b.limit - tiles.length), this.letters);
   }
 
   /** A spell letter (Z X C V B N, or its button). */

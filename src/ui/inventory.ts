@@ -1,4 +1,5 @@
-import { HERO_SLOTS, POTIONS, artKey, kindInfo, RARITY_INFO, SLOT_INFO, STAT_INFO, fits, itemScore, sellPrice, statLines, type BagEntry, type GearSlot, type Item, type StatKey } from '../game/items';
+import { menuIcon } from './menuIcons';
+import { HERO_SLOTS, POTIONS, artKey, kindInfo, RARITY_INFO, SLOT_INFO, STAT_INFO, fits, itemScore, sellPrice, statLines, type BagEntry, type GearSlot, type Item, type StatKey, type PotionKind } from '../game/items';
 import { isMagic, type InvOp, type InvState, type Magic, type StockEntry } from '../game/inventory';
 import { ELEMENT_COLOR, SPELLBOOK } from '../game/spells';
 import { lettersHtml } from './castbar';
@@ -16,11 +17,17 @@ const BASE = import.meta.env.BASE_URL;
 /** Gear kinds shown with a basic placeholder picture until they get painted art. */
 const PLACEHOLDER = new Set(['offhand', 'collar', 'charm', 'onehand', 'twohand', 'staff']);
 
+/** A round flask: red for health, blue for mana. */
+function flask(potion: PotionKind): string {
+  const [deep, bright] = potion === 'health' ? ['#b30d20', '#ff3344'] : ['#1238c0', '#3a86ff'];
+  return `<svg class="item-art" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#1a1018" stroke-width="3" stroke-linejoin="round"><path d="M26,14 V25 C16,29 11,36 11,43 C11,54 20,60 32,60 C44,60 53,54 53,43 C53,36 48,29 38,25 V14 Z" fill="#cfe2ee"/><path d="M13,38 C20,34 26,41 33,38 C40,35 46,37 51,38 C55,51 45,60 32,60 C19,60 9,51 13,38 Z" fill="${deep}"/><rect x="24" y="4" width="16" height="11" rx="3" fill="#a06a3c"/><rect x="22" y="14" width="20" height="5" rx="2.5" fill="#f2b83c"/></g><path d="M17,43 C23,39 28,45 34,42 C31,50 24,54 18,50 C16,48 16,45 17,43 Z" fill="${bright}"/><circle cx="40" cy="49" r="3" fill="${bright}"/><path d="M20,33 C18,35 16,38 16,40" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>`;
+}
+
 /** An item's icon: its painted picture where it has one (bows, armor), otherwise an emoji. */
 function iconOf(e: Thing): string {
   if (e.kind === 'book') return '📖';
   if (e.kind === 'scroll') return '📜';
-  if (e.kind === 'potion') return POTIONS[e.potion].icon;
+  if (e.kind === 'potion') return flask(e.potion);
   const key = artKey(e);
   if (e.art) return `<img class="item-art" src="${BASE}art/items/${key}-${e.art}.webp" alt="" draggable="false" />`;
   // Kinds still waiting for their art: a plain placeholder picture.
@@ -410,7 +417,7 @@ export class InventoryPanel {
           ${this.role === 'hero' ? '<button type="button" class="shop-go" data-act="continue">Done trading</button>' : '<p class="shop-wait">The hero is trading.</p>'}</section>`
       : '';
     this.el.innerHTML = `
-      <header class="bag-head"><h2>🎒 ${this.shop ? 'Trade' : 'Bag'}</h2><span class="bag-gold">🪙 ${st.g}</span>
+      <header class="bag-head"><h2>${menuIcon('bag')} ${this.shop ? 'Trade' : 'Bag'}</h2><span class="bag-gold">🪙 ${st.g}</span>
         <span class="bag-count${st.bag.every((e) => e) ? ' full' : ''}">${st.bag.filter((e) => e).length}/${st.bag.length}</span>
         <button type="button" class="bag-sort" data-act="sort" title="Sort the bag">⇅ Sort</button>${this.shop ? '' : '<button type="button" class="bag-close" data-act="close">✕</button>'}</header>
       <div class="bag-body">

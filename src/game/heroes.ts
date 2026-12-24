@@ -3,6 +3,7 @@
  * type it's best with — and the weapon types themselves: the weapon in hand decides how a hero
  * attacks. Pure data, unit tested; Game and the rig apply it.
  */
+import { profileKey } from './profiles';
 import type { WeaponType } from './items';
 
 export type HeroClass = 'elf' | 'knight' | 'mage' | 'barbarian' | 'beastmaster';
@@ -120,11 +121,9 @@ export const HEROES: Record<HeroClass, HeroDef> = {
   },
 };
 
-const STORAGE_KEY = 'elf-and-crab:hero';
-
 export function loadHero(): HeroClass {
   try {
-    const v = localStorage.getItem(STORAGE_KEY);
+    const v = localStorage.getItem(profileKey('hero'));
     if (v && (HERO_CLASSES as string[]).includes(v)) return v as HeroClass;
   } catch {
     // no storage: the elf
@@ -134,7 +133,7 @@ export function loadHero(): HeroClass {
 
 export function saveHero(h: HeroClass): void {
   try {
-    localStorage.setItem(STORAGE_KEY, h);
+    localStorage.setItem(profileKey('hero'), h);
   } catch {
     // private mode etc.
   }
