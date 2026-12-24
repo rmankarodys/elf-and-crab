@@ -1,5 +1,8 @@
+import { SongPlayer, songFor, songsOf, type MusicZone } from './songs';
+
 /**
- * Background music, composed in code (no audio files): a looping theme per room — bass, melody,
+ * Background music: the level's recorded songs where there are any (songs.ts), otherwise composed in
+ * code: a looping theme per room — bass, melody,
  * a soft pad and percussion in that room's key and tempo — and a faster, heavier boss version
  * while a boss is on the field. Notes are scheduled a little ahead on the WebAudio clock.
  */
@@ -80,6 +83,8 @@ export class Music {
   private noise: AudioBuffer | null = null;
   private theme: Theme | null = null;
   private boss = false;
+  private songs: SongPlayer | null = null;
+  private room = -1;
   private step = 0;
   private nextTime = 0;
   private enabled = true;
@@ -92,10 +97,26 @@ export class Music {
     this.out = ctx.createGain();
     this.out.gain.value = 0;
     this.out.connect(destination);
+    this.songs = new SongPlayer(ctx, destination);
   }
 
-  /** Room `room`'s theme (or silence for -1); `boss`: the faster, heavier version. Fades between them. */
-  play(room: number, boss: boolean): void {
+  /** Room `room`'s music for `zone` (or silence for -1), fading over from what's on. */
+  play(room: number, zone: MusicZone): void {
+    let song: string | null = null;
+    if (this.songs) {
+      if (room !== this.room) {
+        this.room = room;
+        if (room >= 0) this.songs.keep(songsOf(room));
+      }
+      song = songFor(room, zone);
+      if (song && this.songs.failed(song)) song = null;
+      this.songs.play(song, zone === 'normal' || zone === 'quest');
+    }
+    this.compose(song ? -1 : room, zone === 'boss');
+  }
+
+  /** The composed theme of `room` (none for -1); `boss`: the faster, heavier version. */
+  private compose(room: number, boss: boolean): void {
     const theme = room >= 0 ? THEMES[Math.min(room, THEMES.length - 1)] : null;
     if (theme === this.theme && boss === this.boss) return;
     const restart = theme !== this.theme;
@@ -111,11 +132,13 @@ export class Music {
 
   setEnabled(on: boolean): void {
     this.enabled = on;
+    this.songs?.setEnabled(on);
     if (this.ctx && this.out) this.out.gain.setTargetAtTime(on && this.theme ? 0.55 : 0, this.ctx.currentTime, 0.2);
   }
 
   /** Schedules the notes coming up; call every frame. */
   update(): void {
+    this.songs?.update();
     const ctx = this.ctx;
     const t = this.theme;
     if (!ctx || !t || !this.out) return;

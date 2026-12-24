@@ -87,7 +87,7 @@ export class Leveling {
 
   /** Is there a point to spend, and something to spend it on? */
   canLearn(hero: HeroClass): boolean {
-    return !!KITS[hero]?.some((id) => !this.block(hero, id));
+    return KITS[hero].some((id) => !this.block(hero, id));
   }
 
   /** Spends a point on `id`; returns its new level, or null if it can't. */

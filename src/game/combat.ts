@@ -7,6 +7,8 @@ export interface Circle {
   radius: number;
   /** Low obstacles (e.g. a lava pit) block walking but not arrows or globs. */
   low?: boolean;
+  /** The hero's own Rock Wall: its shots go through. */
+  own?: boolean;
 }
 
 export interface Point {

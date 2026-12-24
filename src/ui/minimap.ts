@@ -54,6 +54,7 @@ export class Minimap {
   private readonly ctx: CanvasRenderingContext2D;
   private map: WalkMap | null = null;
   private seen = new Uint8Array(0);
+  private tint: ((c: number, r: number) => string | null) | null = null;
   private timer = 0;
   private readonly base: HTMLCanvasElement;
   private readonly big: HTMLElement;
@@ -93,9 +94,10 @@ export class Minimap {
     return !this.big.hidden;
   }
 
-  /** A new level: everything unexplored again. */
-  setLevel(map: WalkMap): void {
+  /** A new level: everything unexplored again. `tint`: the colour of a floor tile, where it isn't plain. */
+  setLevel(map: WalkMap, tint: ((c: number, r: number) => string | null) | null = null): void {
     if (map === this.map) return;
+    this.tint = tint;
     this.map = map;
     this.seen = new Uint8Array(map.cols * map.rows);
     this.base.width = map.cols * PX;
@@ -263,7 +265,7 @@ export class Minimap {
         if (m.isFloor(c, r)) {
           if (!m.lineOfSight({ x, z }, p)) continue;
           this.seen[i] = 1;
-          g.fillStyle = 'rgba(214, 200, 168, 0.85)';
+          g.fillStyle = this.tint?.(c, r) ?? 'rgba(214, 200, 168, 0.85)';
         } else {
           if (!this.nextToSeenFloor(c, r)) continue;
           this.seen[i] = 2;

@@ -13,9 +13,9 @@ interface Num {
   size: number;
 }
 
-export type NumberKind = 'hit' | 'big' | 'hurt' | 'gold' | Element;
+export type NumberKind = 'hit' | 'big' | 'hurt' | 'gold' | 'pure' | Element;
 /** The kinds as sent to the tablet (index = wire code: append only). */
-export const NUMBER_CODES: NumberKind[] = ['hit', 'big', 'hurt', ...ELEMENTS];
+export const NUMBER_CODES: NumberKind[] = ['hit', 'big', 'hurt', ...ELEMENTS, 'pure'];
 /** Added to the code of a number that was largely resisted. */
 export const RESISTED = 32;
 
@@ -59,7 +59,7 @@ export class DamageNumbers {
     ctx.strokeStyle = 'rgba(20, 10, 10, 0.9)';
     const text = typeof amount === 'string' ? amount : kind === 'gold' ? `+${Math.round(amount)}` : `${Math.round(amount)}${resisted ? '🛡' : ''}`;
     ctx.strokeText(text, 64, 34);
-    ctx.fillStyle = magic ? `#${ELEMENT_COLOR[kind as Element].toString(16).padStart(6, '0')}` : kind === 'hurt' ? '#ff5050' : kind === 'big' ? '#ffb02e' : kind === 'gold' ? '#ffd24a' : '#ffffff';
+    ctx.fillStyle = magic ? `#${ELEMENT_COLOR[kind as Element].toString(16).padStart(6, '0')}` : kind === 'hurt' ? '#ff5050' : kind === 'big' ? '#ffb02e' : kind === 'gold' ? '#ffd24a' : kind === 'pure' ? '#9cc4ff' : '#ffffff';
     ctx.fillText(text, 64, 34);
     n.texture.needsUpdate = true;
     n.sprite.position.set(x + (Math.random() - 0.5) * 0.4, y, z);

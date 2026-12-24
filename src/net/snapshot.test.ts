@@ -59,7 +59,7 @@ describe('interpolate', () => {
   });
 
   it('blends the familiar, including its pounce height, but snaps on a creature change', () => {
-    const fam = (k: number, x: number, y: number) => ({ k, x, z: 0, h: 0, s: 0, y });
+    const fam = (k: number, x: number, y: number) => ({ k, x, z: 0, h: 0, s: 0, y, hp: 200, mx: 250, m: 1 });
     const m = interpolate(snap(0, { fam: fam(2, 0, 0) }), snap(1, { fam: fam(2, 8, 1.2) }), 0.5);
     expect(m.fam!.x).toBeCloseTo(4);
     expect(m.fam!.y).toBeCloseTo(0.6);

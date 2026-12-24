@@ -410,6 +410,8 @@ export class Monster implements Enemy {
   private lockDir = { x: 0, z: 1 };
   private flash = 0;
   private stunTimer = 0;
+  stone = false;
+  blind = false;
   private calmTimer = 0;
   /** Seconds left of running scared (part of being calmed). */
   private scared = 0;
@@ -466,7 +468,7 @@ export class Monster implements Enemy {
     return !!this.def.inert;
   }
   get harmless(): boolean {
-    return !!this.def.inert || this.stunned || this.calmed || this.mode === 'retreat' || this.mode === 'sink' || this.mode === 'under' || this.mode === 'rise';
+    return !!this.def.inert || this.stunned || this.calmed || this.blind || this.mode === 'retreat' || this.mode === 'sink' || this.mode === 'under' || this.mode === 'rise';
   }
   private get lunging(): Extract<Attack, { type: 'lunge' }> | null {
     return this.mode === 'attack' && this.current?.type === 'lunge' ? this.current : null;
@@ -528,10 +530,15 @@ export class Monster implements Enemy {
   }
 
   /** Shoved about `metres` along (dirX, dirZ) (heavier foes go less far). */
-  shove(dirX: number, dirZ: number, metres: number): void {
-    if (this.dying || this.hidden) return;
+  shove(dirX: number, dirZ: number, metres: number): number {
+    if (this.dying || this.hidden) return 0;
     const v = metres * 8 * Math.min(1, this.def.push / 6); // knockback decays at 8/s: it travels ≈ v / 8
     this.knock.set(dirX * v, dirZ * v);
+    return v / 8;
+  }
+
+  raise(y: number): void {
+    if (!this.dying) this.pose.y = y;
   }
 
   soak(seconds: number, factor: number): void {
@@ -592,7 +599,7 @@ export class Monster implements Enemy {
       this.deathTimer += dt;
       p.death = Math.min(1, this.deathTimer / (this.bossName ? BOSS_DEATH_SECONDS : DEATH_SECONDS));
       p.speed = 0;
-      p.y = Math.min(0, p.y + dt * 8);
+      p.y = p.y > 0 ? Math.max(0, p.y - dt * 14) : Math.min(0, p.y + dt * 8); // (killed in the air, it falls)
       if (p.death === 1) this.removed = true;
       this.visual.apply(p, dt, this.time);
       return [];
@@ -629,8 +636,8 @@ export class Monster implements Enemy {
     if (!this.def.phasing) pushOutOfCircles(p, this.radius, obstacles);
     clampToArena(p, this.radius);
     p.speed = speed;
-    p.stun = this.stunTimer > 0 ? 1 : 0;
-    p.calm = this.calmTimer > 0 ? 1 : 0;
+    p.stun = this.stunTimer > 0 ? (this.stone ? 2 : 1) : 0;
+    p.calm = this.blind ? 2 : this.calmTimer > 0 ? 1 : 0;
     p.mode = this.mode === 'windup' ? 1 : this.mode === 'attack' || (this.mode === 'recover' && p.act > 0) ? 2 : this.mode === 'retreat' ? 3 : 0;
     this.visual.apply(p, dt, this.time);
     this.slow = 1;

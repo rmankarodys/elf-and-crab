@@ -100,6 +100,8 @@ export class Beast implements Enemy {
   private lockDir = { x: 0, z: 1 };
   private flash = 0;
   private stunTimer = 0;
+  stone = false;
+  blind = false;
   private calmTimer = 0;
   /** Seconds left of running scared (part of being calmed). */
   private scared = 0;
@@ -139,7 +141,7 @@ export class Beast implements Enemy {
     return this.calmTimer > 0;
   }
   get harmless(): boolean {
-    return this.stunned || this.calmed || this.mode === 'dazed' || this.mode === 'retreat';
+    return this.stunned || this.calmed || this.blind || this.mode === 'dazed' || this.mode === 'retreat';
   }
   private get charging(): boolean {
     return this.mode === 'attack' && (this.kind === 'boar' || (this.kind === 'bear' && this.bearMove === 'charge'));
@@ -191,10 +193,15 @@ export class Beast implements Enemy {
   }
 
   /** Shoved about `metres` along (dirX, dirZ) (heavier foes go less far). */
-  shove(dirX: number, dirZ: number, metres: number): void {
-    if (this.dying) return;
+  shove(dirX: number, dirZ: number, metres: number): number {
+    if (this.dying) return 0;
     const v = metres * 8 * Math.min(1, this.def.push / 6); // knockback decays at 8/s: it travels ≈ v / 8
     this.knock.set(dirX * v, dirZ * v);
+    return v / 8;
+  }
+
+  raise(y: number): void {
+    if (!this.dying) this.pose.y = y;
   }
 
   soak(seconds: number, factor: number): void {
@@ -235,6 +242,7 @@ export class Beast implements Enemy {
       this.deathTimer += dt;
       p.death = Math.min(1, this.deathTimer / (this.bossName ? BOSS_DEATH_SECONDS : DEATH_SECONDS));
       p.speed = 0;
+      p.y = Math.max(0, p.y - dt * 14); // (killed in the air, it falls)
       if (p.death === 1) this.removed = true;
       this.visual.apply(p, dt, this.time);
       return [];
@@ -268,8 +276,8 @@ export class Beast implements Enemy {
     pushOutOfCircles(p, this.radius, obstacles);
     clampToArena(p, this.radius);
     p.speed = speed;
-    p.stun = this.stunTimer > 0 ? 1 : 0;
-    p.calm = this.calmTimer > 0 ? 1 : 0;
+    p.stun = this.stunTimer > 0 ? (this.stone ? 2 : 1) : 0;
+    p.calm = this.blind ? 2 : this.calmTimer > 0 ? 1 : 0;
     p.mode = this.mode === 'windup' ? 1 : this.mode === 'attack' ? 2 : this.mode === 'dazed' || this.mode === 'retreat' ? 3 : 0;
     this.visual.apply(p, dt, this.time);
     this.slow = 1;

@@ -22,6 +22,7 @@ const MIME: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json',
   '.glb': 'model/gltf-binary',
+  '.mp3': 'audio/mpeg',
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',

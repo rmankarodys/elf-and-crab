@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { FISTS, HEROES, HERO_CLASSES, RACES, WEAPON_ATTACKS, inSwing } from './heroes';
 import { WEAPON_TYPES } from './items';
-import { ABILITIES } from './abilities';
 import { KITS } from './skills';
 
 describe('heroes', () => {
-  it('gives every hero a kit or first skills, a race, health and a preferred weapon type', () => {
+  it('gives every hero a kit, a race, health and a preferred weapon type', () => {
     for (const h of HERO_CLASSES) {
       const d = HEROES[h];
-      if (!KITS[h]) expect(d.skills!.length).toBeGreaterThan(1);
-      for (const s of d.skills ?? []) expect(ABILITIES[s]).toBeTruthy();
+      expect(KITS[h].length).toBeGreaterThan(2);
       expect(RACES[d.race].perk).toBeTruthy();
       expect(d.hp).toBeGreaterThan(50);
       expect(WEAPON_TYPES).toContain(d.preferred);

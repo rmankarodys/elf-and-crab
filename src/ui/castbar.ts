@@ -17,6 +17,8 @@ export interface CastView {
   /** An enchantment that's on already (casting it again puts it out). */
   on: boolean;
   /** Activated, its circle up: the next click sends it. */
+  /** The key that keeps it for later (Spell in Reserve), if it can be. */
+  keep: string | null;
   aiming: boolean;
   /** Spells they could still become. */
   ahead: SpellKey[];
@@ -71,7 +73,7 @@ export class CastBar {
     const d = v.match ? SPELLBOOK[v.match] : null;
     this.el.classList.toggle('ready', !!d && v.affordable);
     name.innerHTML = d
-      ? `${d.icon} ${v.on ? `Put out ${d.name}` : d.name}${v.affordable ? `<small>${v.aiming ? (this.touch ? 'aim, tap Cast' : 'aim, Shift or right click') : this.touch ? 'tap Cast' : 'Shift or right click'}</small>` : `<small class="poor">needs ${v.cost} mana</small>`}`
+      ? `${d.icon} ${v.on ? `Put out ${d.name}` : d.name}${v.affordable ? `<small>${v.aiming ? (this.touch ? 'aim, tap Cast' : 'aim, Shift or right click') : this.touch ? 'tap Cast' : 'Shift or right click'}${v.keep && !this.touch ? ` · ${v.keep}: keep for later` : ''}</small>` : `<small class="poor">needs ${v.cost} mana</small>`}`
       : v.ahead.length
         ? '…'
         : '<span class="poor">no such spell</span>';

@@ -1,6 +1,6 @@
 import { Music } from './music';
 
-/** Tiny WebAudio synth for all game sound — effects, ambience and music; no audio files needed. */
+/** Tiny WebAudio synth for all game sound — effects, ambience — and the music (music.ts). */
 export class Sfx {
   /** Background music (room themes, boss music). */
   readonly music = new Music();
@@ -162,6 +162,94 @@ export class Sfx {
   tidal(): void {
     this.hiss(0.9, 0.2, 1100, 'lowpass');
     this.tone('sine', 190, 70, 0.7, 0.1);
+  }
+
+  /** A sudden blast of wind. */
+  gust(): void {
+    this.hiss(0.45, 0.24, 700, 'bandpass');
+    this.hiss(0.25, 0.1, 2400, 'bandpass');
+  }
+
+  /** Someone thrown against a wall. */
+  slam(): void {
+    this.hiss(0.18, 0.24, 420, 'lowpass');
+    this.tone('sine', 150, 48, 0.2, 0.2);
+  }
+
+  /** Rock bursts out of the ground. */
+  rocks(): void {
+    this.hiss(0.7, 0.32, 320, 'lowpass');
+    this.hiss(0.3, 0.12, 1200, 'bandpass');
+    this.tone('sine', 70, 38, 0.6, 0.25);
+  }
+
+  /** Everything around turns to stone. */
+  petrify(): void {
+    this.tone('triangle', 520, 60, 0.8, 0.12);
+    this.hiss(0.9, 0.2, 500, 'lowpass');
+    this.hiss(0.35, 0.1, 1800, 'bandpass');
+  }
+
+  /** Stone breaks to pieces. */
+  shatter(): void {
+    this.hiss(0.28, 0.26, 1500, 'bandpass');
+    this.hiss(0.4, 0.2, 500, 'lowpass');
+    this.tone('triangle', 260, 70, 0.18, 0.12);
+  }
+
+  /** All the mana at once: it's drawn in, then goes off. */
+  manaBlast(): void {
+    this.tone('sine', 180, 1400, 0.1, 0.1);
+    this.tone('sine', 150, 30, 1.1, 0.32, 0.06);
+    this.hiss(1, 0.32, 700, 'lowpass');
+    this.hiss(0.5, 0.14, 3400, 'bandpass');
+    [0, 7, 12].forEach((semi, i) => this.tone('triangle', 880 * Math.pow(2, semi / 12), 220 * Math.pow(2, semi / 12), 0.7, 0.05, 0.05 + i * 0.04));
+  }
+
+  /** A bear's roar. */
+  bearRoar(): void {
+    this.hiss(1, 0.24, 520, 'lowpass');
+    this.tone('sawtooth', 150, 62, 1, 0.17);
+    this.tone('sawtooth', 112, 48, 1.1, 0.14, 0.05);
+    this.tone('square', 74, 36, 1.1, 0.07, 0.08);
+  }
+
+  /** Claws through the air. */
+  claws(): void {
+    this.hiss(0.16, 0.2, 2400, 'bandpass');
+    this.hiss(0.24, 0.16, 700, 'lowpass');
+  }
+
+  /** The Mage vanishes, and is somewhere else. */
+  blink(): void {
+    this.tone('sine', 1500, 260, 0.14, 0.09);
+    this.tone('sine', 300, 1700, 0.18, 0.08, 0.1);
+    this.hiss(0.25, 0.08, 3800, 'bandpass');
+  }
+
+  /** A burst of blinding light. */
+  flash(): void {
+    this.tone('sine', 2600, 1300, 0.5, 0.08);
+    this.tone('triangle', 1760, 3520, 0.12, 0.06);
+    this.hiss(0.3, 0.12, 5200, 'highpass');
+  }
+
+  /** A Healing Circle: soft bells. */
+  blessing(): void {
+    [0, 4, 7, 12].forEach((semi, i) => this.tone('sine', 660 * Math.pow(2, semi / 12), 660 * Math.pow(2, semi / 12), 0.7, 0.06, i * 0.09));
+  }
+
+  /** Back from the dead: a choir swelling over a boom. */
+  revive(): void {
+    [0, 7, 12, 16, 19].forEach((semi, i) => this.tone('triangle', 330 * Math.pow(2, semi / 12), 332 * Math.pow(2, semi / 12), 1.5, 0.06, i * 0.05));
+    this.tone('sine', 110, 40, 0.8, 0.25);
+    this.hiss(0.9, 0.18, 3000, 'highpass');
+  }
+
+  /** The wind lifts everything, for `seconds`. */
+  updraft(seconds: number): void {
+    this.hiss(seconds, 0.15, 620, 'bandpass');
+    this.tone('sine', 110, 330, seconds, 0.05);
   }
 
   /** A storm over the field: rain, and thunder rolling. */

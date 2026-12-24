@@ -3,6 +3,7 @@ import { setWalkMap, type Circle } from '../game/combat';
 import { TILE, type WalkMap } from '../game/walkmap';
 import { glowTexture } from '../util/glow';
 import { mulberry32 } from '../util/rng';
+import { Forest, fernGeometry, fernMaterial, someTree, type Tree } from './forest';
 import type { Hall, Level, Prop } from './levelgen';
 import { MerchantTent, TENT_RADIUS } from './merchant';
 import { LOOKS } from './merchantLooks';
@@ -65,12 +66,9 @@ interface Fadeable {
  * dispose() frees it all.
  */
 interface ForestLists {
+  trees: Tree[];
   trunks: THREE.Matrix4[];
   trunkColors: THREE.Color[];
-  canopies: THREE.Matrix4[];
-  canopyColors: THREE.Color[];
-  pines: THREE.Matrix4[];
-  pineColors: THREE.Color[];
   bushes: THREE.Matrix4[];
   bushColors: THREE.Color[];
   flowers: THREE.Matrix4[];
@@ -86,46 +84,16 @@ const fs = new THREE.Vector3();
 const hsl = (h: number, s: number, l: number) => new THREE.Color().setHSL(h, s, l);
 
 /**
- * One tile of the Woodland's edge, `d` tiles from the clearing: trunks under tall canopies (oak,
- * pine, birch, some in autumn colours) with undergrowth — bushes (some flowering, some turning),
- * mossy boulders and fallen logs — thick at the edge, trees further in.
+ * One tile of a thicket or the Woodland's edge, `d` tiles from open ground: trees (forest.ts) over
+ * undergrowth — bushes (some flowering, some turning), mossy boulders and fallen logs — thick at
+ * the edge, trees further in.
  */
 function forestTile(rng: () => number, d: number, x: number, z: number, o: ForestLists): void {
   const at = (spread: number) => [x + (rng() - 0.5) * spread, z + (rng() - 0.5) * spread] as const;
   // Trees: now and then right at the edge, mostly further in.
-  if (rng() < (d === 1 ? 0.35 : d === 2 ? 0.6 : 0.5)) {
+  if (rng() < (d === 1 ? 0.3 : d === 2 ? 0.5 : 0.4)) {
     const [tx, tz] = at(1.4);
-    const kind = rng();
-    if (kind < 0.25) {
-      // Pine: a dark trunk, stacked cones.
-      const height = 5 + rng() * 3;
-      o.trunks.push(new THREE.Matrix4().compose(fv.set(tx, 0, tz), fq.identity(), fs.set(0.7, height * 0.5, 0.7)));
-      o.trunkColors.push(hsl(0.07, 0.35, 0.2 + rng() * 0.05));
-      const tint = hsl(0.38 + (rng() - 0.5) * 0.06, 0.35, 0.17 + rng() * 0.06);
-      for (let i = 0; i < 3; i++) {
-        const w = 1.9 - i * 0.5;
-        o.pines.push(new THREE.Matrix4().compose(fv.set(tx, height * (0.25 + i * 0.22), tz), fq.setFromEuler(fe.set(0, rng() * 3, 0)), fs.set(w, height * 0.38, w)));
-        o.pineColors.push(tint.clone().offsetHSL(0, 0, i * 0.03));
-      }
-    } else {
-      // Oak (brown bark) or birch (pale bark, lighter leaves); some turned gold, orange or red.
-      const birch = kind > 0.8;
-      const height = 3.2 + rng() * 2.6;
-      o.trunks.push(new THREE.Matrix4().compose(fv.set(tx, 0, tz), fq.setFromEuler(fe.set((rng() - 0.5) * 0.12, 0, (rng() - 0.5) * 0.12)), fs.set(birch ? 0.6 : 1, height, birch ? 0.6 : 1)));
-      o.trunkColors.push(birch ? hsl(0.1, 0.08, 0.8) : hsl(0.07, 0.4, 0.22 + rng() * 0.08));
-      const season = rng();
-      const leaf =
-        season < 0.14 ? hsl(0.1 + rng() * 0.04, 0.7, 0.42) // gold
-        : season < 0.24 ? hsl(0.05 + rng() * 0.03, 0.7, 0.4) // orange
-        : season < 0.3 ? hsl(0.01 + rng() * 0.02, 0.6, 0.35) // red
-        : birch ? hsl(0.2 + rng() * 0.04, 0.5, 0.4)
-        : hsl(0.25 + (rng() - 0.5) * 0.08, 0.45, 0.24 + rng() * 0.1);
-      for (let i = 0; i < 3; i++) {
-        const k = (birch ? 1.4 : 1.9) - i * 0.4 + rng() * 0.3;
-        o.canopies.push(new THREE.Matrix4().compose(fv.set(tx + (rng() - 0.5) * 1.2, height + 0.4 + i * 0.9, tz + (rng() - 0.5) * 1.2), fq.setFromEuler(fe.set(rng() * 3, rng() * 3, rng() * 3)), fs.set(k, k * 0.85, k)));
-        o.canopyColors.push(leaf.clone().offsetHSL((rng() - 0.5) * 0.02, 0, (rng() - 0.5) * 0.06));
-      }
-    }
+    o.trees.push(someTree(rng, tx, tz));
   }
   // Undergrowth: thick along the edge, thinning further in.
   const bushes = d === 1 ? 2 + Math.floor(rng() * 2) : d === 2 ? (rng() < 0.6 ? 1 : 0) : rng() < 0.25 ? 1 : 0;
@@ -199,6 +167,9 @@ export class Dungeon {
   private readonly light: boolean;
   private readonly glowing: THREE.MeshStandardMaterial[] = [];
   private readonly chunks: WallChunk[] = [];
+  /** The Woodland's trees: gathered while building, then drawn together. */
+  private readonly trees: Tree[] = [];
+  private forest: Forest | null = null;
   private fadeables: Fadeable[] = [];
   private exitBars: THREE.Group | null = null;
   private exitVeil: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
@@ -253,7 +224,7 @@ export class Dungeon {
     this.entry.set(level.start.x, 0, level.start.z);
     this.exit = level.exit ? new THREE.Vector3(level.exit.x, 0, level.exit.z + 0.6) : null;
     this.findEdges();
-    this.surface = surfaceUniforms(level.map);
+    this.surface = surfaceUniforms(level.map, level.trails, level.brook);
     this.keep = room.feature === 'throne' ? (level.halls.find((h) => h.kind === 'boss') ?? null) : null;
     if (this.keep) this.surface.uKeep.value.set(this.keep.x, this.keep.z, this.keep.r);
     this.light = shadowMapSize <= 1024;
@@ -272,6 +243,10 @@ export class Dungeon {
     level.props.forEach((p, i) => this.buildProp(p, rng, i));
     this.buildFeature(rng);
     this.buildRubble(rng);
+    if (this.trees.length) {
+      this.forest = new Forest(this.trees);
+      this.group.add(this.forest.group);
+    }
     this.moon = this.buildLights(shadowMapSize, rng);
     this.fadeables = this.occluders.map((obj) => ({ obj, mats: ownMaterials(obj), opacity: 1 }));
     for (const f of this.fadeables) for (const m of f.mats) if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) keepFoot(m, 0.9, 1.6);
@@ -315,6 +290,11 @@ export class Dungeon {
       if (live.has(child)) continue;
       freeze(child);
     }
+  }
+
+  /** How high the walls stand in the camera's way (m): in the woods it looks over the brush and through the trees. */
+  get cameraWall(): number {
+    return this.room.outdoor ? 1.5 : this.wallHeight;
   }
 
   /** Is (x, z) in the open exit doorway? */
@@ -420,6 +400,7 @@ export class Dungeon {
     this.cullTimer -= dt;
     if (this.cullTimer <= 0 || dt === 0) {
       this.cullTimer = 0.2;
+      this.forest?.cull(focus.x, focus.z);
       for (const [obj, range] of this.nearOnly) {
         const c = (obj.userData.centre as { x: number; z: number } | undefined) ?? obj.position;
         obj.visible = Math.abs(c.x - focus.x) < range && Math.abs(c.z - focus.z) < range;
@@ -503,19 +484,17 @@ export class Dungeon {
    */
   fadeBetween(camera: THREE.Vector3, focus: THREE.Vector3, dt: number): void {
     const fy = focus.y + 1;
+    this.forest?.clearView(camera, focus, dt);
     clearTo.value = Math.hypot(camera.x - focus.x, camera.y - fy, camera.z - focus.z);
     // Only the part of the sight line below the wall tops can be blocked.
     const rise = camera.y - fy;
-    // (In the Woodland the edge is tall trees: all the way up to the camera.)
-    const top = this.room.outdoor ? 99 : this.wallHeight + 0.5;
+    const top = this.wallHeight + 0.5;
     const tTop = rise > 0.01 ? Math.min(1, (top - fy) / rise) : 1;
     const ex = focus.x + (camera.x - focus.x) * tTop;
     const ez = focus.z + (camera.z - focus.z) * tTop;
-    // Trees also fill the foreground under the camera: fade them along the whole way to it, wider.
-    const pad = this.room.outdoor ? 3 : 1;
     for (const c of this.chunks) {
-      const hit = segmentHitsBox(focus.x, focus.z, ex, ez, c.minX - pad, c.maxX + pad, c.minZ - pad, c.maxZ + pad);
-      fade(c, hit ? (this.room.outdoor ? 0 : 0.14) : 1, dt); // (a wood fades right out: layers of ghostly leaves only hide the view)
+      const hit = segmentHitsBox(focus.x, focus.z, ex, ez, c.minX - 1, c.maxX + 1, c.minZ - 1, c.maxZ + 1);
+      fade(c, hit ? 0.14 : 1, dt);
     }
     const lx = camera.x - focus.x;
     const lz = camera.z - focus.z;
@@ -611,8 +590,6 @@ export class Dungeon {
     const blockGeo = new THREE.BoxGeometry(TILE, 1, TILE);
     const capGeo = new THREE.BoxGeometry(TILE, 0.5, TILE);
     const trunkGeo = new THREE.CylinderGeometry(0.35, 0.55, 1, 6).translate(0, 0.5, 0);
-    const canopyGeo = new THREE.IcosahedronGeometry(1, 0);
-    const pineGeo = new THREE.ConeGeometry(1, 1, 7).translate(0, 0.5, 0);
     const bushGeo = new THREE.DodecahedronGeometry(1, 0);
     const flowerGeo = new THREE.OctahedronGeometry(0.13, 0);
     const mat4 = new THREE.Matrix4();
@@ -628,17 +605,13 @@ export class Dungeon {
         const caps: THREE.Matrix4[] = [];
         const trunks: THREE.Matrix4[] = [];
         const trunkColors: THREE.Color[] = [];
-        const canopies: THREE.Matrix4[] = [];
-        const canopyColors: THREE.Color[] = [];
-        const pines: THREE.Matrix4[] = [];
-        const pineColors: THREE.Color[] = [];
         const bushes: THREE.Matrix4[] = [];
         const bushColors: THREE.Color[] = [];
         const flowers: THREE.Matrix4[] = [];
         const flowerColors: THREE.Color[] = [];
         const rocks: THREE.Matrix4[] = [];
         const rockColors: THREE.Color[] = [];
-        const forest = { trunks, trunkColors, canopies, canopyColors, pines, pineColors, bushes, bushColors, flowers, flowerColors, rocks, rockColors };
+        const forest = { trees: this.trees, trunks, trunkColors, bushes, bushColors, flowers, flowerColors, rocks, rockColors };
         const stakes: THREE.Matrix4[] = [];
         const tips: THREE.Matrix4[] = [];
         const columns: THREE.Matrix4[] = [];
@@ -703,12 +676,12 @@ export class Dungeon {
               caps.push(new THREE.Matrix4().compose(v.set(p.x, (keep || H) - 0.25 + jitter, p.z), q.identity(), s.set(1, 1, 1)));
             }
           }
-        if (!blocks.length && !caps.length && !trunks.length && !rocks.length && !stakes.length && !columns.length && !bushes.length && !pines.length) continue;
+        if (!blocks.length && !caps.length && !trunks.length && !rocks.length && !stakes.length && !columns.length && !bushes.length) continue;
         const chunk = new THREE.Group();
         const mats: THREE.Material[] = [];
         const add = (geo: THREE.BufferGeometry, list: THREE.Matrix4[], material: THREE.MeshStandardMaterial, colors?: THREE.Color[]) => {
           if (!list.length) return;
-          keepFoot(material, outdoor ? 0.9 : 0.6, outdoor ? 1.6 : 1.2);
+          if (!outdoor) keepFoot(material, 0.6, 1.2);
           const mesh = new THREE.InstancedMesh(geo, material, list.length);
           list.forEach((mm, i) => {
             mesh.setMatrixAt(i, mm);
@@ -723,8 +696,6 @@ export class Dungeon {
         add(blockGeo, blocks, this.masonry(), blockColors);
         add(capGeo, caps, this.masonry(), caps.map(() => capColor));
         add(trunkGeo, trunks, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), trunkColors);
-        add(canopyGeo, canopies, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true }), canopyColors);
-        add(pineGeo, pines, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true }), pineColors);
         add(bushGeo, bushes, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), bushColors);
         add(flowerGeo, flowers, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, flatShading: true }), flowerColors);
         add(rockGeo, rocks, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), rockColors);
@@ -737,7 +708,8 @@ export class Dungeon {
         chunk.userData.centre = { x: x0 + (CHUNK * TILE) / 2, z: m.originZ + cr * TILE + (CHUNK * TILE) / 2 };
         this.nearOnly.push([chunk, 75]);
         const z0 = m.originZ + cr * TILE;
-        this.chunks.push({ minX: x0, maxX: x0 + CHUNK * TILE, minZ: z0, maxZ: z0 + CHUNK * TILE, mats, opacity: 1 });
+        // (Undergrowth is too low to hide anyone; the trees see to themselves.)
+        if (!outdoor) this.chunks.push({ minX: x0, maxX: x0 + CHUNK * TILE, minZ: z0, maxZ: z0 + CHUNK * TILE, mats, opacity: 1 });
       }
   }
 
@@ -1023,23 +995,26 @@ export class Dungeon {
     let blocks: Circle | null = { x: p.x, z: p.z, radius: p.r };
     let tall = true;
     switch (p.kind) {
-      case 'tree': {
-        // Low-poly tree: trunk and a stacked canopy, like the card art.
-        const bark = this.once('bark', () => new THREE.MeshStandardMaterial({ color: 0x7a4a26, flatShading: true, roughness: 0.9 }));
-        const leaves = [0x4f8f3a, 0x5fa044, 0x3f7a32].map((col) => this.once(`leaf${col}`, () => new THREE.MeshStandardMaterial({ color: col, flatShading: true, roughness: 0.85 })));
-        const height = 3 + rng() * 1.5;
-        const trunk = new THREE.Mesh(this.once('trunk', () => new THREE.CylinderGeometry(0.35, 0.55, 1, 7).translate(0, 0.5, 0)), bark);
-        trunk.scale.y = height;
-        obj.add(trunk);
-        const leaf = leaves[Math.floor(rng() * leaves.length)];
-        for (let i = 0; i < 3; i++) {
-          const blob = new THREE.Mesh(this.once('blob', () => new THREE.IcosahedronGeometry(1, 0)), leaf);
-          blob.scale.setScalar(1.9 - i * 0.4);
-          blob.position.set((rng() - 0.5) * 0.8, height + 0.6 + i * 1.1, (rng() - 0.5) * 0.8);
-          blob.rotation.set(rng() * 3, rng() * 3, rng() * 3);
-          obj.add(blob);
+      case 'tree':
+      case 'ancient':
+        this.trees.push(someTree(rng, p.x, p.z, p.kind === 'ancient'));
+        this.obstacles.push(blocks);
+        return;
+      case 'boulder': {
+        // A mossy boulder with a smaller one leaning on it.
+        const stone = this.once('boulder', () => new THREE.MeshStandardMaterial({ color: 0x77786e, roughness: 1, flatShading: true }));
+        const moss = this.once('moss', () => new THREE.MeshStandardMaterial({ color: 0x5c7a2c, roughness: 1, flatShading: true }));
+        const rock = this.once('rock', () => new THREE.DodecahedronGeometry(1, 0));
+        const k = 1.05 + rng() * 0.25;
+        for (const [x, y, z, w, h, m] of [[0, 0.45, 0, 1, 0.85, stone], [0.05, 0.75, 0, 0.86, 0.62, moss], [0.95, 0.2, 0.35, 0.5, 0.45, stone]] as const) {
+          const lump = new THREE.Mesh(rock, m);
+          lump.position.set(x * k, y * k, z * k);
+          lump.scale.set(w * k, h * k, w * k * 0.9);
+          lump.rotation.set(0.2, rng() * 6, 0.1);
+          obj.add(lump);
         }
         obj.rotation.y = rng() * Math.PI * 2;
+        tall = false;
         break;
       }
       case 'pillar': {
@@ -1279,6 +1254,7 @@ export class Dungeon {
           bit.position.set(p.x, 0, p.z);
           this.decor(bit);
         }
+        this.ferns(rng);
         // Fireflies drifting about.
         const glowMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xf4ff9a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
         for (let i = 0; i < 160; i++) {
@@ -1417,6 +1393,41 @@ export class Dungeon {
         this.flame(lair.x, 3, lair.z, 4, 26, 40, 0xff6a30, 0xff7a30, 2);
         break;
       }
+    }
+  }
+
+  /** Ferns in the shade of the trees, in clusters, off the paths and out of the brook. */
+  private ferns(rng: () => number): void {
+    const { trails, brook } = this.level;
+    if (!trails) return;
+    const lines = [...trails, brook ?? []];
+    const near = (x: number, z: number, r: number) => lines.some((l) => l.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < r * r));
+    const shade = this.level.props.filter((p) => p.kind === 'tree' || p.kind === 'ancient' || p.kind === 'boulder');
+    const squares = new Map<string, THREE.Matrix4[]>();
+    for (const p of shade) {
+      if (rng() > (p.kind === 'tree' ? 0.4 : 0.9)) continue;
+      for (let i = 0, n = 2 + Math.floor(rng() * 3); i < n; i++) {
+        const a = rng() * 6.3;
+        const d = p.r + 0.5 + rng() * 1.6;
+        const [x, z, k] = [p.x + Math.sin(a) * d, p.z + Math.cos(a) * d, 0.75 + rng() * 0.6];
+        if (near(x, z, 2.4) || !this.map.floorAt(x, z)) continue;
+        const key = `${Math.floor(x / 24)}:${Math.floor(z / 24)}`;
+        const m = new THREE.Matrix4().compose(fv.set(x, 0, z), fq.setFromEuler(fe.set(0, rng() * 6, 0)), fs.set(k, k, k));
+        squares.set(key, [...(squares.get(key) ?? []), m]);
+      }
+    }
+    const [geo, mat] = [fernGeometry(), fernMaterial()];
+    for (const list of squares.values()) {
+      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach((m, i) => {
+        mesh.setMatrixAt(i, m);
+        mesh.setColorAt(i, hsl(0.26 + (rng() - 0.5) * 0.06, 0.55, 0.26 + rng() * 0.08));
+      });
+      mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
+      mesh.userData.centre = { x: mesh.boundingSphere!.center.x, z: mesh.boundingSphere!.center.z };
+      this.group.add(mesh);
+      this.nearOnly.push([mesh, 55]);
     }
   }
 
@@ -1666,7 +1677,7 @@ export class Dungeon {
     sc.far = 100;
     moon.shadow.bias = -0.0005;
     moon.shadow.normalBias = 0.04;
-    this.group.add(moon, moon.target, new THREE.HemisphereLight(room.hemiSky, room.hemiGround, room.outdoor ? 0.9 : 1.5));
+    this.group.add(moon, moon.target, new THREE.HemisphereLight(room.hemiSky, room.hemiGround, room.outdoor ? 1.25 : 1.5));
     for (let i = 0; i < (this.light ? LIGHT_POOL_LIGHT : LIGHT_POOL); i++) {
       const l = new THREE.PointLight(0xffffff, 0, 20, 1.6);
       l.userData.flame = null;

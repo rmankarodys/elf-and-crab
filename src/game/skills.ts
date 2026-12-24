@@ -10,9 +10,11 @@ import type { HeroClass } from './heroes';
 export type SkillId =
   | 'roll' | 'doubleshot' | 'headshot' | 'bagskytt'
   | 'sweep' | 'bash' | 'block' | 'shieldcharge'
-  | 'leap' | 'roar' | 'wildblood' | 'rampage';
+  | 'leap' | 'roar' | 'wildblood' | 'rampage'
+  | 'blink' | 'reserve' | 'manablast'
+  | 'bear' | 'wildroar' | 'wolfpack' | 'werebear';
 
-export const SKILL_IDS: SkillId[] = ['roll', 'doubleshot', 'headshot', 'bagskytt', 'sweep', 'bash', 'block', 'shieldcharge', 'leap', 'roar', 'wildblood', 'rampage']; // index = wire code: append only
+export const SKILL_IDS: SkillId[] = ['roll', 'doubleshot', 'headshot', 'bagskytt', 'sweep', 'bash', 'block', 'shieldcharge', 'leap', 'roar', 'wildblood', 'rampage', 'blink', 'reserve', 'manablast', 'bear', 'wildroar', 'wolfpack', 'werebear']; // index = wire code: append only
 
 export interface HeroSkill {
   id: SkillId;
@@ -54,6 +56,20 @@ export const SKILL_VALUES = {
   wildblood: { regen: [0.01, 0.02, 0.03, 0.05] },
   /** Rampage: how long; against a boss the leap is never more than `bossLeap` s away. */
   rampage: { seconds: 8, bossLeap: 2 },
+  /** Blink: metres; seconds nothing can hurt the hero after it. */
+  blink: { distance: [5, 6, 7, 8], safe: [0, 0, 0, 0.5] },
+  /** Spell in Reserve: share of the mana saved, and how many spells it holds. */
+  reserve: { saves: [0, 0.15, 0.3, 0.3], holds: [1, 1, 1, 2] },
+  /** Mana Blast: damage for each point of mana; the least mana it takes; its reach: `radius` metres and one more for every `per` mana, `most` at most. */
+  manablast: { damage: [1, 1.5, 2, 2.5], least: 25, radius: 4, per: 25, most: 10, push: 3 },
+  /** Wolf Pack: how many, the health of each, a bite's share of a normal hit, seconds until a fallen one is back. */
+  wolfpack: { wolves: [1, 2, 3, 4], health: [40, 50, 60, 70], bite: 0.25, back: 15 },
+  /** Summon Bear: its health, a paw's share of a normal hit, how wide the paw reaches either side (0: one foe), seconds it stays, and how near monsters turn on it. */
+  bear: { health: [150, 200, 250, 300], damage: [1, 1.25, 1.5, 1.75], arc: [0, 0, 1, Math.PI / 2], seconds: 20, lure: 9 },
+  /** Wild Roar: how much faster the animals attack for `seconds`, and the share of their health they get back. */
+  wildroar: { faster: [0.2, 0.3, 0.4, 0.5], heal: [0.2, 0.3, 0.4, 0.5], seconds: 6 },
+  /** Werebear: seconds, the claws' share of a normal hit, their reach and sweep, seconds between swipes, and the share of damage it shrugs off. */
+  werebear: { seconds: 12, damage: 2, reach: 3.8, arc: 1.2, every: 0.62, tough: 0.4 },
 } as const;
 
 const V = SKILL_VALUES;
@@ -120,19 +136,69 @@ export const SKILLS: Record<SkillId, HeroSkill> = {
     description: 'For 8 s, leaps are free and every kill readies the next one. Against a boss it is ready every 2 s.',
     levels: ['8 s of leaping from kill to kill'],
   },
+  blink: {
+    id: 'blink', name: 'Blink', icon: '✨', kind: 'active', cost: 1, cooldown: [8, 7, 6, 5],
+    description: 'Vanish, and appear further on the way you’re walking (or aiming), past monsters and Rock Walls.',
+    levels: ['5 m, every 8 s', '6 m, every 7 s', '7 m, every 6 s', '8 m, every 5 s, and nothing hurts you for 0.5 s'],
+  },
+  reserve: {
+    id: 'reserve', name: 'Spell in Reserve', icon: '💠', kind: 'active', cost: 1, cooldown: [12, 10, 8, 6],
+    description: 'Type a spell, then press this: it’s paid for now and kept. Press again, with no letters typed, to cast it.',
+    levels: ['Keeps one spell', '15% less mana', '30% less mana', 'Keeps two spells'],
+  },
+  manablast: {
+    id: 'manablast', name: 'Mana Blast', icon: '🔮', kind: 'ultimate', cost: 3, cooldown: [35, 35, 35, 35],
+    description: 'All your mana bursts out and hits everyone around you: the more you had, the harder and the further. Nothing resists it. Kept spells stay.',
+    levels: V.manablast.damage.map((d) => `${d} damage for each point of mana`),
+  },
+  bear: {
+    id: 'bear', name: 'Summon Bear', icon: '🐻', kind: 'active', cost: 2, cooldown: [40, 36, 32, 28],
+    description: 'A big bear fights for you for 20 s, or until it falls. Monsters near it go for the bear; bosses still come for you.',
+    levels: ['150 health, 100% damage', '200 health, 125% damage', '250 health, 150% damage, slashes everyone in front', '300 health, 175% damage, slashes a half circle'],
+  },
+  wildroar: {
+    id: 'wildroar', name: 'Wild Roar', icon: '📣', kind: 'active', cost: 1, cooldown: [20, 18, 16, 14],
+    description: 'Your animals attack faster for 6 s and get health back. So do you, as a werebear.',
+    levels: V.wildroar.faster.map((f) => `${pct(f)} faster, ${pct(f)} of their health back`),
+  },
+  wolfpack: {
+    id: 'wolfpack', name: 'Wolf Pack', icon: '🐺', kind: 'passive', cost: 0, cooldown: [],
+    description: 'Wolves hunt beside you. A fallen wolf is back after 15 s.',
+    levels: V.wolfpack.wolves.map((n, i) => `${n} ${n > 1 ? 'wolves' : 'wolf'}, ${V.wolfpack.health[i]} health${n > 1 ? ' each' : ''}`),
+  },
+  werebear: {
+    id: 'werebear', name: 'Werebear', icon: '🐾', kind: 'ultimate', cost: 3, cooldown: [45],
+    description: 'Turn into a bear for 12 s: claws for 200% damage at everyone in front, and 40% less damage taken. Paws can’t cast spells.',
+    levels: ['12 s as a bear'],
+  },
 };
 
-/** Each hero's kit, in slot order: actives, then the passive, the ultimate last (heroes without one yet: their first skills, heroes.ts). */
-export const KITS: Partial<Record<HeroClass, readonly SkillId[]>> = {
+/** Each hero's kit, in slot order: actives, then the passive, the ultimate last. The Mage has two skills, spells being its main thing, and an ultimate that grows. */
+export const KITS: Record<HeroClass, readonly SkillId[]> = {
   elf: ['roll', 'doubleshot', 'headshot', 'bagskytt'],
   knight: ['sweep', 'bash', 'block', 'shieldcharge'],
   barbarian: ['leap', 'roar', 'wildblood', 'rampage'],
+  mage: ['blink', 'reserve', 'manablast'],
+  beastmaster: ['bear', 'wildroar', 'wolfpack', 'werebear'],
 };
 
 /** Wild Blood: health back per second at `health` of `max`. */
 export function wildBloodRegen(level: number, health: number, max: number): number {
   if (!level) return 0;
   return V.wildblood.regen[level - 1] * max * Math.max(0, 1 - health / max);
+}
+
+/** How far a Mana Blast of `mana` reaches. */
+export function blastRadius(mana: number): number {
+  return Math.min(V.manablast.most, V.manablast.radius + mana / V.manablast.per);
+}
+
+/** How far a Blink of `metres` goes: `open(d)`: no wall of the level on the way to `d`; `free(d)`: nothing to stand in there. A metre further rather than inside a rock, else shorter (0: nowhere). */
+export function blinkDistance(metres: number, open: (d: number) => boolean, free: (d: number) => boolean): number {
+  const tries = [0, 0.5, 1];
+  for (let back = 0.5; metres - back >= 1; back += 0.5) tries.push(-back);
+  for (const t of tries) if (open(metres + t) && free(metres + t)) return metres + t;
+  return 0;
 }
 
 /** Does a hit travelling along (dirX, dirZ) come at the front of a hero facing `yaw`? */

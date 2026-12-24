@@ -27,6 +27,8 @@ export const SAVE_HEALTH = 0.3;
 /** The familiar's power meter: fills as it helps (never drains), spent on its ultimate. */
 export class PowerMeter {
   value = 0;
+  /** Fills this much faster (the familiar's cards). */
+  gain = 1;
   /** Bitten damage not yet turned into meter. */
   private bites = 0;
 
@@ -35,7 +37,7 @@ export class PowerMeter {
   }
 
   add(n: number): void {
-    this.value = Math.min(METER.max, this.value + Math.max(0, n));
+    this.value = Math.min(METER.max, this.value + Math.max(0, n) * this.gain);
   }
 
   /** A spell that reached `foes` enemies (0: one that helps the elf instead, e.g. a shield — still counts once). */

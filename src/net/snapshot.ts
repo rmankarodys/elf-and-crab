@@ -14,7 +14,7 @@ export type GameState = 'ready' | 'playing' | 'paused' | 'over' | 'won';
 export { ENEMY_KIND_LIST as SLIME_KIND_CODES } from '../game/enemyKinds';
 export const POWER_CODES = ['multishot', 'rapid', 'pierce', 'shield', 'heart', 'swift'] as const;
 /** Pickup codes on the wire: the power-ups (0–4), then loot. Append only. */
-export const PICKUP_CODES = [...POWER_CODES, 'gold', 'book', 'item_common', 'item_rare', 'item_epic', 'potion_health', 'potion_mana', 'scroll_fireEnchant', 'scroll_iceEnchant', 'scroll_electricEnchant', 'scroll_fireball', 'scroll_meteor', 'scroll_tidalWave', 'scroll_storm', 'scroll_haste', 'scroll_overcharge', 'scroll_thunderbolt'] as const; // append only
+export const PICKUP_CODES = [...POWER_CODES, 'gold', 'book', 'item_common', 'item_rare', 'item_epic', 'potion_health', 'potion_mana', 'scroll_fireEnchant', 'scroll_iceEnchant', 'scroll_electricEnchant', 'scroll_fireball', 'scroll_meteor', 'scroll_tidalWave', 'scroll_storm', 'scroll_haste', 'scroll_overcharge', 'scroll_thunderbolt', 'scroll_gust', 'scroll_skyDrop', 'scroll_stoneSkin', 'scroll_rockWall', 'scroll_petrify', 'scroll_flash', 'scroll_healingCircle', 'scroll_secondChance'] as const; // append only
 
 /** Words shown over someone's head (index = wire code: append only). */
 export const WORDS = ['Headshot!', 'Dodged!', 'Blocked!'] as const;
@@ -55,6 +55,14 @@ export interface HeroState {
   en?: number;
   /** Inside the iguana's Jade Ward: 1. */
   w?: number;
+  /** Stone Skin: slabs left. */
+  sk?: number;
+  /** Spells the Mage keeps in reserve: their colours. */
+  rs?: number[];
+  /** Second Chance is on: 1. */
+  ch?: 1;
+  /** The hero is a werebear: 1. */
+  wb?: 1;
 }
 
 export interface FamState {
@@ -67,6 +75,12 @@ export interface FamState {
   s: number;
   /** Height above the floor (pouncing). */
   y: number;
+  /** Its health and the most it can have; how it's played (FAMILIAR_MODES). */
+  hp: number;
+  mx: number;
+  m: number;
+  /** Down: how near it is to getting up (0..1). */
+  d?: number;
 }
 
 /** One-off things that happened, so the tablet can play effects and sounds. */
@@ -115,6 +129,27 @@ export type GameEvent =
   | { e: 'wave'; x: number; z: number; h: number; w: number; l: number; i?: 1 }
   /** A storm around the hero, radius r, for t seconds (i: hail). */
   | { e: 'storm'; r: number; t: number; i?: 1 }
+  /** The hero's blast of wind: from (x, z) towards h, r long. */
+  | { e: 'gust'; x: number; z: number; h: number; r: number }
+  /** Foes within r of (x, z) go up in the air, and come down after t seconds. */
+  | { e: 'skydrop'; x: number; z: number; r: number; t: number }
+  /** Rock Wall `i`: its rocks [x, z, x, z…], standing for t seconds; and it's smashed. */
+  | { e: 'rocks'; i: number; p: number[]; t: number }
+  | { e: 'smash'; i: number }
+  /** Everyone within r of (x, z) turns to stone; and stone of size r shatters. */
+  | { e: 'petrify'; x: number; z: number; r: number }
+  | { e: 'shatter'; x: number; z: number; r: number }
+  /** The Mage's Mana Blast, r metres round (x, z). */
+  | { e: 'manablast'; x: number; z: number; r: number }
+  /** Claws across the front of (x, z) towards h: r metres, a radians either side (me: the hero's own). */
+  | { e: 'claws'; x: number; z: number; h: number; r: number; a: number; me?: 1 }
+  /** A bear's roar out of (x, z), r metres, coloured c (q: quiet). */
+  | { e: 'roar'; x: number; z: number; r: number; c: number; q?: 1 }
+  /** The Mage blinks from (x, z) to (x2, z2). */
+  | { e: 'blink'; x: number; z: number; x2: number; z2: number }
+  /** Light bursts r metres out of (x, z), blinding; and the hero comes back from the dead there. */
+  | { e: 'flash'; x: number; z: number; r: number }
+  | { e: 'revive'; x: number; z: number; r: number }
   /** Lightning from the sky on (x, z) (b: a huge bolt). */
   | { e: 'strike'; x: number; z: number; b?: 1 }
   /** Someone of radius r frozen at (x, z) for t seconds. */
@@ -125,6 +160,8 @@ export type GameEvent =
   | { e: 'combo'; x: number; z: number; n: number }
   | { e: 'toast'; t: string; c: number }
   | { e: 'ping'; k: number; x: number; z: number }
+  /** The familiar is hit (0), goes down (1), gets up (2). */
+  | { e: 'fam'; k: 0 | 1 | 2; x: number; z: number }
   | { e: 'ult'; k: number; x: number; z: number; h: number }
   | ({ e: 'card' } & HighlightsCard);
 
@@ -164,12 +201,14 @@ export interface Snapshot {
   /** Room whose intro card is up (-1: none). */
   card: number;
   /** Rune Seal on the exit door: the riddle to solve (a op b), the choices, solved so far / needed. */
-  rid?: { a: number; op: string; b: number; c: number[]; n: number; t: number; /** wrong answers so far */ m?: number; /** 1: Sir Aldric's rune stones (Q02), not the door's seal */ k?: number };
+  rid?: { a: number; op: string; b: number; c: number[]; n: number; t: number; /** wrong answers so far */ m?: number; /** a picture riddle: what to look at, and the pictures to choose from */ lk?: string[]; fc?: string[]; /** 1: Sir Aldric's rune stones (Q02), not the door's seal */ k?: number };
   /** Q02 The Knight Who Would Not Rest: [state (KNIGHT_STATES), runes broken, blade taken 0..1]. */
   knight?: number[];
   /** The current boss or mini-boss, while it lives. */
   /** `r`: what it resists, ready to show. */
   boss: { hp: number; max: number; name: string; r?: string } | null;
+  /** What music fits (MUSIC_ZONES); absent: the normal one. */
+  mz?: number;
   /** Warning rings for attacks about to land. */
   tels: TelegraphTuple[];
   wave: number;
@@ -185,11 +224,13 @@ export interface Snapshot {
   seal?: number;
   /** Sarcophagi that have burst open (prop indices). */
   amb?: number[];
-  /** The beast master's wolf: [x, z, yaw, speed, mode, y]. */
-  pet?: number[];
+  /** The Beast Master's animals (pack.ts, Animal.tuple). */
+  pack?: number[][];
   /** The familiar's power meter (0–100), and its ultimate while it lasts: [kind (FAMILIAR_KINDS), size]. */
   pw?: number;
   ult?: [number, number];
+  /** The two cards the familiar may choose from: [card (CARD_IDS), times taken, card, times taken]. */
+  up?: number[];
   /** Q01 The Lantern Fox: [state (FOX_STATES index), kit x, z, yaw, speed]. */
   fox?: number[];
   /** Q03 Cages of the War Camp: [status (CAMP_STATUSES), alarm seconds left, horns down, 3 × cage state (CAGE_STATES), 3 × unlatch progress]. */
@@ -280,7 +321,7 @@ export function interpolate(a: Snapshot, b: Snapshot, t: number): Snapshot {
   // Pounces cover up to 10 m, so allow a larger jump before treating it as a teleport.
   if (a.fam && b.fam && a.fam.k === b.fam.k && Math.hypot(a.fam.x - b.fam.x, a.fam.z - b.fam.z) <= TELEPORT * 2) {
     fam = {
-      k: b.fam.k,
+      ...b.fam,
       x: lerp(a.fam.x, b.fam.x, k),
       z: lerp(a.fam.z, b.fam.z, k),
       h: lerpAngle(a.fam.h, b.fam.h, k),
@@ -289,14 +330,17 @@ export function interpolate(a: Snapshot, b: Snapshot, t: number): Snapshot {
     };
   }
 
-  // The wolf glides too (unless it leapt far).
-  const pet = a.pet && b.pet && Math.hypot(a.pet[0] - b.pet[0], a.pet[1] - b.pet[1]) <= TELEPORT ? [lerp(a.pet[0], b.pet[0], k), lerp(a.pet[1], b.pet[1], k), lerpAngle(a.pet[2], b.pet[2], k), ...b.pet.slice(3)] : b.pet;
+  // The Beast Master's animals glide too (unless one was put somewhere else).
+  const pack = b.pack?.map((n) => {
+    const o = a.pack?.find((m) => m[0] === n[0]);
+    return o && Math.hypot(o[1] - n[1], o[2] - n[2]) <= TELEPORT ? [n[0], lerp(o[1], n[1], k), lerp(o[2], n[2], k), lerpAngle(o[3], n[3], k), ...n.slice(4)] : n;
+  });
 
   const allies = b.allies?.map((n) => {
     const o = a.allies?.find((m) => m[0] === n[0]);
     return o && Math.hypot(o[1] - n[1], o[2] - n[2]) <= TELEPORT ? [n[0], lerp(o[1], n[1], k), lerp(o[2], n[2], k), lerpAngle(o[3], n[3], k), ...n.slice(4)] : n;
   });
-  return { ...b, t: lerp(a.t, b.t, k), hero, fam, slimes, arrows, globs, ev: [], ...(pet ? { pet } : {}), ...(allies ? { allies } : {}) };
+  return { ...b, t: lerp(a.t, b.t, k), hero, fam, slimes, arrows, globs, ev: [], ...(pack ? { pack } : {}), ...(allies ? { allies } : {}) };
 }
 
 /**

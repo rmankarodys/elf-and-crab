@@ -245,8 +245,8 @@ export class Sculpt {
     return this;
   }
 
-  /** An angry cartoon eye on `head`, looking along `dir` from `through`; the lid slants down to the nose. */
-  eye(bone: string, head: THREE.BufferGeometry, side: number, through: V, dir: V, r: number, { white = 0xfffdf2, lid = 0x222222, slant = 0.5, tall = 1 }: { white?: number; lid?: number; slant?: number; tall?: number } = {}): this {
+  /** An angry cartoon eye on `head`, looking along `dir` from `through`; the lid slants down to the nose, and is lifted by `wide` (friendly, wide awake). */
+  eye(bone: string, head: THREE.BufferGeometry, side: number, through: V, dir: V, r: number, { white = 0xfffdf2, lid = 0x222222, slant = 0.5, tall = 1, wide = 0 }: { white?: number; lid?: number; slant?: number; tall?: number; wide?: number } = {}): this {
     const basis = facing(head, through, dir);
     const lay = (g: THREE.BufferGeometry, color: number) => this.put(bone, g.applyMatrix4(basis), color, { ink: false });
     lay(ball([0, 0, 0], [r * 1.16, r * 1.14 * tall, r * 0.34]), 0x15110f);
@@ -254,7 +254,7 @@ export class Sculpt {
     lay(ball([-side * r * 0.24, -r * 0.1, r * 0.3], [r * 0.46, r * 0.56 * tall, r * 0.24], [0, 0, 0], 10), 0x0d0b0d);
     lay(ball([-side * r * 0.24 + r * 0.16, r * 0.1, r * 0.52], r * 0.11, [0, 0, 0], 6), 0xffffff);
     const cap = new THREE.SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, Math.PI * 0.44).applyMatrix4(
-      new THREE.Matrix4().compose(new THREE.Vector3(0, -r * 0.02, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), side * slant), new THREE.Vector3(r * 1.26, r * 1.24 * tall, r * 0.74)),
+      new THREE.Matrix4().compose(new THREE.Vector3(0, r * (wide - 0.02), -r * wide * 0.3), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), side * slant), new THREE.Vector3(r * 1.26, r * 1.24 * tall, r * 0.74)),
     );
     return lay(cap, lid);
   }
@@ -304,7 +304,14 @@ const STUN_TINT = new THREE.Color(0xb0d4ff);
 const FLASH = new THREE.Color(0xff2020);
 
 /** A sculpted monster's hit flash, and its tint while stunned or calmed. */
-export function moodTint(m: THREE.MeshToonMaterial, stunned: boolean, calm: boolean, flash: number, glow: THREE.Color | null = null): void {
+export function moodTint(m: THREE.MeshToonMaterial, stunned: boolean, calm: boolean, flash: number, glow: THREE.Color | null = null, stone = false): void {
+  if (stone) {
+    // Grey all over: hardly any of its own colours left.
+    m.color.setHex(0x4e4b46);
+    m.emissive.setHex(flash > 0.5 ? 0xffffff : 0x8d877c);
+    m.emissiveIntensity = 0.55;
+    return;
+  }
   const tint = stunned ? STUN_TINT : calm ? CALM_TINT : null;
   m.color.copy(WHITE);
   if (tint) m.color.lerp(tint, 0.5);

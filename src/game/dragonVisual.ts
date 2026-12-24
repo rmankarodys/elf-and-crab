@@ -102,7 +102,15 @@ export class DragonVisual {
     this.joints.get(name)!.rotation.set(x, y, z);
   }
 
+  /** Turned to stone: the moment it stands still in. */
+  private still: number | null = null;
+
   apply(p: BeastPose, dt: number, time: number): void {
+    const stone = p.stun > 1.5 && p.death === 0;
+    if (stone) {
+      time = this.still ??= time;
+      dt = 0;
+    } else this.still = null;
     const g = this.group;
     g.position.set(p.x, p.y, p.z);
     g.rotation.y = p.yaw;
@@ -163,8 +171,9 @@ export class DragonVisual {
       s.material.opacity = 0.5 * Math.sin(Math.PI * t) * (1 - p.death);
     });
 
-    moodTint(this.material, stunned, false, p.flash);
-    this.stars.visible = stunned;
-    if (stunned) this.stars.rotation.y = time * 4;
+    moodTint(this.material, stunned, false, p.flash, null, stone);
+    this.stars.visible = (stunned || p.calm > 1.5) && !stone && p.death === 0;
+    this.stars.scale.setScalar(p.calm > 1.5 ? 1.7 : 1); // (blind: they swim before its eyes)
+    if (this.stars.visible) this.stars.rotation.y = time * 4;
   }
 }

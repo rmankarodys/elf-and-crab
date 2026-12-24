@@ -59,7 +59,7 @@ export const ROOMS: RoomDef[] = [
     hemiSky: 0xbfe3ff,
     hemiGround: 0x4a5f34,
     hasExit: true,
-    layout: 'open',
+    layout: 'forest',
     shapes: ['circle'],
     wallHeight: 4,
     pool: { beetle: 14, snake: 4, vine: 3, direwolf: 2, boar: 1, treant: 1 },

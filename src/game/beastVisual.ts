@@ -61,6 +61,7 @@ export class BeastVisual {
   private readonly stars = new THREE.Group();
   private readonly kind: BeastKind;
   private readonly size: number;
+  private readonly ours: boolean;
   private phase = Math.random() * 10;
   /** Which way it falls when it dies. */
   private readonly seed = Math.random() * 10;
@@ -72,6 +73,7 @@ export class BeastVisual {
   constructor(kind: BeastKind, coat: Coat = 'wild', size = 1) {
     this.kind = kind;
     this.size = size;
+    this.ours = coat === 'pet';
     this.group.add(this.body);
     const { joints, material } = assemble(woodlandModel(kind, coat), this.body);
     this.material = material;
@@ -94,7 +96,15 @@ export class BeastVisual {
     this.group.add(this.stars);
   }
 
+  /** Turned to stone: the moment it stands still in. */
+  private still: number | null = null;
+
   apply(p: BeastPose, dt: number, time: number): void {
+    const stone = p.stun > 1.5 && p.death === 0;
+    if (stone) {
+      time = this.still ??= time;
+      dt = 0;
+    } else this.still = null;
     const { kind, body } = this;
     const g = this.group;
     g.position.set(p.x, p.y, p.z);
@@ -104,7 +114,7 @@ export class BeastVisual {
 
     const move = Math.min(1, p.speed / 4);
     const stunned = p.stun > 0.5 && p.death === 0;
-    const calm = !stunned && p.calm > 0.5 && p.death === 0;
+    const calm = !stunned && p.calm > 0.5 && p.calm < 1.5 && p.death === 0;
     // Only a beast that hit a wall is dazed; the wolf's "mode 3" is a quick step back.
     const dazed = stunned || (p.mode === 3 && kind !== 'direwolf');
     if (!stunned) this.phase += dt * (1.5 + p.speed * (kind === 'beetle' ? 3.4 : kind === 'bear' ? 1.5 : 1.9));
@@ -194,8 +204,9 @@ export class BeastVisual {
       tail!.rotation.set(-0.35 * gallop * move, Math.sin(time * (2.5 + p.speed) + this.seed) * (0.14 + 0.16 * move), 0);
     }
 
-    moodTint(this.material, stunned, calm, p.flash);
-    this.stars.visible = stunned;
-    if (stunned) this.stars.rotation.y = time * 4;
+    moodTint(this.material, stunned, calm, this.ours ? 0 : p.flash, null, stone); // (the hero's own animals only flinch: red is for foes)
+    this.stars.visible = (stunned || p.calm > 1.5) && !stone && p.death === 0;
+    this.stars.scale.setScalar(p.calm > 1.5 ? 1.7 : 1); // (blind: they swim before its eyes)
+    if (this.stars.visible) this.stars.rotation.y = time * 4;
   }
 }

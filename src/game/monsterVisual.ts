@@ -129,7 +129,15 @@ export class MonsterVisual {
     this.joints.get(name)?.rotation.set(x, y, z);
   }
 
+  /** Turned to stone: the moment it stands still in. */
+  private still: number | null = null;
+
   apply(p: BeastPose, dt: number, time: number): void {
+    const stone = p.stun > 1.5 && p.death === 0;
+    if (stone) {
+      time = this.still ??= time;
+      dt = 0;
+    } else this.still = null;
     const g = this.group;
     const { rig, body: b, seed } = this;
     const hover = this.hover ? 0.3 + Math.sin(time * 2.4 + seed) * 0.12 : 0;
@@ -140,7 +148,7 @@ export class MonsterVisual {
 
     const move = Math.min(1, p.speed / 3.5);
     const stunned = p.stun > 0.5 && p.death === 0;
-    const calm = !stunned && p.calm > 0.5 && p.death === 0;
+    const calm = !stunned && p.calm > 0.5 && p.calm < 1.5 && p.death === 0;
     if (!stunned) this.phase += dt * (1.5 + Math.min(p.speed, 9) * 2.1 * this.stride);
     const wind = p.mode === 1 ? p.act : 0;
     this.wind = wind > this.wind ? wind : THREE.MathUtils.damp(this.wind, wind, 18, dt);
@@ -191,9 +199,10 @@ export class MonsterVisual {
     if (spin) spin.rotation.y += dt * 25;
     for (const [i, o] of this.bobs.entries()) o.joint.position.y = o.y + Math.sin(time * 2.5 + i * 2 + seed) * 0.07;
 
-    moodTint(this.material, stunned, calm, p.flash, rig === 'ghost' ? GHOST_GLOW : null);
-    this.stars.visible = stunned;
-    if (stunned) this.stars.rotation.y = time * 4;
+    moodTint(this.material, stunned, calm, p.flash, rig === 'ghost' ? GHOST_GLOW : null, stone);
+    this.stars.visible = (stunned || p.calm > 1.5) && !stone && p.death === 0;
+    this.stars.scale.setScalar(p.calm > 1.5 ? 1.7 : 1); // (blind: they swim before its eyes)
+    if (this.stars.visible) this.stars.rotation.y = time * 4;
   }
 
   /** Two legs, two arms, and this one's way of fighting. */

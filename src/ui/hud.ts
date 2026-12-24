@@ -15,7 +15,7 @@ import QRCode from 'qrcode';
 import { FAMILIARS, type FamiliarKind } from '../game/familiars';
 
 const KEYS_MOUSE =
-  '<kbd>W A S D</kbd> move · <kbd>Mouse</kbd> aim · <kbd>Click</kbd> shoot (hold) · <kbd>Space</kbd> first skill · <kbd>Z X C V B</kbd> then <kbd>Shift</kbd> or <kbd>Right click</kbd> cast a spell · <kbd>Scroll</kbd> zoom · <kbd>M</kbd> map · <kbd>N</kbd> mute · <kbd>Esc</kbd> pause';
+  '<kbd>W A S D</kbd> move · <kbd>Mouse</kbd> aim · <kbd>Click</kbd> shoot (hold) · <kbd>Space</kbd> first skill · <kbd>Z X C V B N</kbd> then <kbd>Shift</kbd> or <kbd>Right click</kbd> cast a spell · <kbd>Scroll</kbd> zoom · <kbd>M</kbd> map · <kbd>U</kbd> mute · <kbd>Esc</kbd> pause';
 const KEYS_TOUCH = 'Left thumb: move · Right thumb: look · Hold 🏹 to shoot · round button: first skill · Letters, then Cast: cast a spell';
 
 /** DOM overlay: health and mana, wave and score, wave banners, hurt flash, and the title / pause / game-over screen. */
@@ -333,6 +333,14 @@ export class Hud {
 
   setHealth(health: number): void {
     this.vitals.setHealth(health, this.maxHealth);
+  }
+
+  setPlates(left: number): void {
+    this.vitals.setPlates(left);
+  }
+
+  setChance(left: number): void {
+    this.vitals.setChance(left);
   }
 
   /** `held`: the shares of the pool the enchantments hold back, each in its colour. */

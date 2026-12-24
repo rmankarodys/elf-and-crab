@@ -29,7 +29,7 @@ export const FACES: Record<HeroClass, Features> = {
   knight: { skin: '#ffd2a2', shade: '#e8a474', brow: '#8a5a1e', heavy: 9, eyes: 0.66, square: true, nose: 1.6 },
   mage: { skin: '#f6c9a0', shade: '#d89a70', brow: '#8d90a4', heavy: 12, eyes: 0.72, square: false, nose: 2 },
   barbarian: { skin: '#f7c398', shade: '#d99566', brow: '#8a3012', heavy: 11, eyes: 0.68, square: true, nose: 2 },
-  beastmaster: { skin: '#f3bd8f', shade: '#d28f62', brow: '#38251c', heavy: 9, eyes: 0.72, square: true, nose: 1.8 },
+  beastmaster: { skin: '#f8bd84', shade: '#d9935c', brow: '#2c1712', heavy: 9, eyes: 0.82, square: true, nose: 1.35 },
 };
 const radius = 145;
 const span = Math.PI * radius;

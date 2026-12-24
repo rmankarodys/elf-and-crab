@@ -33,7 +33,7 @@ describe('progression', () => {
     expect(p.block('elf', 'roll')).toBe('no-points');
     expect(p.canLearn('elf')).toBe(false);
     expect(p.block('knight', 'roll')).toBe('not-in-kit');
-    expect(p.canLearn('mage')).toBe(false); // no kit yet
+    expect(p.block('beastmaster', 'werebear')).not.toBeNull(); // (from level 8)
   });
 
   it('never raises the same skill twice in a row', () => {
@@ -67,6 +67,20 @@ describe('progression', () => {
         p.learn('barbarian', next!);
       }
       expect(p.points).toBe(0);
+    }
+  });
+
+  it('the Mage has a use for all 12 points, and is never stuck with one on the way', () => {
+    for (const order of [['blink', 'reserve', 'manablast'], ['manablast', 'reserve', 'blink'], ['reserve', 'manablast', 'blink']] as const) {
+      const p = new Leveling();
+      for (let l = 1; l <= MAX_LEVEL; l++) {
+        if (l > 1) p.addXp(XP_FOR_LEVEL[l - 1] - p.xp);
+        const next = order.find((id) => !p.block('mage', id));
+        expect(next, `${order[0]} first, level ${l}`).toBeTruthy();
+        p.learn('mage', next!);
+      }
+      expect(p.points).toBe(0);
+      expect(p.rank('manablast')).toBe(4);
     }
   });
 

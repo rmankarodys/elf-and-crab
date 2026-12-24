@@ -59,7 +59,7 @@ export class Vitals {
   constructor(root: HTMLElement) {
     root.insertAdjacentHTML(
       'beforeend',
-      `<div class="vessel body" title="Health">${vesselSvg('vb', 100, 211, BODY, `<path d="${MUSCLES}" class="v-lines"/><path d="${MUSCLES}" class="v-lines" transform="translate(100 0) scale(-1 1)"/>`)}<b></b></div>
+      `<div class="vessel body" title="Health">${vesselSvg('vb', 100, 211, BODY, `<path d="${MUSCLES}" class="v-lines"/><path d="${MUSCLES}" class="v-lines" transform="translate(100 0) scale(-1 1)"/>`)}<b></b><i class="plates" hidden></i><i class="chance" hidden></i></div>
        <div class="vessel brain" title="Mana">${vesselSvg('vm', 150, 122, BRAIN, `<path d="${FOLDS}" class="v-lines"/>`)}<b></b></div>`,
     );
     const vessel = (name: string, top: number, height: number): Vessel => {
@@ -84,6 +84,24 @@ export class Vitals {
     const hp = Math.max(0, Math.ceil(health));
     const share = Math.max(0, Math.min(1, hp / max));
     if (this.fill(this.body, share, String(hp))) this.body.el.classList.toggle('low', share <= 0.25);
+  }
+
+  /** Stone Skin: what it can still soak up. */
+  setPlates(left: number): void {
+    const el = this.body.el.querySelector<HTMLElement>('.plates')!;
+    el.hidden = left <= 0;
+    el.textContent = `🪨 ${Math.ceil(left)}`;
+    this.body.el.classList.toggle('stone', left > 0);
+  }
+
+  /** Second Chance: seconds it still holds (0: it's off). */
+  setChance(left: number): void {
+    const el = this.body.el.querySelector<HTMLElement>('.chance')!;
+    const text = left > 0 ? `🕊️ ${Math.ceil(left)}` : '';
+    if (el.textContent === text) return;
+    el.textContent = text;
+    el.hidden = !text;
+    this.body.el.classList.toggle('blessed', !!text);
   }
 
   /** `held`: the shares the enchantments keep for themselves, off the top, each in its colour. */

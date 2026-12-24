@@ -6,12 +6,23 @@ import { BossBar, Fade, Popups, TeamPops, cssColor, hpBarHtml, powerChipsHtml, p
 import { PINGS, PING_KINDS, ULTIMATES, type PingKind } from '../game/teamplay';
 import { ROOMS, runLabel } from '../world/rooms';
 import { enemyName, type EnemyKind } from '../game/enemies';
+import { CARD_IDS, CARD_RANKS, FAMILIAR_MODES, MODES, cardFace, type FamiliarMode } from '../game/famlife';
 import type { PowerUpType } from '../game/powerups';
 import { FAMILIARS, FAMILIAR_KINDS, SPELLS, SPELL_IDS, type FamiliarKind, type SpellId } from '../game/familiars';
 
 export type Blocking = 'start' | 'pick' | 'no-room' | 'room-full' | 'hero-left' | null;
 
 const BASE = import.meta.env.BASE_URL;
+const MODE_KEY = 'elf-and-crab:familiar-mode';
+
+function savedMode(): FamiliarMode {
+  try {
+    return localStorage.getItem(MODE_KEY) === 'little' ? 'little' : 'grown';
+  } catch {
+    return 'grown';
+  }
+}
+
 const NEW_RIDDLE = 'Wrong rune! The runes shift… a new riddle appears.';
 
 /** Four corner brackets (drawn, so it looks the same on every device); they point inward while full screen. */
@@ -35,7 +46,16 @@ export class FamiliarHud {
   readonly bossBar: BossBar;
   readonly fade: Fade;
   onStart?: () => void;
-  onChoose?: (kind: FamiliarKind) => void;
+  onChoose?: (kind: FamiliarKind, mode: FamiliarMode) => void;
+  /** A card was picked: the first or the second. */
+  onGrow?: (i: 0 | 1) => void;
+  /** How it's played now; and the choice in the open picker. */
+  mode: FamiliarMode = savedMode();
+  private picking: FamiliarMode = this.mode;
+  private readonly root: HTMLElement;
+  private readonly life: HTMLElement;
+  private readonly grow: HTMLElement;
+  private growKey = '';
   onSpell?: (id: SpellId) => void;
   /** The power meter's ultimate, and a ping for the hero. */
   onUltimate?: () => void;
@@ -80,6 +100,7 @@ export class FamiliarHud {
   private canChange = true;
 
   constructor(root: HTMLElement, code: string) {
+    this.root = root;
     const cards = FAMILIAR_KINDS.map((k) => {
       const f = FAMILIARS[k];
       const spells = f.spells
@@ -111,6 +132,8 @@ export class FamiliarHud {
          </div>
        </div>
        <div class="fam-status" data-f-status hidden></div>
+       <div class="fam-life" data-f-life hidden><span class="fl-face"></span><div class="fl-bar"><i></i><b></b></div></div>
+       <div class="grow" data-f-grow hidden></div>
        <div class="spell-bar" data-f-spells></div>
        <button type="button" class="ult-btn" data-f-ult hidden aria-label="Ultimate"><span class="ult-icon"></span><span class="ult-label"></span></button>
        <button type="button" class="ping-btn" data-f-ping-open aria-label="Ping the hero">📣</button>
@@ -128,6 +151,7 @@ export class FamiliarHud {
          </div>
          <div class="picker" data-f-picker hidden>
            <h2>Choose your familiar</h2>
+           <div class="pick-modes" role="group" aria-label="How to play">${FAMILIAR_MODES.map((m) => `<button type="button" data-mode="${m}"><span>${MODES[m].icon}</span><b>${MODES[m].name}</b><small>${MODES[m].blurb}</small></button>`).join('')}</div>
            <div class="pick-cards">${cards}</div>
            <button type="button" class="picker-close" data-f-picker-close hidden>Keep current</button>
          </div>
@@ -146,6 +170,22 @@ export class FamiliarHud {
     this.status = root.querySelector('[data-f-status]')!;
     this.spellBar = root.querySelector('[data-f-spells]')!;
     this.team = new TeamPops(root);
+    this.life = root.querySelector('[data-f-life]')!;
+    this.grow = root.querySelector('[data-f-grow]')!;
+    this.grow.addEventListener('pointerdown', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-card]');
+      if (!b || this.isBlocked) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.grow.hidden = true; // (the next pair, if any, comes with the hero's answer)
+      this.onGrow?.(b.dataset.card === '1' ? 1 : 0);
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.picking = b.dataset.mode as FamiliarMode;
+        this.showPicking();
+      }),
+    );
     this.ultBtn = root.querySelector('[data-f-ult]')!;
     this.ultBtn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -187,9 +227,10 @@ export class FamiliarHud {
     root.querySelectorAll<HTMLButtonElement>('.pick-card').forEach((btn) =>
       btn.addEventListener('click', () => {
         const kind = btn.dataset.kind as FamiliarKind;
+        this.setMode(this.picking);
         this.setKind(kind);
         this.setBlocking(null);
-        this.onChoose?.(kind);
+        this.onChoose?.(kind, this.mode);
       }),
     );
     this.pickerClose.addEventListener('click', () => this.setBlocking(null));
@@ -293,6 +334,8 @@ export class FamiliarHud {
     this.picker.hidden = b !== 'pick';
     this.card.hidden = b === 'pick';
     this.pickerClose.hidden = this.kind === null;
+    this.picking = this.mode;
+    this.showPicking();
     this.picker.querySelectorAll<HTMLElement>('.pick-card').forEach((c) => c.classList.toggle('current', c.dataset.kind === this.kind));
     this.retry.hidden = !(b === 'no-room' || b === 'room-full');
     this.action.hidden = b === 'no-room' || b === 'room-full';
@@ -307,6 +350,62 @@ export class FamiliarHud {
       this.message.innerHTML = 'The game has ended. Ask them for a new code to play again.';
       this.action.textContent = 'Try again';
     }
+  }
+
+  private showPicking(): void {
+    this.root.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === this.picking));
+    this.picker.classList.toggle('little', this.picking === 'little');
+  }
+
+  /** Little: only the big buttons, and pictures instead of words. */
+  private setMode(mode: FamiliarMode): void {
+    this.mode = mode;
+    this.root.classList.toggle('fam-little', mode === 'little');
+    try {
+      localStorage.setItem(MODE_KEY, mode);
+    } catch {
+      // not remembered, still applies now
+    }
+  }
+
+  /** The familiar's own health. */
+  private showLife(f: Snapshot['fam']): void {
+    this.life.hidden = !f;
+    if (!f) return;
+    const down = f.d !== undefined;
+    const share = down ? f.d! : f.hp / f.mx;
+    this.life.style.setProperty('--p', String(share));
+    this.life.classList.toggle('down', down);
+    this.life.classList.toggle('low', !down && share < 0.3);
+    const face = down ? '💫' : (FAMILIARS[FAMILIAR_KINDS[f.k]]?.emoji ?? '🐾');
+    const text = down ? (this.mode === 'little' ? '💫' : 'Knocked out! The hero can help you up') : `❤️ ${f.hp}`;
+    const [a, b] = [this.life.querySelector('.fl-face')!, this.life.querySelector('b')!];
+    if (a.textContent !== face) a.textContent = face;
+    if (b.textContent !== text) b.textContent = text;
+  }
+
+  /** It was hit (0), went down (1) or got up (2). */
+  famHurt(k: number): void {
+    if (k === 2) return;
+    this.life.classList.remove('hit');
+    void this.life.offsetWidth; // restart the shake
+    this.life.classList.add('hit');
+  }
+
+  /** Two cards to choose from after a level. */
+  private showGrow(up: number[] | undefined): void {
+    const key = up && this.kind ? `${this.kind}:${up.join()}` : '';
+    if (key === this.growKey) return;
+    this.growKey = key;
+    this.grow.hidden = !key;
+    if (!up || !this.kind) return;
+    this.grow.innerHTML = `<div class="grow-head">⭐ Pick one!</div>${[0, 1]
+      .map((i) => {
+        const f = cardFace(CARD_IDS[up[i * 2]], this.kind!);
+        const n = up[i * 2 + 1];
+        return `<button type="button" data-card="${i}"><span class="gc-icon">${f.icon}</span><b>${f.name}</b><small>${f.text}</small><span class="gc-pips">${Array.from({ length: CARD_RANKS }, (_, k) => `<i class="${k < n ? 'on' : k === n ? 'next' : ''}"></i>`).join('')}</span></button>`;
+      })
+      .join('')}`;
   }
 
   /** Builds the spell buttons and badge for the chosen creature. */
@@ -344,19 +443,22 @@ export class FamiliarHud {
       this.sealMisses = 0;
       return;
     }
-    const key = `${r.a}${r.op}${r.b}:${r.n}:${r.m ?? 0}`;
+    const key = `${r.lk?.join('') ?? ''}${r.a}${r.op}${r.b}:${r.n}:${r.m ?? 0}`;
     if (key === this.sealKey) return;
     const fresh = !this.sealKey;
     const missed = (r.m ?? 0) > this.sealMisses;
+    const ask = r.lk && !r.fc ? 'How many are there?' : r.lk?.includes('❓') ? 'What comes next?' : r.lk ? 'Find the same one.' : 'Tap the rune stone with the answer.';
     this.sealMisses = r.m ?? 0;
     this.sealKey = key;
     // The door's seal, or Sir Aldric's rune stones (Q02).
     this.seal.querySelector('[data-seal-title]')!.textContent = r.k ? '✦ Sir Aldric’s Rune ✦' : '✦ Rune Seal ✦';
     this.seal.querySelector('[data-seal-sub]')!.textContent = r.k ? 'A spell binds the knight’s spirit. Solve the rune to break this stone!' : 'The door is bound by old magic. Solve the runes to break it.';
     this.seal.querySelector('[data-seal-gems]')!.innerHTML = Array.from({ length: r.t }, (_, i) => `<span class="gem${i < r.n ? ' lit' : ''}"></span>`).join('');
-    this.seal.querySelector('[data-seal-riddle]')!.innerHTML = `<span>${r.a}</span><span class="op">${r.op}</span><span>${r.b}</span><span class="op">=</span><span class="q">?</span>`;
-    this.seal.querySelector('[data-seal-choices]')!.innerHTML = r.c.map((v) => `<button type="button" class="rune" data-answer="${v}">${v}</button>`).join('');
-    this.seal.querySelector('[data-seal-msg]')!.textContent = missed && !fresh ? NEW_RIDDLE : fresh ? 'Tap the rune stone with the answer.' : 'The runes glow brighter…';
+    const row = this.seal.querySelector('[data-seal-riddle]')!;
+    row.classList.toggle('pictures', !!r.lk);
+    row.innerHTML = r.lk ? r.lk.map((p) => `<span${p === '❓' ? ' class="q"' : ''}>${p}</span>`).join('') : `<span>${r.a}</span><span class="op">${r.op}</span><span>${r.b}</span><span class="op">=</span><span class="q">?</span>`;
+    this.seal.querySelector('[data-seal-choices]')!.innerHTML = r.c.map((v) => `<button type="button" class="rune" data-answer="${v}">${r.fc?.[v] ?? v}</button>`).join('');
+    this.seal.querySelector('[data-seal-msg]')!.textContent = missed && !fresh ? NEW_RIDDLE : ask;
     if (!missed) this.seal.classList.remove('wrong');
   }
 
@@ -435,6 +537,9 @@ export class FamiliarHud {
     if (this.paradeBtn.hidden === !!s.practice) this.paradeBtn.hidden = !s.practice;
     if (this.riddleTry.hidden === !!s.practice) this.riddleTry.hidden = !s.practice;
     this.showSeal(s.rid);
+    this.showLife(s.fam);
+    this.showGrow(s.up);
+    this.grow.classList.toggle('away', !!s.rid);
     this.changeBtn.classList.toggle('locked', !this.canChange);
 
     for (const [code, secs] of s.cds) {

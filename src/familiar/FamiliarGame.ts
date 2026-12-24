@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { DragonVisual } from '../game/dragonVisual';
 import { Dungeon } from '../world/dungeon';
 import { ROOMS } from '../world/rooms';
-import { generateLevel } from '../world/levelgen';
+import { generateLevel, mapTint } from '../world/levelgen';
 import { Minimap } from '../ui/minimap';
 import { InventoryPanel } from '../ui/inventory';
-import { Pet } from '../game/pet';
+import { Pack } from '../game/pack';
 import { ALLY_KINDS, Ally, type AllyKind } from '../game/ally';
 import { MOVES } from '../player/moves';
 import { MAX_LEVEL, levelFor, levelProgress } from '../game/progression';
@@ -38,10 +38,13 @@ import { FAMILIARS, FAMILIAR_KINDS, SPELLS, SPELL_IDS, pounceLanding, type Famil
 import { POWER_CODES, WORDS, SLIME_KIND_CODES, SnapshotBuffer, type GameEvent, type Snapshot } from '../net/snapshot';
 import type { FamiliarLink, FamiliarStatus } from '../net/client';
 import { FamiliarHud } from './hud';
+import { FamiliarBadge, downRoll } from '../game/famBadge';
+import { FAMILIAR_MODES } from '../game/famlife';
 import { DamageNumbers, NUMBER_CODES, RESISTED } from '../game/numbers';
 import { SpellFx } from '../game/spellfx';
 import { AutoQuality } from '../ui/quality';
 import { jadeRing } from '../game/Game';
+import { MUSIC_ZONES } from '../game/songs';
 
 const FOV = 45;
 /** Third-person follow camera: always looking north, this far back (m) and this steep (radians). */
@@ -74,6 +77,7 @@ export class FamiliarGame {
   private readonly telegraph = new TelegraphRings();
   private readonly elf: Elf;
   private readonly bodies: Record<FamiliarKind, FamiliarBody>;
+  private readonly badge = new FamiliarBadge();
   private readonly session: FamiliarLink;
   private readonly hud: FamiliarHud;
   private readonly buffer = new SnapshotBuffer(0.065, 0.25);
@@ -120,7 +124,7 @@ export class FamiliarGame {
   private shopStock: StockEntry[] | null = null;
   private lastPhase = '';
   private beaconMoved = false;
-  private pet: Pet | null = null;
+  private readonly pack = new Pack();
   /** Allies by kind and how many of that kind came before (three spirit wolves at once). */
   private readonly allies = new Map<string, Ally>();
   /** Q01 The Lantern Fox, placed from the level's seed like on the hero's browser. */
@@ -171,7 +175,7 @@ export class FamiliarGame {
     for (const m of [this.famRing, this.rangeRing, this.pounceMark]) m.position.y = 0.06;
     this.famRing.visible = this.rangeRing.visible = this.pounceMark.visible = false;
 
-    this.scene.add(this.pings.group);
+    this.scene.add(this.pings.group, this.badge.group);
     this.scene.add(
       elf.group,
       ...Object.values(bodies).map((b) => b.group),
@@ -196,7 +200,11 @@ export class FamiliarGame {
     this.pointers.elf.el = root.querySelector<HTMLElement>('.edge-arrow.elf')!;
     this.pointers.boss.el = root.querySelector<HTMLElement>('.edge-arrow.boss')!;
     this.hud.onStart = () => this.sfx.unlock();
-    this.hud.onChoose = (kind) => this.session.send({ type: 'choose', kind });
+    this.hud.onChoose = (kind, mode) => this.session.send({ type: 'choose', kind, mode });
+    this.hud.onGrow = (i) => {
+      this.session.send({ type: 'grow', i });
+      this.sfx.powerUp();
+    };
     this.hud.onSpell = (id) => this.session.send({ type: 'spell', id });
     this.hud.onParade = (kind) => this.session.send({ type: 'parade', kind });
     this.hud.onAnswer = (value) => this.session.send({ type: 'answer', value });
@@ -230,7 +238,7 @@ export class FamiliarGame {
     this.status = s;
     if (s === 'no-room' || s === 'room-full' || s === 'hero-left') this.hud.setBlocking(s, this.session.code);
     // After a (re)join, tell the hero which creature we are again.
-    if (s === 'joined' && this.hud.chosen) this.session.send({ type: 'choose', kind: this.hud.chosen });
+    if (s === 'joined' && this.hud.chosen) this.session.send({ type: 'choose', kind: this.hud.chosen, mode: this.hud.mode });
     this.refreshStatusPill(this.buffer.latest);
   }
 
@@ -337,6 +345,12 @@ export class FamiliarGame {
           this.sfx.calm();
           break;
         }
+        case 'fam':
+          this.hud.famHurt(ev.k);
+          this.effects.burst(ev.x, 0.8, ev.z, famColor, ev.k ? 26 : 8, 4, 0.1);
+          if (ev.k === 2) this.sfx.powerUp();
+          else this.sfx.hurt();
+          break;
         case 'ult': {
           const kind = FAMILIAR_KINDS[ev.k];
           if (kind === 'goldfish') {
@@ -383,6 +397,55 @@ export class FamiliarGame {
         case 'storm':
           this.magic.storm(this.elf.group.position, ev.r, ev.t, !!ev.i);
           this.sfx.storm(ev.t);
+          break;
+        case 'gust':
+          this.magic.gust(ev.x, ev.z, ev.h, ev.r);
+          this.sfx.gust();
+          break;
+        case 'skydrop':
+          this.magic.skyDrop(ev.x, ev.z, ev.r, ev.t);
+          this.sfx.updraft(ev.t);
+          break;
+        case 'rocks':
+          this.magic.rockWall(ev.i, Array.from({ length: ev.p.length / 2 }, (_, k) => ({ x: ev.p[k * 2], z: ev.p[k * 2 + 1] })), ev.t);
+          this.sfx.rocks();
+          break;
+        case 'smash':
+          this.magic.smashWall(ev.i);
+          this.sfx.shatter();
+          break;
+        case 'petrify':
+          this.magic.petrify(ev.x, ev.z, ev.r);
+          this.sfx.petrify();
+          break;
+        case 'shatter':
+          this.magic.shatter(ev.x, ev.z, ev.r);
+          this.sfx.shatter();
+          break;
+        case 'manablast':
+          this.magic.manaBlast(ev.x, ev.z, ev.r);
+          this.sfx.manaBlast();
+          break;
+        case 'claws':
+          if (ev.me) this.elf.shoot();
+          this.magic.claws(ev.x, ev.z, ev.h, ev.r, ev.a, 1);
+          this.sfx.claws();
+          break;
+        case 'roar':
+          this.magic.roar(ev.x, ev.z, ev.r, ev.c);
+          if (!ev.q) this.sfx.bearRoar();
+          break;
+        case 'blink':
+          this.magic.blink(ev.x, ev.z, ev.x2, ev.z2);
+          this.sfx.blink();
+          break;
+        case 'flash':
+          this.magic.flash(ev.x, ev.z, ev.r);
+          this.sfx.flash();
+          break;
+        case 'revive':
+          this.magic.revive(ev.x, ev.z, ev.r);
+          this.sfx.revive();
           break;
         case 'strike':
           this.magic.strike(ev.x, ev.z, !!ev.b);
@@ -536,7 +599,7 @@ export class FamiliarGame {
     this.slimes.clear();
     this.effects.clear();
     this.camPlaced = false; // snap to the new level's spot instead of gliding across
-    this.minimap.setLevel(this.dungeon.level.map);
+    this.minimap.setLevel(this.dungeon.level.map, mapTint(this.dungeon.level));
     this.beaconMoved = false;
     this.resize();
   }
@@ -567,7 +630,7 @@ export class FamiliarGame {
     (this.quality ??= new AutoQuality(this.renderer, 50)).frame(dt);
     // The tablet plays the same music as the hero.
     const latest = this.buffer.latest;
-    this.sfx.music.play(latest && latest.state !== 'ready' ? latest.room : -1, !!latest?.boss);
+    this.sfx.music.play(latest && latest.state !== 'ready' ? latest.room : -1, MUSIC_ZONES[latest?.mz ?? 0] ?? 'normal');
     this.sfx.music.update();
     this.updateStick();
     this.updateCamera(dt);
@@ -581,20 +644,13 @@ export class FamiliarGame {
   }
 
   private apply(s: Snapshot, dt: number): void {
-    // The hero's look (which hero), and the beast master's wolf.
+    // The hero's look (which hero), and the Beast Master's animals.
     const hero = HERO_CLASSES[s.hero.c ?? 0] ?? 'elf';
     if (hero !== this.elf.hero) this.elf.setHeroClass(hero);
     this.elf.setWeapon(WEAPON_TYPES[s.hero.wt ?? -1] ?? null);
-    if (s.pet) {
-      if (!this.pet) {
-        this.pet = new Pet(s.pet[0], s.pet[1]);
-        this.scene.add(this.pet.group);
-      }
-      this.pet.show(s.pet, dt, this.time);
-    } else if (this.pet) {
-      this.scene.remove(this.pet.group);
-      this.pet = null;
-    }
+    if (!this.pack.group.parent) this.scene.add(this.pack.group);
+    this.pack.show(s.pack ?? [], dt, this.time);
+    this.elf.setBear(s.hero.wb === 1);
     const here = new Set<string>();
     const counted = new Map<AllyKind, number>();
     for (const t of s.allies ?? []) {
@@ -654,7 +710,7 @@ export class FamiliarGame {
     if (s.shop) this.shopStock = s.shop;
     if (s.phase !== 'shop') this.shopStock = null;
     if (s.phase !== this.lastPhase) {
-      if (s.phase === 'shop') this.bagPanel.open();
+      if (s.phase === 'shop' && this.hud.mode !== 'little') this.bagPanel.open();
       else if (this.lastPhase === 'shop') this.bagPanel.close();
       this.lastPhase = s.phase;
     }
@@ -700,6 +756,9 @@ export class FamiliarGame {
     this.elf.group.visible = h.v === 1;
     this.elf.setAura(h.u ?? 0);
     this.elf.setEnchant(h.en ?? 0);
+    this.elf.setPlates(h.sk ?? 0);
+    this.elf.setHalo(h.ch === 1);
+    this.elf.setKept(h.rs ?? []);
     this.wardRing.visible = h.w === 1;
     if (h.w === 1) {
       this.wardRing.position.set(h.x, 0, h.z);
@@ -759,11 +818,15 @@ export class FamiliarGame {
     this.famRing.visible = !!f;
     if (!f || !kind) {
       this.rangeRing.visible = this.pounceMark.visible = false;
+      this.badge.hide();
       return;
     }
     const body = this.bodies[kind];
     body.group.position.set(f.x, f.y, f.z);
+    const little = FAMILIAR_MODES[f.m] === 'little';
     body.group.rotation.y = f.h;
+    body.group.rotation.z = f.d === undefined ? 0 : downRoll(little, this.time);
+    this.badge.show(f.x, f.y, f.z, f.hp / f.mx, f.d ?? null, this.time, s.ult && kind === 'crab' ? s.ult[1] : 1);
     body.update(dt, f.s, f.y > 0.05);
     this.famRing.position.set(f.x, 0.06, f.z);
     this.famRing.scale.setScalar(1 + Math.sin(this.time * 4) * 0.08);
@@ -777,7 +840,7 @@ export class FamiliarGame {
       this.rangeRing.scale.setScalar(SPELLS[area].radius);
     }
 
-    this.pounceMark.visible = ready.has('pounce') && f.y < 0.05;
+    this.pounceMark.visible = !little && ready.has('pounce') && f.y < 0.05;
     if (this.pounceMark.visible) {
       const land = pounceLanding({ x: f.x, z: f.z }, null, f.h);
       this.pounceMark.position.set(land.x, 0.06, land.z);

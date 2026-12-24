@@ -7,7 +7,7 @@ import { Sculpt, ball, crystal, limb, marking, spike, surface, type Bone, type L
  */
 
 export type WoodlandKind = 'beetle' | 'snake' | 'direwolf' | 'boar' | 'bear' | 'vine' | 'treant';
-/** The wolf's model also plays the foxes, the beast master's pet and the spirit wolf. */
+/** The wolf's model also plays the foxes, the Beast Master's wolves and the spirit wolf; the bear's, the Beast Master's bear. */
 export type Coat = 'wild' | 'fox' | 'pet' | 'spirit';
 
 const IVORY = 0xefdfb8;
@@ -145,7 +145,7 @@ function direwolf(coat: Coat): Sculpt {
   s.bone('jaw', [0, 1.12, 1.04], 'head');
   s.put('jaw', limb([[0, 1.09, 1.02, 0.13, 0.06], [0, 1.07, 1.22, 0.1, 0.045], [0, 1.08, 1.38, 0.07, 0.035]], { radial: 10, steps: 3 }), (_, n) => (n.y > 0.4 ? 0x8a2a34 : light));
   s.both((k) => {
-    s.eye('head', skull, k, [k * 0.155, 1.34, 1.0], [k * 0.45, 0.5, 1], 0.125, { white: eye, lid: dark, slant: gentle ? -0.15 : 0.7, tall: gentle ? 1.2 : 1 });
+    s.eye('head', skull, k, [k * 0.155, 1.34, 1.0], [k * 0.45, 0.5, 1], 0.125, { white: eye, lid: dark, slant: gentle ? -0.15 : 0.7, tall: gentle ? 1.2 : 1, wide: coat === 'pet' ? 0.38 : 0 });
     s.put('head', spike([k * 0.21, 1.54, 0.8], [k * 0.31, 1.98, 0.74], 0.155, [k * 0.03, 0, 0], 0.5), dark);
     s.put('head', spike([k * 0.215, 1.58, 0.86], [k * 0.3, 1.86, 0.8], 0.095, [k * 0.03, 0, 0.012], 0.4), light, { ink: false });
     s.put('head', spike([k * 0.25, 1.26, 0.86], [k * 0.56, 1.06, 0.72], 0.16, [0, 0, 0], 0.55), light);
@@ -201,14 +201,21 @@ function boar(): Sculpt {
 
 // ── Crystal Bear: 3.3 m ─────────────────────────────────────────────────────────────────────────
 
-function bear(): Sculpt {
+/** `pet`: the Beast Master's, without the crystals and the scowl. */
+function bear(coat: Coat): Sculpt {
   const s = new Sculpt();
-  const [fur, dark, tan, paw] = [0x8c6040, 0x684529, 0xdcb488, 0x3a3436];
+  const tame = coat === 'pet';
+  const [fur, dark, tan, paw] = tame ? [0x7c4e36, 0x573424, 0xd9a878, 0x5f3a28] : [0x8c6040, 0x684529, 0xdcb488, 0x3a3436];
   const trunk = limb([[0, 1.45, -1.45, 0.6, 0.62], [0, 1.6, -0.95, 0.92, 0.9], [0, 1.72, -0.15, 0.94, 0.92], [0, 1.86, 0.6, 1.0, 1.0], [0, 1.8, 1.05, 0.76, 0.8]], { radial: 20, steps: 4 });
   s.put('body', trunk, (_, n) => (n.y < -0.5 ? dark : fur));
   const [violet, light, deep] = [0x7a35e0, 0xa566ff, 0x5a1fb8];
   const facet: Paint = (_, n) => (n.y > 0.45 ? light : n.x > 0.25 ? deep : violet);
-  const gem = (a: V, b: V, r: number) => s.put('body', crystal(a, b, r), facet, { flat: true });
+  const gem = (a: V, b: V, r: number) => tame || s.put('body', crystal(a, b, r), facet, { flat: true });
+  if (tame) {
+    // Shaggy where the crystals would be: a crest down the neck, a deep ruff round the head and chest.
+    for (let i = 0; i < 6; i++) s.put('body', spike([0, 2.6 - i * 0.05, 0.75 - i * 0.36], [0, 2.78 - i * 0.07, 0.3 - i * 0.36], 0.3, [0, 0.08, 0], 0.8), fur);
+    for (const [x, y, z] of [[0, 1.12, 1.2], [0.3, 1.18, 1.12], [-0.3, 1.18, 1.12]]) s.put('body', spike([x, y + 0.35, z], [x * 1.1, y - 0.4, z + 0.05], 0.3, [0, 0, 0.12], 0.6), x ? fur : dark);
+  }
   gem([0, 2.45, 0.42], [0, 3.62, 0.18], 0.44);
   gem([0, 2.25, -0.55], [0, 3.2, -0.95], 0.38);
   gem([0, 1.95, -1.25], [0, 2.6, -1.8], 0.28);
@@ -226,15 +233,21 @@ function bear(): Sculpt {
   s.bone('head', [0, 1.9, 1.2]);
   const skull = limb([[0, 1.9, 1.05, 0.62, 0.62], [0, 1.95, 1.5, 0.66, 0.6], [0, 1.88, 1.85, 0.5, 0.46]], { radial: 18, steps: 5 });
   s.put('head', skull, fur);
-  s.put('head', limb([[0, 1.74, 1.95, 0.36, 0.29], [0, 1.68, 2.3, 0.28, 0.22]], { radial: 14, steps: 4 }), tan);
+  s.put('head', tame ? limb([[0, 1.72, 1.9, 0.43, 0.36], [0, 1.68, 2.22, 0.36, 0.28]], { radial: 16, steps: 4 }) : limb([[0, 1.74, 1.95, 0.36, 0.29], [0, 1.68, 2.3, 0.28, 0.22]], { radial: 14, steps: 4 }), tan);
   s.put('head', ball([0, 1.84, 2.46], [0.18, 0.125, 0.12]), INK);
   s.bone('jaw', [0, 1.5, 1.75], 'head');
   s.put('jaw', limb([[0, 1.5, 1.72, 0.32, 0.14], [0, 1.43, 2.22, 0.21, 0.09]], { radial: 12, steps: 4 }), (_, n) => (n.y > 0.4 ? 0x7a2028 : tan));
   s.both((k) => {
-    s.eye('head', skull, k, [k * 0.27, 2.03, 1.65], [k * 0.42, 0.5, 1], 0.235, { lid: dark, slant: 0.68 });
+if (tame) {
+      // Wide, kind eyes under raised brows, a smile, and a ruff of cheek fur.
+      s.eye('head', skull, k, [k * 0.25, 2.1, 1.62], [k * 0.36, 0.5, 1], 0.2, { lid: fur, slant: -0.3, tall: 1.28, wide: 0.42 });
+      s.put('head', limb([[k * 0.13, 2.53, 1.68, 0.025], [k * 0.29, 2.53, 1.62, 0.045, 0.035], [k * 0.46, 2.38, 1.56, 0.02]], { radial: 7 }), dark, { ink: false });
+      s.put('head', limb([[k * 0.02, 1.52, 2.5, 0.014], [k * 0.22, 1.56, 2.4, 0.026], [k * 0.4, 1.72, 2.16, 0.03], [k * 0.44, 1.79, 2.08, 0.01]], { radial: 6 }), INK, { ink: false });
+      for (const [y, x2, y2, z2] of [[2.12, 1.0, 1.96, 1.2], [1.88, 1.02, 1.56, 1.28], [1.64, 0.8, 1.2, 1.42]]) s.put('head', spike([k * 0.5, y, 1.42], [k * x2, y2, z2], 0.27, [k * 0.05, 0.03, 0], 0.6), fur);
+    } else s.eye('head', skull, k, [k * 0.27, 2.03, 1.65], [k * 0.42, 0.5, 1], 0.235, { lid: dark, slant: 0.68 });
     s.put('head', ball([k * 0.52, 2.46, 1.24], [0.24, 0.24, 0.13], [0, k * 0.3, 0]), fur).put('head', ball([k * 0.53, 2.45, 1.32], [0.14, 0.14, 0.08], [0, k * 0.3, 0]), tan, { ink: false });
-    s.put('head', spike([k * 0.52, 1.8, 1.4], [k * 0.86, 1.42, 1.18], 0.26, [k * 0.04, 0, 0], 0.55), fur);
-    s.put('head', spike([k * 0.16, 1.56, 2.28], [k * 0.16, 1.32, 2.32], 0.05), 0xfffbe8, { ink: false });
+    if (!tame) s.put('head', spike([k * 0.52, 1.8, 1.4], [k * 0.86, 1.42, 1.18], 0.26, [k * 0.04, 0, 0], 0.55), fur);
+    if (!tame) s.put('head', spike([k * 0.16, 1.56, 2.28], [k * 0.16, 1.32, 2.32], 0.05), 0xfffbe8, { ink: false });
   });
   return s;
 }

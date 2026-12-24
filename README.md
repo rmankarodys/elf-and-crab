@@ -29,17 +29,36 @@ Aim assist is wider on touch.
   1.5× score) — picked on the title screen and remembered.
 - **Continue:** the furthest level you've reached is remembered; the title screen then lets you **start in** any level up
   to it. Beating the Ash King on a difficulty earns a trophy shown on the title screen.
-- **Music:** every level has its own theme (composed in code, like the sound effects), switching to a heavier version
-  during boss fights. **N** mutes everything.
+- **Music:** every level can have four songs: normal, fight, boss and quest. Drop them into `src/music/` as
+  `<level>-<zone>.mp3` (`1-normal.mp3`, `1-fight.mp3`…); silence at the ends is skipped, they loop, and all play equally
+  loud. Without a fight or quest song the normal one plays on; without a boss song, or any, the level keeps its theme
+  composed in code. **U** mutes everything.
 - **Feedback:** damage numbers over every hit, camera shake on heavy hits and slams, a brief freeze on big blows.
 - **Performance:** models are compressed at build time and level art loads one level ahead (first load ~5 MB). If a
   device keeps dropping below ~40 fps the game lowers its resolution, then turns shadows off.
 
+## The familiar: two ways to play
+
+Whoever holds the tablet picks how to play along with the creature (changeable between runs or while paused; `src/game/famlife.ts`):
+
+| | 🐣 Little (4–5 years) | 🐾 Grown (6–7 years) |
+|---|---|---|
+| Moving | steer; let go and it follows the hero by itself | steer |
+| Spells | two big buttons that aim themselves | aimed by where it faces |
+| Growing | by itself: +4% damage and 2% shorter waits a level | picks one of two cards for each level (each up to 3 times) |
+| Health | 400 | 250 |
+| Heals by itself | 12% a second after 3 s unhurt | 5% a second after 5 s |
+| Out of health | dizzy for 4 s, then full health | knocked out: the hero stands by it for 2 s (or 15 s alone), then half health |
+| Riddles | find the same picture or colour | counting, what comes next, small sums |
+
+Both get +5% health a level; the crab and the capybara are a little tougher, the wolf a little less. Monsters mostly go for the
+hero: one the familiar has just hit turns on it for 1.5 s, then not again for 4 s. Bosses never do, but their big blows hurt whoever stands in them.
+
 ## Rune Seals (the familiar's puzzles)
 
 When a level's guardian falls with a familiar connected, runes seal the exit door: the familiar solves **3 rune riddles** on
-the tablet — sums and differences like `7 + 8` or `9 − 4`, single digits 1–9, never 0, answers up to 15 — by tapping the right
-one of four rune stones (a wrong stone swaps in a new riddle). Breaking the seal opens the door and heals the elf +20 HP. Solo
+the tablet — little: find the same picture; grown: how many, what comes next, or a small sum like `7 + 8` or `9 − 4` (answers up to 15) — by tapping the right
+rune stone (a wrong stone swaps in a new riddle). Breaking the seal opens the door and heals the elf +20 HP. Solo
 play and the final level have no seal. In the practice room, the 🔮 button starts one any time.
 
 ## Heroes
@@ -53,9 +72,9 @@ built-in-code versions, `scripts/models/build-heroes.mjs`, are the fallback).
 | --- | --- | --- | --- |
 | 🏹 Elf Archer | 🏹 bow | Dash, Double Shot, Headshot, Bågskytt | 100 health |
 | 🛡️ Knight | 🗡️ one-handed | Sword Sweep, Shield Bash, Shield Block, Shield Charge | 150 health, 25% armour |
-| 🔮 Mage | 🔮 staff | Blink (8 m), Frost Ring (freeze within 5 m, 8 damage) | 85 health, +1 mana/s |
+| 🔮 Mage | 🔮 staff | Blink, Spell in Reserve, Mana Blast | 85 health, +1 mana/s |
 | 🪓 Barbarian | 🪓 two-handed | Leaping Chop, Battle Roar, Wild Blood, Rampage | 125 health, 10% armour |
-| 🐺 Beast Master | 🪓 two-handed, and a wolf that fights beside you | Dash, Sic ’Em (wolf leaps at a foe, 30), Mend (heal 25) | 105 health |
+| 🐺 Beast Master | 🪓 two-handed, and animals that fight beside you | Summon Bear, Wild Roar, Wolf Pack (passive), Werebear (ultimate) | 105 health |
 
 Each hero belongs to a **race**: humans (Knight, Mage, Barbarian) have 1 more stamina, elves (Archer, Beast Master)
 dodge 1 hit in 10, and gnomes (two heroes still to come) will find 15% more gold.
@@ -128,13 +147,26 @@ and its key. At the **merchant's tent** they can be reset for gold (40 × level)
 | 🩸 Wild Blood | passive | | heals up to 1 / 2 / 3 / 5% of max health a second, more the lower the health |
 | 😡 Rampage | 3 | 40 s | 8 s of free leaps, readied again by every kill (every 2 s against a boss) |
 
-The Mage and the Beast Master keep their first three skills until their kits are made. The rules are in
+| Mage | Stamina | Cooldown | |
+| --- | --- | --- | --- |
+| ✨ Blink | 1 | 8 / 7 / 6 / 5 s | 5 / 6 / 7 / 8 m the way you walk (or aim), past monsters and Rock Walls, not the level's walls; at 4 nothing hurts you for 0.5 s |
+| 💠 Spell in Reserve | 1 | 12 / 10 / 8 / 6 s | with letters typed: pays for that spell now (15% less mana at 2, 30% from 3) and keeps it; with none: casts it, free. At 4 it keeps two. Not for enchantments; what's kept is lost at the end of the level |
+| 🔮 Mana Blast | 3 | 35 s | all the mana at once, 25 at least: 1 / 1.5 / 2 / 2.5 damage a point to everyone in sight within 4 m + 1 m for every 25 mana (10 m at most), thrown back 3 m (not bosses); nothing resists it; kept spells stay |
+
+| Beast Master | Stamina | Cooldown | |
+| --- | --- | --- | --- |
+| 🐻 Summon Bear | 2 | 40 / 36 / 32 / 28 s | a bear for 20 s: 150 / 200 / 250 / 300 health, paw 100 / 125 / 150 / 175%; from level 3 it slashes everyone in front, at 4 a half circle. Monsters within 9 m go for it, bosses don't |
+| 📣 Wild Roar | 1 | 20 / 18 / 16 / 14 s | your animals (and you, as a werebear) attack 20 / 30 / 40 / 50% faster for 6 s and get that share of their health back |
+| 🐺 Wolf Pack | – | always on | 1 / 2 / 3 / 4 wolves with 40 / 50 / 60 / 70 health; a bite is 25% of a normal hit; a fallen wolf is back after 15 s |
+| 🐾 Werebear | 3 | 45 s | 12 s as a bear: claws 200% at everyone in front, 40% less damage taken, no spells |
+
+The Mage has only two skills, spells being its main thing; its ultimate has 4 levels instead. The Beast Master's animals are in `src/game/pack.ts`. The rules are in
 `src/game/skills.ts` and `src/game/progression.ts` (unit tested), the animations in `src/player/moves.ts`, the panel in
 `src/ui/skillpanel.ts`.
 
 ### Magic
 
-Type a spell's letters (**Z** fire, **X** water, **C** air, **V** earth, **B** lightning), then **right click** or press **left Shift**. A fifth
+Type a spell's letters (**Z** fire, **X** water, **C** air, **V** earth, **B** lightning, **N** light), then **right click** or press **left Shift**. A fifth
 letter starts over. A spell for an area (Meteor) takes two clicks: the first brings up its circle, the second
 sends it there. Left click always attacks, also with letters typed. You can cast on the move, if your
 fingers manage. Letters that make no spell fizzle. On touch screens there are buttons for them. Every spell has 5 levels.
@@ -146,6 +178,14 @@ fingers manage. Letters that make no spell fizzle. On touch screens there are bu
 | 🔋 Overcharge | lightning | BB | 25 | for 8 s every weapon hit and skill also calls a bolt on that foe: 30 / 35 / 40 / 45 / 50% of the hit |
 | 🌩️ Thunderbolt | lightning | BBBB | 50 | one bolt on the strongest foe in sight within 18 m (a boss first): 500–900% |
 | 💨 Haste | air | CC | 25 | run and attack 15 / 20 / 25 / 30 / 35% faster for 8 s |
+| 🌬️ Gust | air | C | 15 | a blast 5 / 5.5 / 6 / 6.5 / 7 m ahead: 40–80%, throws foes 4–8 m back; into a wall, tree or rock 80–160% more. Bosses aren't thrown |
+| 🌪️ Sky Drop | air | CCCC | 50 | lifts everyone in sight within 6–10 m, helpless, for 1.5 / 1.75 / 2 / 2.25 / 2.5 s, then slams them down: 180–340%. Bosses stay put and take half; costs nothing if nobody is near |
+| 🪨 Stone Skin | earth | V | 20 | soaks up 20 / 30 / 40 / 50 / 60 damage, for 30 s at most; cast again to renew it |
+| 🧱 Rock Wall | earth | VV | 25 | bursts up 3 m ahead, 4–8 m wide, for 4–8 s: 80–160% to foes within 2 m of it. Stops foes and their shots (not the hero's; ghosts float through); a boss smashes it after 0.8 s of pushing |
+| 🗿 Petrify | earth | VVVV | 50 | everyone in sight within 6–10 m turns to stone for 2–4 s; the hero's next hit on each shatters it for 200–400% more. Bosses half of both; costs nothing if nobody is near |
+| 🔆 Flash | light | N | 15 | blinds everyone in sight within 5 / 5.5 / 6 / 6.5 / 7 m for 2 / 2.5 / 3 / 3.5 / 4 s: they stumble about, and every attack of theirs misses. Bosses half as long; costs nothing if nobody is near |
+| 💛 Healing Circle | light | NN | 30 | a circle of 3–5 m where the hero stands, for 8 s: 3 / 4 / 5 / 6 / 7% of full health a second in it (several don't add up); the familiar's spells recharge 50% faster in it |
+| 🕊️ Second Chance | light | NNNN | 50 | for 20 s: instead of dying, the hero comes back once with 30 / 40 / 50 / 60 / 70% health, 150–350% to foes within 6 m, and nothing can hurt it for 2 s |
 | ⚡ Electric Enchant | lightning | B | blocks 10–50% | leaps to 1 / 2 / 2 / 3 / 3 foes nearby for 40 / 40 / 50 / 50 / 60% |
 | ☄️ Fireball | fire | ZZ | 20 | flies like an arrow, 150–250%; half to foes within 2 m |
 | 🌋 Meteor | fire | ZZZZ | 40 | aim the circle; falls for 1.5 s (you can walk off meanwhile): 200–400% in 3–5 m |
@@ -165,8 +205,7 @@ a boss's resists stand beside its name. Resisting water also weakens the Ice Enc
 
 Every hero can learn **every** spell, but raises only those of its **specialities** above level 1: Mage fire, water,
 air, lightning and earth; Beast Master earth and water; Archer air, lightning and water; Knight light and earth; Barbarian fire, air and lightning. How many can be **active** at
-once differs too: Mage 5 (starts with Fireball), Beast Master 3, Archer 2, Knight 2, Barbarian 1. (Earth and light spells
-are still to come.) The rules are in `src/game/spells.ts`.
+once differs too: Mage 5 (starts with Fireball), Beast Master 3, Archer 2, Knight 2, Barbarian 1. The rules are in `src/game/spells.ts`.
 
 ### The god of magic
 
@@ -294,7 +333,7 @@ Ash King**, a volcanic dragon; beat him and a golden gate rises in his hall: wal
 
 | Level | Who lives there | Guardian |
 | --- | --- | --- |
-| 1 · The Woodland — open woods and glades, ringed by forest: oaks, pines and birches (some turning gold and red), undergrowth, mossy boulders, fallen logs | forest beasts, thorn vines, a treant | 🐻 The Crystal Bear |
+| 1 · The Woodland — one open wood to cross any way you like: tall oaks, pines, birches and ancient giants, glades, two footpaths from landmark to landmark, a shallow brook, small thickets, mossy boulders, ferns | forest beasts, thorn vines, a treant | 🐻 The Crystal Bear |
 | 2 · The Crystal Cave — winding natural caverns of rough rock, lit only by glowing crystals; chasms to walk round (arrows fly over) | underworld dwellers | 🪱 The Giant Cave Worm |
 | 3 · The Crypt — a grid of pale stone halls lined with burial niches, cross-shaped chapels, candles; some sarcophagi burst open with skeletons as you pass | the undead | 💀 The Necromancer |
 | 4 · The Throne Room — an orc war camp: muddy courtyards behind palisades, tents and campfires, the throne in the keep; a woken pack raises the alarm for its neighbours | orcs | 🪓 The Orc Chieftain |

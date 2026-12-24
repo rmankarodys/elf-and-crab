@@ -32,6 +32,8 @@ export interface Spit {
   speed?: number;
   /** Hits this many times as hard (a weakened foe's). */
   power?: number;
+  /** Shot by a blind foe: it flies past the hero. */
+  wild?: boolean;
 }
 
 /** An area attack landing this step (a slam, a lunge, a swipe, a bomb): the hero is hit if within `r` of (x, z). */
@@ -41,10 +43,14 @@ export interface Strike {
   r: number;
   damage: number;
   knock: number;
+  /** Whose it is: where it stands, and its size. */
+  from?: { x: number; z: number; r: number };
   /** Also slows the hero (roots, acid). */
   slow?: { seconds: number; factor: number };
   /** Leaves burning / poisonous ground behind. */
   zone?: 'fire' | 'poison';
+  /** By a blind foe: it hits nobody. */
+  wild?: boolean;
 }
 
 /** An enemy calling in reinforcements (a boss's summons). */
@@ -75,6 +81,10 @@ export interface Enemy {
   dying: boolean;
   removed: boolean;
   readonly stunned: boolean;
+  /** Turned to stone (Petrify; it's stunned too). */
+  stone: boolean;
+  /** Blinded (Flash): it stumbles about, and hits nothing. */
+  blind: boolean;
   readonly calmed: boolean;
   /** Can't be hit or targeted right now (burrowed). */
   readonly hidden?: boolean;
@@ -103,8 +113,10 @@ export interface Enemy {
   calm(seconds: number): void;
   /** Runs from the hero, harmless, for `seconds` (bosses don't). */
   scare(seconds: number): void;
-  /** Pushed about `metres` along (dirX, dirZ) — less for heavy foes. */
-  shove(dirX: number, dirZ: number, metres: number): void;
+  /** Pushed about `metres` along (dirX, dirZ) — less for heavy foes; returns how far it goes. */
+  shove(dirX: number, dirZ: number, metres: number): number;
+  /** Held `y` metres off the ground (0: back on it). */
+  raise(y: number): void;
   /** Slowed to `factor` of its speed for `seconds` (drenched). */
   soak(seconds: number, factor: number): void;
   setPosition(x: number, z: number): void;
@@ -159,6 +171,12 @@ interface Brain {
   /** Last check: can it see the hero? And the way round if not. */
   sees: boolean;
   waypoint: { x: number; z: number } | null;
+  /** Where it was at the last look (every `look` s): not moved, and up against a tree, it goes round for `round` s, by turns left and right, longer each time (`tries`). */
+  at: { x: number; z: number };
+  look: number;
+  round: number;
+  side: number;
+  tries: number;
 }
 
 /**
@@ -236,6 +254,7 @@ export class Enemies {
     this.all.length = 0;
     this.brains.clear();
     this.weakened.clear();
+    this.blinded.clear();
     this.field = null;
     this.fieldTile = -1;
   }
@@ -314,11 +333,21 @@ export class Enemies {
     return 1 - (this.weakened.get(s)?.by ?? 0);
   }
 
+  /** Blind foes: seconds left, and which way they're groping. */
+  private readonly blinded = new Map<Enemy, { t: number; dir: number }>();
+
+  blind(s: Enemy, seconds: number): void {
+    this.wake(s);
+    this.blinded.set(s, { t: Math.max(seconds, this.blinded.get(s)?.t ?? 0), dir: Math.random() * Math.PI * 2 });
+    s.blind = true;
+    s.stun(0.35); // (it flinches: whatever it was about to do comes to nothing)
+  }
+
   private add<T extends Enemy>(e: T, pack: number, asleep: boolean): T {
     this.all.push(e);
     this.group.add(e.group);
     sleepHidden(e.group);
-    this.brains.set(e, { pack, asleep, home: { x: e.x, z: e.z }, stroll: null, rest: Math.random() * 3, sees: false, waypoint: null });
+    this.brains.set(e, { pack, asleep, home: { x: e.x, z: e.z }, stroll: null, rest: Math.random() * 3, sees: false, waypoint: null, at: { x: e.x, z: e.z }, look: 0.5, round: 0, side: 1, tries: 0 });
     return e;
   }
 
@@ -374,6 +403,39 @@ export class Enemies {
    * Updates every awake enemy; returns bolts fired and area attacks landed this step. `target` is
    * where they think the hero is; `hero` where the hero really is (sleepers wake on seeing it).
    */
+  /** Is it stuck on a tree, a boulder or the corner of a wall on its way to `goal` (a big one between two trees, say), and going round? */
+  private wedged(s: Enemy, b: Brain, goal: { x: number; z: number }, dt: number, obstacles: readonly Circle[]): boolean {
+    if (b.round > 0) {
+      b.round -= dt;
+      return true;
+    }
+    if ((b.look -= dt) > 0) return false;
+    b.look = 0.5;
+    const still = Math.hypot(s.x - b.at.x, s.z - b.at.z) < 0.2;
+    b.at = { x: s.x, z: s.z };
+    const [gx, gz] = [goal.x - s.x, goal.z - s.z];
+    if (!still) b.tries = Math.max(0, b.tries - 0.25);
+    if (!still || s.stunned || Math.hypot(gx, gz) < s.radius + 3.5) return false;
+    const corner = !b.sees && !walkMap().clear(s.x, s.z, s.radius + 0.2);
+    const held = corner || obstacles.some((o) => {
+      const [ox, oz] = [o.x - s.x, o.z - s.z];
+      return ox * gx + oz * gz > 0 && Math.hypot(ox, oz) < o.radius + s.radius + 0.3;
+    });
+    if (!held) return false;
+    b.side = -b.side;
+    b.round = 0.6 + 0.4 * b.tries;
+    b.tries = Math.min(5, b.tries + 1);
+    return true;
+  }
+
+  /** Who a monster goes for instead of the hero (null: the hero). Not bosses. */
+  lure: ((s: Enemy) => { x: number; z: number } | null) | null = null;
+
+  /** The next step round the walls to the hero, from (x, z). */
+  wayToHero(x: number, z: number, radius: number): { x: number; z: number } | null {
+    return this.field && walkMap().nextWaypoint(this.field, x, z, radius);
+  }
+
   update(dt: number, target: THREE.Vector3, obstacles: readonly Circle[], hero: THREE.Vector3 = target): { spits: Spit[]; strikes: Strike[] } {
     const map = walkMap();
     this.step++;
@@ -403,7 +465,9 @@ export class Enemies {
         b.waypoint = b.sees ? null : map.nextWaypoint(this.field, s.x, s.z, s.radius);
       }
       let goal = target;
-      if (s.alive && !b.sees && b.waypoint) {
+      const lure = s.alive && !s.bossName ? (this.lure?.(s) ?? null) : null;
+      if (lure) goal = this.far.set(lure.x, 0, lure.z);
+      else if (s.alive && !b.sees && b.waypoint) {
         // Out of sight: head round the walls. The goal is set far along that way, so nothing
         // attacks thin air on the way.
         const dx = b.waypoint.x - s.x;
@@ -411,9 +475,25 @@ export class Enemies {
         const len = Math.hypot(dx, dz) || 1;
         goal = this.far.set(s.x + (dx / len) * 300, 0, s.z + (dz / len) * 300);
       }
+      if (s.alive && this.wedged(s, b, goal, dt, obstacles)) {
+        // Back off to one side; the far goal keeps it from attacking thin air meanwhile.
+        const a = Math.atan2(goal.x - s.x, goal.z - s.z) + b.side * 1.9;
+        goal = this.far.set(s.x + Math.sin(a) * 300, 0, s.z + Math.cos(a) * 300);
+      }
+      const blind = this.blinded.get(s);
+      if (blind && (!s.alive || (blind.t -= dt) <= 0)) {
+        this.blinded.delete(s);
+        s.blind = false;
+      } else if (blind) {
+        // It gropes for a hero who isn't there: now an arm's length away, now further off.
+        blind.dir += (Math.random() - 0.5) * dt * 14;
+        const d = 3 + s.radius + 2.4 * Math.sin(blind.t * 3 + s.id);
+        goal = this.far.set(s.x + Math.sin(blind.dir) * d, 0, s.z + Math.cos(blind.dir) * d);
+        s.slow = Math.min(s.slow, 0.6);
+      }
       const power = this.power(s);
-      for (const spit of s.update(dt, goal, this.all, obstacles)) spits.push(power < 1 ? { ...spit, power } : spit);
-      if (s.strike) strikes.push(power < 1 ? { ...s.strike, damage: s.strike.damage * power } : s.strike);
+      for (const spit of s.update(dt, goal, this.all, obstacles)) spits.push(power < 1 || s.blind ? { ...spit, power, wild: s.blind } : spit);
+      if (s.strike) strikes.push({ ...s.strike, wild: s.blind, damage: s.strike.damage * power, from: { x: s.x, z: s.z, r: s.radius } });
       if (s.summon) {
         this.summon(s.summon.kind, s.x, s.z, s.summon.count, obstacles, b.pack);
         s.summon = null;

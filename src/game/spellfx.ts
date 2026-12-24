@@ -51,6 +51,12 @@ export class SpellFx {
   private readonly iceGeo: THREE.BufferGeometry;
   private readonly iceMat = new THREE.MeshStandardMaterial({ color: 0xc8f0ff, emissive: 0x3a90b8, emissiveIntensity: 0.45, transparent: true, opacity: 0.62, roughness: 0.1, flatShading: true });
   private readonly puffGeo = new THREE.IcosahedronGeometry(1, 1);
+  private readonly winds: { group: THREE.Group; t: number; life: number; move: (t: number) => void }[] = [];
+  /** Rock Walls standing (each is in `winds` too, which moves them all). */
+  private readonly walls = new Map<number, (typeof this.winds)[number]>();
+  private readonly slabGeo = new THREE.DodecahedronGeometry(1, 0);
+  private readonly slabMat = new THREE.MeshStandardMaterial({ color: 0x9c8a70, roughness: 0.95, flatShading: true });
+  private readonly slabDark = new THREE.MeshStandardMaterial({ color: 0x6f6252, roughness: 0.95, flatShading: true });
   private readonly falls: Fall[] = [];
   private readonly bolts: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; t: number; life: number }[] = [];
   private readonly disc = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2);
@@ -273,6 +279,446 @@ export class SpellFx {
     for (const m of s.mats) m.mat.dispose();
   }
 
+  /** A ribbon of wind through `points`, `width` tall, fading out at both ends. */
+  private ribbon(points: THREE.Vector3[], width: number, mat: THREE.Material): THREE.Mesh {
+    const at: number[] = [];
+    const colors: number[] = [];
+    const index: number[] = [];
+    points.forEach((p, i) => {
+      const k = Math.sin((Math.PI * i) / (points.length - 1));
+      at.push(p.x, p.y - (width * k) / 2, p.z, p.x, p.y + (width * k) / 2, p.z);
+      colors.push(1, 1, 1, k, 1, 1, 1, k * 0.35);
+      const o = i * 2;
+      if (i) index.push(o - 2, o - 1, o, o - 1, o + 1, o);
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+    geo.setIndex(index);
+    return new THREE.Mesh(geo, mat);
+  }
+
+  private wind(opacity: number): THREE.MeshBasicMaterial {
+    return new THREE.MeshBasicMaterial({ color: 0xe9fff6, vertexColors: true, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+  }
+
+  private blow(group: THREE.Group, life: number, move: (t: number) => void): void {
+    this.group.add(group);
+    this.winds.push({ group, t: 0, life, move });
+    move(0);
+  }
+
+  /** A blast of wind from (x, z) towards `heading`, `reach` long: crescents rushing outwards, and dust along the ground. */
+  gust(x: number, z: number, heading: number, reach: number): void {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = heading;
+    const arc = SPELL_VALUES.gust.arc;
+    const parts = Array.from({ length: 12 }, (_, i) => {
+      const mat = this.wind(0);
+      const wide = i % 3 === 0; // the fronts; the others are shorter wisps between them
+      const mid = wide ? 0 : (Math.random() - 0.5) * arc * 1.2;
+      const half = wide ? arc : arc * 0.35;
+      const mesh = this.ribbon(Array.from({ length: 21 }, (_, j) => new THREE.Vector3(Math.sin(mid + ((j / 10) - 1) * half), 0, Math.cos(mid + ((j / 10) - 1) * half))), wide ? 1.9 : 0.6, mat);
+      mesh.position.y = wide ? 0.95 : 0.3 + Math.random() * 1.6;
+      group.add(mesh);
+      return { mesh, mat, wait: i * 0.028, peak: wide ? 0.95 : 0.75 };
+    });
+    // Streaks racing out over the ground, lying flat (from behind, an upright one would be a hair).
+    const streaks = Array.from({ length: 13 }, (_, i) => {
+      const mat = this.wind(0);
+      const mesh = this.ribbon(Array.from({ length: 9 }, (_, j) => new THREE.Vector3(0, 0, j / 8)), 0.34, mat);
+      mesh.geometry.rotateZ(Math.PI / 2);
+      mesh.rotation.y = arc * (i / 6 - 1) * 0.92;
+      mesh.position.y = 0.15 + (i % 3) * 0.45;
+      group.add(mesh);
+      return { mesh, mat, wait: (i % 4) * 0.035, long: reach * (0.35 + 0.2 * Math.random()) };
+    });
+    this.blow(group, 0.62, (t) => {
+      for (const p of parts) {
+        const k = Math.max(0, Math.min(1, (t - p.wait) / 0.36));
+        const r = 0.5 + (reach - 0.5) * (1 - (1 - k) ** 2);
+        p.mesh.scale.set(r, 1, r);
+        p.mat.opacity = p.peak * Math.min(1, k * 6) * (1 - k ** 5);
+      }
+      for (const s of streaks) {
+        const k = Math.max(0, Math.min(1, (t - s.wait) / 0.4));
+        const from = 0.6 + (reach - s.long - 0.2) * (1 - (1 - k) ** 2);
+        s.mesh.scale.z = s.long;
+        const a = s.mesh.rotation.y;
+        s.mesh.position.x = Math.sin(a) * from;
+        s.mesh.position.z = Math.cos(a) * from;
+        s.mat.opacity = Math.min(1, k * 8) * (1 - k ** 4);
+      }
+    });
+  }
+
+  /** Rock Wall `id`: jagged rocks bursting up at these spots, standing for `time` seconds. */
+  rockWall(id: number, at: readonly { x: number; z: number }[], time: number): void {
+    const group = new THREE.Group();
+    const rocks = at.map((p, i) => {
+      const g = new THREE.Group();
+      g.position.set(p.x, 0, p.z);
+      const tall = 1.9 + 0.5 * Math.abs(Math.sin(i * 2.7 + p.x));
+      for (let k = 0; k < 3; k++) {
+        const m = new THREE.Mesh(this.slabGeo, k ? this.slabDark : this.slabMat);
+        const s = k ? 0.42 : 0.62;
+        m.scale.set(s, tall * (k === 0 ? 0.62 : k === 1 ? 0.42 : 0.3), s);
+        m.position.set(k ? (k === 1 ? 0.35 : -0.3) : 0, tall * (k ? 0.22 : 0.42), k ? (k === 1 ? 0.3 : -0.36) : 0);
+        m.rotation.set(k * 0.16, i * 1.7 + k * 2.1, (k - 0.5) * 0.2 + Math.sin(i * 3.1) * 0.08);
+        m.castShadow = m.receiveShadow = true;
+        g.add(m);
+      }
+      group.add(g);
+      return g;
+    });
+    const mid = (at.length - 1) / 2;
+    const wall = { group, t: 0, life: time + 0.4, move: (t: number) => {
+      rocks.forEach((g, i) => {
+        const k = Math.max(0, Math.min(1, (t - Math.abs(i - mid) * 0.018) / 0.16));
+        const sink = Math.max(0, (t - time) / 0.4);
+        g.position.y = -2.6 * (1 - k) ** 2 + 0.18 * Math.sin(k * Math.PI) - 2.6 * sink * sink;
+      });
+    } };
+    this.group.add(group);
+    this.winds.push(wall);
+    this.walls.set(id, wall);
+    wall.move(0);
+    for (const p of at) this.debris(p.x, p.z, 3, 3.2);
+  }
+
+  /** A wall broken by a boss. */
+  smashWall(id: number): void {
+    const wall = this.walls.get(id);
+    const i = wall ? this.winds.indexOf(wall) : -1;
+    if (i < 0) return;
+    for (const g of wall!.group.children) this.debris(g.position.x, g.position.z, 6, 5.5);
+    this.endWind(i);
+  }
+
+  /** Chunks of rock flying up from (x, z), landing and gone. */
+  private debris(x: number, z: number, n: number, speed: number): void {
+    const group = new THREE.Group();
+    const bits = Array.from({ length: n }, () => {
+      const m = new THREE.Mesh(this.slabGeo, Math.random() < 0.5 ? this.slabMat : this.slabDark);
+      const a = Math.random() * Math.PI * 2;
+      const size = 0.09 + Math.random() * 0.17;
+      group.add(m);
+      return { m, size, vx: Math.cos(a) * speed * (0.3 + Math.random() * 0.6), vz: Math.sin(a) * speed * (0.3 + Math.random() * 0.6), vy: speed * (0.7 + Math.random() * 0.6), spin: Math.random() * 9 };
+    });
+    group.position.set(x, 0, z);
+    this.blow(group, 0.95, (t) => {
+      for (const b of bits) {
+        b.m.position.set(b.vx * t, Math.max(0.06, 0.8 + b.vy * t - 11 * t * t), b.vz * t);
+        b.m.rotation.set(b.spin * t, b.spin * t * 0.7, 0);
+        b.m.scale.setScalar(b.size * Math.min(1, (0.95 - t) * 5));
+      }
+    });
+  }
+
+  /** Stone of size `r` goes to pieces. */
+  shatter(x: number, z: number, r: number): void {
+    this.debris(x, z, Math.round(9 + r * 6), 4.5 + r);
+  }
+
+  /** A grey wave over the ground, and all it passes turns to stone. */
+  petrify(x: number, z: number, r: number): void {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    const [fillMat, rimMat, backMat] = [this.paint(0x8f887c, 0), this.paint(0xe6d9bd, 0), this.paint(0xb49c74, 0)];
+    const fill = new THREE.Mesh(this.disc, fillMat);
+    const rim = new THREE.Mesh(this.ring, rimMat);
+    const back = new THREE.Mesh(this.ring, backMat);
+    fill.position.y = 0.06;
+    rim.position.y = 0.09;
+    back.position.y = 0.08;
+    group.add(fill, rim, back);
+    this.blow(group, 1.1, (t) => {
+      const k = Math.min(1, t / 0.35);
+      const now = Math.max(0.01, r * (1 - (1 - k) ** 2));
+      fill.scale.set(now, 1, now);
+      rim.scale.set(now, 1, now);
+      back.scale.set(now * 0.86, 1, now * 0.86);
+      const out = 1 - Math.max(0, (t - 0.35) / 0.75);
+      fillMat.opacity = 0.5 * out;
+      rimMat.opacity = 0.95 * out;
+      backMat.opacity = 0.7 * out;
+    });
+  }
+
+  /** Light bursts out of (x, z), `r` metres all round. */
+  flash(x: number, z: number, r: number): void {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    const [fillMat, rimMat, rayMat] = [this.paint(0xffdc5a, 0), this.paint(0xffc93a, 0), this.paint(0xfff0a0, 0)];
+    const fill = new THREE.Mesh(this.disc, fillMat);
+    const rim = new THREE.Mesh(this.ring, rimMat);
+    fill.position.y = 0.07;
+    rim.position.y = 0.1;
+    const rays = this.rays(16, rayMat);
+    rays.position.y = 1.1;
+    const orb = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff6c8, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    orb.position.y = 1.2;
+    group.add(fill, rim, rays, orb);
+    this.blow(group, 0.7, (t) => {
+      const k = Math.min(1, t / 0.16);
+      const now = Math.max(0.01, r * (1 - (1 - k) ** 2));
+      const out = 1 - Math.max(0, (t - 0.12) / 0.58);
+      fill.scale.set(now, 1, now);
+      rim.scale.set(now, 1, now);
+      rays.scale.set(now, now * 0.5, now);
+      rays.rotation.y = t * 0.6;
+      orb.scale.setScalar(r * 1.3 * (0.4 + 0.6 * k));
+      fillMat.opacity = 0.5 * out ** 2;
+      rimMat.opacity = 0.95 * out;
+      rayMat.opacity = 0.75 * out ** 1.5;
+      orb.material.opacity = out ** 2;
+    });
+  }
+
+  /** Back from the dead at (x, z): a pillar of light, and a wave of it `r` metres out. */
+  revive(x: number, z: number, r: number): void {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    const [coreMat, haloMat, fillMat, rimMat, rayMat] = [this.glow(0xfff6cc, 0), this.glow(0xffcf5a, 0), this.paint(0xffd450, 0), this.paint(0xffcf3a, 0), this.paint(0xfff0a0, 0)];
+    const tube = (wide: number, mat: THREE.Material) => new THREE.Mesh(new THREE.CylinderGeometry(wide, wide * 1.25, 12, 20, 1, true).translate(0, 6, 0), mat);
+    const [core, halo] = [tube(0.55, coreMat), tube(1.15, haloMat)];
+    const fill = new THREE.Mesh(this.disc, fillMat);
+    const rim = new THREE.Mesh(this.ring, rimMat);
+    fill.position.y = 0.07;
+    rim.position.y = 0.1;
+    const rays = this.rays(12, rayMat);
+    rays.position.y = 0.5;
+    group.add(core, halo, fill, rim, rays);
+    this.blow(group, 1.5, (t) => {
+      const k = Math.min(1, t / 0.3);
+      const now = Math.max(0.01, r * (1 - (1 - k) ** 2));
+      const out = 1 - Math.max(0, (t - 0.3) / 1.2);
+      for (const m of [core, halo]) m.scale.set(out, Math.min(1, t * 8), out);
+      coreMat.opacity = 0.75 * out;
+      haloMat.opacity = 0.4 * out;
+      fill.scale.set(now, 1, now);
+      rim.scale.set(now, 1, now);
+      rays.scale.set(now, now * 0.35, now);
+      rays.rotation.y = t * 0.8;
+      fillMat.opacity = 0.45 * out ** 2;
+      rimMat.opacity = 0.95 * out;
+      rayMat.opacity = 0.7 * out ** 2;
+    });
+  }
+
+  /** A dome of raw mana swells out of (x, z) to `r` metres and bursts. */
+  manaBlast(x: number, z: number, r: number): void {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    const [domeMat, netMat, fillMat, rimMat, backMat, rayMat] = [this.paint(0x3f7dff, 0), this.glow(0x9fd0ff, 0), this.paint(0x3a5cff, 0), this.paint(0xbfe2ff, 0), this.paint(0x8a5cff, 0), this.paint(0x9fd4ff, 0)];
+    netMat.wireframe = true;
+    const half = new THREE.SphereGeometry(1, 22, 9, 0, Math.PI * 2, 0, Math.PI / 2);
+    const dome = new THREE.Mesh(half, domeMat);
+    const net = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), netMat);
+    const fill = new THREE.Mesh(this.disc, fillMat);
+    const rim = new THREE.Mesh(this.ring, rimMat);
+    const back = new THREE.Mesh(this.ring, backMat);
+    const rays = this.rays(18, rayMat);
+    fill.position.y = 0.07;
+    rim.position.y = 0.11;
+    back.position.y = 0.09;
+    rays.position.y = 0.8;
+    group.add(dome, net, fill, rim, back, rays);
+    this.blow(group, 0.95, (t) => {
+      const k = Math.min(1, t / 0.28);
+      const now = Math.max(0.01, r * (1 - (1 - k) ** 3));
+      const out = 1 - Math.max(0, (t - 0.2) / 0.75);
+      dome.scale.set(now, now * 0.62, now);
+      net.scale.set(now * 1.01, now * 0.63, now * 1.01);
+      net.rotation.y = t * 1.5;
+      fill.scale.set(now, 1, now);
+      rim.scale.set(now, 1, now);
+      const inner = now * (0.55 + 0.35 * k);
+      back.scale.set(inner, 1, inner);
+      rays.scale.set(now * 1.05, now * 0.4, now * 1.05);
+      rays.rotation.y = -t * 0.7;
+      domeMat.opacity = 0.34 * out ** 2;
+      netMat.opacity = 0.5 * out ** 2;
+      fillMat.opacity = 0.42 * out ** 2;
+      rimMat.opacity = 0.95 * out;
+      backMat.opacity = 0.85 * out;
+      rayMat.opacity = 0.7 * out ** 1.5;
+    });
+  }
+
+  /** Claws tear across the front of (x, z), facing `yaw`: three curved gashes, `reach` metres out, `arc` radians either side. */
+  claws(x: number, z: number, yaw: number, reach: number, arc: number, side: number): void {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = yaw;
+    const parts = [0, 1, 2].map((i) => {
+      const mat = this.paint(i === 1 ? 0xfff6e0 : 0xffc27a, 0);
+      const r = reach * (0.62 + i * 0.17);
+      const n = 26;
+      const at: number[] = [];
+      const index: number[] = [];
+      for (let k = 0; k <= n; k++) {
+        const a = (k / n - 0.5) * 2 * arc * side;
+        const w = 0.16 * Math.sin((k / n) * Math.PI) ** 0.7;
+        for (const q of [r - w, r + w]) at.push(Math.sin(a) * q, 0, Math.cos(a) * q);
+        if (k < n) index.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+      geo.setIndex(index);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.y = 1.35 - i * 0.22;
+      group.add(mesh);
+      return { mat, geo, all: index.length };
+    });
+    this.blow(group, 0.42, (t) => {
+      const k = Math.min(1, t / 0.13);
+      const out = 1 - Math.max(0, (t - 0.13) / 0.29);
+      for (const p of parts) {
+        p.geo.setDrawRange(0, Math.floor((p.all * k) / 6) * 6);
+        p.mat.opacity = 0.95 * out;
+      }
+    });
+  }
+
+  /** A beast's roar rolls out of (x, z) in three rings, r metres. */
+  roar(x: number, z: number, r: number, color: number): void {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    const rings = [0, 1, 2].map((i) => {
+      const mat = this.paint(color, 0);
+      const mesh = new THREE.Mesh(this.ring, mat);
+      mesh.position.y = 0.1 + i * 0.03;
+      group.add(mesh);
+      return { mat, mesh, at: i * 0.13 };
+    });
+    const fillMat = this.paint(color, 0);
+    const fill = new THREE.Mesh(this.disc, fillMat);
+    fill.position.y = 0.07;
+    group.add(fill);
+    this.blow(group, 0.95, (t) => {
+      for (const w of rings) {
+        const k = Math.max(0, Math.min(1, (t - w.at) / 0.6));
+        const now = Math.max(0.01, r * (1 - (1 - k) ** 2));
+        w.mesh.scale.set(now, 1, now);
+        w.mat.opacity = k > 0 ? 0.95 * (1 - k ** 3) : 0;
+      }
+      const k = Math.min(1, t / 0.6);
+      const now = Math.max(0.01, r * (1 - (1 - k) ** 2));
+      fill.scale.set(now, 1, now);
+      fillMat.opacity = 0.28 * (1 - t / 0.95);
+    });
+  }
+
+  /** The Mage is gone from (x, z), and there at (x2, z2): a violet streak, a ring closing and one opening. */
+  blink(x: number, z: number, x2: number, z2: number): void {
+    const group = new THREE.Group();
+    const [streakMat, inMat, outMat] = [this.paint(0x9a4dff, 0), this.paint(0x9a5cff, 0), this.paint(0xc79bff, 0)];
+    const long = Math.hypot(x2 - x, z2 - z);
+    // Five thin wisps at different heights, pointed at the end they started from.
+    const wisp = new THREE.BufferGeometry();
+    wisp.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.5, 0, 1, -0.5, 0, 1, 0, 0, 0, 0, 0.5, 1, 0, -0.5, 1], 3));
+    const wisps = [[0, 0, 0.3], [0.32, 0.35, 0.14], [-0.3, 0.55, 0.12], [-0.28, -0.4, 0.16], [0.26, -0.65, 0.1]].map(([wx, wy, wide]) => {
+      const m = new THREE.Mesh(wisp, streakMat);
+      m.position.set(wx, wy, 0);
+      return { m, wide };
+    });
+    const path = new THREE.Group();
+    path.add(...wisps.map((w) => w.m));
+    path.position.set(x, 1.1, z);
+    path.rotation.y = Math.atan2(x2 - x, z2 - z);
+    const [closing, opening] = [new THREE.Mesh(this.ring, inMat), new THREE.Mesh(this.ring, outMat)];
+    closing.position.set(x, 0.09, z);
+    opening.position.set(x2, 0.09, z2);
+    const puffs = [x, x2].map((px, i) => {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xb880ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+      s.position.set(px, 1.1, i ? z2 : z);
+      group.add(s);
+      return s;
+    });
+    group.add(path, closing, opening);
+    this.blow(group, 0.45, (t) => {
+      const k = t / 0.45;
+      // The streak runs after the hero: its tail catches up.
+      const tail = Math.min(1, k * 1.6);
+      for (const { m, wide } of wisps) {
+        m.position.z = long * tail;
+        m.scale.set(wide, wide, Math.max(0.01, long * (1 - tail)));
+      }
+      streakMat.opacity = 0.75 * (1 - k);
+      const shut = 1.5 * (1 - k) + 0.01;
+      closing.scale.set(shut, 1, shut);
+      inMat.opacity = 0.9 * (1 - k);
+      const wide = 0.3 + 1.3 * Math.sqrt(k);
+      opening.scale.set(wide, 1, wide);
+      outMat.opacity = 0.95 * (1 - k);
+      puffs.forEach((s, i) => {
+        s.scale.setScalar(i ? 1.9 * (1 - k * 0.5) : 1.9 * (1 - k));
+        s.material.opacity = 1 - k;
+      });
+    });
+  }
+
+  /** `n` thin rays from the middle, 1 long, some leaning up. */
+  private rays(n: number, mat: THREE.Material): THREE.Mesh {
+    const at: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const long = i % 2 ? 0.98 : 0.7;
+      const up = i % 2 ? 0 : 0.7;
+      for (const [r, off, y] of [[0.12, 0, 0.05], [long, 0.045, up], [long, -0.045, up]]) at.push(Math.cos(a + off) * r, y, Math.sin(a + off) * r);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    return new THREE.Mesh(geo, mat);
+  }
+
+  /** The wind goes up in spirals all round (x, z) for `time` seconds, then comes down in one blow. */
+  skyDrop(x: number, z: number, r: number, time: number): void {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    const mat = this.wind(0);
+    const spin = new THREE.Group();
+    for (let i = 0; i < 12; i++) {
+      const from = (i / 12) * Math.PI * 2;
+      const out = r * (i % 3 === 0 ? 0.96 : i % 3 === 1 ? 0.7 : 0.45);
+      const low = (i % 4) * 0.45;
+      spin.add(this.ribbon(Array.from({ length: 25 }, (_, j) => new THREE.Vector3(Math.cos(from + (j / 24) * 2.1) * out, 0.15 + low + (j / 24) * 3.6, Math.sin(from + (j / 24) * 2.1) * out)), 0.5, mat));
+    }
+    const floor = this.paint(0xdff7ec, 0);
+    const fill = new THREE.Mesh(this.disc, floor);
+    fill.position.y = 0.06;
+    fill.scale.set(r, 1, r);
+    const rimMat = this.paint(0xeafff6, 0);
+    const rim = new THREE.Mesh(this.ring, rimMat);
+    rim.position.y = 0.08;
+    group.add(spin, fill, rim);
+    this.blow(group, time + 0.5, (t) => {
+      const down = Math.max(0, t - (time - 0.14)); // the blow itself
+      spin.rotation.y = -t * 5;
+      spin.scale.y = Math.max(0.02, Math.min(1, t * 3) * (1 - down / 0.14));
+      mat.opacity = 0.85 * Math.min(1, t * 5) * (down > 0.14 ? 0 : 1);
+      const after = Math.max(0, t - time) / 0.5;
+      floor.opacity = t < time ? 0.16 * Math.min(1, t * 4) : 0.4 * (1 - after);
+      const wide = r * (t < time ? 1 : 0.35 + 0.8 * Math.sqrt(after));
+      rim.scale.set(wide, 1, wide);
+      rimMat.opacity = t < time ? 0.6 * Math.min(1, t * 4) : 0.95 * (1 - after);
+    });
+  }
+
+  private endWind(i: number): void {
+    const [w] = this.winds.splice(i, 1);
+    for (const [id, wall] of this.walls) if (wall === w) this.walls.delete(id);
+    this.group.remove(w.group);
+    w.group.traverse((o) => {
+      if (o instanceof THREE.Sprite) o.material.dispose();
+      if (!(o instanceof THREE.Mesh)) return;
+      if (o.geometry !== this.disc && o.geometry !== this.ring && o.geometry !== this.slabGeo) o.geometry.dispose();
+      if (o.material !== this.slabMat && o.material !== this.slabDark) (o.material as THREE.Material).dispose();
+    });
+  }
+
   /** A bolt of lightning from one foe to another. */
   zap(x: number, z: number, x2: number, z2: number): void {
     const len = Math.hypot(x2 - x, z2 - z) || 1;
@@ -348,6 +794,7 @@ export class SpellFx {
   clear(): void {
     for (const b of this.bolts) b.t = b.life;
     while (this.waves.length) this.endWave(0);
+    while (this.winds.length) this.endWind(0);
     while (this.storms.length) this.endStorm(0);
     for (const f of this.ices.splice(0)) this.group.remove(f.mesh);
     this.setAim(null);
@@ -367,6 +814,12 @@ export class SpellFx {
   update(dt: number, eye: THREE.Vector3): void {
     this.marks.rotation.y += dt * 1.6;
     this.updateWater(dt, eye);
+    for (let i = this.winds.length - 1; i >= 0; i--) {
+      const w = this.winds[i];
+      w.t += dt;
+      if (w.t < w.life) w.move(w.t);
+      else this.endWind(i);
+    }
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i];
       b.t += dt;

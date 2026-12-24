@@ -10,7 +10,7 @@ export type ResistKey = School | 'dark' | 'physical';
 export type Resists = Partial<Record<ResistKey, number>>;
 export const MAX_RESIST = 0.8;
 
-const SCHOOL_OF: Record<DamageType, ResistKey> = { physical: 'physical', fire: 'fire', ice: 'water', electric: 'lightning', earth: 'earth', light: 'light', air: 'air' };
+const SCHOOL_OF: Record<Exclude<DamageType, 'pure'>, ResistKey> = { physical: 'physical', fire: 'fire', ice: 'water', electric: 'lightning', earth: 'earth', light: 'light', air: 'air' };
 
 /** (Dark counts once there's dark magic.) */
 export const RESISTS: Record<EnemyKind, Resists> = {
@@ -65,7 +65,7 @@ export const RESISTS: Record<EnemyKind, Resists> = {
 
 /** The share of `type` damage a foe of this kind shrugs off. */
 export function resist(kind: EnemyKind, type: DamageType): number {
-  return RESISTS[kind][SCHOOL_OF[type]] ?? 0;
+  return type === 'pure' ? 0 : RESISTS[kind][SCHOOL_OF[type]] ?? 0;
 }
 
 /** "🔥 80% · ⛰️ 40%" (dark left out until there's dark magic), or nothing. */

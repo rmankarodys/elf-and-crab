@@ -11,13 +11,13 @@ import { mulberry32 } from '../util/rng';
 
 /** Halls joined by corridors · one open area with clearings · a long approach to one vast hall. */
 /**
- * halls: chambers joined by corridors · open: woods / flooded ground · cavern: winding natural caves
+ * halls: chambers joined by corridors · open: flooded ground · forest: one open wood, to cross any way you like · cavern: winding natural caves
  * · crypt: a strict grid of straight halls lined with burial niches · fortress: courtyards behind
  * palisades with a keep · lair: a long approach to one vast hall.
  */
-export type LayoutStyle = 'halls' | 'open' | 'cavern' | 'crypt' | 'fortress' | 'lair' | 'practice';
+export type LayoutStyle = 'halls' | 'open' | 'forest' | 'cavern' | 'crypt' | 'fortress' | 'lair' | 'practice';
 
-export type PropKind = 'tree' | 'crystal' | 'pillar' | 'brazier' | 'lavapit' | 'spire' | 'pool' | 'throne' | 'landmark' | 'stalagmite' | 'chasm' | 'sarcophagus' | 'candles' | 'tent' | 'campfire' | 'rack' | 'boiler';
+export type PropKind = 'tree' | 'ancient' | 'boulder' | 'crystal' | 'pillar' | 'brazier' | 'lavapit' | 'spire' | 'pool' | 'throne' | 'landmark' | 'stalagmite' | 'chasm' | 'sarcophagus' | 'candles' | 'tent' | 'campfire' | 'rack' | 'boiler';
 
 export interface LevelTheme {
   layout: LayoutStyle;
@@ -90,6 +90,14 @@ export interface Level {
   landmarks: { x: number; z: number; name: string }[];
   /** Sarcophagi that burst open with skeletons when the hero passes (index = place in `props`). */
   ambushes: number[];
+  /** Woods: the footpaths through them, and the shallow brook across (points a metre or two apart). */
+  trails?: Spot[][];
+  brook?: Spot[];
+}
+
+interface Spot {
+  x: number;
+  z: number;
 }
 
 /** Tiles across and from south to north: a tall rectangle, 200 m × 400 m. */
@@ -97,7 +105,7 @@ const COLS = 100;
 const ROWS = 200;
 const HALF_W = (COLS * TILE) / 2; // 100 m
 const HALF_H = (ROWS * TILE) / 2; // 200 m
-const BLOCKING: Record<PropKind, number> = { tree: 0.9, crystal: 1.4, pillar: 1.3, brazier: 1.3, lavapit: 3.6, spire: 1.6, pool: 3.3, throne: 3, landmark: 2.4, stalagmite: 0.9, chasm: 3.4, sarcophagus: 1.3, candles: 0.5, tent: 2.6, campfire: 1.1, rack: 0.9, boiler: 1.7 };
+const BLOCKING: Record<PropKind, number> = { tree: 0.7, ancient: 1.7, boulder: 1.2, crystal: 1.4, pillar: 1.3, brazier: 1.3, lavapit: 3.6, spire: 1.6, pool: 3.3, throne: 3, landmark: 2.4, stalagmite: 0.9, chasm: 3.4, sarcophagus: 1.3, candles: 0.5, tent: 2.6, campfire: 1.1, rack: 0.9, boiler: 1.7 };
 
 export function generateLevel(theme: LevelTheme, seed: number): Level {
   const rng = mulberry32(seed);
@@ -110,6 +118,8 @@ export function generateLevel(theme: LevelTheme, seed: number): Level {
       return g.lair(theme, seed);
     case 'open':
       return g.open(theme, seed);
+    case 'forest':
+      return g.forest(theme, seed);
     case 'cavern':
       return g.cavern(theme, seed);
     case 'crypt':
@@ -121,12 +131,34 @@ export function generateLevel(theme: LevelTheme, seed: number): Level {
   }
 }
 
+/** The woods on the map: green, with their footpaths, brook, trees and boulders (null: a level without). */
+export function mapTint(level: Level): ((c: number, r: number) => string | null) | null {
+  const { map: m, trails, brook } = level;
+  if (!trails) return null;
+  const marks = new Map<number, string>();
+  const mark = (p: Spot, color: string) => marks.set(m.row(p.z) * m.cols + m.col(p.x), color);
+  for (const p of level.props) mark(p, p.kind === 'boulder' ? 'rgba(150, 150, 140, 0.9)' : 'rgba(52, 92, 40, 0.92)');
+  for (const p of trails.flat()) mark(p, 'rgba(206, 172, 118, 0.95)');
+  for (const p of brook ?? []) for (const dz of [-0.9, 0.9]) mark({ x: p.x, z: p.z + dz }, 'rgba(92, 164, 200, 0.95)');
+  return (c, r) => marks.get(r * m.cols + c) ?? 'rgba(118, 156, 84, 0.88)';
+}
+
+/** How far (m) from the nearest of `line`'s points `p` is. */
+function nearest(line: readonly Spot[], p: Spot): number {
+  let least = Infinity;
+  for (const q of line) least = Math.min(least, (q.x - p.x) ** 2 + (q.z - p.z) ** 2);
+  return Math.sqrt(least);
+}
+
 class Gen {
   readonly map: WalkMap;
   readonly rng: () => number;
   readonly props: Prop[] = [];
   /** Natural caves: every corridor winds (tunnels) instead of running straight. */
   natural = false;
+  /** Woods: footpaths and a brook (nothing grows on them). */
+  trails: Spot[][] = [];
+  brook: Spot[] = [];
 
   constructor(map: WalkMap, rng: () => number) {
     this.map = map;
@@ -363,6 +395,10 @@ class Gen {
     switch (theme.feature) {
       case 'woodland': {
         // Trees everywhere in the open (not in the start clearing): woods to weave through.
+        if (theme.layout === 'forest') {
+          this.growTrees(halls, keepClear);
+          break;
+        }
         const m = this.map;
         for (let i = 0; i < 4500 && this.props.length < 360; i++) {
           const p = m.randomFloor(this.rng, 2.5);
@@ -485,14 +521,18 @@ class Gen {
     };
     let left = theme.foes;
     // Open ground: more, smaller packs (more to meet along the way); halls: fewer, bigger ones.
-    const [minPack, maxPack] = theme.layout === 'open' ? [2, 4] : [3, 6];
+    const [minPack, maxPack] = theme.layout === 'open' || theme.layout === 'forest' ? [2, 4] : [3, 6];
     if (!pool.length) return packs;
     const spots: { x: number; z: number }[] = [];
+    // (No walls between the packs in the woods: they keep further apart, off the guardian's glade and away from where you arrive.)
+    const woods = theme.layout === 'forest';
+    const apart = woods ? 19 : 14;
     const ok = (x: number, z: number) =>
       this.map.clear(x, z, 2) &&
-      Math.hypot(x - start.x, z - start.z) > 30 &&
-      !spots.some((s) => Math.hypot(s.x - x, s.z - z) < 14) &&
-      !packs.some((p) => Math.hypot(p.x - x, p.z - z) < 14) &&
+      !(woods && boss && Math.hypot(boss.x - x, boss.z - z) < boss.r + 14) &&
+      Math.hypot(x - start.x, z - start.z) > (woods ? 44 : 30) &&
+      !spots.some((s) => Math.hypot(s.x - x, s.z - z) < apart) &&
+      !packs.some((p) => Math.hypot(p.x - x, p.z - z) < apart) &&
       !this.props.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 2.5);
     // First the halls (a pack or two each, more in big ones), then the corridors between.
     for (const h of halls) {
@@ -583,6 +623,153 @@ class Gen {
     const begin = { x: start.x, z: start.z + 4 };
     this.keepReachable(begin.x, begin.z);
     return this.finish(theme, seed, halls, begin, exit);
+  }
+
+  /**
+   * The Woodland: one open wood from edge to edge, to cross any way you like. Glades lie among the
+   * trees, two footpaths wind north from one landmark to the next, a shallow brook runs across, and
+   * the only things to walk round are trees, boulders and a scatter of small thickets.
+   */
+  forest(theme: LevelTheme, seed: number): Level {
+    const m = this.map;
+    // The edge of the woods: ragged, never a straight line.
+    const waves = Array.from({ length: 4 }, () => this.rng() * 6.3);
+    const ragged = (t: number, k: number) => 6 + 3 * Math.sin(t / 17 + waves[k]) + 2 * Math.sin(t / 7.3 + waves[k] * 2.7);
+    const { x: ox, z: oz } = { x: m.originX, z: m.originZ };
+    for (let r = 0; r < m.rows; r++)
+      for (let c = 0; c < m.cols; c++) {
+        const p = m.centre(c, r);
+        const [x, z] = [p.x - ox, p.z - oz];
+        if (x > ragged(z, 0) && 2 * HALF_W - x > ragged(z, 1) && z > ragged(x, 2) && 2 * HALF_H - z > ragged(x, 3)) this.set(c, r, FLOOR);
+      }
+    // Glades.
+    const start: Hall = { x: this.range(-30, 30), z: HALF_H - 26, r: 12, shape: 'circle', kind: 'start' };
+    const boss: Hall = { x: this.range(-24, 24), z: -HALF_H + 34, r: 19, shape: 'circle', kind: 'boss' };
+    const halls: Hall[] = [start, boss];
+    // One big glade in each third of the way, now west, now east: the landmarks stand in them.
+    const side = this.rng() < 0.5 ? -1 : 1;
+    const marks: Hall[] = [104, 0, -100].map((z, i) => ({ x: side * (i % 2 ? -1 : 1) * this.range(22, 44), z: z + this.range(-12, 12), r: 14, shape: 'circle', kind: 'normal' }));
+    halls.push(...marks);
+    for (let tries = 0; tries < 2000 && halls.length < 24; tries++) {
+      const r = Math.round(this.range(7, 12));
+      const x = this.range(-HALF_W + 14, HALF_W - 14);
+      const z = this.range(-HALF_H + 62, HALF_H - 40);
+      if (this.fits(halls, x, z, r, 6)) halls.push({ x, z, r, shape: 'circle', kind: 'normal' });
+    }
+    // A footpath past the three landmarks to the guardian, and one up the other side.
+    const past = (h: Hall): Spot => ({ x: h.x - Math.sign(h.x) * 7, z: h.z });
+    const south = { x: start.x, z: start.z + 2 };
+    const north = { x: boss.x, z: boss.z + 4 };
+    this.trails = [this.footpath([south, ...marks.map(past), north]), this.footpath([past(marks[0]), { x: -marks[0].x * 1.4, z: 52 }, { x: -marks[1].x * 1.5, z: -48 }, past(marks[2])])];
+    // The brook, where it runs clear of the glades.
+    let room = -Infinity;
+    for (let i = 0; i < 24; i++) {
+      const z = this.range(-70, 80);
+      const [a, b, tilt] = [this.rng() * 6.3, this.rng() * 6.3, this.range(-0.12, 0.12)];
+      const line: Spot[] = [];
+      for (let x = -HALF_W; x <= HALF_W; x += 1.5) line.push({ x, z: z + x * tilt + 7 * Math.sin(x / 19 + a) + 2.5 * Math.sin(x / 7 + b) });
+      const free = Math.min(...halls.map((h) => nearest(line, h) - h.r * (marks.includes(h) ? 1 : 0.4)));
+      if (free > room) [room, this.brook] = [free, line];
+    }
+    // Thickets: small tangles of brush and trees, wide apart, with plenty of room to pass on every side.
+    const thickets: { x: number; z: number; r: number }[] = [];
+    for (let tries = 0; tries < 900 && thickets.length < 30; tries++) {
+      const [x, z, r] = [this.range(-HALF_W + 22, HALF_W - 22), this.range(-HALF_H + 26, HALF_H - 22), this.range(2.5, 5.5)];
+      if (halls.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + r + 5) || thickets.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + r + 11)) continue;
+      if (nearest(this.brook, { x, z }) < r + 5 || this.trails.some((t) => nearest(t, { x, z }) < r + 4)) continue;
+      thickets.push({ x, z, r });
+      const [a, b] = [this.rng() * 6.3, this.rng() * 6.3];
+      for (let rr = m.row(z - 8); rr <= m.row(z + 8); rr++)
+        for (let cc = m.col(x - 8); cc <= m.col(x + 8); cc++) {
+          const p = m.centre(cc, rr);
+          const t = Math.atan2(p.z - z, p.x - x);
+          if (Math.hypot(p.x - x, p.z - z) <= r * (1 + 0.3 * Math.sin(2 * t + a) + 0.15 * Math.sin(3 * t + b))) this.set(cc, rr, WALL);
+        }
+    }
+    for (const h of halls) this.stamp(h);
+    // The glades furthest from the footpaths keep the treasure.
+    const far = halls
+      .filter((h) => h.kind === 'normal' && !marks.includes(h))
+      .map((h) => ({ h, d: Math.min(...this.trails.map((t) => nearest(t, h))) }))
+      .sort((a, b) => b.d - a.d);
+    for (const { h } of far.slice(0, 5)) h.kind = 'treasure';
+    const exit = this.exitAlcove(boss);
+    const begin = { x: start.x, z: start.z + 4 };
+    this.keepReachable(begin.x, begin.z);
+    return this.finish(theme, seed, halls, begin, exit);
+  }
+
+  /** A footpath through `via`, wandering a little on the way: a point about every metre and a half. */
+  footpath(via: Spot[]): Spot[] {
+    const out: Spot[] = [];
+    for (let i = 0; i + 1 < via.length; i++) {
+      const [p, a, b, q] = [via[Math.max(0, i - 1)], via[i], via[i + 1], via[Math.min(via.length - 1, i + 2)]];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const n = Math.max(1, Math.round(len / 1.5));
+      const [nx, nz, amp, phase] = [-(b.z - a.z) / len, (b.x - a.x) / len, Math.min(6, len * 0.07), this.rng() * 6.3];
+      const curve = (p0: number, p1: number, p2: number, p3: number, t: number) => p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
+      for (let k = 0; k < n; k++) {
+        const t = k / n;
+        const off = amp * Math.sin(t * 9 + phase) * Math.sin(t * Math.PI);
+        out.push({ x: curve(p.x, a.x, b.x, q.x, t) + nx * off, z: curve(p.z, a.z, b.z, q.z, t) + nz * off });
+      }
+    }
+    out.push(via[via.length - 1]);
+    return out;
+  }
+
+  /**
+   * The trees of the wood: thick in some places and thin in others, a few ancient giants, mossy
+   * boulders. Glades stay open, and nothing stands on the footpaths or in the brook. There's always
+   * room to slip between two of them.
+   */
+  growTrees(halls: Hall[], keepClear: { x: number; z: number; r: number }[]): void {
+    const m = this.map;
+    // How wooded each spot is: soft clouds, 0–1.
+    const N = 32;
+    const dots = Array.from({ length: N * N }, () => this.rng());
+    const cloud = (x: number, z: number, size: number) => {
+      const [fx, fz] = [(x + 500) / size, (z + 500) / size];
+      const [i, j] = [Math.floor(fx), Math.floor(fz)];
+      const s = (t: number) => t * t * (3 - 2 * t);
+      const [u, v] = [s(fx - i), s(fz - j)];
+      const d = (a: number, b: number) => dots[(b % N) * N + (a % N)];
+      return (d(i, j) * (1 - u) + d(i + 1, j) * u) * (1 - v) + (d(i, j + 1) * (1 - u) + d(i + 1, j + 1) * u) * v;
+    };
+    const lines = [...this.trails, this.brook];
+    const boss = halls.find((h) => h.kind === 'boss');
+    // Standing things by 8 m squares, to look up what's near quickly.
+    const squares = new Map<number, Prop[]>();
+    const key = (x: number, z: number) => Math.floor((x + 500) / 8) * 1000 + Math.floor((z + 500) / 8);
+    const put = (p: Prop) => {
+      const k = key(p.x, p.z);
+      squares.set(k, [...(squares.get(k) ?? []), p]);
+    };
+    this.props.forEach(put);
+    const grow = (kind: PropKind, x: number, z: number, gap: number): boolean => {
+      const r = BLOCKING[kind];
+      if (boss && Math.hypot(boss.x - x, boss.z - z) < boss.r + 14) gap += 0.8; // (room for a fight)
+      if (!m.clear(x, z, r + 1.6)) return false;
+      if (keepClear.some((k) => Math.hypot(k.x - x, k.z - z) < k.r + r)) return false;
+      for (let dx = -8; dx <= 8; dx += 8) for (let dz = -8; dz <= 8; dz += 8) for (const p of squares.get(key(x + dx, z + dz)) ?? []) if (Math.hypot(p.x - x, p.z - z) < p.r + r + gap) return false;
+      if (lines.some((l) => nearest(l, { x, z }) < r + 1.7)) return false;
+      const prop: Prop = { kind, x, z, r };
+      this.props.push(prop);
+      put(prop);
+      return true;
+    };
+    const glade = (x: number, z: number) => halls.some((h) => Math.hypot(h.x - x, h.z - z) < h.r * 0.85);
+    const plant = (kind: PropKind, want: number, tries: number, gap: number) => {
+      for (let i = 0; i < tries && want > 0; i++) {
+        const p = { x: this.range(-HALF_W, HALF_W), z: this.range(-HALF_H, HALF_H) };
+        if (glade(p.x, p.z) || (kind === 'tree' && this.rng() > (cloud(p.x, p.z, 26) - 0.22) * 2.2)) continue;
+        if (grow(kind, p.x, p.z, gap)) want--;
+      }
+    };
+    // (Gaps wide enough for the guardian to come after you.)
+    plant('ancient', 60, 900, 3.7);
+    plant('boulder', 70, 900, 3.7);
+    plant('tree', 1150, 12000, 3.7);
   }
 
   /**
@@ -811,18 +998,22 @@ class Gen {
   }
 
   finish(theme: LevelTheme, seed: number, halls: Hall[], start: { x: number; z: number }, exit: { x: number; z: number } | null): Level {
-    const keepClear = [{ ...start, r: 9 }, ...(exit ? [{ x: exit.x, z: exit.z + 2, r: 7 }] : [])];
+    const keepClear = [{ ...start, r: 9 }, ...(exit ? [{ x: exit.x, z: exit.z + 2, r: theme.layout === 'forest' ? 15 : 7 }] : [])];
     const bossHall = halls.find((h) => h.kind === 'boss');
     // How far off the shortest way to the guardian each chest lies.
     const fromStart = this.map.distanceField(start.x, start.z);
     const fromBoss = bossHall ? this.map.distanceField(bossHall.x, bossHall.z) : fromStart;
     const at = (f: Int32Array, x: number, z: number) => f[this.map.row(z) * this.map.cols + this.map.col(x)];
     const shortest = bossHall ? at(fromStart, bossHall.x, bossHall.z) : 0;
+    // (In open woods nothing is out of the way to walk to: there it's how far off the footpaths.)
+    const trail = this.trails.flat();
+    const off = (h: Spot) =>
+      trail.length ? 1.3 * Math.min(...trail.map((t) => Math.hypot(t.x - h.x, t.z - h.z))) : Math.max(0, (at(fromStart, h.x, h.z) + at(fromBoss, h.x, h.z) - shortest) * TILE);
     // A treasure room right on the way isn't off the path: it becomes an ordinary hall.
     const chests: { x: number; z: number; detour: number }[] = [];
     for (const h of halls) {
       if (h.kind !== 'treasure') continue;
-      const detour = Math.max(0, (at(fromStart, h.x, h.z) + at(fromBoss, h.x, h.z) - shortest) * TILE);
+      const detour = off(h);
       if (detour >= 30 && chests.length < 6) chests.push({ x: h.x, z: h.z, detour });
       else h.kind = 'normal';
     }
@@ -830,7 +1021,7 @@ class Gen {
     if (theme.layout !== 'lair' && theme.layout !== 'practice' && chests.length < 3) {
       const far = halls
         .filter((h) => h.kind === 'normal')
-        .map((h) => ({ h, detour: Math.max(0, (at(fromStart, h.x, h.z) + at(fromBoss, h.x, h.z) - shortest) * TILE) }))
+        .map((h) => ({ h, detour: off(h) }))
         .filter((c) => c.detour >= 30)
         .sort((a, b) => b.detour - a.detour);
       for (const { h, detour } of far.slice(0, 3 - chests.length)) {
@@ -842,6 +1033,8 @@ class Gen {
     const landmarks = this.landmarks(theme, halls, keepClear);
     // Room to fight the guardian (the lair keeps its spires and lava pools: the Ash King flies).
     if (bossHall) keepClear.push({ x: bossHall.x, z: bossHall.z, r: theme.layout === 'lair' ? 6 : bossHall.r * 0.7 });
+    // (The fox's burrow comes out just south of the guardian's glade.)
+    if (bossHall && theme.layout === 'forest') keepClear.push({ x: bossHall.x, z: bossHall.z + bossHall.r + 5, r: 3 });
     this.decorate(theme, halls, keepClear);
     const packs = this.populate(theme, halls, start);
     // Sarcophagi away from the start can burst open with skeletons (about half of them).
@@ -849,6 +1042,6 @@ class Gen {
     this.props.forEach((p, i) => {
       if (p.kind === 'sarcophagus' && Math.hypot(p.x - start.x, p.z - start.z) > 40 && this.rng() < 0.5) ambushes.push(i);
     });
-    return { seed, map: this.map, halls, start, exit, packs, props: this.props, chests, landmarks, ambushes };
+    return { seed, map: this.map, halls, start, exit, packs, props: this.props, chests, landmarks, ambushes, ...(this.trails.length ? { trails: this.trails, brook: this.brook } : {}) };
   }
 }

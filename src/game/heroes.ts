@@ -3,7 +3,6 @@
  * type it's best with — and the weapon types themselves: the weapon in hand decides how a hero
  * attacks. Pure data, unit tested; Game and the rig apply it.
  */
-import type { AbilityId } from './abilities';
 import type { WeaponType } from './items';
 
 export type HeroClass = 'elf' | 'knight' | 'mage' | 'barbarian' | 'beastmaster';
@@ -56,15 +55,11 @@ export interface HeroDef {
   armor: number;
   /** Extra mana per second. */
   mana: number;
-  /** Its first skills, for a hero without a kit yet (skills.ts). */
-  skills?: AbilityId[];
   race: Race;
   /** The weapon type it starts with and fights best with (+15% damage). */
   preferred: WeaponType;
   /** Placeholder colours: main (vest, cloak), second (shirt, sleeves). */
   colors: [number, number];
-  /** A wolf fights beside the hero. */
-  pet?: boolean;
 }
 
 export const HEROES: Record<HeroClass, HeroDef> = {
@@ -98,7 +93,6 @@ export const HEROES: Record<HeroClass, HeroDef> = {
     hp: 85,
     armor: 0,
     mana: 1,
-    skills: ['blink', 'frostring'],
     preferred: 'staff',
     colors: [0x3b4fb8, 0xd8c8f0],
   },
@@ -117,14 +111,12 @@ export const HEROES: Record<HeroClass, HeroDef> = {
     name: 'Beast Master',
     race: 'elf',
     icon: '🐺',
-    blurb: 'A wolf fights beside you; best with two-handed weapons.',
+    blurb: 'Wolves and a bear fight beside you; best with two-handed weapons.',
     hp: 105,
     armor: 0.05,
     mana: 0,
-    skills: ['dash', 'sic', 'mend'],
     preferred: 'twohand',
     colors: [0x6a5030, 0x4a7a3a],
-    pet: true,
   },
 };
 

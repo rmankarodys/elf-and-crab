@@ -66,11 +66,11 @@ export function placeFoxQuest(level: Level, theme: Pick<LevelTheme, 'feature' | 
   // The way from the start to the den, walked tile by tile.
   const path = walkPath(map, level.start, den);
   if (path.length < 10) return null;
-  const packFree = (p: Pt) => level.packs.every((k) => Math.hypot(k.x - p.x, k.z - p.z) > 18);
+  const packFree = (p: Pt) => level.packs.every((k) => Math.hypot(k.x - p.x, k.z - p.z) > 18) && level.props.every((k) => Math.hypot(k.x - p.x, k.z - p.z) > k.r + 1);
   let kit: Pt | null = null;
   let kitAt = 0;
   const [lo, hi] = FOX.kitAlong;
-  const tries = [lo + rng() * (hi - lo), lo, (lo + hi) / 2, hi];
+  const tries = [lo + rng() * (hi - lo), lo, (lo + hi) / 2, hi, ...Array.from({ length: 13 }, (_, i) => lo + ((hi - lo) * i) / 12)];
   for (const want of tries) {
     const i = indexAtDistance(path, want);
     const p = path[i];
@@ -81,7 +81,10 @@ export function placeFoxQuest(level: Level, theme: Pick<LevelTheme, 'feature' | 
     }
   }
   if (!kit) {
+    // Nowhere quite clear: the spot furthest from any pack.
+    const room = (p: Pt) => Math.min(...level.packs.map((k) => Math.hypot(k.x - p.x, k.z - p.z)));
     kitAt = indexAtDistance(path, lo);
+    for (let i = kitAt; i <= indexAtDistance(path, hi); i++) if (room(path[i]) > room(path[kitAt]) && level.props.every((k) => Math.hypot(k.x - path[i].x, k.z - path[i].z) > k.r + 1)) kitAt = i;
     kit = path[kitAt];
   }
   // Paw prints from the kit to the den.

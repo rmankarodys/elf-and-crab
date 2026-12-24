@@ -289,15 +289,15 @@ function mage(): Sculpt {
 // ── The Barbarian and the Beast Master ──────────────────────────────────────────────────────────
 
 /** Bare, muscled arms with leather bracers. */
-function bareArms(s: Sculpt, sx: number, k: number, r: number): void {
+function bareArms(s: Sculpt, sx: number, k: number, r: number, skin: Paint = flesh, bracer = LEATHER, band = LEATHER_DARK): void {
   const [L, [e, w]] = [suffix(k), arm(sx, k)];
-  s.put(`sh${L}`, limb([[k * (sx - 0.01), 1.48, 0, r * 1.02], [k * (sx + 0.035), 1.37, 0.0, r * 0.98], [e[0], e[1], e[2], r * 0.7]], { radial: 10, steps: 3 }), flesh);
-  s.put(`sh${L}`, ball([k * (sx + 0.045), 1.345, 0.028], [r * 0.82, r * 1.0, r * 0.86], [0, 0, k * 0.2], 9), flesh);
+  s.put(`sh${L}`, limb([[k * (sx - 0.01), 1.48, 0, r * 1.02], [k * (sx + 0.035), 1.37, 0.0, r * 0.98], [e[0], e[1], e[2], r * 0.7]], { radial: 10, steps: 3 }), skin);
+  s.put(`sh${L}`, ball([k * (sx + 0.045), 1.345, 0.028], [r * 0.82, r * 1.0, r * 0.86], [0, 0, k * 0.2], 9), skin);
   const mid = (f: number): V => [e[0] + (w[0] - e[0]) * f, e[1] + (w[1] - e[1]) * f, e[2] + (w[2] - e[2]) * f];
-  s.put(`el${L}`, limb([[...e, r * 0.74], [...mid(0.32), r * 0.9], [...w, r * 0.5]], { radial: 9 }), flesh);
-  s.put(`el${L}`, drum(mid(0.26), mid(0.9), r * 0.97, r * 0.68, 10), LEATHER);
-  for (const f of [0.34, 0.6, 0.84]) s.put(`el${L}`, drum(mid(f - 0.05), mid(f + 0.05), r * (1.08 - f * 0.36), r * (1.05 - f * 0.36), 10), LEATHER_DARK);
-  hand(s, k, w, r * 0.62, flesh);
+  s.put(`el${L}`, limb([[...e, r * 0.74], [...mid(0.32), r * 0.9], [...w, r * 0.5]], { radial: 9 }), skin);
+  s.put(`el${L}`, drum(mid(0.26), mid(0.9), r * 0.97, r * 0.68, 10), bracer);
+  for (const f of [0.34, 0.6, 0.84]) s.put(`el${L}`, drum(mid(f - 0.05), mid(f + 0.05), r * (1.08 - f * 0.36), r * (1.05 - f * 0.36), 10), band);
+  hand(s, k, w, r * 0.62, skin);
 }
 
 function furCuffs(s: Sculpt, y = 0.43): void {
@@ -374,57 +374,86 @@ function beard(s: Sculpt, [base, light, dark]: readonly [number, number, number]
   });
 }
 
+// ── The Beast Master ────────────────────────────────────────────────────────────────────────────
+
+const ELF_SKIN = 0xf8bd84;
+const ELF_SKIN_DARK = 0xd48f58;
+const elfFlesh: Paint = (_, n) => (n.y < -0.45 ? ELF_SKIN_DARK : ELF_SKIN);
+const PELT = 0xab9a8c;
+const PELT_LIGHT = 0xc2b3a5;
+const PELT_DARK = 0x83746a;
+const BOOT = 0x6b4532;
+const BOOT_DARK = 0x4c3023;
+
+/** A lean elf of the wilds, after the art: long ears, dark hair swept back, a grey pelt clasped at the chest over a sleeveless ochre tunic. */
 function beastmaster(): Sculpt {
   const s = rig(0.31);
-  const [ochre, ochreDark, cream, shirt, trousers] = [0xb0803e, 0x855a28, 0xdcc394, 0x4a372c, 0x4c3a30];
-  s.put('neck', limb([[0, 1.53, 0, 0.105, 0.095], [0, 1.67, 0.01, 0.08]], { radial: 9 }), flesh);
-  s.put('chest', limb([[0, 1.24, 0, 0.168, 0.135], [0, 1.35, 0.01, 0.222, 0.162], [0, 1.46, 0.006, 0.262, 0.158], [0, 1.555, -0.008, 0.155, 0.105]], { radial: 12, round: 0.3 }), shaded(ochre, ochreDark));
-  // Open at the neck, over a dark shirt.
-  s.put('chest', sheet([[1.56, 0.11, 0.118], [1.47, 0.066, 0.17], [1.37, 0.004, 0.182]], { curve: 0.02, thick: 0.03 }), shirt).put('chest', sheet([[1.56, 0.078, 0.128], [1.49, 0.046, 0.172], [1.425, 0.004, 0.188]], { curve: 0.012, thick: 0.03 }), SKIN, { ink: false });
-  strap(s, [0.19, 1.5, 0.09], [0, 1.36, 0.182], [-0.16, 1.24, 0.12], 0.042);
-  s.put('spine', limb([[0, 1.03, 0, 0.165, 0.126], [0, 1.26, 0, 0.17, 0.134]], { radial: 12 }), shaded(ochre, ochreDark));
-  s.put('pelvis', limb([[0, 0.87, 0, 0.16, 0.13], [0, 1.02, 0, 0.166, 0.13]], { radial: 12 }), trousers);
-  belt(s, 1.035, 0.188, STEEL_LIGHT, 0.08);
-  // Tunic tails with a ragged, lighter hem; a cloth and a leather strip hang from the belt.
-  const cloth: Paint = (q, n) => (q.y < 0.75 ? cream : n.y < -0.4 ? ochreDark : ochre);
-  const tail = (yaw: number, w: number, z: number) => sheet([[1.02, w * 0.75, z], [0.86, w, z + 0.045], [0.745, w * 1.16, z + 0.08], [0.69, w * 1.2, z + 0.09]], { yaw, curve: 0.06, hem: [0.0, 0.05, 0.0, 0.06, 0.01, 0.05, 0.0], thick: 0.018 });
-  s.put('skirtB', tail(Math.PI, 0.19, 0.125), cloth).put('skirtL', tail(Math.PI / 2, 0.14, 0.17), cloth).put('skirtR', tail(-Math.PI / 2, 0.14, 0.17), cloth).put('skirtF', tail(0, 0.175, 0.125), cloth);
-  s.put('skirtF', sheet([[1.0, 0.035, 0.158], [0.8, 0.05, 0.215], [0.58, 0.045, 0.25]], { curve: 0.004, hem: [0.05, 0, 0.07, 0.02, 0] }).translate(-0.045, 0, 0), cream);
-  s.put('skirtF', sheet([[1.0, 0.035, 0.166], [0.8, 0.042, 0.222], [0.66, 0.042, 0.245]], { curve: 0.004, hem: [0, 0.01, 0.02, 0.01, 0] }).translate(0.045, 0, 0), LEATHER);
-  thighs(s, 0.098, trousers);
-  strappedBoots(s);
-  furCuffs(s, 0.44);
-  s.both((k) => {
-    bareArms(s, 0.31, k, 0.092);
-    // The pelt lies thicker on his left shoulder.
-    const big = k > 0 ? 1.18 : 0.9;
-    const L = suffix(k);
-    s.put(`sh${L}`, ball([k * 0.3, 1.535, -0.01], [0.145 * big, 0.085 * big, 0.15 * big], [0, 0, -k * 0.35], 9), FUR_LIGHT);
-    tufts(s, `sh${L}`, [k * 0.315, 1.535, -0.01], 0.125 * big, 0.135 * big, 8, 0.2 * big, { r: 0.066, out: 1.3, from: k > 0 ? -0.35 : Math.PI + 0.05, sweep: Math.PI + 0.3, colors: [FUR_LIGHT, FUR, FUR_LIGHT] });
-  });
-  s.put('chest', hoop([0, 1.55, -0.02], 0.162, 0.05, { turn: [0.2, 0, 0], squash: 0.86 }), FUR_LIGHT);
-  tufts(s, 'chest', [0, 1.57, -0.02], 0.19, 0.15, 12, 0.15, { r: 0.056, out: 1.4, from: 0.55, sweep: Math.PI * 2 - 1.4, colors: [FUR_LIGHT, FUR] });
-  // The rest of the pelt, down his back.
-  s.put('chest', limb([[0, 1.5, -0.13, 0.22, 0.05], [0, 1.3, -0.17, 0.23, 0.045], [0, 1.12, -0.19, 0.2, 0.035]], { radial: 9 }), FUR);
-  for (const [i, x] of [-0.18, -0.09, 0, 0.09, 0.18].entries()) {
-    s.put('chest', spike([x, 1.36, -0.21], [x * 1.1, 1.14, -0.25], 0.062, [0, 0, -0.02], 0.4), i % 2 ? FUR : FUR_LIGHT);
-    s.put('chest', spike([x, 1.18, -0.2], [x * 1.1, 0.93 + Math.abs(x) * 0.4, -0.25], 0.062, [0, 0, -0.02], 0.4), i % 2 ? FUR_LIGHT : FUR);
-  }
-  s.put('chest', ball([0.15, 1.475, 0.165], [0.046, 0.046, 0.024], [-0.2, 0.3, 0], 10), STEEL_LIGHT).put('chest', ball([0.152, 1.478, 0.184], [0.026, 0.026, 0.014], [-0.2, 0.3, 0], 8), 0x3c4048, { ink: false });
+  const [ochre, ochreDark, trousers, trousersDark] = [0xa06a34, 0x774a22, 0x513a33, 0x3a2925];
+  const pelt: Paint = (_, n) => (n.y < -0.35 ? PELT_DARK : n.y > 0.8 ? PELT_LIGHT : PELT);
+  s.put('neck', limb([[0, 1.53, 0, 0.1, 0.09], [0, 1.67, 0.012, 0.076]], { radial: 10 }), elfFlesh);
+  s.put('chest', limb([[0, 1.24, 0, 0.155, 0.124], [0, 1.35, 0.01, 0.214, 0.156], [0, 1.46, 0.006, 0.256, 0.154], [0, 1.555, -0.008, 0.155, 0.105]], { radial: 14, round: 0.3 }), shaded(ochre, ochreDark));
+  // Bare at the throat.
+  s.put('chest', sheet([[1.57, 0.1, 0.112], [1.51, 0.068, 0.158], [1.43, 0.012, 0.176]], { curve: 0.014, thick: 0.03 }), ELF_SKIN, { ink: false });
+  // The tunic crosses over: its seam, and a crease or two.
+  const crease = (from: V, to: V, r = 0.008) => s.put('chest', limb([[...from, 0.002], [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2 + 0.006, r], [...to, 0.002]], { radial: 5, steps: 2 }), ochreDark, { ink: false });
+  crease([0.0, 1.41, 0.17], [-0.12, 1.25, 0.122], 0.011);
+  crease([0.12, 1.36, 0.145], [0.05, 1.27, 0.14]);
+  s.put('spine', limb([[0, 1.03, 0, 0.155, 0.12], [0, 1.26, 0, 0.158, 0.126]], { radial: 14 }), shaded(ochre, ochreDark));
+  s.put('pelvis', limb([[0, 0.87, 0, 0.152, 0.125], [0, 1.02, 0, 0.158, 0.125]], { radial: 12 }), trousers);
+  belt(s, 1.045, 0.182, STEEL_LIGHT, 0.09);
+  // Tunic tails, cut in long uneven points.
+  const cloth: Paint = (_, n) => (n.y < -0.4 ? ochreDark : ochre);
+  const tail = (yaw: number, w: number, z: number, hem: number[]) => sheet([[1.03, w * 0.76, z], [0.9, w * 0.98, z + 0.04], [0.8, w * 1.16, z + 0.072]], { yaw, curve: 0.055, hem, thick: 0.018 });
+  s.put('skirtF', tail(0, 0.17, 0.122, [0.03, 0.1, 0.02, 0.09, 0.2, 0.1, 0.02]), cloth).put('skirtB', tail(Math.PI, 0.18, 0.122, [0.02, 0.12, 0.03, 0.15, 0.03, 0.12, 0.02]), cloth);
+  s.put('skirtL', tail(Math.PI / 2, 0.135, 0.165, [0.02, 0.06, 0.15, 0.05, 0.0]), cloth).put('skirtR', tail(-Math.PI / 2, 0.135, 0.165, [0.0, 0.07, 0.16, 0.06, 0.02]), cloth);
+  for (const [x, y, l] of [[-0.09, 0.94, 0.12], [0.06, 0.9, 0.16]]) s.put('skirtF', limb([[x, y, 0.17, 0.002], [x + 0.012, y - l / 2, 0.196, 0.007], [x + 0.03, y - l, 0.214, 0.002]], { radial: 5 }), ochreDark, { ink: false });
 
-  // Dark, windblown hair and a trimmed beard.
-  const [hair, light, dark] = [0x54392a, 0x6e4c37, 0x38251c];
-  s.put('head', ball([0, 1.872, -0.04], [0.158, 0.118, 0.148], [-0.3, 0, 0], 11), hair);
-  s.put('head', limb([[0, 1.85, -0.075, 0.142, 0.1], [0, 1.72, -0.09, 0.115, 0.07]], { radial: 10 }), dark);
-  const locks: [V, V, number][] = [
-    [[-0.1, 1.93, 0.07], [-0.165, 1.96, 0.13], 0.045], [[-0.05, 1.95, 0.09], [-0.085, 2.02, 0.15], 0.052], [[0.01, 1.955, 0.095], [0.015, 2.05, 0.13], 0.056], [[0.07, 1.945, 0.085], [0.12, 2.0, 0.14], 0.05], [[0.115, 1.92, 0.06], [0.19, 1.93, 0.09], 0.042],
-    [[-0.09, 1.965, 0.0], [-0.17, 2.04, -0.06], 0.055], [[0.0, 1.98, 0.01], [-0.01, 2.09, -0.06], 0.062], [[0.09, 1.965, 0.0], [0.17, 2.03, -0.07], 0.055],
-    [[-0.12, 1.9, -0.08], [-0.21, 1.91, -0.17], 0.055], [[0, 1.94, -0.1], [0.01, 2.0, -0.22], 0.062], [[0.12, 1.9, -0.08], [0.21, 1.9, -0.17], 0.055],
-    [[-0.08, 1.78, -0.13], [-0.13, 1.66, -0.2], 0.055], [[0, 1.78, -0.14], [0, 1.63, -0.21], 0.06], [[0.08, 1.78, -0.13], [0.13, 1.66, -0.2], 0.055],
-  ];
-  locks.forEach(([a, b, r], i) => s.put('head', spike(a, b, r, [0, 0.02, 0], 0.7, 6), i % 3 === 1 ? light : i % 3 ? hair : dark + 0x0a0705));
-  beard(s, [hair, light, dark], 0.13);
-  s.both((k) => s.put('head', ball([k * 0.152, 1.775, 0], [0.022, 0.044, 0.032], [0, 0, -k * 0.2], 8), flesh));
+  thighs(s, 0.094, (_, n) => (n.y < -0.3 || n.z < -0.6 ? trousersDark : trousers));
+  const boot: Paint = (_, n) => (n.z < -0.6 ? BOOT_DARK : BOOT);
+  boots(s, { shin: boot, foot: boot, sole: BOOT_DARK, wide: 0.084 });
+  s.both((k) => {
+    const [L, K] = [suffix(k), `knee${suffix(k)}`];
+    // Fur turned down over the boot tops, in broad points.
+    s.put(K, limb([[k * 0.143, 0.445, 0.018, 0.1], [k * 0.145, 0.385, 0.01, 0.114]], { radial: 10, steps: 1, round: 0.4 }), pelt);
+    tufts(s, K, [k * 0.145, 0.405, 0.01], 0.1, 0.1, 8, 0.125, { r: 0.056, out: 1.28, colors: [PELT, PELT_LIGHT] });
+    for (const y of [0.24, 0.165]) s.put(K, limb([[k * 0.09, y, 0.055, 0.003], [k * 0.148, y - 0.014, 0.088, 0.007], [k * 0.21, y + 0.006, 0.05, 0.003]], { radial: 5 }), BOOT_DARK, { ink: false });
+
+    bareArms(s, 0.31, k, 0.09, elfFlesh, BOOT, BOOT_DARK);
+
+    // The pelt: a cap of it on each shoulder, its ragged edge over the arm.
+    s.put(`sh${L}`, ball([k * 0.3, 1.52, -0.008], [0.158, 0.092, 0.158], [0, 0, -k * 0.42], 12), pelt);
+    tufts(s, `sh${L}`, [k * 0.318, 1.53, -0.008], 0.132, 0.142, 8, 0.205, { r: 0.082, out: 1.42, from: k > 0 ? -0.35 : Math.PI + 0.05, sweep: Math.PI + 0.3, colors: [PELT, PELT_LIGHT, PELT] });
+    // Down across the chest to the clasp, two broad folds with points hanging from them.
+    s.put('chest', limb([[k * 0.235, 1.555, 0.03, 0.082, 0.05], [k * 0.15, 1.522, 0.135, 0.076, 0.046], [k * 0.02, 1.436, 0.19, 0.05, 0.032]], { radial: 9, steps: 3, round: 0.4 }), pelt);
+    for (const [x, y, z, l, r, c] of [[0.25, 1.51, 0.1, 0.21, 0.066, PELT], [0.17, 1.485, 0.155, 0.185, 0.062, PELT_LIGHT], [0.095, 1.462, 0.184, 0.12, 0.05, PELT]] as const) s.put('chest', spike([k * x, y, z], [k * (x + 0.045), y - l, z + 0.012], r, [k * 0.012, 0, 0.022], 0.42, 6), c);
+  });
+  // Round the neck, and long down the back.
+  s.put('chest', limb([[-0.2, 1.565, -0.02, 0.066, 0.062], [-0.12, 1.592, -0.12, 0.066, 0.06], [0, 1.6, -0.15, 0.066, 0.06], [0.12, 1.592, -0.12, 0.066, 0.06], [0.2, 1.565, -0.02, 0.066, 0.062]], { radial: 9, steps: 2 }), pelt);
+  s.put('chest', sheet([[1.6, 0.17, 0.13], [1.42, 0.265, 0.19], [1.15, 0.27, 0.215], [0.9, 0.25, 0.25]], { yaw: Math.PI, curve: 0.075, thick: 0.03, hem: [-0.08, 0.05, -0.06, 0.1, -0.05, 0.13, -0.05, 0.1, -0.06, 0.05, -0.08] }), pelt);
+  for (const [x, y, l] of [[-0.18, 1.44, 0.2], [-0.06, 1.42, 0.24], [0.07, 1.43, 0.22], [0.19, 1.44, 0.2], [-0.12, 1.2, 0.2], [0.02, 1.17, 0.23], [0.14, 1.2, 0.2]]) s.put('chest', spike([x, y, -0.2 + Math.abs(x) * 0.16], [x * 1.06, y - l, -0.255 + Math.abs(x) * 0.2], 0.062, [0, 0, -0.016], 0.4), y > 1.3 ? PELT_LIGHT : PELT);
+  // The clasp.
+  s.put('chest', ball([0, 1.432, 0.222], [0.058, 0.058, 0.028], [-0.12, 0, 0], 14), STEEL_LIGHT).put('chest', ball([0, 1.434, 0.24], [0.04, 0.04, 0.016], [-0.12, 0, 0], 12), STEEL, { ink: false });
+
+  // Long dark hair, parted and swept back over the ears, down onto the pelt.
+  const [hair, light, dark] = [0x4b3029, 0x61433a, 0x35211c];
+  const sweep: Paint = (_, n) => (n.y > 0.72 ? light : n.z < -0.55 || n.y < -0.3 ? dark : hair);
+  s.put('head', ball([0, 1.868, -0.042], [0.16, 0.128, 0.15], [-0.34, 0, 0], 14), sweep);
+  s.put('head', limb([[0, 1.9, -0.09, 0.14, 0.1], [0, 1.76, -0.12, 0.142, 0.085], [0, 1.62, -0.16, 0.135, 0.065], [0, 1.5, -0.215, 0.1, 0.045]], { radial: 12, steps: 2, round: 0.4 }), sweep);
+  s.both((k) => {
+    // From the parting, up and over to the back.
+    s.put('head', limb([[k * 0.012, 1.945, 0.088, 0.022, 0.026], [k * 0.07, 1.972, 0.074, 0.05, 0.04], [k * 0.135, 1.93, 0.02, 0.054, 0.04], [k * 0.158, 1.86, -0.07, 0.046, 0.036], [k * 0.146, 1.77, -0.15, 0.02]], { radial: 8, steps: 3 }), k > 0 ? light : hair);
+    s.put('head', limb([[k * 0.02, 1.95, 0.06, 0.03], [k * 0.07, 1.995, 0.0, 0.05, 0.04], [k * 0.09, 1.96, -0.1, 0.055, 0.045], [k * 0.08, 1.86, -0.18, 0.03]], { radial: 8, steps: 3 }), hair);
+    // A lock before the ear, down the cheek.
+    s.put('head', limb([[k * 0.112, 1.93, 0.075, 0.018, 0.026], [k * 0.142, 1.86, 0.062, 0.016, 0.03], [k * 0.146, 1.785, 0.058, 0.012, 0.024], [k * 0.134, 1.715, 0.07, 0.003]], { radial: 7, steps: 2 }), dark);
+    // Lengths curling out over the shoulders.
+    s.put('head', limb([[k * 0.13, 1.78, -0.09, 0.045, 0.04], [k * 0.142, 1.66, -0.12, 0.05, 0.04], [k * 0.15, 1.57, -0.15, 0.042, 0.034], [k * 0.215, 1.5, -0.17, 0.004]], { radial: 8, steps: 3 }), hair);
+    s.put('head', spike([k * 0.07, 1.64, -0.19], [k * 0.12, 1.43, -0.26], 0.05, [0, 0, -0.012], 0.7, 6), light);
+    // Long ears, out and up.
+    s.put('head', limb([[k * 0.125, 1.768, 0.012, 0.026, 0.046], [k * 0.178, 1.79, 0.0, 0.021, 0.05], [k * 0.25, 1.832, -0.026, 0.014, 0.032], [k * 0.335, 1.89, -0.06, 0.003]], { radial: 8, steps: 3, round: 0.5 }), elfFlesh);
+    s.put('head', limb([[k * 0.158, 1.782, 0.028, 0.008, 0.02], [k * 0.2, 1.802, 0.018, 0.008, 0.026], [k * 0.272, 1.848, -0.018, 0.003]], { radial: 6, steps: 2 }), 0xcf8650, { ink: false });
+  });
+  s.put('head', limb([[0, 1.955, 0.05, 0.05, 0.03], [0, 1.985, -0.03, 0.066, 0.04], [0, 1.945, -0.135, 0.07, 0.045], [0, 1.83, -0.19, 0.05, 0.035]], { radial: 8, steps: 3 }), sweep);
+  s.put('head', spike([0, 1.66, -0.18], [0.01, 1.4, -0.265], 0.062, [0, 0, -0.02], 0.7, 6), dark);
   return s;
 }
 
@@ -565,9 +594,10 @@ const FORGE: Record<WeaponShape, (s: Sculpt) => void> = {
     s.put('glow', crystal([0, 0.94, 0], [0, 1.16, 0], 0.066), (_, n) => (n.x > 0.2 ? 0x9a6cf0 : 0xd8c0ff), { flat: true }).put('glow', crystal([0, 0.945, 0], [0, 0.79, 0], 0.066), (_, n) => (n.x > 0.2 ? 0x7a4cd0 : 0xb898ff), { flat: true });
   },
   quarterstaff(s) {
-    s.put('body', limb([[0, -0.92, 0, 0.03], [0.006, 0, 0, 0.034], [-0.004, 0.75, 0, 0.044], [0, 1.08, 0, 0.056]], { radial: 7, steps: 2, round: 0.25 }), (q) => (Math.floor(q.y * 7 + 20) % 4 ? WOOD : WOOD_LIGHT));
-    for (const y of [-0.13, -0.05, 0.03, 0.11, 0.5, 0.56]) s.put('body', hoop([0, y, 0], 0.036, 0.013, { turn: [0.2, 0, 0.2] }), LEATHER_DARK);
-    for (const y of [0.82, 1.0]) s.put('body', drum([0, y - 0.03, 0], [0, y + 0.03, 0], 0.058, 0.062, 8), STEEL, { flat: true });
+    // A tall plain pole, sawn off at the top, its grip wrapped in leather.
+    s.put('body', limb([[0, -0.94, 0, 0.034], [0.005, 0, 0, 0.037], [-0.004, 0.7, 0, 0.043], [0, 1.2, 0, 0.05]], { radial: 8, steps: 2, round: 0.12 }), (_, n) => (n.y > 0.8 ? 0xd9a874 : n.x > 0.35 ? 0x7a5236 : 0x9a6b45));
+    s.put('body', drum([0, -0.24, 0], [0, 0.2, 0], 0.044, 0.046, 9), BOOT);
+    for (const y of [-0.19, -0.1, 0.06, 0.15]) s.put('body', hoop([0, y, 0], 0.044, 0.008, { turn: [0.14, 0, 0.1] }), BOOT_DARK, { ink: false });
   },
 };
 const forged: Partial<Record<WeaponShape, ReturnType<Sculpt['build']>>> = {};

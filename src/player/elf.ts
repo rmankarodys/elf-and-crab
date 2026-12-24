@@ -6,6 +6,10 @@ import { HEROES, HERO_CLASSES, type HeroClass } from '../game/heroes';
 import type { WeaponType } from '../game/items';
 import { AnimatedHero } from './animatedHero';
 import { Aura } from './aura';
+import { Halo } from './halo';
+import { Kept } from './kept';
+import { Plates } from './plates';
+import { Werebear } from './werebear';
 import { WeaponGlow } from './weaponGlow';
 import type { Move } from './moves';
 import { SKELETON, forge, weaponShape } from './heroLooks';
@@ -223,6 +227,10 @@ export class Elf {
 
   /** Release: the string snaps forward and the bow kicks; then it's redrawn (others: a swing, a cast, a throw). */
   shoot(): void {
+    if (this.beast) {
+      this.beast.attack();
+      return;
+    }
     this.active?.attack(this.weaponLook);
     this.recoil = 1;
     this.draw = 0;
@@ -232,6 +240,10 @@ export class Elf {
 
   /** A skill's move. */
   act(move: Move): void {
+    if (this.beast) {
+      if (move === 'Roar') this.beast.roar();
+      return;
+    }
     this.active?.act(move);
   }
 
@@ -240,6 +252,41 @@ export class Elf {
     if (!color && !this.aura) return;
     this.aura ??= new Aura(this.group);
     this.aura.set(color);
+  }
+
+  /** Stone Skin: how many slabs are left (0: none). */
+  setPlates(count: number): void {
+    if (!count && !this.plates) return;
+    this.plates ??= new Plates(this.group);
+    this.plates.set(count);
+  }
+
+  /** Second Chance: the halo is there while it lasts. */
+  setHalo(on: boolean): void {
+    if (!on && !this.halo) return;
+    this.halo ??= new Halo(this.group);
+    this.halo.set(on);
+  }
+
+  /** The hero is a werebear, or no longer. */
+  setBear(on: boolean): void {
+    if (on === !!this.bear?.group.visible) return;
+    this.bear ??= new Werebear(this.group);
+    this.bear.show(on);
+    if (this.active) this.active.group.visible = !on;
+    else this.body.visible = !on;
+  }
+
+  /** The werebear, while the hero is one. */
+  private get beast(): Werebear | null {
+    return this.bear?.group.visible ? this.bear : null;
+  }
+
+  /** Spells kept in reserve circle the hero, each in its colour. */
+  setKept(colors: readonly number[]): void {
+    if (!colors.length && !this.kept) return;
+    this.kept ??= new Kept(this.group);
+    this.kept.set(colors);
   }
 
   /** The weapon glows while it's enchanted (bits; 0: it isn't). */
@@ -257,6 +304,10 @@ export class Elf {
   private swing = 0;
   private swingSide = 1;
   private aura: Aura | null = null;
+  private plates: Plates | null = null;
+  private halo: Halo | null = null;
+  private kept: Kept | null = null;
+  private bear: Werebear | null = null;
   private readonly weaponGlow = new WeaponGlow();
 
   get hero(): HeroClass {
@@ -273,6 +324,7 @@ export class Elf {
       this.applyWeapon();
       return;
     }
+    this.setBear(false);
     this.heroClass = h;
     const def = HEROES[h];
     // An animated model of its own: show it instead of the built rig.
@@ -347,6 +399,7 @@ export class Elf {
 
   /** Recoil from a hit: a jolt back, the head snapping, a stagger. */
   flinch(): void {
+    this.beast?.flinch();
     this.active?.flinch();
     this.flinchAmount = 1;
     this.stagger = 1;
@@ -354,6 +407,7 @@ export class Elf {
 
   /** End-of-run poses, played on top of everything: falling over, or bow raised in triumph. */
   setPose(pose: 'none' | 'dead' | 'victory'): void {
+    if (pose !== 'none') this.setBear(false);
     this.active?.setPose(pose);
     if (pose === this.pose) return;
     this.pose = pose;
@@ -465,7 +519,15 @@ export class Elf {
   update(dt: number, m: ElfMotion): void {
     if (dt <= 0) return;
     this.aura?.update(dt);
+    this.plates?.update(dt);
+    this.halo?.update(dt);
+    this.kept?.update(dt);
     this.weaponGlow.update(dt);
+    if (this.beast && this.pose === 'none') {
+      this.group.rotation.y = m.facing;
+      this.beast.update(dt, m, this.onStep);
+      return;
+    }
     if (this.active) {
       this.group.rotation.y = m.facing;
       this.active.update(dt, m);

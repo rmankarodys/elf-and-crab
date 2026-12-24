@@ -13,8 +13,8 @@ describe('elf resources', () => {
     expect(r.spendStamina(3)).toBe(true);
     expect(r.spendStamina(2)).toBe(false);
     expect(r.stamina).toBe(1); // nothing taken by the refusal
-    expect(r.spend('dash')).toBe(true);
-    expect(r.spend('dash')).toBe(false);
+    expect(r.spendStamina(1)).toBe(true);
+    expect(r.spendStamina(1)).toBe(false);
   });
 
   it('a human has one more', () => {

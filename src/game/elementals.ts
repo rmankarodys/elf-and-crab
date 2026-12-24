@@ -82,6 +82,8 @@ export class Elemental implements Enemy {
   private cooldown: number;
   private flash = 0;
   private stunTimer = 0;
+  stone = false;
+  blind = false;
   private calmTimer = 0;
   /** Seconds left of running scared (part of being calmed). */
   private scared = 0;
@@ -124,7 +126,7 @@ export class Elemental implements Enemy {
     return this.calmTimer > 0;
   }
   get harmless(): boolean {
-    return this.stunned || this.calmed;
+    return this.stunned || this.calmed || this.blind;
   }
   get touchDamage(): number {
     return this.def.touch;
@@ -159,10 +161,15 @@ export class Elemental implements Enemy {
   }
 
   /** Shoved about `metres` along (dirX, dirZ) (heavier foes go less far). */
-  shove(dirX: number, dirZ: number, metres: number): void {
-    if (this.dying) return;
+  shove(dirX: number, dirZ: number, metres: number): number {
+    if (this.dying) return 0;
     const v = metres * 8 * Math.min(1, this.def.push / 6); // knockback decays at 8/s: it travels ≈ v / 8
     this.knock.set(dirX * v, dirZ * v);
+    return v / 8;
+  }
+
+  raise(y: number): void {
+    if (!this.dying) this.pose.y = y;
   }
 
   soak(seconds: number, factor: number): void {
@@ -206,6 +213,7 @@ export class Elemental implements Enemy {
       this.deathTimer += dt;
       p.death = Math.min(1, this.deathTimer / (this.bossName ? BOSS_DEATH_SECONDS : DEATH_SECONDS));
       p.speed = 0;
+      p.y = Math.max(0, p.y - dt * 14); // (killed in the air, it falls)
       if (p.death === 1) this.removed = true;
       this.visual.apply(p, dt, this.time);
       return [];
@@ -238,8 +246,8 @@ export class Elemental implements Enemy {
     pushOutOfCircles(p, this.radius, obstacles);
     clampToArena(p, this.radius);
     p.speed = speed;
-    p.stun = this.stunTimer > 0 ? 1 : 0;
-    p.calm = this.calmTimer > 0 ? 1 : 0;
+    p.stun = this.stunTimer > 0 ? (this.stone ? 2 : 1) : 0;
+    p.calm = this.blind ? 2 : this.calmTimer > 0 ? 1 : 0;
     p.mode = this.mode === 'windup' ? 1 : this.mode === 'recover' && p.act > 0 ? 2 : 0;
     this.visual.apply(p, dt, this.time);
     this.slow = 1;

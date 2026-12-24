@@ -38,7 +38,10 @@ describe('parseFamiliarCommand', () => {
   it('accepts moves, spells and creature picks, rejects the rest', () => {
     expect(parseFamiliarCommand({ type: 'move', x: 1.5, z: -2 })).toEqual({ type: 'move', x: 1.5, z: -2 });
     expect(parseFamiliarCommand({ type: 'spell', id: 'pounce' })).toEqual({ type: 'spell', id: 'pounce' });
-    expect(parseFamiliarCommand({ type: 'choose', kind: 'capybara' })).toEqual({ type: 'choose', kind: 'capybara' });
+    expect(parseFamiliarCommand({ type: 'choose', kind: 'capybara' })).toEqual({ type: 'choose', kind: 'capybara', mode: 'grown' });
+    expect(parseFamiliarCommand({ type: 'choose', kind: 'crab', mode: 'little' })).toEqual({ type: 'choose', kind: 'crab', mode: 'little' });
+    expect(parseFamiliarCommand({ type: 'grow', i: 1 })).toEqual({ type: 'grow', i: 1 });
+    expect(parseFamiliarCommand({ type: 'grow', i: 2 })).toBeNull();
     expect(parseFamiliarCommand({ type: 'spell', id: 'fireball' })).toBeNull();
     expect(parseFamiliarCommand({ type: 'choose', kind: 'dragon' })).toBeNull();
     expect(parseFamiliarCommand({ type: 'burst' })).toBeNull();

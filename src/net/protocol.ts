@@ -1,4 +1,5 @@
 import { FAMILIAR_KINDS, SPELL_IDS, type FamiliarKind, type SpellId } from '../game/familiars';
+import { FAMILIAR_MODES, type FamiliarMode } from '../game/famlife';
 import { MAX_ANSWER } from '../game/riddles';
 import { PING_KINDS, type PingKind } from '../game/teamplay';
 import { GEAR_SLOTS, type GearSlot } from '../game/items';
@@ -112,8 +113,10 @@ export type FamiliarCommand =
   | { type: 'answer'; value: number }
   /** Practice room only: start a Rune Seal to try. */
   | { type: 'riddle' }
-  /** Pick (or switch) creature. */
-  | { type: 'choose'; kind: FamiliarKind }
+  /** Pick (or switch) creature, and how to play it. */
+  | { type: 'choose'; kind: FamiliarKind; mode: FamiliarMode }
+  /** Takes the first or second card on offer (famlife.ts). */
+  | { type: 'grow'; i: 0 | 1 }
   /** Something with the shared bag (equip, drink, buy…). */
   | { type: 'inv'; req: InvOp }
   /** The power meter is full: the creature's ultimate. */
@@ -125,7 +128,8 @@ export type FamiliarCommand =
 export function parseFamiliarCommand(v: unknown): FamiliarCommand | null {
   if (!isObject(v)) return null;
   if (v.type === 'spell' && (SPELL_IDS as unknown[]).includes(v.id)) return { type: 'spell', id: v.id as SpellId };
-  if (v.type === 'choose' && (FAMILIAR_KINDS as unknown[]).includes(v.kind)) return { type: 'choose', kind: v.kind as FamiliarKind };
+  if (v.type === 'choose' && (FAMILIAR_KINDS as unknown[]).includes(v.kind)) return { type: 'choose', kind: v.kind as FamiliarKind, mode: (FAMILIAR_MODES as unknown[]).includes(v.mode) ? (v.mode as FamiliarMode) : 'grown' };
+  if (v.type === 'grow' && (v.i === 0 || v.i === 1)) return { type: 'grow', i: v.i };
   if (v.type === 'answer' && Number.isInteger(v.value) && (v.value as number) >= 0 && (v.value as number) <= MAX_ANSWER) return { type: 'answer', value: v.value as number };
   if (v.type === 'riddle') return { type: 'riddle' };
   if (v.type === 'ultimate') return { type: 'ultimate' };

@@ -97,7 +97,15 @@ export class ElementalVisual {
     this.joints.get(name)?.rotation.set(x, y, z);
   }
 
+  /** Turned to stone: the moment it stands still in. */
+  private still: number | null = null;
+
   apply(p: BeastPose, dt: number, time: number): void {
+    const stone = p.stun > 1.5 && p.death === 0;
+    if (stone) {
+      time = this.still ??= time;
+      dt = 0;
+    } else this.still = null;
     const { group: g, body, kind, seed } = this;
     const floats = kind === 'wind' || kind === 'water';
     g.position.set(p.x, p.y + (ELEMENTAL_MODELS[kind].hover ? 0.25 + Math.sin(time * 2.2 + seed) * 0.12 : 0), p.z);
@@ -107,7 +115,7 @@ export class ElementalVisual {
 
     const move = Math.min(1, p.speed / 3.5);
     const stunned = p.stun > 0.5 && p.death === 0;
-    const calm = !stunned && p.calm > 0.5 && p.death === 0;
+    const calm = !stunned && p.calm > 0.5 && p.calm < 1.5 && p.death === 0;
     if (!stunned) this.phase += dt * (1.5 + Math.min(p.speed, 9) * 2.1 * this.stride);
     const up = p.mode === 1 ? p.act : 0;
     this.wind = up > this.wind ? up : THREE.MathUtils.damp(this.wind, up, 18, dt);
@@ -136,8 +144,9 @@ export class ElementalVisual {
     }
     for (const [i, o] of this.bobs.entries()) o.joint.position.y = o.y + Math.sin(time * 2.4 + i * 2 + seed) * 0.09;
 
-    moodTint(this.material, stunned, calm, p.flash, this.glow);
-    this.stars.visible = stunned;
-    if (stunned) this.stars.rotation.y = time * 4;
+    moodTint(this.material, stunned, calm, p.flash, this.glow, stone);
+    this.stars.visible = (stunned || p.calm > 1.5) && !stone && p.death === 0;
+    this.stars.scale.setScalar(p.calm > 1.5 ? 1.7 : 1); // (blind: they swim before its eyes)
+    if (this.stars.visible) this.stars.rotation.y = time * 4;
   }
 }

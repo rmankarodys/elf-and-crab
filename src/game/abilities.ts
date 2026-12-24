@@ -4,25 +4,6 @@
  * rules, unit tested; Game applies the effects.
  */
 
-/** The skills of the heroes who don't have a kit yet (skills.ts): the Mage and the Beast Master. */
-export type AbilityId = 'dash' | 'blink' | 'frostring' | 'sic' | 'mend';
-
-export interface AbilityDef {
-  name: string;
-  icon: string;
-  /** Stamina charges. */
-  cost: number;
-  description: string;
-}
-
-export const ABILITIES: Record<AbilityId, AbilityDef> = {
-  dash: { name: 'Dash', icon: '💨', cost: 1, description: 'A quick dash; you can’t be hit while dashing.' },
-  blink: { name: 'Blink', icon: '✨', cost: 1, description: 'Vanish and appear 8 m ahead (you can’t blink through walls).' },
-  frostring: { name: 'Frost Ring', icon: '❄️', cost: 2, description: 'Freeze every foe within 5 m for 2 s (8 damage).' },
-  sic: { name: 'Sic ’Em', icon: '🐺', cost: 1, description: 'Your wolf leaps at the nearest foe for 30 damage.' },
-  mend: { name: 'Mend', icon: '🌿', cost: 2, description: 'Heal yourself 25.' },
-};
-
 /** Action slots: the hero's skills. */
 export const SLOT_COUNT = 4;
 
@@ -93,10 +74,6 @@ export class Resources {
     }
   }
 
-  canAfford(id: AbilityId): boolean {
-    return this.stamina >= ABILITIES[id].cost;
-  }
-
   /** Pays `cost` mana for a spell if there's enough; returns whether it was paid. */
   spendMana(cost: number): boolean {
     if (this.mana < cost) return false;
@@ -110,11 +87,6 @@ export class Resources {
     this.stamina -= cost;
     return true;
   }
-
-  /** Pays for an ability if there's enough; returns whether it was paid. */
-  spend(id: AbilityId): boolean {
-    return this.spendStamina(ABILITIES[id].cost);
-  }
 }
 
 // ── Key bindings ────────────────────────────────────────────────────────────────────────────────
@@ -123,7 +95,7 @@ const STORAGE_KEY = 'elf-and-crab:keys';
 export const DEFAULT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
 
 /** Keys that are already taken by movement, the spell letters and the menus. */
-export const RESERVED_KEYS = new Set(['Space', 'ShiftLeft', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape', 'KeyM', 'KeyN', 'Enter', 'NumpadEnter', 'KeyI', 'KeyB', 'KeyQ', 'KeyE', 'KeyT', 'KeyF', 'KeyR', 'KeyZ', 'KeyX', 'KeyC', 'KeyV']);
+export const RESERVED_KEYS = new Set(['Space', 'ShiftLeft', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape', 'KeyM', 'KeyN', 'KeyU', 'Enter', 'NumpadEnter', 'KeyI', 'KeyB', 'KeyQ', 'KeyE', 'KeyT', 'KeyF', 'KeyR', 'KeyZ', 'KeyX', 'KeyC', 'KeyV']);
 
 /** "Digit1" → "1", "KeyQ" → "Q", "Minus" → "-", "Space" → "Space". */
 export function keyLabel(code: string): string {

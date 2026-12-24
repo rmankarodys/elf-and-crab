@@ -105,7 +105,7 @@ export class ActionBar {
       'beforeend',
       `<div class="keys-panel" data-keys-panel hidden>
          <div class="keys-head"><h2>⚙️ Keys</h2><button type="button" data-keys-close>✕</button></div>
-         <p class="keys-note">Click a slot, then press the key you want. Space always uses slot 1, and Shift with a skill’s key raises it; WASD, Esc, M (map), N (mute), Enter, I (bag), T (skills), R (spells), Z X C V B (spell letters) and Q / E (potions) are taken.</p>
+         <p class="keys-note">Click a slot, then press the key you want. Space always uses slot 1, and Shift with a skill’s key raises it; WASD, Esc, M (map), U (mute), Enter, I (bag), T (skills), R (spells), Z X C V B N (spell letters) and Q / E (potions) are taken.</p>
          <div class="keys-list"></div>
          <button type="button" class="keys-reset" data-keys-reset>Reset to 1–4</button>
        </div>`,
@@ -245,6 +245,20 @@ export class ActionBar {
     }
     badge.textContent = n > 0 ? `×${n}` : '';
     slot.classList.toggle('charged', n > 0);
+  }
+
+  /** What slot `i` keeps (a stored spell's icon; none: nothing). It then costs nothing to press. */
+  setSlotHeld(i: number, icons: readonly string[]): void {
+    const slot = this.slots[i];
+    if (!slot) return;
+    let badge = slot.querySelector<HTMLElement>('.slot-held');
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'slot-held';
+      slot.append(badge);
+    }
+    badge.innerHTML = icons.map((s) => `<i>${s}</i>`).join('');
+    slot.classList.toggle('holding', icons.length > 0);
   }
 
   /** Slot bound to this key, or -1. */

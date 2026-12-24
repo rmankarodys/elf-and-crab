@@ -22,18 +22,18 @@ export const SCHOOLS: Record<School, { name: string; icon: string }> = {
 
 /** Kinds of damage: weapon hits and skills are physical, magic is one of the elements. */
 export type Element = 'fire' | 'ice' | 'electric' | 'earth' | 'light' | 'air';
-export type DamageType = 'physical' | Element;
+export type DamageType = 'physical' | 'pure' | Element; // pure magic: nothing resists it
 export const ELEMENTS: Element[] = ['fire', 'ice', 'electric', 'earth', 'light', 'air']; // index = wire code: append only
 export const ELEMENT_COLOR: Record<Element, number> = { fire: 0xff6a2a, ice: 0x8fe0ff, electric: 0xfff06a, earth: 0xd0a060, light: 0xfff4c8, air: 0xb8f0dc };
 
 /** The letters: one for each element. */
-export type Letter = 'Z' | 'X' | 'C' | 'V' | 'B';
-export const LETTERS: Letter[] = ['Z', 'X', 'C', 'V', 'B'];
-export const LETTER_COLOR: Record<Letter, number> = { Z: ELEMENT_COLOR.fire, X: ELEMENT_COLOR.ice, C: ELEMENT_COLOR.air, V: ELEMENT_COLOR.earth, B: ELEMENT_COLOR.electric };
+export type Letter = 'Z' | 'X' | 'C' | 'V' | 'B' | 'N';
+export const LETTERS: Letter[] = ['Z', 'X', 'C', 'V', 'B', 'N'];
+export const LETTER_COLOR: Record<Letter, number> = { Z: ELEMENT_COLOR.fire, X: ELEMENT_COLOR.ice, C: ELEMENT_COLOR.air, V: ELEMENT_COLOR.earth, B: ELEMENT_COLOR.electric, N: ELEMENT_COLOR.light };
 
 export type EnchantKey = 'fireEnchant' | 'iceEnchant' | 'electricEnchant';
-export type SpellKey = EnchantKey | 'fireball' | 'meteor' | 'tidalWave' | 'storm' | 'haste' | 'overcharge' | 'thunderbolt';
-export const SPELL_KEYS: SpellKey[] = ['fireEnchant', 'iceEnchant', 'electricEnchant', 'fireball', 'meteor', 'tidalWave', 'storm', 'haste', 'overcharge', 'thunderbolt']; // index = wire code: append only
+export type SpellKey = EnchantKey | 'fireball' | 'meteor' | 'tidalWave' | 'storm' | 'haste' | 'overcharge' | 'thunderbolt' | 'gust' | 'skyDrop' | 'stoneSkin' | 'rockWall' | 'petrify' | 'flash' | 'healingCircle' | 'secondChance';
+export const SPELL_KEYS: SpellKey[] = ['fireEnchant', 'iceEnchant', 'electricEnchant', 'fireball', 'meteor', 'tidalWave', 'storm', 'haste', 'overcharge', 'thunderbolt', 'gust', 'skyDrop', 'stoneSkin', 'rockWall', 'petrify', 'flash', 'healingCircle', 'secondChance']; // index = wire code: append only
 export const ENCHANT_KEYS: EnchantKey[] = ['fireEnchant', 'iceEnchant', 'electricEnchant'];
 
 export const MAX_SPELL_LEVEL = 5;
@@ -52,6 +52,22 @@ export const SPELL_VALUES = {
   meteor: { damage: [2, 2.5, 3, 3.5, 4], radius: [3, 3.5, 4, 4.5, 5], delay: 1.5, reach: [3, 18] as [number, number] },
   /** Rolls `length` metres ahead, `width` wide, and throws foes `push` metres on (off their feet for `stagger` seconds, or `slam` if it's into a wall). From level 2 it's ice water. */
   tidalWave: { damage: [1, 1.15, 1.3, 1.45, 1.6], width: [5, 5.5, 6, 6.5, 7], push: [4, 5, 6, 7, 8], length: 10, seconds: 0.8, stagger: 0.8, slam: 1.6, slow: [0, 0.2, 0.3, 0.3, 0.3], slowSeconds: 3, freeze: [0, 0, 0, 1, 2] },
+  /** A blast ahead, `reach` metres, `arc` to either side of the aim (rad): throws foes `push` metres back; those who hit something take `slam` more. Off their feet for `stagger` s. */
+  gust: { damage: [0.4, 0.5, 0.6, 0.7, 0.8], slam: [0.8, 1, 1.2, 1.4, 1.6], push: [4, 5, 6, 7, 8], reach: [5, 5.5, 6, 6.5, 7], arc: 0.8, stagger: 0.4 },
+  /** Lifts everyone in sight within `radius` for `seconds`, `height` metres up, then slams them down. Bosses stay put, and take `heavy` of it. */
+  skyDrop: { damage: [1.8, 2.2, 2.6, 3, 3.4], radius: [6, 7, 8, 9, 10], seconds: [1.5, 1.75, 2, 2.25, 2.5], height: 3, heavy: 0.5 },
+  /** Soaks up `soak` damage, for `seconds` at most. */
+  stoneSkin: { soak: [20, 30, 40, 50, 60], seconds: 30 },
+  /** Bursts up `ahead` metres before the hero, `width` wide, for `seconds`: hurts foes within `reach` of it. Bosses smash it after pushing against it for `hold` s. */
+  rockWall: { damage: [0.8, 1, 1.2, 1.4, 1.6], width: [4, 5, 6, 7, 8], seconds: [4, 5, 6, 7, 8], ahead: 3, reach: 2, hold: 0.8 },
+  /** Everyone in sight within `radius` turns to stone for `seconds`; the next hit on each shatters it for `shatter` more. Bosses: `heavy` of both. */
+  petrify: { shatter: [2, 2.5, 3, 3.5, 4], seconds: [2, 2.5, 3, 3.5, 4], radius: [6, 7, 8, 9, 10], heavy: 0.5 },
+  /** Blinds everyone in sight within `radius` for `seconds`: they stumble about and hit nothing. Bosses: `heavy` of the time. */
+  flash: { seconds: [2, 2.5, 3, 3.5, 4], radius: [5, 5.5, 6, 6.5, 7], heavy: 0.5 },
+  /** A circle on the ground for `seconds`: `heal` of full health back every second in it, and the familiar's spells recharge `recharge` faster in it. */
+  healingCircle: { heal: [0.03, 0.04, 0.05, 0.06, 0.07], radius: [3, 3.5, 4, 4.5, 5], seconds: 8, recharge: 0.5 },
+  /** Whoever would die within `seconds` comes back with `health` of it: `damage` to foes in sight within `radius`, thrown `push` metres back, and nothing can hurt the hero for `safe` s. */
+  secondChance: { health: [0.3, 0.4, 0.5, 0.6, 0.7], damage: [1.5, 2, 2.5, 3, 3.5], seconds: 20, radius: 6, push: 4, safe: 2 },
   /** The hero runs and attacks faster by `speed` for `seconds`. */
   haste: { speed: [0.15, 0.2, 0.25, 0.3, 0.35], seconds: 8 },
   /** For `seconds`, every weapon hit and skill also calls a bolt on the foe it struck: `share` of the hit. */
@@ -61,6 +77,23 @@ export const SPELL_VALUES = {
   /** Rages for `seconds` around the hero, wherever it goes: `damage` every second to everyone in sight within `radius`. From level 2 the rain is hail; from 4 it freezes each foe once. */
   storm: { damage: [0.5, 0.6, 0.7, 0.8, 0.9], radius: [9, 10, 11, 12, 13], seconds: 5, slow: [0, 0.2, 0.3, 0.3, 0.3], slowSeconds: 1.5, freeze: [0, 0, 0, 1, 2] },
 };
+
+/** The rocks of a Rock Wall `width` wide, centred on (x, z), across the direction (dx, dz). */
+export function wallRocks(x: number, z: number, dx: number, dz: number, width: number): { x: number; z: number; radius: number }[] {
+  const radius = 0.55;
+  const n = Math.max(2, Math.ceil((width - radius * 2) / 0.85) + 1);
+  return Array.from({ length: n }, (_, i) => {
+    const off = (i / (n - 1) - 0.5) * (width - radius * 2);
+    return { x: x + dz * off, z: z - dx * off, radius };
+  });
+}
+
+/** How high Sky Drop holds a foe, `t` seconds in of `total`: up in a rush, hanging there, then down hard. */
+export function liftHeight(t: number, total: number): number {
+  const up = Math.min(1, t / 0.4);
+  const down = Math.min(1, Math.max(0, total - t) / 0.16);
+  return SPELL_VALUES.skyDrop.height * (1 - (1 - up) ** 3) * (1 - (1 - down) ** 2);
+}
 
 /** Water magic leaves a foe wet for `seconds`: lightning hits it harder, fire less. */
 export const WET = { seconds: 5, electric: 1.3, fire: 0.7 };
@@ -191,6 +224,86 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
     mana: 25,
     description: 'The wind carries you: you run and attack faster for 8 s.',
     describe: (l) => `+${pct(V.haste.speed[l - 1])} running and attack speed`,
+  },
+  gust: {
+    name: 'Gust',
+    icon: '🌬️',
+    school: 'air',
+    element: 'air',
+    letters: 'C',
+    mana: 15,
+    description: 'A blast of wind ahead throws foes back. Thrown against something, they take a lot more. Bosses stand firm.',
+    describe: (l) => `${pct(V.gust.damage[l - 1])}, throws ${V.gust.push[l - 1]} m · into a wall +${pct(V.gust.slam[l - 1])}`,
+  },
+  skyDrop: {
+    name: 'Sky Drop',
+    icon: '🌪️',
+    school: 'air',
+    element: 'air',
+    letters: 'CCCC',
+    mana: 50,
+    description: 'The wind lifts every foe around you off the ground, helpless, and slams them down. Bosses are too heavy: they take half.',
+    describe: (l) => `${pct(V.skyDrop.damage[l - 1])}, ${V.skyDrop.radius[l - 1]} m around you, ${V.skyDrop.seconds[l - 1]} s in the air`,
+  },
+  stoneSkin: {
+    name: 'Stone Skin',
+    icon: '🪨',
+    school: 'earth',
+    element: 'earth',
+    letters: 'V',
+    mana: 20,
+    description: 'Slabs of rock take the damage for you until they break, or for 30 s. Cast again to renew them.',
+    describe: (l) => `Soaks up ${V.stoneSkin.soak[l - 1]} damage`,
+  },
+  rockWall: {
+    name: 'Rock Wall',
+    icon: '🧱',
+    school: 'earth',
+    element: 'earth',
+    letters: 'VV',
+    mana: 25,
+    description: 'A wall bursts out of the ground ahead and hurts the foes around it. It stops them and their shots, not yours. Bosses smash it.',
+    describe: (l) => `${pct(V.rockWall.damage[l - 1])}, ${V.rockWall.width[l - 1]} m wide, stands ${V.rockWall.seconds[l - 1]} s`,
+  },
+  petrify: {
+    name: 'Petrify',
+    icon: '🗿',
+    school: 'earth',
+    element: 'earth',
+    letters: 'VVVV',
+    mana: 50,
+    description: 'Every foe around you turns to stone. Your next hit on each one shatters the stone. Bosses: half as long, and half the damage.',
+    describe: (l) => `Shatters for +${pct(V.petrify.shatter[l - 1])}, ${V.petrify.radius[l - 1]} m around you, ${V.petrify.seconds[l - 1]} s`,
+  },
+  flash: {
+    name: 'Flash',
+    icon: '🔆',
+    school: 'light',
+    element: 'light',
+    letters: 'N',
+    mana: 15,
+    description: 'A burst of light blinds every foe around you: they stumble about, and all their attacks miss. Bosses: half as long.',
+    describe: (l) => `Blinds for ${V.flash.seconds[l - 1]} s, ${V.flash.radius[l - 1]} m around you`,
+  },
+  healingCircle: {
+    name: 'Healing Circle',
+    icon: '💛',
+    school: 'light',
+    element: 'light',
+    letters: 'NN',
+    mana: 30,
+    description: 'A glowing circle where you stand, for 8 s: it heals you while you stay in it. Your familiar’s spells recharge 50% faster in it.',
+    describe: (l) => `${pct(V.healingCircle.heal[l - 1])} of your health a second, ${V.healingCircle.radius[l - 1]} m`,
+  },
+  secondChance: {
+    name: 'Second Chance',
+    icon: '🕊️',
+    school: 'light',
+    element: 'light',
+    letters: 'NNNN',
+    mana: 50,
+    description: 'If you would die within 20 s, you come back in a blast of light, and nothing can hurt you for 2 s. Once per cast.',
+    describe: (l) => `Back with ${pct(V.secondChance.health[l - 1])} health, blast ${pct(V.secondChance.damage[l - 1])} within ${V.secondChance.radius} m`,
   },
   storm: {
     name: 'Storm',

@@ -2,9 +2,11 @@ import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
 import { angleDelta, sidewaysHeading } from '../player/crab';
 import type { FamiliarBody } from '../player/beasts';
-import { clampToArena, pushOutOfCircles, type Circle } from './combat';
+import { clampToArena, pushOutOfCircles, type Circle, type Point } from './combat';
 import type { Enemy } from './enemies';
 import type { FamiliarCommand } from '../net/protocol';
+import { downRoll } from './famBadge';
+import { FamiliarLife } from './famlife';
 import { FAMILIARS, POUNCE_WIDTH, SPELLS, SpellCooldowns, distanceToSegment, pounceLanding, type FamiliarKind, type SpellId } from './familiars';
 
 const BITE_REACH = 1.0; // gap between body edges
@@ -12,6 +14,21 @@ const TURN_RATE = 10;
 /** Joystick pushes shorter than this only turn the creature (sent by the tablet inside its dead zone). */
 const TURN_ONLY = 0.05;
 const LEAP_HEIGHT = 1.3;
+/** A little one left alone this long (s) goes after the hero: setting off past `far`, stopping within `near` (m). */
+const FOLLOW = { after: 0.8, far: 4, near: 2.2, speed: 9, lost: 26, stuck: 3 };
+
+/** What a little one needs to look after itself. */
+export interface Minder {
+  hero: Point;
+  /** The foe its spells go for, if one is near. */
+  foe: Point | null;
+  /** Stay put (it's solving a riddle). */
+  hold: boolean;
+  /** Is it clear straight to the hero? */
+  clear(from: Point): boolean;
+  /** The next step round the walls to the hero. */
+  way(from: Point, radius: number): Point | null;
+}
 
 export interface CompanionResult {
   /** Enemy bitten / pinched this step, and how hard. */
@@ -36,6 +53,9 @@ export class Companion {
   readonly cooldowns = new SpellCooldowns();
   /** From the familiar's gear: cooldowns × this, speed × that. */
   cooldownScale = 1;
+  /** From its cards: each of its two spells' cooldowns × this. */
+  readonly spellScale = [1, 1];
+  readonly life = new FamiliarLife();
   speedScale = 1;
   private readonly bodies: Record<FamiliarKind, FamiliarBody>;
   private readonly velocity = new THREE.Vector3();
@@ -50,6 +70,11 @@ export class Companion {
   private heading = 0;
   private biteCooldown = 0;
   private queued: SpellId[] = [];
+  /** Seconds since it was last steered; whether it's on its way to the hero, and for how long out of sight. */
+  private idle = 0;
+  private following = false;
+  private lost = 0;
+  private clock = 0;
   private _kind: FamiliarKind | null = null;
   private leap: { from: THREE.Vector3; to: THREE.Vector3; t: number; hit: Set<Enemy> } | null = null;
   private _height = 0;
@@ -68,6 +93,20 @@ export class Companion {
 
   get kind(): FamiliarKind | null {
     return this._kind;
+  }
+
+  /** Here and on its feet. */
+  get able(): boolean {
+    return this.present && this.life.up;
+  }
+
+  get little(): boolean {
+    return this.life.mode === 'little';
+  }
+
+  /** Turns at once to face a spot. */
+  face(p: Point): void {
+    this.heading = Math.atan2(p.x - this.position.x, p.z - this.position.z);
   }
 
   get speed(): number {
@@ -99,8 +138,11 @@ export class Companion {
     this.queued = [];
     this.leap = null;
     this._height = 0;
+    this.following = false;
+    this.lost = 0;
     const g = this.bodies[kind].group;
     g.visible = true;
+    g.rotation.z = 0;
     g.position.copy(this.position);
   }
 
@@ -114,12 +156,14 @@ export class Companion {
   reset(x: number, z: number): void {
     this.cooldowns.clear();
     this.biteCooldown = 0;
+    this.life.restore();
     if (this._kind) this.appear(this._kind, x, z);
   }
 
   /** Applies a move or spell command from the familiar's tablet (already validated as well-formed). */
   command(c: FamiliarCommand): void {
     if (!this._kind) return;
+    if (c.type === 'steer' ? c.dx || c.dz : c.type === 'move') this.idle = 0;
     if (c.type === 'spell') {
       if (FAMILIARS[this._kind].spells.includes(c.id)) this.queued.push(c.id);
       return;
@@ -141,7 +185,8 @@ export class Companion {
     this.lastTap = { x: this.target.x, z: this.target.z };
   }
 
-  update(dt: number, slimes: readonly Enemy[], obstacles: readonly Circle[]): CompanionResult {
+  /** `minder`: a little one looks after itself (null: it's steered and aimed). */
+  update(dt: number, slimes: readonly Enemy[], obstacles: readonly Circle[], minder: Minder | null = null): CompanionResult {
     const result: CompanionResult = { bitten: null, biteDamage: 0, cast: [], pounceHits: [], landed: false };
     const kind = this._kind;
     if (!kind) return result;
@@ -149,13 +194,23 @@ export class Companion {
     const body = this.bodies[kind];
     this.cooldowns.tick(dt);
     this.biteCooldown = Math.max(0, this.biteCooldown - dt);
+    this.clock += dt;
+    if (!this.life.up) {
+      this.lieDown(body, dt);
+      return result;
+    }
+    body.group.rotation.z = 0;
 
     // Spells requested since last step.
     for (const id of this.queued) {
       if (this.leap) continue; // can't cast mid-air
-      if (!this.cooldowns.tryCast(id, this.cooldownScale)) continue;
+      if (!this.cooldowns.tryCast(id, this.cooldownScale * this.spellScale[def.spells.indexOf(id)])) continue;
       result.cast.push(id);
       body.pinch();
+      if (minder?.foe) {
+        this.face(minder.foe);
+        this.lastTap = { x: minder.foe.x, z: minder.foe.z };
+      }
       if (id === 'pounce') this.startPounce();
     }
     this.queued = [];
@@ -163,7 +218,8 @@ export class Companion {
     if (this.leap) {
       this.updateLeap(dt, slimes, def.radius, obstacles, result);
     } else {
-      this.walk(dt, def.speed * this.speedScale, def.radius, obstacles);
+      const trot = minder ? this.follow(dt, minder, def.radius) : false;
+      this.walk(dt, (trot ? Math.max(def.speed, FOLLOW.speed) : def.speed) * this.speedScale, def.radius, obstacles);
     }
 
     // Bite whatever's within reach, even on the move (not mid-leap).
@@ -206,6 +262,52 @@ export class Companion {
     g.rotation.y = this.heading;
     body.update(dt, this.leap ? 0 : speed, this.leap !== null);
     return result;
+  }
+
+  /** Out of health: no moving, no biting, no spells. */
+  private lieDown(body: FamiliarBody, dt: number): void {
+    this.queued = [];
+    this.leap = null;
+    this._height = 0;
+    this.velocity.set(0, 0, 0);
+    this.hasTarget = false;
+    const g = body.group;
+    const roll = downRoll(this.little, this.clock);
+    g.position.set(this.position.x, 0, this.position.z);
+    g.rotation.y = this.heading;
+    g.rotation.z = roll;
+    body.update(dt, 0, false);
+  }
+
+  /** Let go of, a little one trots after the hero, round the walls (true while it does). */
+  private follow(dt: number, m: Minder, radius: number): boolean {
+    this.idle += dt;
+    const p = this.position;
+    const d = Math.hypot(m.hero.x - p.x, m.hero.z - p.z);
+    if (this.steer.x || this.steer.z || this.idle < FOLLOW.after || m.hold) {
+      this.following = false;
+      this.lost = 0;
+      return false;
+    }
+    if (d > FOLLOW.far) this.following = true;
+    if (d < FOLLOW.near) this.following = false;
+    if (!this.following) {
+      this.hasTarget = false;
+      return false;
+    }
+    const clear = m.clear(p);
+    this.lost = clear ? 0 : this.lost + dt;
+    if (d > FOLLOW.lost || this.lost > FOLLOW.stuck) {
+      this.appear(this._kind!, m.hero.x + 1.6, m.hero.z + 1.4);
+      return false;
+    }
+    const to = clear ? m.hero : (m.way(p, radius) ?? m.hero);
+    // (A step round a corner is only passed through: aim beyond it, so it doesn't slow down there.)
+    const len = Math.hypot(to.x - p.x, to.z - p.z) || 1;
+    const k = clear ? 1 : Math.max(1, 3 / len);
+    this.target.set(p.x + (to.x - p.x) * k, 0, p.z + (to.z - p.z) * k);
+    this.hasTarget = true;
+    return true;
   }
 
   private walk(dt: number, maxSpeed: number, radius: number, obstacles: readonly Circle[]): void {

@@ -91,14 +91,32 @@ export function distances(map: WalkMap, from: 'wall' | 'floor', max = 8): Float3
   return d;
 }
 
-export function surfaceUniforms(map: WalkMap): SurfaceUniforms {
+/** Metres from every tile to the nearest point of `lines` (at most 8). */
+function fromLines(map: WalkMap, lines: readonly (readonly { x: number; z: number }[])[]): Float32Array {
+  const d = new Float32Array(map.cols * map.rows).fill(8);
+  for (const line of lines)
+    for (const p of line)
+      for (let r = map.row(p.z) - 5; r <= map.row(p.z) + 5; r++)
+        for (let c = map.col(p.x) - 5; c <= map.col(p.x) + 5; c++) {
+          if (c < 0 || r < 0 || c >= map.cols || r >= map.rows) continue;
+          const q = map.centre(c, r);
+          const i = r * map.cols + c;
+          d[i] = Math.min(d[i], Math.hypot(q.x - p.x, q.z - p.z));
+        }
+  return d;
+}
+
+/** `trails` and `brook`: the Woodland's footpaths and the stream across it. */
+export function surfaceUniforms(map: WalkMap, trails: readonly (readonly { x: number; z: number }[])[] = [], brook: readonly { x: number; z: number }[] = []): SurfaceUniforms {
   const inside = distances(map, 'wall');
   const outside = distances(map, 'floor');
+  const [path, water] = [fromLines(map, trails), fromLines(map, [brook])];
   const data = new Uint8Array(map.cols * map.rows * 4);
   for (let i = 0; i < inside.length; i++) {
     data[i * 4] = (inside[i] / 8) * 255;
     data[i * 4 + 1] = (outside[i] / 8) * 255;
-    data[i * 4 + 3] = 255;
+    data[i * 4 + 2] = (path[i] / 8) * 255;
+    data[i * 4 + 3] = (water[i] / 8) * 255;
   }
   const edge = new THREE.DataTexture(data, map.cols, map.rows, THREE.RGBAFormat);
   edge.magFilter = edge.minFilter = THREE.LinearFilter;
@@ -124,13 +142,17 @@ vec3 meadow(vec2 p) {
   float b = texture2D(uNoise, p.yx / 23.0 + 0.37).r;
   float c = texture2D(uNoise, p / 9.0 + 0.71).r;
   vec2 e = edgeAt(p + (vec2(b, c) - 0.5) * 3.0);
-  float path = texture2D(uNoise, p / 97.0 + 0.13).r + (c - 0.5) * 0.07;
-  float trail = (1.0 - smoothstep(0.02, 0.045, abs(path - 0.5))) * smoothstep(1.0, 2.4, e.x);
+  float path = texture2D(uEdge, (p - uMap.xy) / uMap.zw).b * 8.0 + (c - 0.5) * 1.6 + (b - 0.5) * 1.2;
+  float trail = 1.0 - smoothstep(1.0, 1.9, path);
   return vec3(a * 0.5 + b * 0.35 + c * 0.15, trail, 1.0 - smoothstep(0.3, 2.2, e.x + (c - 0.5) * 1.5));
 }
 vec3 lawn(vec3 m) {
   vec3 g = mix(vec3(0.055, 0.135, 0.03), vec3(0.12, 0.245, 0.045), smoothstep(0.3, 0.55, m.x));
   return mix(g, vec3(0.215, 0.33, 0.06), smoothstep(0.52, 0.72, m.x));
+}
+/* Metres from the middle of the brook, its banks uneven */
+float brookAt(vec2 p) {
+  return texture2D(uEdge, (p - uMap.xy) / uMap.zw).a * 8.0 + (texture2D(uNoise, p / 9.0 + 0.71).r - 0.5) * 1.5 + (texture2D(uNoise, p / 23.0).r - 0.5) * 1.4;
 }
 /* Cut stones in staggered rows. x: 0 in the joints, 1 on the stone; y: a shade per stone */
 vec2 stones(vec2 p, vec2 size, float joint) {
@@ -155,7 +177,24 @@ const PAINT: Record<Ground, string> = {
     vec3 dirt = mix(vec3(0.19, 0.115, 0.055), vec3(0.3, 0.2, 0.1), texture2D(uNoise, p / 6.0).r) * (0.85 + 0.3 * grain);
     col = mix(col, dirt, m.y * 0.85);
     vec3 litter = mix(vec3(0.07, 0.075, 0.025), vec3(0.17, 0.1, 0.035), smoothstep(0.55, 0.7, texture2D(uNoise, p / 3.1 + 0.2).a));
-    col = mix(col, litter, m.z * 0.75);`,
+    /* leaves lie under the trees too, in patches */
+    float under = smoothstep(0.5, 0.64, texture2D(uNoise, p / 31.0 + 0.6).r) * (1.0 - m.y);
+    col = mix(col, litter, max(m.z * 0.75, under * 0.5));
+    /* the brook: pebbled banks, clear shallow water running east */
+    float w = brookAt(p);
+    if (w < 4.2) {
+      vec4 peb = texture2D(uNoise, p / 3.4);
+      vec3 bank = mix(vec3(0.15, 0.105, 0.055), vec3(0.3, 0.27, 0.2) * (0.55 + 0.7 * peb.b), smoothstep(0.1, 0.3, peb.g) * smoothstep(0.35, 0.6, peb.b));
+      col = mix(col, bank, 1.0 - smoothstep(2.4, 3.3, w));
+      vec2 run = vec2(-uTime * 0.075, sin(uTime * 0.4) * 0.006);
+      float ra = texture2D(uNoise, p * vec2(0.6, 1.4) / 12.0 + run).r;
+      vec3 deep = mix(vec3(0.085, 0.2, 0.17), vec3(0.03, 0.12, 0.13), 1.0 - smoothstep(0.3, 1.7, w));
+      float light = 1.0 - smoothstep(0.0, 0.1, texture2D(uNoise, p * vec2(0.6, 1.2) / 10.0 + run * 1.3 + (ra - 0.5) * 0.2).g);
+      deep = mix(deep, vec3(0.22, 0.4, 0.38), light * smoothstep(0.35, 0.65, ra) * 0.6);
+      float foam = (1.0 - smoothstep(0.0, 0.3, abs(w - 1.95 - 0.15 * sin(uTime + p.x)))) * smoothstep(0.4, 0.55, ra);
+      deep = mix(deep, vec3(0.6, 0.75, 0.75), foam * 0.7);
+      col = mix(col, deep, 1.0 - smoothstep(2.0, 2.35, w));
+    }`,
   rock: /* glsl */ `
     vec4 big = texture2D(uNoise, p / 21.0 + (n.r - 0.5) * 0.09);
     vec4 small = texture2D(uNoise, p.yx / 8.3 + (n.r - 0.5) * 0.12);
@@ -412,7 +451,7 @@ export function meadowGrass(count: number, u: SurfaceUniforms): THREE.InstancedM
         `vec2 home = instanceMatrix[3].xz;
         vec2 at = uFocus.xz + mod(home - uFocus.xz + 32.0, 64.0) - 32.0;
         vec3 m = meadow(at);
-        float grow = (1.0 - smoothstep(0.15, 0.5, m.y)) * smoothstep(0.7, 1.4, edgeAt(at).x) * smoothstep(0.3, 0.5, m.x);
+        float grow = (1.0 - smoothstep(0.15, 0.5, m.y)) * smoothstep(0.7, 1.4, edgeAt(at).x) * smoothstep(2.6, 3.6, brookAt(at)) * smoothstep(0.3, 0.5, m.x);
         grow *= 1.0 - smoothstep(26.0, 32.0, max(abs(at.x - uFocus.x), abs(at.y - uFocus.z)));
         vec3 transformed = position * grow;
         float sway = sin(uTime * 1.7 + at.x * 0.6 + at.y * 0.3) * 0.5 + sin(uTime * 3.1 + at.x) * 0.2;

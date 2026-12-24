@@ -34,6 +34,8 @@ interface Glob {
   /** Speed × and damage × for this one. */
   speed: number;
   power: number;
+  /** Passes the hero by (a blind foe's). */
+  wild: boolean;
   dirX: number;
   dirZ: number;
   life: number;
@@ -46,6 +48,8 @@ export interface GlobImpact {
   kind: ProjectileKind;
   /** True if it hit the player (vs. a wall or pillar). */
   hitPlayer: boolean;
+  /** Which of `others` it hit, if any. */
+  other?: number;
   /** Damage × (a scared-stiff boss's shots are weaker). */
   power: number;
 }
@@ -129,7 +133,7 @@ export class Globs {
       mesh.visible = false;
       sleepHidden(mesh);
       this.group.add(mesh);
-      this.globs.push({ mesh, looks, kind: 'acid', speed: 1, power: 1, dirX: 0, dirZ: 0, life: 0, active: false });
+      this.globs.push({ mesh, looks, kind: 'acid', speed: 1, power: 1, wild: false, dirX: 0, dirZ: 0, life: 0, active: false });
     }
   }
 
@@ -147,6 +151,7 @@ export class Globs {
     g.dirZ = spit.dirZ;
     g.speed = spit.speed ?? 1;
     g.power = spit.power ?? 1;
+    g.wild = !!spit.wild;
     this.show(g, spit.kind);
     g.mesh.position.set(spit.x, HEIGHT, spit.z);
     g.mesh.rotation.y = Math.atan2(spit.dirX, spit.dirZ);
@@ -190,9 +195,9 @@ export class Globs {
 
   /**
    * Moves projectiles. `player` is null while it can't be hit (dashing / invulnerable), in which
-   * case they fly straight through. Returns where projectiles burst this step.
+   * case they fly straight through; `others`: the hero's animals, who can be hit too. Returns where projectiles burst this step.
    */
-  update(dt: number, time: number, player: (Point & { radius: number }) | null, obstacles: readonly Circle[]): GlobImpact[] {
+  update(dt: number, time: number, player: (Point & { radius: number }) | null, obstacles: readonly Circle[], others: readonly (Point & { radius: number })[] = []): GlobImpact[] {
     const impacts: GlobImpact[] = [];
     for (const g of this.globs) {
       if (!g.active) continue;
@@ -205,26 +210,36 @@ export class Globs {
 
       let bestT = Infinity;
       let hitPlayer = false;
-      if (player) {
+      if (player && !g.wild) {
         const t = segmentCircleHit(p.x, p.z, bx, bz, { x: player.x, z: player.z, radius: player.radius + radius });
         if (t !== null) {
           bestT = t;
           hitPlayer = true;
         }
       }
+      let other: number | undefined;
+      if (!g.wild)
+        others.forEach((o, i) => {
+          const t = segmentCircleHit(p.x, p.z, bx, bz, { x: o.x, z: o.z, radius: o.radius + radius });
+          if (t === null || t >= bestT) return;
+          bestT = t;
+          hitPlayer = false;
+          other = i;
+        });
       for (const o of obstacles) {
         if (o.low) continue;
         const t = segmentCircleHit(p.x, p.z, bx, bz, { x: o.x, z: o.z, radius: o.radius + radius });
         if (t !== null && t < bestT) {
           bestT = t;
           hitPlayer = false;
+          other = undefined;
         }
       }
       const outside = !insideArena(bx, bz, radius);
 
       if (bestT !== Infinity || outside || g.life <= 0) {
         const t = bestT === Infinity ? 1 : bestT;
-        impacts.push({ x: p.x + (bx - p.x) * t, z: p.z + (bz - p.z) * t, kind: g.kind, hitPlayer, power: g.power });
+        impacts.push({ x: p.x + (bx - p.x) * t, z: p.z + (bz - p.z) * t, kind: g.kind, hitPlayer, power: g.power, ...(other !== undefined ? { other } : {}) });
         g.active = false;
         g.mesh.visible = false;
         continue;
