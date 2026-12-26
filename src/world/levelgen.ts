@@ -5,6 +5,7 @@
  * Pure and deterministic: the same theme and seed always give the same level, so the familiar's
  * tablet rebuilds it from the seed alone. Unit tested.
  */
+import { withOutpost, type Outpost, type OutpostKind } from './outposts';
 import { FLOOR, TILE, WALL, WalkMap, insideShape, type Shape } from '../game/walkmap';
 import type { EnemyKind } from '../game/enemies';
 import { mulberry32 } from '../util/rng';
@@ -33,6 +34,8 @@ export interface LevelTheme {
   foes: number;
   /** War camps: a waking pack raises the alarm for sleeping packs this close (m). */
   alarm?: number;
+  /** The safe place beyond its exit gate, on the road to the next level (outposts.ts). */
+  outpost?: OutpostKind;
 }
 
 export interface Hall {
@@ -93,6 +96,7 @@ export interface Level {
   /** Woods: the footpaths through them, and the shallow brook across (points a metre or two apart). */
   trails?: Spot[][];
   brook?: Spot[];
+  outpost?: Outpost;
 }
 
 interface Spot {
@@ -108,6 +112,11 @@ const HALF_H = (ROWS * TILE) / 2; // 200 m
 const BLOCKING: Record<PropKind, number> = { tree: 0.7, ancient: 1.7, boulder: 1.2, crystal: 1.4, pillar: 1.3, brazier: 1.3, lavapit: 3.6, spire: 1.6, pool: 3.3, throne: 3, landmark: 2.4, stalagmite: 0.9, chasm: 3.4, sarcophagus: 1.3, candles: 0.5, tent: 2.6, campfire: 1.1, rack: 0.9, boiler: 1.7 };
 
 export function generateLevel(theme: LevelTheme, seed: number): Level {
+  const level = layOut(theme, seed);
+  return theme.outpost && theme.layout !== 'practice' ? withOutpost(level, theme.outpost) : level;
+}
+
+function layOut(theme: LevelTheme, seed: number): Level {
   const rng = mulberry32(seed);
   const map = new WalkMap(COLS, ROWS, -HALF_W, -HALF_H, new Uint8Array(COLS * ROWS));
   const g = new Gen(map, rng);

@@ -1,4 +1,4 @@
-import { landAt, makeHills, setHills } from './hills';
+import { landAt, makeHills, setHills, type Hills } from './hills';
 import * as THREE from 'three';
 import { setWalkMap, type Circle } from '../game/combat';
 import { TILE, type WalkMap } from '../game/walkmap';
@@ -8,6 +8,9 @@ import { Forest, fernGeometry, fernMaterial, someTree, type Tree } from './fores
 import type { Hall, Level, Prop } from './levelgen';
 import { MerchantTent, TENT_RADIUS } from './merchant';
 import { LOOKS } from './merchantLooks';
+import { huntersCamp } from './huntersCamp';
+import { setFloor } from './outposts';
+import { Folk } from '../player/folk';
 import { freeze, refreeze } from '../util/matrices';
 import { SHRINE_RADIUS, Shrine } from './shrine';
 import { ROOMS, type RoomDef } from './rooms';
@@ -188,6 +191,12 @@ export class Dungeon {
   /** The light column showing where to go (over the guardian's hall, then the exit door). */
   private beacon: THREE.Group | null = null;
   private exitOpen = 0;
+  /** How far up the bars of the exit gate are (they fall again once the party is in the outpost). */
+  private barsUp = 0;
+  /** The party is in the outpost beyond the exit gate: it has shut behind them. */
+  inOutpost = false;
+  private readonly folk: Folk[] = [];
+  private readonly hills: Hills | null;
   /** Chest lids (in the level's chest order): how open (0 → 1), and where they're heading. */
   /** Sarcophagus lids by the prop's index (they slide off when the dead inside wake). */
   private readonly sarcophagi = new Map<number, THREE.Object3D>();
@@ -218,12 +227,12 @@ export class Dungeon {
     this.level = level;
     this.map = level.map;
     // (The practice clearing borrows the Woodland's look, but it's flat.)
-    setHills(makeHills(level, !level.exit && room.layout !== 'lair' ? 'practice' : room.layout));
+    this.hills = makeHills(level, !level.exit && room.layout !== 'lair' ? 'practice' : room.layout);
+    // (The outpost is built with its ground open; then it's closed until the gate is.)
+    if (level.outpost) setFloor(level.map, level.outpost.floor, true);
     this.wallHeight = room.wallHeight;
-    setWalkMap(level.map); // every walkability check (movement, arrows, bolts, camera) follows this level
+    this.enter(scene);
     const rng = mulberry32(level.seed ^ 0x5eed);
-    scene.background = new THREE.Color(room.fog);
-    scene.fog = room.outdoor ? new THREE.Fog(room.fog, 45, 110) : new THREE.Fog(room.fog, 28, 78);
     this.entry.set(level.start.x, 0, level.start.z);
     this.exit = level.exit ? new THREE.Vector3(level.exit.x, 0, level.exit.z + 0.6) : null;
     this.findEdges();
@@ -241,6 +250,7 @@ export class Dungeon {
       this.shrine = new Shrine(room.feature);
       this.group.add(this.tent.group, this.shrine.group);
     }
+    this.buildOutpost();
     this.buildChests();
     this.buildBeacon();
     level.props.forEach((p, i) => this.buildProp(p, rng, i));
@@ -256,7 +266,21 @@ export class Dungeon {
     this.focus.copy(this.entry);
     this.update(0, 0, this.entry);
     this.freezeStatic();
+    if (level.outpost) setFloor(level.map, level.outpost.floor, false);
+  }
+
+  /** The party is here now: its land, its walls and its air. */
+  enter(scene: THREE.Scene): void {
+    setHills(this.hills);
+    setWalkMap(this.map); // every walkability check (movement, arrows, bolts, camera) follows this level
+    scene.background = new THREE.Color(this.room.fog);
+    scene.fog = this.room.outdoor ? new THREE.Fog(this.room.fog, 45, 110) : new THREE.Fog(this.room.fog, 28, 78);
     scene.add(this.group);
+  }
+
+  /** Built ahead of time: kept aside until the party gets here. */
+  leave(scene: THREE.Scene): void {
+    scene.remove(this.group);
   }
 
   /**
@@ -278,6 +302,7 @@ export class Dungeon {
     for (const p of this.steam) top(p.sprite);
     for (const g of this.glints) top(g.sprite);
     for (const c of this.chestLids) top(c.lid);
+    for (const f of this.folk) live.add(f.group);
     for (const l of this.lights) top(l);
     top(this.waterSheet);
     top(this.exitBars);
@@ -304,16 +329,21 @@ export class Dungeon {
   inExit(x: number, z: number): boolean {
     const e = this.level.exit;
     const home = this.gateHome?.position;
+    const o = this.level.outpost;
+    if (o) return this.inOutpost && Math.abs(x - o.gate.x) < 3 && z < o.gate.z + 1.7;
     if (home) return this.exitOpen > 0.95 && Math.abs(x - home.x) < GATE_HALF_WIDTH && Math.abs(z - home.z) < 0.9;
     return !!e && this.exitTarget === 1 && Math.abs(x - e.x) < GATE_HALF_WIDTH && z < e.z + 1.6;
   }
 
   /** The way out of the level: its exit door, or in the lair the gate home. */
   get way(): { x: number; z: number } | null {
+    if (this.inOutpost) return this.level.outpost!.gate;
     return this.level.exit ?? this.gateHome?.position ?? null;
   }
 
   setExitOpen(open: boolean): void {
+    const o = this.level.outpost;
+    if (o && !this.inOutpost && (this.exitTarget === 1) !== open) setFloor(this.map, o.floor, open);
     this.exitTarget = open ? 1 : 0;
     // The gate home's pillars get in the way only once it stands.
     if (open && this.gateHome && !this.gatePosts) {
@@ -321,6 +351,24 @@ export class Dungeon {
       this.gatePosts = [-1, 1].map((k) => ({ x: x + k * (GATE_HALF_WIDTH + 0.7), z, radius: 0.8 }));
       this.obstacles.push(...this.gatePosts);
     }
+  }
+
+  /** Has whoever stands at (x, z) come through the open gate into the outpost? */
+  reachedOutpost(x: number, z: number): boolean {
+    const o = this.level.outpost;
+    return !!o && !this.inOutpost && this.exitTarget === 1 && Math.hypot(x - o.x, z - o.z) < o.r - 5;
+  }
+
+  /** The gate falls shut behind the party: there's only the outpost now, and the way on. */
+  enterOutpost(): void {
+    const o = this.level.outpost;
+    if (!o || this.inOutpost) return;
+    this.setExitOpen(true);
+    this.inOutpost = true;
+    this.map.tiles.fill(0);
+    setFloor(this.map, o.floor, true);
+    setFloor(this.map, o.passage, false);
+    this.beaconToExit();
   }
 
   /** The merchant pitches his tent at (x, z). */
@@ -468,16 +516,18 @@ export class Dungeon {
       c.glow.material.opacity = c.target ? Math.max(0, 0.9 - c.open * 0.9) : 0.35 + Math.sin(time * 3) * 0.15;
     }
     this.exitOpen += (this.exitTarget - this.exitOpen) * (1 - Math.exp(-3 * dt));
+    this.barsUp += ((this.inOutpost ? 0 : this.exitTarget) - this.barsUp) * (1 - Math.exp(-(this.inOutpost ? 7 : 3) * dt));
+    for (const f of this.folk) if (f.group.visible) f.update(time, dt, focus);
     this.tent?.update(dt, time, focus);
     this.shrine?.update(dt, time);
     if (this.gateHome) {
       // (Never hidden, only buried: a light coming into view would make every material rebuild.)
       this.gateHome.position.y = -GATE_BURIED * (1 - Math.min(1, this.exitOpen * 1.03));
     }
-    if (this.exitBars) this.exitBars.position.y = this.exitOpen * (GATE_HEIGHT - 0.3);
+    if (this.exitBars) this.exitBars.position.y = this.level.outpost ? -this.barsUp * (GATE_HEIGHT + 0.3) : this.barsUp * (GATE_HEIGHT - 0.3); // (there's no wall over it to go up into: it sinks)
     if (this.exitVeil) this.exitVeil.material.opacity = this.exitOpen * 0.75;
-    if (this.exitPortal && this.exitLight) {
-      (this.exitPortal.material as THREE.MeshBasicMaterial).opacity = this.exitOpen * (0.75 + Math.sin(time * 4) * 0.1);
+    if (this.exitPortal) (this.exitPortal.material as THREE.MeshBasicMaterial).opacity = this.exitOpen * (0.75 + Math.sin(time * 4) * 0.1);
+    if (this.exitLight) {
       this.exitLight.intensity = this.exitOpen * (this.gateHome ? 70 : 26);
     }
   }
@@ -508,7 +558,7 @@ export class Dungeon {
       const t = ((p.x - focus.x) * lx + (p.z - focus.z) * lz) / len2;
       const cx = focus.x + lx * Math.max(0, Math.min(1, t));
       const cz = focus.z + lz * Math.max(0, Math.min(1, t));
-      const near = Math.hypot(p.x - cx, p.z - cz) < 3 && t > -0.05 && t < 0.6;
+      const near = Math.hypot(p.x - cx, p.z - cz) < ((item.obj.userData.wide as number | undefined) ?? 3) && t > -0.05 && t < 0.6;
       // (Its foot stays: keepFoot.)
       fade(item, near || Math.hypot(p.x - focus.x, p.z - focus.z) < 2.5 ? 0.22 : 1, dt);
     }
@@ -626,6 +676,9 @@ export class Dungeon {
             const d = this.depth(col, r);
             const p = m.centre(col, r);
             if (style === 'forest') {
+              // (The cave at the outpost's far end is in bare rock.)
+              const o = this.level.outpost;
+              if (o && ((Math.abs(p.x - o.gate.x) < 13 && p.z < o.gate.z + 5) || (Math.abs(p.x - o.gate.x) < 7 && p.z < o.gate.z + 11))) continue;
               if (d <= 4) forestTile(rng, d, p.x, p.z, forest);
               continue;
             }
@@ -717,6 +770,46 @@ export class Dungeon {
       }
   }
 
+  /** The safe place beyond the exit gate: its buildings, fires and people. */
+  private buildOutpost(): void {
+    const o = this.level.outpost;
+    if (!o) return;
+    const w = huntersCamp(o, this.level.seed);
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, side: THREE.DoubleSide });
+    const place = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, z: number, turn: number, far = 80) => {
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.position.set(x, 0, z);
+      mesh.rotation.y = turn;
+      this.group.add(mesh);
+      this.nearOnly.push([mesh, far]);
+      return mesh;
+    };
+    for (const s of w.still) {
+      const mesh = place(s.geo, mat, s.x, s.z, s.turn);
+      mesh.castShadow = mesh.receiveShadow = true;
+      if (!s.wide) continue;
+      mesh.userData.wide = s.wide;
+      this.occluders.push(mesh);
+    }
+    for (const s of w.lit) place(s.geo, this.glow(s.color, s.color, 0.9), s.x, s.z, s.turn);
+    place(w.dark.geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), w.dark.x, w.dark.z, 0);
+    this.obstacles.push(...w.blocks);
+    for (const f of w.fires) this.flame(f.x, f.y, f.z, f.size, f.intensity, f.reach, f.size ? 0xffa048 : 0xb98aff, 0xffa040, f.loud);
+    for (const s of w.smoke)
+      for (let i = 0; i < 3; i++) {
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xd8d4cc, transparent: true, opacity: 0, depthWrite: false }));
+        this.group.add(sprite);
+        this.nearOnly.push([sprite, 70]);
+        this.steam.push({ sprite, x: s.x, y: s.y, z: s.z, seed: i / 3 });
+      }
+    for (const f of w.folk) {
+      const one = new Folk(f);
+      this.folk.push(one);
+      this.group.add(one.group);
+      this.nearOnly.push([one.group, 45]);
+    }
+  }
+
   /** The exit door: a stone frame and portcullis set in the north wall, a glowing portal behind. */
   private buildExit(): void {
     const e = this.level.exit;
@@ -752,7 +845,11 @@ export class Dungeon {
     const light = new THREE.PointLight(0xffe0a0, 0, 16, 1.5);
     light.position.set(0, 2.2, 2);
     this.exitLight = light;
-    gate.add(voidPlane, veil, lintel, postL, postR, bars, portal, light);
+    if (this.level.outpost) {
+      // Nothing but the road behind it.
+      this.exitVeil = this.exitPortal = null;
+      gate.add(lintel, postL, postR, bars, light);
+    } else gate.add(voidPlane, veil, lintel, postL, postR, bars, portal, light);
     this.group.add(gate);
   }
 

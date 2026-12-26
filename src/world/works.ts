@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 /** Bigger built things for two levels: the chieftain's throne hall and the goblins' waterworks. Each is one merged mesh. */
 
 /** Collects simple shapes, coloured per part, into a single geometry. */
-class Kit {
+export class Kit {
   private readonly parts: THREE.BufferGeometry[] = [];
 
   add(geo: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): this {

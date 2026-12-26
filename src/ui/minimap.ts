@@ -108,6 +108,11 @@ export class Minimap {
     this.timer = 0;
   }
 
+  /** `tiles` changed: they're painted afresh when next seen. */
+  forget(tiles: readonly number[]): void {
+    for (const i of tiles) this.seen[i] = 0;
+  }
+
   /** Has the tile at (x, z) been seen? */
   explored(x: number, z: number): boolean {
     const m = this.map;

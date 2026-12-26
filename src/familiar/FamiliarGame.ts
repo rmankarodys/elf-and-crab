@@ -3,6 +3,7 @@ import { menuIcon } from '../ui/menuIcons';
 import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
 import { DragonVisual } from '../game/dragonVisual';
+import { Ahead } from '../world/ahead';
 import { Dungeon } from '../world/dungeon';
 import { ROOMS } from '../world/rooms';
 import { generateLevel, mapTint } from '../world/levelgen';
@@ -566,13 +567,36 @@ export class FamiliarGame {
     }
   }
 
+  /** The next level, built while the party rests in the outpost. */
+  private ahead: Ahead | null = null;
+  private gateSeen = false;
+
+  /** The outpost beyond the gate: opened, reached, and meanwhile the next level made ready. */
+  private syncOutpost(s: Snapshot, dt: number): void {
+    const o = this.dungeon.level.outpost;
+    if (!o || s.lvl !== this.dungeon.level.seed) return;
+    if (this.dungeon.exitTarget === 1 && !this.gateSeen) {
+      this.gateSeen = true;
+      this.minimap.forget(o.floor);
+    }
+    if (s.op && !this.dungeon.inOutpost) this.dungeon.enterOutpost();
+    if (s.nx && !this.ahead && ROOMS[s.nx[0]]) this.ahead = new Ahead(ROOMS[s.nx[0]], generateLevel(ROOMS[s.nx[0]], s.nx[1]), 1024);
+    this.ahead?.step(dt, this.dungeon, this.renderer, this.scene, this.camera);
+  }
+
   /** Builds the hero's current level from its seed (the same generator gives the same level). */
   private loadRoom(index: number, seed: number, practice: boolean): void {
     const room = ROOMS[index];
     if (!room) return;
     this.dungeon.dispose(this.scene);
-    const level = generateLevel(practice ? { ...room, layout: 'practice' } : room, seed);
-    this.dungeon = new Dungeon(this.scene, room, level, 1024);
+    const level = this.ahead?.level.seed === seed && !practice ? this.ahead.level : generateLevel(practice ? { ...room, layout: 'practice' } : room, seed);
+    if (this.ahead?.level.seed === seed && !practice) this.dungeon = this.ahead.take(this.scene);
+    else {
+      this.ahead?.drop(this.scene);
+      this.dungeon = new Dungeon(this.scene, room, level, 1024);
+    }
+    this.ahead = null;
+    this.gateSeen = false;
     // The level's quests.
     if (this.fox) {
       this.scene.remove(this.fox.kit.group);
@@ -814,7 +838,8 @@ export class FamiliarGame {
     this.pickups.sync(s.pickups, dt, this.time);
     this.pools.sync(s.zones, dt, this.time);
     this.telegraph.sync(s.tels ?? [], this.time);
-    this.dungeon.setExitOpen(beaten || s.phase === 'transition');
+    this.dungeon.setExitOpen((beaten && !s.seal && !s.rid) || s.phase === 'transition' || !!s.op);
+    this.syncOutpost(s, dt);
   }
 
   /** Our creature, its glow ring, the reach of its area spell, and (wolf) where a pounce would land. */

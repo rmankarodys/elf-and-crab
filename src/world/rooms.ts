@@ -1,4 +1,5 @@
 import type { LevelTheme } from './levelgen';
+import { OUTPOST_NAMES } from './outposts';
 import type { Ground } from './surface';
 
 /** The levels of the dungeon run, as data: each is generated afresh every run from its theme (levelgen.ts). */
@@ -66,6 +67,7 @@ export const ROOMS: RoomDef[] = [
     boss: 'bear',
     escort: { beetle: 3 },
     foes: 140,
+    outpost: 'hunters',
   },
   {
     name: 'The Crystal Cave',
@@ -232,8 +234,11 @@ export const ROOMS: RoomDef[] = [
 export type RunPhase = 'ready' | 'fight' | 'cleared' | 'shop' | 'transition';
 
 /** Top-of-screen label for where the run is. `foes`: monsters still alive in the level. */
-export function runLabel(room: number, foes: number, phase: RunPhase, bossName: string | null): string {
+export function runLabel(room: number, foes: number, phase: RunPhase, bossName: string | null, outpost = false): string {
   const name = ROOMS[room]?.name ?? '';
+  const camp = ROOMS[room]?.outpost;
+  if (camp && outpost && phase === 'cleared') return `🏕️ ${OUTPOST_NAMES[camp]} · rest and trade, then take the road north ↑`;
+  if (camp && phase === 'cleared') return `${name} cleared — the gate north is open ↑`;
   if (phase === 'cleared') return ROOMS[room]?.hasExit ? `${name} cleared — the exit door is open ↑` : '👑 The Ash King is slain! Gather the spoils, then step through the golden gate';
   if (phase === 'transition') return 'Onward…';
   if (phase === 'shop') return '🛒 The merchant’s tent';

@@ -1,0 +1,96 @@
+import { FLOOR, TILE, WALL, WalkMap } from '../game/walkmap';
+import { mulberry32 } from '../util/rng';
+import type { Level } from './levelgen';
+
+/**
+ * The safe places on the road between two levels. An outpost lies in the same map as the level before
+ * it, beyond its exit gate: the party walks through without stopping. Its ground is solid until the
+ * gate opens (nothing spawns, wanders or drops there), and once the party is in, the level behind is.
+ */
+export type OutpostKind = 'hunters';
+
+export const OUTPOST_NAMES: Record<OutpostKind, string> = { hunters: 'The Hunters’ Camp' };
+
+interface Spot {
+  x: number;
+  z: number;
+}
+
+export interface Outpost {
+  kind: OutpostKind;
+  /** The middle of its square, where the fire burns, and how far out it reaches (m). */
+  x: number;
+  z: number;
+  r: number;
+  /** The way on: the middle of its threshold, to the north. */
+  gate: Spot;
+  merchant: Spot;
+  shrine: Spot;
+  /** The tiles of its floor (indices in the map), and those of the way in, which shuts behind the party. */
+  floor: number[];
+  passage: number[];
+}
+
+const RADIUS = 27;
+/** Rows of tiles added north of the level to hold it. */
+const ROWS = 42;
+/** How close to the fire it heals, and how much of your health a second. */
+export const FIRE_REACH = 8;
+export const FIRE_HEAL = 0.2;
+
+/** Lays `kind` out north of `level`'s exit gate. */
+export function withOutpost(level: Level, kind: OutpostKind): Level {
+  const { exit, map: old } = level;
+  if (!exit) return level;
+  const rng = mulberry32(level.seed ^ 0x0077);
+  const map = new WalkMap(old.cols, old.rows + ROWS, old.originX, old.originZ - ROWS * TILE, new Uint8Array(old.cols * (old.rows + ROWS)));
+  map.tiles.set(old.tiles, ROWS * old.cols);
+  const c0 = map.col(exit.x);
+  // (The fire stands where four tiles meet, in line with both gates.)
+  const x = exit.x;
+  const z = old.originZ - 4 - RADIUS;
+  const [a, b] = [rng() * 6.3, rng() * 6.3];
+  const floor = new Set<number>();
+  const add = (c: number, r: number, to: Set<number>) => {
+    if (c > 0 && r > 0 && c < map.cols - 1 && !map.isFloor(c, r)) to.add(r * map.cols + c);
+  };
+  for (let r = 0; r < map.rows; r++)
+    for (let c = 0; c < map.cols; c++) {
+      const p = map.centre(c, r);
+      const t = Math.atan2(p.z - z, p.x - x);
+      if (Math.hypot(p.x - x, p.z - z) < RADIUS * (1 + 0.035 * Math.sin(3 * t + a) + 0.025 * Math.sin(7 * t + b))) add(c, r, floor);
+    }
+  // The way in, from the gate to the camp's edge.
+  const passage = new Set<number>();
+  const inner = map.row(z + RADIUS * 0.9);
+  for (let r = inner; r < map.row(exit.z + 0.1); r++) for (let c = c0 - 1; c <= c0 + 1; c++) if (!floor.has(r * map.cols + c)) add(c, r, passage);
+  // The way on.
+  const gateRow = map.row(z - RADIUS - 5);
+  for (let r = gateRow; r < map.row(z); r++) for (let c = c0 - 1; c <= c0 + 1; c++) add(c, r, floor);
+  const outpost: Outpost = {
+    kind, x, z, r: RADIUS,
+    gate: { x, z: map.originZ + gateRow * TILE },
+    merchant: { x: x - 13, z: z - 4 },
+    shrine: { x: x + 13, z: z - 4 },
+    floor: [...floor, ...passage],
+    passage: [...passage],
+  };
+  // The road: in at one gate, round the fire, out at the other, with paths to the stalls. Trodden bare in the square.
+  const line = (p: Spot, q: Spot) => {
+    const n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 1.5);
+    return Array.from({ length: n + 1 }, (_, i) => ({ x: p.x + ((q.x - p.x) * i) / n + Math.sin(i * 0.5 + a) * 0.25, z: p.z + ((q.z - p.z) * i) / n }));
+  };
+  const ring = (r: number) => Array.from({ length: Math.ceil(r * 4.5) }, (_, i) => ({ x: x + Math.sin((i / Math.ceil(r * 4.5)) * Math.PI * 2) * r, z: z + Math.cos((i / Math.ceil(r * 4.5)) * Math.PI * 2) * r }));
+  const roads = [
+    line({ x, z: exit.z + 4 }, { x, z: z + 7 }), line({ x, z: z - 7 }, { x, z: outpost.gate.z }),
+    ...[1.6, 3.4, 5.2, 7].map(ring),
+    line({ x: x - 7, z: z - 1 }, { x: x - 13, z: z }), line({ x: x + 7, z: z - 1 }, { x: x + 13, z: z }),
+    line({ x: x - 6, z: z + 4 }, { x: x - 12.5, z: z + 8 }), line({ x: x + 6, z: z + 4 }, { x: x + 12.5, z: z + 8 }),
+  ];
+  return { ...level, map, outpost, ...(level.trails ? { trails: [...level.trails, ...roads] } : {}) };
+}
+
+/** Makes `tiles` of the map floor, or solid again. */
+export function setFloor(map: WalkMap, tiles: readonly number[], open: boolean): void {
+  for (const i of tiles) map.tiles[i] = open ? FLOOR : WALL;
+}

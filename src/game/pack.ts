@@ -348,6 +348,12 @@ export class Pack {
     });
   }
 
+  /** Everyone back at the hero's heels at once (a gate has shut between them). */
+  regroup(hero: Point): void {
+    this.wolves.forEach((w, i) => w.place(hero.x + HEEL[i].x, hero.z + HEEL[i].z));
+    this.bear?.place(hero.x + HEEL[0].x, hero.z + HEEL[0].z);
+  }
+
   /** Who `s` goes for instead of the hero: the bear when it's near, else a wolf that has just bitten it. */
   lure(s: Prey, clear: (a: Point, b: Point) => boolean): Animal | null {
     if (s.bossName) return null;

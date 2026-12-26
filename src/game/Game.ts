@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { Dungeon } from '../world/dungeon';
 import { generateLevel, mapTint, type Level } from '../world/levelgen';
 import { TRADE_REACH, tentSpot } from '../world/merchant';
+import { Ahead } from '../world/ahead';
+import { FIRE_HEAL, FIRE_REACH, OUTPOST_NAMES } from '../world/outposts';
 import { PRAY_REACH } from '../world/shrine';
 import { ROOMS, runLabel, type RunPhase } from '../world/rooms';
 import { TelegraphRings } from './telegraph';
@@ -153,6 +155,11 @@ export class Game {
   private doorSwitched = false;
   /** A click / tap / key since the room card came up. */
   private cardSkip = false;
+  /** Walking straight on from an outpost: a moment's dark, no intro card. */
+  private onward = false;
+  /** The next level, built while the party rests in the outpost. */
+  private ahead: Ahead | null = null;
+  private warmed = false;
   private playTime = 0;
   private readonly player: Player;
   private readonly elf: Elf;
@@ -651,12 +658,26 @@ export class Game {
     this.doorT = DOOR_FADE;
     this.doorSwitched = true;
     this.cardSkip = false;
+    this.onward = false;
     this.hud.fade.set(true, room);
+    if (import.meta.env.DEV && new URLSearchParams(location.search).has('camp')) this.skipToGate();
     this.invulnerable = 0;
     this.playTime = 0;
     this.dungeon.setExitOpen(false);
     this.hud.setHealth(this.health);
     this.hud.setScore(this.score);
+  }
+
+  /** For trying things out (development only): /?camp starts at the open gate, its guardian beaten. */
+  private skipToGate(): void {
+    const e = this.level.exit;
+    if (!e) return;
+    this.enemies.clear();
+    this.player.spawn(e.x, e.z + 9, 0);
+    this.pack.arrive(this.player.position);
+    this.doorT = DOOR_TOTAL;
+    this.wave = 1;
+    this.health = 40;
   }
 
   /** A new level `index` with a fresh seed (the practice room: one plain hall). */
@@ -670,8 +691,15 @@ export class Game {
     this.dungeon.dispose(this.scene);
     this.endSkillEffects();
     this.room = index;
-    this.level = this.makeLevel(index);
-    this.dungeon = new Dungeon(this.scene, ROOMS[index], this.level, this.shadowSize);
+    if (this.ahead && index === this.aheadRoom) {
+      this.level = this.ahead.level;
+      this.dungeon = this.ahead.take(this.scene);
+    } else {
+      this.ahead?.drop(this.scene);
+      this.level = this.makeLevel(index);
+      this.dungeon = new Dungeon(this.scene, ROOMS[index], this.level, this.shadowSize);
+    }
+    this.ahead = null;
     this.arena.wallHeight = this.dungeon.cameraWall;
     this.arena.obstacles = this.dungeon.obstacles;
     this.enemies.clear();
@@ -687,8 +715,55 @@ export class Game {
     this.enemies.alarmRadius = ROOMS[index].alarm ?? 0;
     this.enemies.alarms = 0;
     this.minimap?.setLevel(this.level.map, mapTint(this.level));
+    this.warmed = false;
     this.setupQuests();
     this.nextLevelStats();
+  }
+
+  private aheadRoom = -1;
+
+  /** Through the gate and into the outpost: it shuts, whatever hunted the party stays outside, and the next level is made ready. */
+  private reachOutpost(): void {
+    const o = this.level.outpost!;
+    this.dungeon.enterOutpost();
+    this.enemies.clear();
+    this.globs.clear();
+    this.telegraph.sync([], 0);
+    this.zones = [];
+    this.levelHighlights();
+    // Nobody is left on the wrong side.
+    const p = this.player.position;
+    const lost = (at: { x: number; z: number }) => Math.hypot(at.x - o.x, at.z - o.z) > o.r;
+    if (this.companion.kind && this.companion.present && lost(this.companion.position)) this.companion.appear(this.companion.kind, p.x + 1.6, p.z + 1.4);
+    if (this.pack.standing.some((w) => lost(w))) this.pack.regroup(p);
+    this.hud.setProgress(reachRoom(this.room + 1));
+    this.aheadRoom = this.room + 1;
+    this.ahead = new Ahead(ROOMS[this.aheadRoom], this.makeLevel(this.aheadRoom), this.shadowSize);
+    this.banner(`🏕️ ${OUTPOST_NAMES[o.kind]}`);
+    this.hud.toast('You’re safe here. Rest by the fire, trade, choose your spells', 0xffd9a0);
+    this.sfx.door();
+  }
+
+  /** In the outpost: the fire heals whoever stands by it, and the next level is built meanwhile. */
+  private updateOutpost(dt: number): void {
+    const o = this.level.outpost;
+    const p = this.player.position;
+    if (!o) return;
+    if (!this.dungeon.inOutpost) {
+      if (this.phase === 'cleared' && this.dungeon.reachedOutpost(p.x, p.z)) this.reachOutpost();
+      return;
+    }
+    if (!this.headless) this.ahead?.step(dt, this.dungeon, this.renderer, this.scene, this.camera);
+    if (Math.hypot(p.x - o.x, p.z - o.z) > FIRE_REACH) return;
+    if (!this.warmed) {
+      this.warmed = true;
+      if (this.health < this.maxHealth) {
+        this.hud.toast('🔥 The fire warms you', 0xffb060);
+        this.effects.ring(p.x, p.z, HEAL_GREEN, 2.5);
+        this.sfx.calm();
+      }
+    }
+    if (this.health < this.maxHealth) this.heal(this.maxHealth * FIRE_HEAL * dt);
   }
 
   // ── Team play: the familiar's meter, ultimates, combos, pings, highlights (teamplay.ts) ───────
@@ -1356,6 +1431,7 @@ export class Game {
     this.updateQuests(dt);
     // Nothing stirs before the hero starts, or while walking between levels.
     const still = !this.practice && (this.phase === 'ready' || this.phase === 'transition' || this.phase === 'shop');
+    this.updateOutpost(dt);
     this.enemies.lure = this.pack.wolves.length || this.pack.bear || this.turrets.all.length || this.companion.able ? (s) => this.lured(s) : null;
     const { spits, strikes } = still ? { spits: [], strikes: [] } : this.enemies.update(dt, this.player.position, this.dungeon.obstacles);
     for (const spit of spits) {
@@ -2045,7 +2121,9 @@ export class Game {
       rw: 0,
       lvl: this.level.seed,
       phase: this.phase,
-      card: this.phase === 'transition' && this.doorSwitched ? this.room : -1,
+      card: this.phase === 'transition' && this.doorSwitched && !this.onward ? this.room : -1,
+      ...(this.dungeon.inOutpost ? { op: 1 as const } : {}),
+      ...(this.ahead ? { nx: [this.aheadRoom, this.ahead.level.seed] as [number, number] } : {}),
       ...(this.riddle
         ? { rid: { ...riddleWire(this.riddle), n: this.sealSolved, t: SEAL_RIDDLES, m: this.sealMisses } }
         : this.knight?.riddle
@@ -2099,7 +2177,7 @@ export class Game {
   private updateMinimap(dt: number): void {
     const p = this.player.position;
     const c = this.companion;
-    const e = this.level.exit ?? (this.phase === 'cleared' ? this.dungeon.way : null);
+    const e = this.level.exit || this.phase === 'cleared' ? this.dungeon.way : null;
     const bossHall = this.level.halls.find((h) => h.kind === 'boss');
     this.minimap.update(dt, {
       hero: { x: p.x, z: p.z, facing: this.player.motion.facing },
@@ -3598,6 +3676,14 @@ export class Game {
   /** The guardian is down: the merchant pitches his tent near the way out. */
   private callMerchant(): void {
     const e = this.level.exit;
+    const o = this.level.outpost;
+    if (o) {
+      // He's in the outpost already, and so is the statue.
+      this.dungeon.pitchTent(o.merchant.x, o.merchant.z);
+      this.dungeon.raiseShrine(o.shrine.x, o.shrine.z);
+      this.tradeReady = false;
+      return;
+    }
     const at = e && ROOMS[this.room + 1] ? tentSpot(this.level.map, e, this.dungeon.obstacles) : null;
     if (!at) return;
     this.dungeon.pitchTent(at.x, at.z);
@@ -4744,7 +4830,8 @@ export class Game {
     this.dungeon.setExitOpen(true);
     this.dungeon.beaconToExit();
     this.banner('The way is open!');
-    this.hud.toast('↑ The exit door is open, north of the guardian’s hall', 0xffe0a0);
+    if (this.level.outpost) this.minimap.forget(this.level.outpost.floor);
+    this.hud.toast(this.level.outpost ? '↑ The gate is open: there’s a camp up the road' : '↑ The exit door is open, north of the guardian’s hall', 0xffe0a0);
     this.sfx.door();
     this.events.push({ e: 'door' });
   }
@@ -4805,7 +4892,7 @@ export class Game {
 
   /** The level: hunt down its guardian; then the exit opens (or, in the lair, you win). */
   private updateWaves(dt: number): void {
-    this.hud.setWave(this.sealPending ? '🔮 The exit door is sealed — your familiar must go to it' : this.riddle && !this.practice ? `🔮 Rune seal — your familiar is solving it (${this.sealSolved}/${SEAL_RIDDLES})` : runLabel(this.room, this.enemies.remaining, this.phase, this.enemies.boss?.bossName ?? null));
+    this.hud.setWave(this.sealPending ? '🔮 The exit door is sealed — your familiar must go to it' : this.riddle && !this.practice ? `🔮 Rune seal — your familiar is solving it (${this.sealSolved}/${SEAL_RIDDLES})` : runLabel(this.room, this.enemies.remaining, this.phase, this.enemies.boss?.bossName ?? null, this.dungeon.inOutpost));
     this.hud.setStartPrompt(this.phase === 'ready');
     if (this.phase === 'ready') {
       return; // nothing stirs until the hero starts
@@ -4891,6 +4978,7 @@ export class Game {
   /** The elf stepped through the open north door: fade out, build the next room, fade in. */
   private enterDoor(): void {
     this.phase = 'transition';
+    this.onward = this.dungeon.inOutpost;
     this.doorT = 0;
     this.doorSwitched = false;
     this.cardSkip = false;
@@ -4917,14 +5005,15 @@ export class Game {
       this.turrets.clear();
       this.famGrudges.clear();
       if (this.companion.kind) this.companion.reset(e.x + 2.5, e.z + 0.5);
-      this.heal(this.maxHealth); // a fresh start in every level
+      if (!this.onward) this.heal(this.maxHealth); // a fresh start in every level (an outpost has its fire)
       this.nextPickup = 8;
       this.cardSkip = false;
-      this.hud.fade.set(true, this.room);
+      if (!this.onward) this.hud.fade.set(true, this.room);
     }
-    if (this.doorT >= DOOR_TOTAL || (this.cardSkip && this.doorT >= CARD_SKIP_AFTER)) {
+    if (this.doorT >= (this.onward ? DOOR_FADE + 0.1 : DOOR_TOTAL) || (this.cardSkip && this.doorT >= CARD_SKIP_AFTER)) {
       // A new run waits in the first room until the hero presses Start; later rooms go straight in.
       this.phase = this.wave === 0 ? 'ready' : 'fight';
+      this.onward = false;
       this.hud.fade.set(false);
       this.banner(`Level ${this.room + 1} · ${ROOMS[this.room].name}`);
     }

@@ -202,6 +202,10 @@ export interface Snapshot {
   room: number;
   /** The level's seed: the familiar's tablet generates the same level from it. */
   lvl?: number;
+  /** The party is in the outpost beyond the exit gate. */
+  op?: 1;
+  /** The next level and its seed, to build ahead of time. */
+  nx?: [number, number];
   rw: number;
   phase: RunPhase;
   /** 1 in the practice room (code TEST). */

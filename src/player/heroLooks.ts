@@ -28,12 +28,12 @@ const FUR = 0xb8b1aa;
 const FUR_LIGHT = 0xd9d2c8;
 const FUR_DARK = 0x887e76;
 
-const suffix = (k: number) => (k < 0 ? 'R' : 'L');
+export const suffix = (k: number) => (k < 0 ? 'R' : 'L');
 const flesh: Paint = (_, n) => (n.y < -0.45 ? SKIN_DARK : SKIN);
-const shaded = (light: number, dark: number): Paint => (_, n) => (n.y < -0.3 || n.z < -0.6 ? dark : light);
+export const shaded = (light: number, dark: number): Paint => (_, n) => (n.y < -0.3 || n.z < -0.6 ? dark : light);
 
 /** The skeleton's joints, as a sculpt to hang shapes on. `sx`: how far out the shoulders sit. */
-function rig(sx: number): Sculpt {
+export function rig(sx: number): Sculpt {
   const s = new Sculpt();
   for (const [name, at] of Object.entries({ pelvis: [0, 0.96, 0], spine: [0, 1.1, 0], chest: [0, 1.32, 0], neck: [0, 1.56, 0], head: [0, 1.64, 0], skirtF: [0, 0.98, 0.1], skirtB: [0, 0.98, -0.1], skirtL: [0.18, 0.98, 0], skirtR: [-0.18, 0.98, 0] })) s.bone(name, at as unknown as V);
   s.both((k) => {
@@ -45,13 +45,13 @@ function rig(sx: number): Sculpt {
 }
 
 /** Elbow and wrist at rest. */
-const arm = (sx: number, k: number): [V, V] => [[k * (sx + 0.07), 1.2, -0.03], k < 0 ? [-(sx + 0.05), 0.97, 0.13] : [sx + 0.08, 0.95, 0.05]];
+export const arm = (sx: number, k: number): [V, V] => [[k * (sx + 0.07), 1.2, -0.03], k < 0 ? [-(sx + 0.05), 0.97, 0.13] : [sx + 0.08, 0.95, 0.05]];
 
 /**
  * A panel of cloth or plate: rows from the top down (height, half-width, distance out), curving back
  * at its sides by `curve`; `hem` lengthens each column of the last row. Faces +Z, then turned by `yaw`.
  */
-function sheet(rows: readonly (readonly [y: number, w: number, z: number])[], { curve = 0.04, thick = 0.014, hem = [0, 0, 0, 0, 0], yaw = 0 }: { curve?: number; thick?: number; hem?: readonly number[]; yaw?: number } = {}): T.BufferGeometry {
+export function sheet(rows: readonly (readonly [y: number, w: number, z: number])[], { curve = 0.04, thick = 0.014, hem = [0, 0, 0, 0, 0], yaw = 0 }: { curve?: number; thick?: number; hem?: readonly number[]; yaw?: number } = {}): T.BufferGeometry {
   const cols = hem.length;
   const pos: number[] = [];
   const idx: number[] = [];
@@ -101,7 +101,7 @@ function tuft(long: number, out: number, r: number): T.BufferGeometry {
 }
 
 /** A ring of shaggy tufts hanging round (x, z): `n` of them, from angle `from` over `sweep`. */
-function tufts(s: Sculpt, bone: string, at: V, rx: number, rz: number, n: number, long: number, { r = 0.06, out = 1.25, from = 0, sweep = Math.PI * 2, colors = [FUR, FUR_LIGHT, FUR_DARK] }: { r?: number; out?: number; from?: number; sweep?: number; colors?: readonly number[] } = {}): void {
+export function tufts(s: Sculpt, bone: string, at: V, rx: number, rz: number, n: number, long: number, { r = 0.06, out = 1.25, from = 0, sweep = Math.PI * 2, colors = [FUR, FUR_LIGHT, FUR_DARK] }: { r?: number; out?: number; from?: number; sweep?: number; colors?: readonly number[] } = {}): void {
   for (let i = 0; i < n; i++) {
     const a = from + (i / (sweep > 6 ? n : n - 1)) * sweep;
     const [sx, cz] = [Math.sin(a), Math.cos(a)];
@@ -112,14 +112,14 @@ function tufts(s: Sculpt, bone: string, at: V, rx: number, rz: number, n: number
   }
 }
 
-function hand(s: Sculpt, k: number, at: V, r: number, paint: Paint): void {
+export function hand(s: Sculpt, k: number, at: V, r: number, paint: Paint): void {
   const bone = `wr${suffix(k)}`;
   s.put(bone, ball([at[0], at[1] - 0.01, at[2]], [r * 0.85, r, r], [0.3, 0, 0], 9), paint);
   // Knuckles wrapped round the grip, and the thumb over them.
   for (let i = 0; i < 3; i++) s.put(bone, limb([[at[0] + k * r * 0.55, at[1] + r * (0.55 - i * 0.6), at[2] + r * 0.35, r * 0.3], [at[0] - k * r * 0.35, at[1] + r * (0.5 - i * 0.6), at[2] + r * 0.95, r * 0.28]], { radial: 5, steps: 1 }), paint, { ink: i !== 1 });
 }
 
-function boots(s: Sculpt, { shin, foot, sole = LEATHER_DARK, wide = 0.075 }: { shin: Paint; foot: Paint; sole?: number; wide?: number }): void {
+export function boots(s: Sculpt, { shin, foot, sole = LEATHER_DARK, wide = 0.075 }: { shin: Paint; foot: Paint; sole?: number; wide?: number }): void {
   s.both((k) => {
     const x = k * 0.15;
     s.put(`knee${suffix(k)}`, limb([[k * 0.142, 0.4, 0.015, wide * 1.12], [k * 0.147, 0.25, -0.005, wide * 1.08], [x, 0.09, 0, wide * 0.86]], { radial: 9 }), shin);
@@ -128,21 +128,21 @@ function boots(s: Sculpt, { shin, foot, sole = LEATHER_DARK, wide = 0.075 }: { s
   });
 }
 
-function thighs(s: Sculpt, r: number, paint: Paint): void {
+export function thighs(s: Sculpt, r: number, paint: Paint): void {
   s.both((k) => {
     s.put(`hip${suffix(k)}`, limb([[k * 0.115, 0.93, 0, r], [k * 0.125, 0.75, 0.01, r * 0.98], [k * 0.14, 0.5, 0.03, r * 0.74]], { radial: 9 }), paint);
     s.put(`knee${suffix(k)}`, limb([[k * 0.14, 0.52, 0.03, r * 0.76], [k * 0.145, 0.38, 0.01, r * 0.72]], { radial: 9, steps: 1 }), paint);
   });
 }
 
-function belt(s: Sculpt, y: number, r: number, buckle: number, tall = 0.075): void {
+export function belt(s: Sculpt, y: number, r: number, buckle: number, tall = 0.075): void {
   s.put('pelvis', limb([[0, y - tall / 2, 0, r, r * 0.76], [0, y + tall / 2, 0, r * 0.98, r * 0.74]], { radial: 14, steps: 1, round: 0.1 }), LEATHER);
   const z = r * 0.75 + 0.018;
   s.put('pelvis', block([0, y, z], [tall * 1.5, tall * 1.35, 0.03]), buckle, { flat: true }).put('pelvis', block([0, y, z + 0.012], [tall * 0.9, tall * 0.75, 0.022]), LEATHER_DARK, { ink: false });
 }
 
 /** A strap lying across the chest, corner to corner. */
-function strap(s: Sculpt, a: V, m: V, b: V, wide = 0.036): void {
+export function strap(s: Sculpt, a: V, m: V, b: V, wide = 0.036): void {
   s.put('chest', limb([[...a, wide, 0.014], [...m, wide, 0.014], [...b, wide, 0.014]], { radial: 6, steps: 4, round: 0.3 }), LEATHER_DARK);
 }
 
@@ -290,7 +290,7 @@ function mage(): Sculpt {
 // ── The Barbarian and the Beast Master ──────────────────────────────────────────────────────────
 
 /** Bare, muscled arms with leather bracers. */
-function bareArms(s: Sculpt, sx: number, k: number, r: number, skin: Paint = flesh, bracer = LEATHER, band = LEATHER_DARK): void {
+export function bareArms(s: Sculpt, sx: number, k: number, r: number, skin: Paint = flesh, bracer = LEATHER, band = LEATHER_DARK): void {
   const [L, [e, w]] = [suffix(k), arm(sx, k)];
   s.put(`sh${L}`, limb([[k * (sx - 0.01), 1.48, 0, r * 1.02], [k * (sx + 0.035), 1.37, 0.0, r * 0.98], [e[0], e[1], e[2], r * 0.7]], { radial: 10, steps: 3 }), skin);
   s.put(`sh${L}`, ball([k * (sx + 0.045), 1.345, 0.028], [r * 0.82, r * 1.0, r * 0.86], [0, 0, k * 0.2], 9), skin);
@@ -301,14 +301,14 @@ function bareArms(s: Sculpt, sx: number, k: number, r: number, skin: Paint = fle
   hand(s, k, w, r * 0.62, skin);
 }
 
-function furCuffs(s: Sculpt, y = 0.43): void {
+export function furCuffs(s: Sculpt, y = 0.43): void {
   s.both((k) => {
     s.put(`knee${suffix(k)}`, limb([[k * 0.143, y + 0.015, 0.018, 0.1], [k * 0.145, y - 0.05, 0.01, 0.112]], { radial: 9, steps: 1, round: 0.5 }), FUR);
     tufts(s, `knee${suffix(k)}`, [k * 0.145, y - 0.01, 0.01], 0.092, 0.092, 9, 0.13, { r: 0.045, out: 1.35 });
   });
 }
 
-function strappedBoots(s: Sculpt): void {
+export function strappedBoots(s: Sculpt): void {
   boots(s, { shin: LEATHER, foot: LEATHER, wide: 0.08 });
   s.both((k) => {
     for (const [y, tilt] of [[0.29, 0.25], [0.22, -0.25], [0.15, 0.2]]) s.put(`knee${suffix(k)}`, hoop([k * 0.148, y, 0], 0.084, 0.013, { turn: [0, 0, tilt] }), LEATHER_DARK);
@@ -366,7 +366,7 @@ function barbarian(): Sculpt {
 }
 
 /** A full beard in locks round the jaw, joined to the sideburns, under a thick moustache. */
-function beard(s: Sculpt, [base, light, dark]: readonly [number, number, number], long: number): void {
+export function beard(s: Sculpt, [base, light, dark]: readonly [number, number, number], long: number): void {
   s.put('head', limb([[0, 1.69, 0.028, 0.14, 0.112], [0, 1.655, 0.045, 0.122, 0.106], [0, 1.62, 0.066, 0.074, 0.066]], { radial: 12 }), (q, n) => (n.y > 0.5 ? dark : q.z > 0.1 ? base : dark));
   for (const [x, l, c] of [[-0.118, 0.6, dark], [0.118, 0.6, dark], [-0.038, 1.06, base], [0.038, 1.0, base], [-0.082, 0.86, light], [0.082, 0.86, light]] as const) s.put('head', limb([[x, 1.674, 0.137 - Math.abs(x) * 0.55, 0.04, 0.026], [x * 0.9, 1.674 - long * l * 0.5, 0.155 - Math.abs(x) * 0.5, 0.045, 0.03], [x * 0.55, 1.674 - long * l, 0.15 - Math.abs(x) * 0.4, 0.006]], { radial: 7 }), c);
   s.both((k) => {
@@ -660,7 +660,34 @@ const SHIELDS: Partial<Record<SculptedHero, () => Sculpt>> = { knight: shield, g
 export const SKELETON: Partial<Record<HeroClass, HeroClass>> = { barbarian: 'knight', gnomewarrior: 'knight', gnomemechanic: 'knight' };
 
 /** How big each stands, next to the skeleton as delivered. */
-export const HERO_SCALE: Record<SculptedHero, number> = { knight: 1.06, mage: 1.0, barbarian: 1.1, beastmaster: 1.06, gnomewarrior: 1.08, gnomemechanic: 1.06 };
+export const HERO_SCALE: Record<SculptedHero, number> = { knight: 1.06, mage: 1.0, barbarian: 1.1, beastmaster: 1.053, gnomewarrior: 1.08, gnomemechanic: 1.06 };
+
+/**
+ * Elves stand 10% taller than humans (measured to the crown) and are 5% slimmer. The height is in their legs, body and
+ * arms: head and hands keep their size, so nothing about them looks stretched, and they have more than 10% to make up.
+ */
+export const ELF_BUILD = { slim: 0.95, tall: 1.12 };
+const JOINT = /^(pelvis|spine|chest|neck|head|cape|skirt[FBLR]|(sh|el|wr|hip|knee|ankle)[LR])$/;
+const KEEPS_SIZE = /^(head|wr[LR])$/;
+
+/** Gives a human-sized model an elf's build: joints further apart, and what hangs on them longer and narrower. */
+export function elfin(model: T.Object3D): void {
+  const { slim, tall } = ELF_BUILD;
+  const joints: T.Object3D[] = [];
+  model.traverse((o) => {
+    if (JOINT.test(o.name)) joints.push(o);
+  });
+  const build = new T.Vector3(slim, tall, slim);
+  for (const j of joints) {
+    j.position.multiply(build);
+    if (KEEPS_SIZE.test(j.name)) continue;
+    for (const part of j.children) {
+      if (JOINT.test(part.name)) continue;
+      part.position.multiply(build);
+      part.scale.multiply(build);
+    }
+  }
+}
 
 /** Which way the shield faces on a lowered arm (its yaw). */
 export const SHIELD_YAW = 0.75;

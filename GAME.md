@@ -1,0 +1,320 @@
+# Elf & Crab: the game and its mechanics
+
+**Play it:** https://elf-and-crab.onrender.com
+
+This file describes how the game plays. [README.md](README.md) covers the same ground in more technical depth, with how it's built.
+
+- [What it is](#what-it-is)
+- [A run, start to finish](#a-run-start-to-finish)
+- [Controls](#controls)
+- [Heroes](#heroes)
+- [Fighting](#fighting)
+- [Levels and skills](#levels-and-skills)
+- [Magic](#magic)
+- [Gear, gold and potions](#gear-gold-and-potions)
+- [The familiar](#the-familiar)
+- [The seven levels](#the-seven-levels)
+- [The Hunters' Camp](#the-hunters-camp)
+- [Quests](#quests)
+- [Difficulty and progress](#difficulty-and-progress)
+
+## What it is
+
+A third-person fantasy action game that runs in the browser. A hero fights through seven levels, from a forest to a
+dragon's lair. Play alone, or together with a child:
+
+- **The hero** plays on a computer, or a phone or tablet: fighting, skills, magic and gear.
+- **The familiar** plays on a tablet: a small magical animal that stuns, heals and shields. It has simple controls, made for ages 4 to 7.
+
+Every level is generated afresh each run, so no two runs have the same map.
+
+## A run, start to finish
+
+1. Pick a hero and type your name.
+2. You arrive in the south of a level. **Packs** of monsters sleep around it and wake when you come into view.
+3. Kills give **experience** and drop **gold**, and sometimes gear, potions or spells.
+4. The level's **guardian**, a boss, waits in the far north. You can leave other packs behind.
+5. When the guardian falls, the **merchant** and the **god of magic** appear and the way on opens. With a familiar along,
+   runes seal the exit first: the familiar breaks the seal by solving 3 riddles.
+6. Walk on to the next level. After the last guardian, the Ash King, step through the golden gate to win.
+
+If the hero's health runs out, the run is over. Hero level, skills, spells and gear start fresh each run.
+
+## Controls
+
+| Key | What it does |
+| --- | --- |
+| W A S D | Move |
+| Mouse | Look and aim (the wheel zooms) |
+| Left click | Attack (hold it down) |
+| 1–4 | Skills (Space is always the first one) |
+| Z X C V B N | Type a spell's letters |
+| Right click or left Shift | Cast the typed spell |
+| Q / E | Drink a health / mana potion |
+| F | Talk, trade, open |
+| I / T / R | Bag / skills / spells |
+| Shift + 1–4 | Raise that skill after a level-up |
+| M | Big map |
+| U | Sound off |
+| Esc | Pause |
+
+On touch screens, the left thumb moves, the right thumb looks around, and buttons do the rest.
+
+## Heroes
+
+| Hero | Race | Health | Armour | Best weapon | Style |
+| --- | --- | --- | --- | --- | --- |
+| 🏹 Elf Archer | Elf | 100 | – | Bow | Quick, deadly from afar |
+| 🛡️ Knight | Human | 150 | 25% | One-handed | The toughest; stuns and blocks |
+| 🔮 Mage | Human | 85 | – | Staff | Fragile; lives by spells, double mana refill |
+| 🪓 Barbarian | Human | 125 | 10% | Two-handed | Leaps in; heals when close to death |
+| 🐺 Beast Master | Elf | 105 | 5% | Two-handed | Wolves and a bear fight along |
+| ⛰️ Gnome Warrior | Gnome | 140 | 20% | Two-handed | Gets tougher with every hit taken |
+| 🔧 Gnome Mechanic | Gnome | 110 | 5% | One-handed | Builds turrets and a walking robot |
+
+**Races:** humans have 1 extra stamina, elves dodge 1 hit in 10, gnomes find 15% more gold.
+
+## Fighting
+
+**Four things to watch:**
+
+| | |
+| --- | --- |
+| **Health** | Comes back slowly (6 a second) after 4 seconds out of a fight |
+| **Stamina** | Pays for skills: 4 charges (5 for humans), one back every 4 seconds |
+| **Mana** | Pays for spells: 100 points, 1 back a second (2 for the Mage) |
+| **Experience** | Fills towards the next level |
+
+**The weapon in hand decides how you attack.** Any hero can use any weapon, but does 15% more damage with its best type.
+
+| Weapon | Attack | Damage | Every |
+| --- | --- | --- | --- |
+| 🗡️ One-handed | Quick cut at everyone in front, 3 m | 18 | 0.45 s |
+| 🪓 Two-handed | Heavy, wider swing, 3.4 m | 26 | 0.62 s |
+| 🏹 Bow | Arrows | 10 | 0.36 s |
+| 🔮 Staff | Magic bolts that fly through foes | 12 | 0.42 s |
+| ✊ None | Punches, 2.2 m | 6 | 0.45 s |
+
+Skills and most attack spells do a share of a normal hit (150%, 200% and so on), so they grow with your weapon.
+
+**Resistance:** each kind of monster shrugs off part of one or two types of damage, 80% at most. Fire elementals barely feel
+fire; ghosts take half from weapons. A 🛡 beside a damage number means much of it was resisted.
+
+**Bosses** warn before many of their big attacks with a ring on the ground. At half health they roar and enter a second,
+faster phase with new moves.
+
+## Levels and skills
+
+The hero and the familiar share one level, **1 to 12**. Each level gives a **skill point**, the first included.
+
+- You start with no skills: the first point picks one.
+- Most skills have 4 levels. The same skill can't be raised twice in a row while another can take the point.
+- The **ultimate** (in bold below) opens at level 8.
+- The merchant takes all points back for gold (40 × your level), to spend again.
+
+Numbers below run from skill level 1 to 4. "Passive" skills always work and cost nothing.
+
+**🏹 Elf Archer**
+
+| Skill | Stamina | Cooldown | What it does |
+| --- | --- | --- | --- |
+| Dash | 1 | 5 / 4 / 3 / 2 s | Roll 4 m (5.5 m from level 2); nothing hits you on the way |
+| Double Shot | 1 | 10 / 9 / 8 / 7 s | The next 3 shots loose 2 arrows, 3 from level 3 |
+| Headshot | passive | | 3 / 6 / 9 / 13% chance an arrow kills outright; bosses take double damage |
+| **Bågskytt** | 3 | 30 s | Five arrows in a blink, with double the headshot chance |
+
+**🛡️ Knight**
+
+| Skill | Stamina | Cooldown | What it does |
+| --- | --- | --- | --- |
+| Sword Sweep | 2 | 10 / 9 / 8 / 7 s | 150 / 175 / 200 / 225% to everyone in a half circle, a full circle at level 4 |
+| Shield Bash | 1 | 8 / 7 / 6 / 5 s | Stuns one foe for 1 / 1.5 / 2 / 2.5 s |
+| Shield Block | passive | | 30 / 40 / 50 / 65% chance to stop a hit from the front |
+| **Shield Charge** | 3 | 35 s | Carries foes 10 m along: 200%, a 2 s stun, then you hit 30% harder for 6 s |
+
+**🔮 Mage** (only two skills, as spells are its main thing; its ultimate has 4 levels instead)
+
+| Skill | Stamina | Cooldown | What it does |
+| --- | --- | --- | --- |
+| Blink | 1 | 8 / 7 / 6 / 5 s | Vanish and appear 5 / 6 / 7 / 8 m further on |
+| Spell in Reserve | 1 | 12 / 10 / 8 / 6 s | Pay for a spell now, cast it later; up to 30% cheaper, and two spells at level 4 |
+| **Mana Blast** | 3 | 35 s | All your mana at once: 1 / 1.5 / 2 / 2.5 damage a point to everyone near; nothing resists it |
+
+**🪓 Barbarian**
+
+| Skill | Stamina | Cooldown | What it does |
+| --- | --- | --- | --- |
+| Leaping Chop | 1 | 9 / 8 / 7 / 6 s | Leap 5 m (7 m from level 3) for 150 / 175 / 200 / 225% around the landing |
+| Battle Roar | 2 | 14 / 13 / 12 / 10 s | Scares off everyone within 4 / 5 / 6 / 7 m; bosses hit 30% weaker |
+| Wild Blood | passive | | Heals up to 1 / 2 / 3 / 5% a second, more the lower your health |
+| **Rampage** | 3 | 40 s | 8 s of free leaps; every kill readies the next |
+
+**🐺 Beast Master**
+
+| Skill | Stamina | Cooldown | What it does |
+| --- | --- | --- | --- |
+| Summon Bear | 2 | 40 / 36 / 32 / 28 s | A bear with 150 / 200 / 250 / 300 health fights for 20 s and draws monsters to it |
+| Wild Roar | 1 | 20 / 18 / 16 / 14 s | Your animals attack 20 / 30 / 40 / 50% faster for 6 s and heal by the same share |
+| Wolf Pack | passive | | 1 / 2 / 3 / 4 wolves with 40 / 50 / 60 / 70 health; a fallen one is back after 15 s |
+| **Werebear** | 3 | 45 s | 12 s as a bear: 200% claws, 40% less damage taken, no spells |
+
+**⛰️ Gnome Warrior** (two skills, and an ultimate with 4 levels)
+
+| Skill | Stamina | Cooldown | What it does |
+| --- | --- | --- | --- |
+| Ground Slam | 2 | 10 / 9 / 8 / 7 s | A crack runs 6 / 7 / 8 / 10 m ahead: 125 / 150 / 175 / 200%, and trips everyone on it |
+| Thick Armour | passive | | Each hit taken cuts the next by 4 / 5 / 6 / 7%, up to 5 times over |
+| **Mountain King** | 3 | 45 s | A giant for 10 s: 150 / 175 / 200 / 225% swings, 30% less damage taken |
+
+**🔧 Gnome Mechanic**
+
+| Skill | Stamina | Cooldown | What it does |
+| --- | --- | --- | --- |
+| Turret | 2 | 14 / 12 / 10 / 8 s | A gun that shoots by itself for 20 s; two at once at level 4 |
+| Steam Blast | 1 | 9 / 8 / 7 / 6 s | 100 / 125 / 150 / 175% ahead, throws foes back and burns them |
+| Spare Parts | passive | | 20 / 25 / 30 / 40% of kills drop scrap: 1 stamina back, and it mends machines |
+| **Steam Robot** | 3 | 45 s | 12 s in a robot with its own 250 health and 200% punches, no spells |
+
+## Magic
+
+**Casting:** type the spell's letters, then right click or press left Shift. You can cast while moving. Letters that make no
+spell fizzle.
+
+| Letter | School |
+| --- | --- |
+| Z | 🔥 Fire |
+| X | 💧 Water |
+| C | 🌪️ Air |
+| V | ⛰️ Earth |
+| B | ⚡ Lightning |
+| N | ☀️ Light |
+
+**Learning:** spells come from **scrolls** (one spell) and **books** (pick one of three). The more letters a spell has, the rarer it is.
+Every hero can learn every spell, but raises only its own schools above level 1, up to level 5. The god of magic also
+raises spells and offers two new ones, for gold.
+
+| Hero | Schools it can raise | Spells active at once |
+| --- | --- | --- |
+| Mage | Fire, water, air, lightning, earth | 5 (starts with Fireball) |
+| Beast Master | Earth, water | 3 |
+| Elf Archer | Air, lightning, water | 2 |
+| Knight | Light, earth | 2 |
+| Gnome Warrior | Earth, fire | 2 |
+| Gnome Mechanic | Fire, lightning | 2 |
+| Barbarian | Fire, air, lightning | 1 |
+
+**The spells** (ranges run from spell level 1 to 5)
+
+| Spell | Letters | Mana | What it does |
+| --- | --- | --- | --- |
+| 🔥 Fire Enchant | Z | blocks 10–50% | Hits set foes burning for 1–5 s |
+| ☄️ Fireball | ZZ | 20 | Flies like an arrow: 150–250%, half to foes beside |
+| 🌋 Meteor | ZZZZ | 40 | Aim a circle, then it falls: 200–400% in 3–5 m |
+| ❄️ Ice Enchant | X | blocks 10–50% | Hits slow foes by 10–50% and add ice damage |
+| 🌊 Tidal Wave | XX | 25 | Rolls 10 m ahead: 100–160%, carries foes away; freezes from level 4 |
+| ⛈️ Storm | XXXX | 50–70 | Rages around you for 5 s: 50–90% a second in 9–13 m; freezes from level 4 |
+| 🌬️ Gust | C | 15 | Throws foes 4–8 m back; much more damage if they hit a wall |
+| 💨 Haste | CC | 25 | Run and attack 15–35% faster for 8 s |
+| 🌪️ Sky Drop | CCCC | 50 | Lifts everyone near and slams them down: 180–340% |
+| 🪨 Stone Skin | V | 20 | Soaks up 20–60 damage |
+| 🧱 Rock Wall | VV | 25 | A wall 4–8 m wide hurts foes beside it and stops them and their shots, not yours |
+| 🗿 Petrify | VVVV | 50 | Turns everyone near to stone; your next hit does 200–400% more |
+| ⚡ Electric Enchant | B | blocks 10–50% | Hits leap to 1–3 more foes |
+| 🔋 Overcharge | BB | 25 | For 8 s every hit also calls a bolt: 30–50% of the hit |
+| 🌩️ Thunderbolt | BBBB | 50 | One bolt on the strongest foe in sight: 500–900% |
+| 🔆 Flash | N | 15 | Blinds everyone near for 2–4 s: their attacks miss |
+| 💛 Healing Circle | NN | 30 | Heals 3–7% of your health a second for 8 s while you stand in it |
+| 🕊️ Second Chance | NNNN | 50 | If you'd die within 20 s, you come back with 30–70% health |
+
+- **Enchantments** are switched on or off. While on, each blocks part of your mana. Several can be on together.
+- **Wet:** water spells leave foes wet for 5 s. They take 30% more from lightning and 30% less from fire.
+
+## Gear, gold and potions
+
+Monsters, chests and guardians drop gear in three rarities: **common** (1 bonus), **rare** (2) and **epic** (3). Later levels drop
+stronger gear, and chests far off the path hold more. Guardians always drop a rare or epic piece and a spell book.
+
+- **The hero wears** a weapon, off-hand, helmet, armour, cape, belt, gloves, boots, amulet and two rings.
+- **The familiar wears** a collar and a charm.
+- **Bonuses:** damage, attack speed, critical hits, health, armour, speed, mana, stamina, and the familiar's strength.
+- **The bag** holds 16 things and is shared by both players.
+- **Potions:** health gives back 40, mana 50.
+
+**The merchant** appears after each guardian but the last. He sells four pieces of gear and two potions, buys anything for 30% of its worth, and resets skills.
+
+## The familiar
+
+The second player opens the game on a tablet with a QR code or room code and picks a creature. It bites monsters it
+touches, casts two spells and fetches loot.
+
+| Creature | Spells | Ultimate |
+| --- | --- | --- |
+| 🦀 Crab | Magic Burst (stuns everyone near), Shell Shield (blocks a hit on the hero) | 👑 King Crab: giant slams for 6 s |
+| 🦫 Capybara | Soothing Spring (a healing, slowing pool), Calm Aura (foes stop chasing) | 🌊 Hot Spring Flood: a huge warm pool |
+| 🐺 Wolf | Pounce (leaps through foes), War Howl (foes flee, the hero gets faster) | 🌕 Moon Pack: three spirit wolves |
+| 🐠 Goldfish | Bubble Shield (blocks 2 hits), Water Jet (knocks back and slows) | 🌊 Tidal Wave: a great rolling wave |
+| 🦎 Iguana | Tongue Lash (yanks and stuns a foe), Jade Ward (heals the hero, slows foes) | 🐉 Jade Dragon: roots everyone near, shields the hero |
+
+**Two ways to play:**
+
+| | 🐣 Little (4–5 years) | 🐾 Grown (6–7 years) |
+| --- | --- | --- |
+| Moving | Steer, or let go and it follows the hero | Steer |
+| Spells | Aim themselves | Aimed by where it faces |
+| Growing | By itself | Picks one of two cards each level |
+| Health (a little more or less by creature) | 400 | 250 |
+| Out of health | Dizzy for 4 s, then fine | Knocked out until the hero stands by it for 2 s, or 15 s alone |
+| Riddles | Find the same picture | Counting, what comes next, small sums |
+
+**Playing together:**
+
+- **Power meter:** fills as the familiar helps. When it's full, the ultimate is ready.
+- **Combos:** if the hero hits a foe the familiar has just stunned, slowed or thrown, the hit does 30% more. Five in a row drop gold.
+- **Pings:** the familiar can mark *Look here!*, *Danger!*, *Loot here!* or send hearts.
+- **Rune seals:** the familiar's riddles open the exit and give the hero 20 health.
+
+## The seven levels
+
+| | Level | Monsters | Guardian (health) |
+| --- | --- | --- | --- |
+| 1 | The Woodland: an open forest with a brook, glades and giant trees | Beetles, snakes, wolves, boars, living plants | 🐻 The Crystal Bear (450) |
+| 2 | The Crystal Cave: winding caverns lit by crystals | Spiders, slimes, mushrooms, mold | 🪱 The Giant Cave Worm (420) |
+| 3 | The Crypt: stone halls and chapels | Skeletons, ghosts, zombies, undead knights | 💀 The Necromancer (575) |
+| 4 | The Throne Room: an orc war camp; woken packs raise the alarm | Orc scouts, warriors, archers, shamans, shield guards | 🪓 The Orc Chieftain (745) |
+| 5 | The Flooded Hall: caverns under shallow water | Goblins with machines, water elementals | ⚙️ The Scrap Boss (950) |
+| 6 | The Lava Chamber: halls with pits of lava | Fire and wind elementals, rock golems | 🔥 The Inferno (1380) |
+| 7 | The Ash King's Lair: one vast hall | None: the dragon alone | 🐉 The Ash King (2600) |
+
+Every monster's numbers are in [docs/enemies.csv](docs/enemies.csv).
+
+## The Hunters' Camp
+
+Between the Woodland and the Crystal Cave lies a safe camp, reached on foot without a loading screen. The great fire heals
+whoever stands near it, the merchant and the god of magic wait there, and soldiers guard both gates. A glimpse of the Crystal
+Cave shows through the way out. The gate closes behind you, so there's no going back.
+
+After the later levels, the merchant and the god of magic appear by the exit door, and walking through it heals the hero
+fully.
+
+## Quests
+
+Optional stories inside a level:
+
+- 🦊 **The Lantern Fox** (level 1): lead a lost fox kit home to its den. It hides whenever a monster is awake nearby. Reward:
+  300 experience, a charm that makes the familiar 10% faster, and a shortcut to the guardian.
+- 🔵 **The Knight Who Would Not Rest** (level 3): choose one.
+  - *Free Sir Aldric:* 250 experience, and he fights beside you against the Necromancer.
+  - *Take his sword:* 100 experience and an epic sword, but the Necromancer raises him against you.
+- 🔓 **Cages of the War Camp** (level 4): free three captives before the guards take them away. Reward: 150 experience each
+  (50 if freed after the battle), and the next merchant thanks you, with up to a quarter off.
+
+## Difficulty and progress
+
+| | Monster health | Monster damage | Score |
+| --- | --- | --- | --- |
+| 🌱 Easy | 65% | 55% | × 0.5 |
+| ⚔️ Normal | 100% | 100% | × 1 |
+| 🔥 Hard | 135% | 130% | × 1.5 |
+
+Up to 6 players can have their own profile in one browser. Each remembers its hero, difficulty, best score and the furthest level
+reached, and a new run can start from any level up to that one.

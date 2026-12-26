@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { heroOutline, paintMaterial, toonify } from './toon';
 import { damp } from './gait';
 import { bindBowstring, bowShot, dressArcher, fingertips, makeCloak, stance, stringRest } from './archer';
-import { BOILER_TOP, BUILDS, CLOAKS, HERO_SCALE, SHIELD_RAISED, SHIELD_REST, SHIELD_YAW, STANCES, dressHero } from './heroLooks';
+import { BOILER_TOP, BUILDS, ELF_BUILD, elfin, CLOAKS, HERO_SCALE, SHIELD_RAISED, SHIELD_REST, SHIELD_YAW, STANCES, dressHero } from './heroLooks';
 import type { HeroClass } from '../game/heroes';
 import { buildPortrait, type Mood } from './archerPortrait';
 import type { ElfMotion } from './elf';
@@ -36,6 +36,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const MOVE_OUT = 0.14;
 
 /** A clip for legs this much shorter: the hips ride lower. */
+/** The hips' height in a clip, for legs of another length. */
 function shortLegs(source: THREE.AnimationClip, legs: number): THREE.AnimationClip {
   const clip = source.clone();
   for (const t of clip.tracks) if (t.name === 'pelvis.position') t.values = t.values.map((v) => v * legs);
@@ -105,6 +106,7 @@ export class AnimatedHero {
     this.model = model;
     this.archer = look === 'elf';
     // Stand it HEIGHT tall, feet on the ground.
+    const elven = look === 'elf' || look === 'beastmaster';
     if (look && look !== 'elf') model.scale.multiplyScalar(HERO_SCALE[look]); // (a tall hat shouldn't make for a short mage)
     else {
       const box = new THREE.Box3().setFromObject(model);
@@ -128,6 +130,10 @@ export class AnimatedHero {
       this.face = buildPortrait(model.getObjectByName('head')!);
       clips = clips.map((c) => (c.name === 'Idle' ? stance(c) : c));
     }
+    if (elven) {
+      elfin(model);
+      clips = clips.map((c) => shortLegs(c, ELF_BUILD.tall));
+    }
     model.traverse((o) => {
       if ((o as THREE.Mesh).isMesh && !o.userData.outline) o.castShadow = true;
     });
@@ -147,7 +153,7 @@ export class AnimatedHero {
     // can keep walking while the arms attack.
     for (const clip of clips) this.addClip(clip);
     const hips = model.getObjectByName('pelvis');
-    if (hips) for (const m of MOVES) this.addClip(moveClip(m, hips.position, (look && BUILDS[look]?.legs) ?? 1));
+    if (hips) for (const m of MOVES) this.addClip(moveClip(m, hips.position, elven ? ELF_BUILD.tall : ((look && BUILDS[look]?.legs) ?? 1)));
     this.playLocomotion();
   }
 

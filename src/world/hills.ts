@@ -105,8 +105,7 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
   }
 
   // Level ground where people arrive and leave, round the pools, the chests and the great trees.
-  const level_ = (x: number, z: number, r: number, soft: number) => {
-    const y = heightIn(h, x, z);
+  const level_ = (x: number, z: number, r: number, soft: number, y = heightIn(h, x, z)) => {
     each((px, pz, i) => {
       const d = Math.hypot(px - x, pz - z);
       if (d < r + soft) h.at[i] += (y - h.at[i]) * (1 - THREE.MathUtils.smoothstep(d, r, r + soft));
@@ -149,6 +148,9 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
       h.at[i] *= THREE.MathUtils.smoothstep(near, 2, 8);
     });
   } else for (const s of spots) level_(...s);
+  // (An outpost lies as high as the gate that leads to it.)
+  if (level.outpost && level.exit) level_(level.outpost.x, level.outpost.z, level.outpost.r + 6, 10, heightIn(h, level.exit.x, level.exit.z));
+  if (level.outpost) level_(level.outpost.gate.x, level.outpost.gate.z - 8, 15, 8, heightIn(h, level.outpost.x, level.outpost.z)); // (and what's seen of the next level through its way on)
   for (const p of upright) level_(p.x, p.z, p.r + 1.5, 4);
   ease();
   return h;

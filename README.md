@@ -1,5 +1,7 @@
 # Elf & Crab
 
+How the game plays, with all its mechanics: [GAME.md](GAME.md).
+
 A third-person WebGL dungeon crawler built with [Three.js](https://threejs.org), Vite and TypeScript.
 An elf archer fights through a forest and five dungeon levels of cave dwellers, undead, orcs, goblins and elementals — solo, or with a friend
 playing her crab familiar on a tablet.
@@ -16,7 +18,7 @@ playing her crab familiar on a tablet.
 | Space | Dash (invulnerable while dashing) |
 | Scroll | Zoom |
 | M | The big map: everything explored so far, over the game (touch: tap the small map) |
-| N | Mute |
+| U | Mute |
 | Esc | Pause |
 
 On phones and tablets (touch-first devices) the game shows on-screen controls instead:
@@ -216,6 +218,15 @@ When a guardian falls, a statue of the **god of magic** rises on the other side 
 Walk up and press **F** for the **spell wheel**: click a spell to light it up (make it active) or put it out; any spell
 you know can be raised a level for gold (50 × the new level, a fifth more for each letter after the first); scrolls of two
 new spells show their price on the wheel, and a book lets you pick one of three. **R** shows the same wheel anywhere, to look at.
+
+### Outposts
+
+Beyond the Woodland's exit gate lies the **Hunters' Camp**, a safe place in the same map: no loading screen. The gate shuts
+behind the party (nothing follows, and there's no going back), the great **fire heals** whoever stands by it, soldiers
+guard both ends, a glimpse of the next level shows through the way on, and the
+**merchant** and the **god of magic** wait there. The next level is built meanwhile, so walking into the cave takes a moment.
+(`src/world/outposts.ts`: the ground plan; `huntersCamp.ts`: what stands there; `src/player/folk.ts`: its people;
+`ahead.ts`: the next level made ready. For trying it out in development: `/?camp` starts at the open gate.)
 
 ### Gear, the bag and the merchant
 
@@ -443,8 +454,8 @@ Two roles:
   arrows at the screen edge point to the elf and the boss when they're off screen, and trees and pillars in the way
   fade out, as does the bottom (south) wall — to half see-through — when the creature is near it. Touch anywhere and drag to steer — a virtual joystick appears under
   your finger (drag further to run faster, let go to stop); it bites any enemy it touches. It can fetch loot too — it goes
-  straight to the hero. Familiars
-  can't be hurt: monsters only ever go for the elf.
+  straight to the hero. It has health of its own
+  (see above), though monsters mostly go for the hero.
   Spell buttons have their own cooldowns. The corners button in the top bar puts the browser in **full screen** (tap again
   to leave); it's hidden where the browser can't do it — iPhone Safari, or when opened from the home screen, which is already full screen.
 - **Full screen:** the ⛶ button in the tablet's top bar. On iPad / iPhone (every browser there runs on Safari's
