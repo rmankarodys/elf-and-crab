@@ -13,7 +13,22 @@ export const BEAST_MODELS: Record<BeastKind, { height: number }> = {
   direwolf: { height: 1.8 },
   boar: { height: 1.8 },
   bear: { height: 3.6 },
+  beetlequeen: { height: 2.9 },
 };
+
+let zed: THREE.Texture | null = null;
+function zTexture(): THREE.Texture {
+  if (zed || typeof document === 'undefined') return (zed ??= new THREE.Texture());
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const g = canvas.getContext('2d')!;
+  g.font = '900 58px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#fff';
+  g.fillText('z', 32, 30);
+  return (zed = new THREE.CanvasTexture(canvas));
+}
 
 /** Everything needed to draw a beast at one moment (sim and familiar view alike). */
 export interface BeastPose {
@@ -60,6 +75,8 @@ export class BeastVisual {
   private readonly joint: (name: string) => THREE.Group | undefined;
   private readonly material: THREE.MeshToonMaterial;
   private readonly stars = new THREE.Group();
+  /** Zzz, over one fast asleep. */
+  private zs: THREE.Sprite[] | null = null;
   private readonly kind: BeastKind;
   private readonly size: number;
   private readonly ours: boolean;
@@ -71,7 +88,7 @@ export class BeastVisual {
   private hit = 0;
 
   /** `size` scales it (a fox is a small wolf). Not the group's own scale: hits and deaths animate that. */
-  constructor(kind: BeastKind, coat: Coat = 'wild', size = 1) {
+  constructor(kind: BeastKind, coat: Coat = 'wild', size = kind === 'beetlequeen' ? 2.3 : 1) {
     this.kind = kind;
     this.size = size;
     this.ours = coat === 'pet';
@@ -118,7 +135,7 @@ export class BeastVisual {
     const calm = !stunned && p.calm > 0.5 && p.calm < 1.5 && p.death === 0;
     // Only a beast that hit a wall is dazed; the wolf's "mode 3" is a quick step back.
     const dazed = stunned || (p.mode === 3 && kind !== 'direwolf');
-    if (!stunned) this.phase += dt * (1.5 + p.speed * (kind === 'beetle' ? 3.4 : kind === 'bear' ? 1.5 : 1.9));
+    if (!stunned) this.phase += dt * (1.5 + p.speed * (kind === 'beetle' ? 3.4 : kind === 'beetlequeen' ? 1.3 : kind === 'bear' ? 1.5 : 1.9));
     // Rises with the wind-up, comes down fast.
     const wind = p.mode === 1 ? p.act : 0;
     this.wind = wind > this.wind ? wind : THREE.MathUtils.damp(this.wind, wind, 16, dt);
@@ -143,8 +160,15 @@ export class BeastVisual {
       neck.rotation.set(-w * 0.45 + hit * 0.8, sway * 0.12 * (1 - w), sway * 0.09 * (1 - w) + Math.sin(phase * 1.1) * 0.1 * move);
       head.rotation.set(w * 0.35 - hit * 0.65, sway * 0.16 * (1 - w), 0);
       jaw!.rotation.x = 0.12 + w * 0.45 + hit * 0.75;
+      if (p.calm > 2.5) {
+        // Fast asleep: its head down on its coils, breathing.
+        neck.rotation.set(1.05 + Math.sin(time * 1.3 + this.seed) * 0.03, 0.5, 0);
+        neck.position.y = 0.22;
+        head.rotation.set(-0.55, 0.3, 0);
+        jaw!.rotation.x = 0;
+      } else neck.position.y = 0.32;
       tail!.rotation.y = Math.sin(time * (w > 0.05 ? 26 : 3) + this.seed) * 0.12;
-    } else if (kind === 'beetle') {
+    } else if (kind === 'beetle' || kind === 'beetlequeen') {
       for (const leg of this.legs) {
         // Alternating tripods.
         const a = phase + (leg.i + (leg.side > 0 ? 0 : 1)) * Math.PI;
@@ -152,9 +176,11 @@ export class BeastVisual {
       }
       body.position.y = Math.abs(Math.sin(phase)) * 0.035 * move;
       body.rotation.z += Math.sin(phase) * 0.04 * move;
-      head.rotation.set(Math.sin(time * 1.7 + this.seed) * 0.05 - move * 0.06, Math.sin(time * 0.9 + this.seed) * 0.12 * (1 - move), 0);
+      // (The queen throws her horn up before she strikes.)
+      const toss = kind === 'beetlequeen' ? hit * 0.35 - w * 0.55 : 0;
+      head.rotation.set(Math.sin(time * 1.7 + this.seed) * 0.05 - move * 0.06 + toss, Math.sin(time * 0.9 + this.seed) * 0.12 * (1 - move), 0);
       // The wing cases rattle as it hurries.
-      const open = 0.05 + move * (0.1 + Math.abs(Math.sin(time * 21 + this.seed)) * 0.09);
+      const open = 0.05 + move * (0.1 + Math.abs(Math.sin(time * 21 + this.seed)) * 0.09) + (kind === 'beetlequeen' ? w * 0.5 : 0);
       for (const k of [-1, 1]) this.joint(`wing_${k}`)!.rotation.set(open * 0.5, k * -open, k * open);
     } else {
       const gallop = kind === 'direwolf' ? THREE.MathUtils.smoothstep(p.speed, 4, 7) : p.mode === 2 ? 1 : 0;
@@ -206,8 +232,22 @@ export class BeastVisual {
     }
 
     moodTint(this.material, stunned, calm, this.ours ? 0 : p.flash, null, stone); // (the hero's own animals only flinch: red is for foes)
-    this.stars.visible = (stunned || p.calm > 1.5) && !stone && p.death === 0;
+    this.stars.visible = (stunned || (p.calm > 1.5 && p.calm < 2.5)) && !stone && p.death === 0;
     this.stars.scale.setScalar(p.calm > 1.5 ? 1.7 : 1); // (blind: they swim before its eyes)
     if (this.stars.visible) this.stars.rotation.y = time * 4;
+    if (p.calm > 2.5 && !this.zs) {
+      this.zs = [0, 1, 2].map(() => {
+        const z = new THREE.Sprite(new THREE.SpriteMaterial({ map: zTexture(), color: 0xcfe0ff, transparent: true, depthWrite: false }));
+        this.group.add(z);
+        return z;
+      });
+    }
+    this.zs?.forEach((z, i) => {
+      z.visible = p.calm > 2.5 && p.death === 0;
+      const t = (time * 0.35 + this.seed + i / 3) % 1;
+      z.position.set(0.3 + Math.sin(t * 5 + i) * 0.15, 0.9 + t * 1.3, 0.3);
+      z.scale.setScalar(0.25 + t * 0.35);
+      z.material.opacity = Math.min(1, t * 5) * (1 - t);
+    });
   }
 }

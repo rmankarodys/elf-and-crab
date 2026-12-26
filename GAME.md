@@ -319,9 +319,16 @@ range, is in [docs/enemies.csv](docs/enemies.csv).
 ### 1. The Woodland
 
 An open forest by day, to cross any way you like: oaks, pines and birches, a few giant ancient trees, sunny glades, two
-footpaths, a shallow brook, thickets and mossy boulders.
+footpaths, a shallow brook, thickets and mossy boulders. Sunbeams, butterflies, flowers, reeds and lilies, and deer that
+bolt when you come near.
 
-*Landmarks:* the Great Oak, the Hollow Oak, the Ember Oak. *Quest:* the Lantern Fox.
+*Landmarks:* the Great Oak, the Hollow Oak, the Ember Oak. *Quests:* the Lantern Fox, and one in each of its three places.
+
+**Places to go into** (optional; step into the doorway and everyone comes along, and the forest stays as you left it):
+
+- 🌳 **Under the Great Oak:** burrows eaten into the roots by beetles, with their queen at the end.
+- 🐺 **The Old Mill:** a mill on the brook, taken over by wolves.
+- 🦊 **The Fox Den:** dark burrows full of sleeping snakes. Opens once the fox kit is home; the far end comes out by the guardian.
 
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
@@ -335,6 +342,10 @@ footpaths, a shallow brook, thickets and mossy boulders.
 **🐻 The Crystal Bear** · 450 health · resists earth 50%, water 30%  
 Swipes, pounds the ground so crystal shards fly out all around, and charges from afar. Get a tree between you and it: hitting one
 dazes it. *At half health* it calls 6 beetles, gets faster, sends out a second wave of shards and charges twice in a row.
+
+**👑 The Beetle Queen** · 260 health · resists earth 40% · under the Great Oak  
+Bites up close and charges with her horns. While she fights, a clutch of her eggs hatches every 9 seconds, unless you tread on
+the eggs first. *At half health* she shrieks and gets faster.
 
 ### 2. The Crystal Cave
 
@@ -458,7 +469,13 @@ fully.
 Optional stories inside a level:
 
 - 🦊 **The Lantern Fox** (level 1): lead a lost fox kit home to its den. It hides whenever a monster is awake nearby. Reward:
-  300 experience, a charm that makes the familiar 10% faster, and a shortcut to the guardian.
+  300 experience, and the foxes' den opens.
+- 🦊 **The Fox Den** (level 1): tiptoe past the sleeping snakes to the foxes' nest. Reward: 100 experience, a charm that makes the
+  familiar 10% faster, and a shortcut to the guardian.
+- 🌳 **Under the Great Oak** (level 1): beat the Beetle Queen. Reward: 250 experience and the epic Heartroot Amulet
+  (+25 health, +20 mana, +0.6 mana a second).
+- 🐺 **The Old Mill** (level 1): drive the wolves out. Reward: 200 experience and 120 gold from the miller's chest; look out of the
+  top window for 200 more, and the whole forest on your map.
 - 🔵 **The Knight Who Would Not Rest** (level 3): choose one.
   - *Free Sir Aldric:* 250 experience, and he fights beside you against the Necromancer.
   - *Take his sword:* 100 experience and an epic sword, but the Necromancer raises him against you.

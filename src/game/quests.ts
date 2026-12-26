@@ -34,8 +34,6 @@ export const FOX = {
   calmSeconds: 2,
   /** The kit is home within this of the den. */
   homeRange: 3,
-  /** Step onto the open burrow within this to go through. */
-  burrowRange: 1.4,
   /** Rewards: party XP, and the familiar's Lantern Charm (+familiar speed). */
   xp: 300,
   charmSpeed: 0.1,

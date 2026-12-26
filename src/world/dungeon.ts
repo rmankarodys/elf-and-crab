@@ -10,6 +10,9 @@ import { MerchantTent, TENT_RADIUS } from './merchant';
 import { LOOKS } from './merchantLooks';
 import { huntersCamp } from './huntersCamp';
 import { minersPost } from './minersPost';
+import { ANNEX_LOOKS, annexWorks } from './annexWorks';
+import { annexAt, type Annex, type AnnexKind } from './annexes';
+import { ForestLife } from './forestLife';
 import type { OutpostWorks } from './outpostKit';
 import { setFloor, type Outpost, type OutpostKind } from './outposts';
 import { Folk } from '../player/folk';
@@ -84,6 +87,19 @@ interface ForestLists {
   flowerColors: THREE.Color[];
   rocks: THREE.Matrix4[];
   rockColors: THREE.Color[];
+}
+
+/** A lump of packed earth and stone, broken off rough: for the walls of caves. */
+function crag(): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(1, 2);
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    // (The same for every copy of a corner, so it stays closed.) Ledges, and a rough face.
+    const k = 1 + 0.13 * Math.sin(x * 5.3 + z * 2.1) + 0.11 * Math.sin(z * 6.1 - y * 3.7) + 0.09 * Math.sin(y * 11 + x * 3) + 0.05 * Math.sin(x * 17 + y * 13 + z * 19);
+    p.setXYZ(i, x * k, y * (0.92 + 0.08 * k), z * k);
+  }
+  return g;
 }
 
 const fq = new THREE.Quaternion();
@@ -201,6 +217,12 @@ export class Dungeon {
   /** The party is in the outpost beyond the exit gate: it has shut behind them. */
   inOutpost = false;
   private readonly folk: Folk[] = [];
+  /** The cave or building the focus is in (null: out in the level). */
+  inside: Annex | null = null;
+  /** What isn't drawn from in there. */
+  private readonly outdoors: THREE.Object3D[] = [];
+  private scene: THREE.Scene | null = null;
+  private sky!: THREE.HemisphereLight;
   private readonly hills: Hills | null;
   /** Chest lids (in the level's chest order): how open (0 → 1), and where they're heading. */
   /** Sarcophagus lids by the prop's index (they slide off when the dead inside wake). */
@@ -209,6 +231,7 @@ export class Dungeon {
   private readonly fireflies: { sprite: THREE.Sprite; base: THREE.Vector3; seed: number }[] = [];
   private readonly embers: { sprite: THREE.Sprite; x: number; z: number; speed: number; seed: number }[] = [];
   private waterSheet: THREE.Mesh | null = null;
+  private life: ForestLife | null = null;
   private readonly ripples: { mesh: THREE.Mesh; age: number; life: number }[] = [];
   private readonly glints: { sprite: THREE.Sprite; seed: number }[] = [];
   private readonly bobbers: { obj: THREE.Object3D; base: number; seed: number; amp: number }[] = [];
@@ -236,11 +259,17 @@ export class Dungeon {
     // (The outpost is built with its ground open; then it's closed until the gate is.)
     if (level.outpost) setFloor(level.map, level.outpost.floor, true);
     this.wallHeight = room.wallHeight;
+    // (Nothing of the level grows in its caves.)
+    const start = level.annexes?.length ? this.map.row(level.annexes[0].box.z0) * this.map.cols : Infinity;
+    const caves: number[] = [];
+    this.map.tiles.forEach((t, i) => { if (t && i >= start) caves.push(i); });
     this.enter(scene);
     const rng = mulberry32(level.seed ^ 0x5eed);
     this.entry.set(level.start.x, 0, level.start.z);
     this.exit = level.exit ? new THREE.Vector3(level.exit.x, 0, level.exit.z + 0.6) : null;
+    setFloor(this.map, caves, false);
     this.findEdges();
+    setFloor(this.map, caves, true);
     this.surface = surfaceUniforms(level.map, level.trails, level.brook);
     this.keep = room.feature === 'throne' ? (level.halls.find((h) => h.kind === 'boss') ?? null) : null;
     if (this.keep) this.surface.uKeep.value.set(this.keep.x, this.keep.z, this.keep.r);
@@ -256,11 +285,14 @@ export class Dungeon {
       this.group.add(this.tent.group, this.shrine.group);
     }
     this.buildOutpost();
+    this.buildAnnexes();
     this.buildChests();
     this.buildBeacon();
     level.props.forEach((p, i) => this.buildProp(p, rng, i));
+    setFloor(this.map, caves, false);
     this.buildFeature(rng);
     this.buildRubble(rng);
+    setFloor(this.map, caves, true);
     if (this.trees.length) {
       this.forest = new Forest(this.trees);
       this.group.add(this.forest.group);
@@ -268,6 +300,10 @@ export class Dungeon {
     this.moon = this.buildLights(shadowMapSize, rng);
     this.fadeables = this.occluders.map((obj) => ({ obj, mats: ownMaterials(obj), opacity: 1 }));
     for (const f of this.fadeables) for (const m of f.mats) if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) keepFoot(m, 0.9, 1.6);
+    if (level.annexes?.length) {
+      const near = new Set(this.nearOnly.map(([o]) => o));
+      for (const o of this.group.children) if (!near.has(o) && !(o as THREE.Light).isLight && o !== this.moon.target && o.userData.annex === undefined) this.outdoors.push(o);
+    }
     this.focus.copy(this.entry);
     this.update(0, 0, this.entry);
     this.freezeStatic();
@@ -278,9 +314,24 @@ export class Dungeon {
   enter(scene: THREE.Scene): void {
     setHills(this.hills);
     setWalkMap(this.map); // every walkability check (movement, arrows, bolts, camera) follows this level
-    scene.background = new THREE.Color(this.room.fog);
-    scene.fog = this.room.outdoor ? new THREE.Fog(this.room.fog, 45, 110) : new THREE.Fog(this.room.fog, 28, 78);
+    this.scene = scene;
+    this.air();
     scene.add(this.group);
+  }
+
+  /** The air and the light where the focus is: the level's, or a cave's. */
+  private air(): void {
+    const { room, scene } = this;
+    if (!scene) return;
+    const look = this.inside && ANNEX_LOOKS[this.inside.kind];
+    const fog = look ? look.fog : room.fog;
+    scene.background = new THREE.Color(fog);
+    scene.fog = look ? new THREE.Fog(fog, look.near, look.far) : room.outdoor ? new THREE.Fog(fog, 45, 110) : new THREE.Fog(fog, 28, 78);
+    if (!this.moon) return; // (still being built)
+    this.moon.color.setHex(look ? look.sunColor : room.moon);
+    this.moon.intensity = look ? look.sun : room.moonIntensity;
+    this.sky.intensity = look ? look.sky : room.outdoor ? 1.25 : 1.5;
+    for (const o of this.outdoors) o.visible = !look;
   }
 
   /** Built ahead of time: kept aside until the party gets here. */
@@ -308,6 +359,7 @@ export class Dungeon {
     for (const g of this.glints) top(g.sprite);
     for (const c of this.chestLids) top(c.lid);
     for (const f of this.folk) live.add(f.group);
+    for (const a of this.life?.animals ?? []) live.add(a);
     for (const l of this.lights) top(l);
     top(this.waterSheet);
     top(this.exitBars);
@@ -327,6 +379,8 @@ export class Dungeon {
 
   /** How high the walls stand in the camera's way (m): in the woods it looks over the brush and through the trees. */
   get cameraWall(): number {
+    // (In a cave the rock between clears away instead: with a wall at your back the view would jump up close.)
+    if (this.inside) return -1;
     return this.room.outdoor ? 1.5 : this.wallHeight;
   }
 
@@ -413,6 +467,16 @@ export class Dungeon {
     refreeze(lid.parent!);
   }
 
+  /** The caves with a chest at the end. */
+  private get prizes(): Annex[] {
+    return (this.level.annexes ?? []).filter((a) => a.kind !== 'den');
+  }
+
+  /** Opens the chest at the end of a cave. */
+  openPrize(kind: AnnexKind): void {
+    this.openChest(this.level.chests.length + this.prizes.findIndex((a) => a.kind === kind));
+  }
+
   /** Swings chest `i`'s lid open. */
   openChest(i: number): void {
     const c = this.chestLids[i];
@@ -424,6 +488,12 @@ export class Dungeon {
     this.focus.copy(focus);
     this.surface.uTime.value = time;
     this.surface.uFocus.value.copy(focus);
+    const inside = annexAt(this.level, focus.x, focus.z);
+    if (inside !== this.inside) {
+      this.inside = inside;
+      this.air();
+      this.lightTimer = this.cullTimer = 0;
+    }
     for (const f of this.flames) {
       f.flicker = 0.82 + Math.sin(time * 11 + f.seed) * 0.08 + Math.sin(time * 23.7 + f.seed * 3) * 0.06 + Math.sin(time * 5.3 + f.seed * 7) * 0.06;
       f.sprite.scale.setScalar(f.sprite.userData.size * (0.9 + f.flicker * 0.15));
@@ -437,8 +507,9 @@ export class Dungeon {
         .filter((n) => n.d < 45 * 45)
         .sort((a, b) => a.d - b.d)
         .slice(0, this.lights.length);
+      // (In a cave, the first of them is the lantern you carry.)
       this.lights.forEach((l, i) => {
-        const n = near[i];
+        const n = inside ? near[i - 1] : near[i];
         l.userData.flame = n?.f ?? null;
         if (!n) {
           l.intensity = 0;
@@ -452,6 +523,13 @@ export class Dungeon {
     for (const l of this.lights) {
       const f = l.userData.flame as Flame | null;
       if (f) l.intensity = f.intensity * f.flicker;
+    }
+    if (inside) {
+      const [l, look] = [this.lights[0], ANNEX_LOOKS[inside.kind]];
+      l.position.set(focus.x + 0.5, 2.5, focus.z + 0.6);
+      l.color.setHex(look.lantern);
+      l.distance = 17;
+      l.intensity = look.lamp * (0.94 + Math.sin(time * 9) * 0.03 + Math.sin(time * 21.3) * 0.03);
     }
     this.cullTimer -= dt;
     if (this.cullTimer <= 0 || dt === 0) {
@@ -474,6 +552,7 @@ export class Dungeon {
       f.sprite.position.set(f.base.x + Math.sin(t * 1.3) * 1.5, f.base.y + Math.sin(t * 2.1) * 0.5, f.base.z + Math.cos(t * 0.9) * 1.5);
       f.sprite.material.opacity = 0.35 + 0.65 * Math.max(0, Math.sin(t * 3 + f.seed * 5));
     }
+    this.life?.update(focus, time, dt);
     if (this.waterSheet) this.waterSheet.position.y = 0.22 + Math.sin(time * 0.8) * 0.015;
     for (const g of this.glints) g.sprite.material.opacity = Math.max(0, Math.sin(time * 1.3 + g.seed * 3)) ** 3 * 0.8;
     for (const w of this.wheels) w.obj.rotation.z = time * w.speed;
@@ -511,7 +590,7 @@ export class Dungeon {
       // It shows the way from afar, and fades as you get there.
       const away = THREE.MathUtils.smoothstep(Math.hypot(this.beacon.position.x - focus.x, this.beacon.position.z - focus.z), 22, 48);
       const pulse = (0.85 + Math.sin(time * 2.2) * 0.15) * away;
-      this.beacon.visible = away > 0;
+      this.beacon.visible = away > 0 && !inside;
       this.beacon.children.forEach((c, i) => ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (i === 0 ? 0.22 : 0.9) * pulse);
       this.beacon.rotation.y = time * 0.3;
     }
@@ -547,13 +626,13 @@ export class Dungeon {
     clearTo.value = Math.hypot(camera.x - focus.x, camera.y - fy, camera.z - focus.z);
     // Only the part of the sight line below the wall tops can be blocked.
     const rise = camera.y - fy;
-    const top = this.wallHeight + 0.5;
+    const top = (this.inside ? ANNEX_LOOKS[this.inside.kind].high * (this.inside.kind === 'mill' ? 1 : 2.3) : this.wallHeight) + 0.5; // (crags stand higher further back)
     const tTop = rise > 0.01 ? Math.min(1, (top - fy) / rise) : 1;
     const ex = focus.x + (camera.x - focus.x) * tTop;
     const ez = focus.z + (camera.z - focus.z) * tTop;
     for (const c of this.chunks) {
       const hit = segmentHitsBox(focus.x, focus.z, ex, ez, c.minX - 1, c.maxX + 1, c.minZ - 1, c.maxZ + 1);
-      fade(c, hit ? 0.14 : 1, dt);
+      fade(c, hit ? (this.inside ? 0.05 : 0.14) : 1, dt);
     }
     const lx = camera.x - focus.x;
     const lz = camera.z - focus.z;
@@ -678,8 +757,9 @@ export class Dungeon {
         for (let r = cr; r < Math.min(cr + CHUNK, m.rows); r++)
           for (let col = cc; col < Math.min(cc + CHUNK, m.cols); col++) {
             if (m.isFloor(col, r)) continue;
-            const d = this.depth(col, r);
             const p = m.centre(col, r);
+            if (annexAt(this.level, p.x, p.z)) continue; // (buildAnnexes)
+            const d = this.depth(col, r);
             // (The way on, at an outpost's far end, brings its own rock.)
             const o = this.level.outpost;
             if (o && ((Math.abs(p.x - o.gate.x) < 13 && p.z < o.gate.z + 5) || (Math.abs(p.x - o.gate.x) < 7 && p.z < o.gate.z + 11))) continue;
@@ -778,10 +858,87 @@ export class Dungeon {
   /** The safe place beyond the exit gate: its buildings, fires and people. */
   private buildOutpost(): void {
     const o = this.level.outpost;
-    if (!o) return;
-    const w = OUTPOST_WORKS[o.kind](o, this.level.seed);
+    if (o) this.raise(OUTPOST_WORKS[o.kind](o, this.level.seed));
+  }
+
+  /** The level's caves and buildings: their floors and walls, what stands in them, and their doors. */
+  private buildAnnexes(): void {
+    const m = this.map;
+    for (const a of this.level.annexes ?? []) {
+      const look = ANNEX_LOOKS[a.kind];
+      const { x0, x1, z0, z1 } = a.box;
+      const mark = (o: THREE.Object3D) => {
+        o.userData.annex = a.kind;
+        this.group.add(o);
+      };
+      const [w, d] = [x1 - x0, z1 - z0];
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, d, 8, 12).rotateX(-Math.PI / 2), groundMaterial('earth', new THREE.Color(look.floor), new THREE.Color(look.fog), this.surface));
+      sheet.position.set((x0 + x1) / 2, 0.03, (z0 + z1) / 2);
+      sheet.receiveShadow = true;
+      mark(sheet);
+      this.nearOnly.push([sheet, 90]);
+      const rng = mulberry32(this.level.seed ^ 0xca7e ^ a.kind.charCodeAt(1));
+      const rock = crag();
+      const board = new THREE.BoxGeometry(1, 1, 1);
+      const [q, e, v, s] = [new THREE.Quaternion(), new THREE.Euler(), new THREE.Vector3(), new THREE.Vector3()];
+      const wood = a.kind === 'mill';
+      for (let r0 = m.row(z0 + 1); r0 < m.row(z1 - 1); r0 += CHUNK / 2)
+        for (let c0 = m.col(x0 + 1); c0 < m.col(x1 - 1); c0 += CHUNK / 2) {
+          const list: { at: THREE.Matrix4; color: THREE.Color }[] = [];
+          const put = (x: number, y: number, z: number, sx: number, sy: number, sz: number, tint: number) =>
+            list.push({ at: new THREE.Matrix4().compose(v.set(x, y, z), q, s.set(sx, sy, sz)), color: new THREE.Color().setHSL(look.wall[0] + (rng() - 0.5) * 0.03, look.wall[1] + (rng() - 0.5) * 0.08, look.wall[2] * tint) });
+          for (let r = r0; r < r0 + CHUNK / 2; r++)
+            for (let c = c0; c < c0 + CHUNK / 2; c++) {
+              if (m.isFloor(c, r)) continue;
+              const deep = this.depth(c, r);
+              const p = m.centre(c, r);
+              if (wood) {
+                // Upright boards with a rail along them, and nothing behind.
+                if (deep > 1) continue;
+                q.identity();
+                for (const [dx, dz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+                  if (!m.isFloor(c + dx, r + dz)) continue;
+                  for (let i = 0; i < 5; i++) {
+                    const u = (i - 2) * 0.4;
+                    put(p.x + dx * 0.92 + (dz ? u : 0), look.high / 2, p.z + dz * 0.92 + (dx ? u : 0), dz ? 0.385 : 0.14, look.high + (rng() - 0.5) * 0.12, dx ? 0.385 : 0.14, 0.75 + rng() * 0.45);
+                  }
+                  for (const y of [0.22, look.high - 0.35]) put(p.x + dx * 0.98, y, p.z + dz * 0.98, dz ? 2.02 : 0.2, 0.24, dx ? 2.02 : 0.2, 0.5);
+                }
+                continue;
+              }
+              // Packed earth and stones, bulging inwards, higher further back.
+              if (deep > 3 || (deep > 1 && rng() < 0.3)) continue;
+              const h = look.high * (deep === 1 ? 0.75 + rng() * 0.55 : 1.05 + deep * 0.2 + rng() * 0.4);
+              for (let i = 0; i < (deep === 1 ? 2 : 1); i++) {
+                q.setFromEuler(e.set((rng() - 0.5) * 0.4, rng() * 6, (rng() - 0.5) * 0.4));
+                const k = i ? 0.6 : 1;
+                put(p.x + (rng() - 0.5) * (i ? 1.5 : 0.5), h * k * 0.42, p.z + (rng() - 0.5) * (i ? 1.5 : 0.5), (1.3 + rng() * 0.4) * k, h * k * 0.62, (1.3 + rng() * 0.4) * k, (0.65 + rng() * 0.5) * (deep === 1 ? 1 : 0.7));
+              }
+            }
+          if (!list.length) continue;
+          const mat = new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true });
+          keepFoot(mat, 0.5, 1.1);
+          const mesh = new THREE.InstancedMesh(wood ? board : rock, mat, list.length);
+          list.forEach((l, i) => {
+            mesh.setMatrixAt(i, l.at);
+            mesh.setColorAt(i, l.color);
+          });
+          mesh.castShadow = mesh.receiveShadow = true;
+          mesh.computeBoundingSphere();
+          const [bx, bz] = [m.originX + c0 * TILE, m.originZ + r0 * TILE];
+          mesh.userData.centre = { x: bx + (CHUNK * TILE) / 4, z: bz + (CHUNK * TILE) / 4 };
+          mark(mesh);
+          this.nearOnly.push([mesh, look.far + 6]);
+          this.chunks.push({ minX: bx, maxX: bx + (CHUNK * TILE) / 2, minZ: bz, maxZ: bz + (CHUNK * TILE) / 2, mats: [mat], opacity: 1 });
+        }
+      this.raise(annexWorks(a, m, this.level.seed), 56);
+    }
+  }
+
+  /** Puts up what an outpost or a cave is given: buildings, fires, people. Drawn within `range` m. */
+  private raise(w: OutpostWorks, range = 80): void {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, side: THREE.DoubleSide });
-    const place = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, z: number, turn: number, far = 80) => {
+    const place = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, z: number, turn: number, far = range) => {
       const mesh = new THREE.Mesh(geo, m);
       mesh.position.set(x, 0, z);
       mesh.rotation.y = turn;
@@ -1054,7 +1211,8 @@ export class Dungeon {
   private buildChests(): void {
     const wood = new THREE.MeshStandardMaterial({ color: 0x8a5530, roughness: 0.8, flatShading: true });
     const band = new THREE.MeshStandardMaterial({ color: 0xe0b040, metalness: 0.7, roughness: 0.35, flatShading: true });
-    for (const c of this.level.chests) {
+    // (After the level's own come those in its caves.)
+    for (const c of [...this.level.chests, ...this.prizes.map((a) => a.prize)]) {
       const chest = new THREE.Group();
       chest.position.set(c.x, 0, c.z);
       const body = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 1.0), wood);
@@ -1345,6 +1503,9 @@ export class Dungeon {
       case 'woodland': {
         // Long grass and drifting leaves round wherever we're looking; mushrooms and flowers.
         this.group.add(meadowGrass(this.light ? 3500 : 9000, this.surface), fallingLeaves(110, this.surface));
+        this.life = new ForestLife(this.level, this.light, this.surface);
+        this.group.add(...this.life.around, ...this.life.animals, ...this.life.near.map(([o]) => o));
+        this.nearOnly.push(...this.life.near);
         const capMat = new THREE.MeshStandardMaterial({ color: 0xd8483a, flatShading: true });
         const stemMat = new THREE.MeshStandardMaterial({ color: 0xf2e6cc, flatShading: true });
         const petal = [0xffd34d, 0xffffff, 0xd98cff].map((col) => new THREE.MeshStandardMaterial({ color: col, flatShading: true }));
@@ -1790,7 +1951,8 @@ export class Dungeon {
     sc.far = 100;
     moon.shadow.bias = -0.0005;
     moon.shadow.normalBias = 0.04;
-    this.group.add(moon, moon.target, new THREE.HemisphereLight(room.hemiSky, room.hemiGround, room.outdoor ? 1.25 : 1.5));
+    this.sky = new THREE.HemisphereLight(room.hemiSky, room.hemiGround, room.outdoor ? 1.25 : 1.5);
+    this.group.add(moon, moon.target, this.sky);
     for (let i = 0; i < (this.light ? LIGHT_POOL_LIGHT : LIGHT_POOL); i++) {
       const l = new THREE.PointLight(0xffffff, 0, 20, 1.6);
       l.userData.flame = null;

@@ -1,0 +1,243 @@
+import { placeFoxQuest } from '../game/quests';
+import { FLOOR, TILE, WalkMap } from '../game/walkmap';
+import { mulberry32 } from '../util/rng';
+import type { Level, LevelTheme, Pack } from './levelgen';
+
+/**
+ * Places to go into off a level: caves and buildings. Each lies in the level's own map, far south of
+ * it, so everything outside stays as it was left while the party is in, and the tablet, which
+ * rebuilds the level from its seed, has them too. The only way between is through their doors.
+ */
+export type AnnexKind = 'oak' | 'mill' | 'den';
+export const ANNEX_KINDS: AnnexKind[] = ['oak', 'mill', 'den'];
+
+export const ANNEX_NAMES: Record<AnnexKind, string> = { oak: 'Under the Great Oak', mill: 'The Old Mill', den: 'The Fox Den' };
+export const ANNEX_ICONS: Record<AnnexKind, string> = { oak: '🌳', mill: '🐺', den: '🦊' };
+
+export interface Spot {
+  x: number;
+  z: number;
+}
+
+/** A doorway: where it stands outside and inside, and where you come out on either side. */
+export interface AnnexDoor {
+  out: Spot;
+  outTo: Spot;
+  in: Spot;
+  inTo: Spot;
+}
+
+export interface Annex {
+  kind: AnnexKind;
+  /** The ground it has to itself. */
+  box: { x0: number; x1: number; z0: number; z1: number };
+  /** Its rooms, from the first door on. */
+  rooms: (Spot & { r: number })[];
+  doors: AnnexDoor[];
+  /** Who lives there (the mill's first pack prowls outside its door). */
+  packs: Pack[];
+  /** What it's all about: the chest, or the foxes' nest. */
+  prize: Spot;
+  /** The oak: clutches of beetle eggs. */
+  eggs: Spot[];
+  /** The mill: the window with the view. */
+  window: Spot | null;
+  /** What can't be walked through in there. */
+  blocks: (Spot & { r: number })[];
+}
+
+/** Step this close to a doorway to go through. */
+export const DOOR_REACH = 1.35;
+/** Rows of tiles between the level and its places, and rows they take up. */
+const GAP = 32;
+const DEEP = 52;
+/** The mill's walls: half its width and depth (m). It stands on the north bank. */
+export const MILL = { w: 4, d: 3.2, bank: 2.1, door: 2 };
+
+/** Which of the level's places (x, z) is in (null: outside). */
+export function annexAt(level: Level, x: number, z: number): Annex | null {
+  for (const a of level.annexes ?? []) if (x >= a.box.x0 && x < a.box.x1 && z >= a.box.z0 && z < a.box.z1) return a;
+  return null;
+}
+
+/** The spot on the brook with the most room round it for a mill. */
+function millSite(level: Level, foxPath: readonly Spot[]): Spot | null {
+  const { brook, trails, halls, chests, packs, landmarks } = level;
+  if (!brook || !trails) return null;
+  const least = (list: readonly Spot[], p: Spot) => list.reduce((d, q) => Math.min(d, Math.hypot(q.x - p.x, q.z - p.z)), Infinity);
+  let best: Spot | null = null;
+  let room = 0;
+  for (const p of brook) {
+    if (Math.abs(p.x) > 68) continue;
+    const at = { x: p.x, z: p.z - MILL.bank - MILL.d };
+    // (The bank must run about straight in front of it.)
+    if (brook.some((q) => Math.abs(q.x - p.x) < MILL.w && Math.abs(q.z - p.z) > 1.3)) continue;
+    if (!level.map.clear(at.x, at.z, 8) || !level.map.clear(p.x, p.z + 4, 5)) continue;
+    const free = Math.min(
+      least(trails.flat(), at) - 7, least(foxPath, at) - 9, least(chests, at) - 9, least(packs, at) - 9, least(landmarks, at) - 12,
+      ...halls.filter((h) => h.kind === 'boss' || h.kind === 'start').map((h) => Math.hypot(h.x - at.x, h.z - at.z) - h.r - 12),
+    );
+    if (free > room) [room, best] = [free, p];
+  }
+  return best;
+}
+
+/** Lays the Woodland's places out south of `level`. */
+export function withAnnexes(level: Level, theme: Pick<LevelTheme, 'feature' | 'layout'>): Level {
+  const old = level.map;
+  const south = old.originZ + old.rows * TILE;
+  const map = new WalkMap(old.cols, old.rows + GAP + DEEP, old.originX, old.originZ, new Uint8Array(old.cols * (old.rows + GAP + DEEP)));
+  map.tiles.set(old.tiles);
+  const rng = mulberry32(level.seed ^ 0xa44e);
+  const jitter = (n: number) => (rng() - 0.5) * 2 * n;
+  const annexes: Annex[] = [];
+  let props = level.props;
+
+  /** A plot of its own; positions in it are given from the middle of its north edge. */
+  const plot = (kind: AnnexKind) => {
+    const i = ANNEX_KINDS.indexOf(kind);
+    const wide = (old.cols * TILE) / 3;
+    const x0 = old.originX + i * wide;
+    const z0 = south + GAP * TILE;
+    // (In line with the tiles.)
+    const cx = map.centre(map.col(x0 + wide / 2), 0).x;
+    const box = { x0, x1: x0 + wide, z0, z1: z0 + DEEP * TILE };
+    const at = (x: number, z: number): Spot => ({ x: cx + x, z: z0 + z });
+    const dig = (p: Spot, r: number, rough = 0.12) => {
+      const [a, b] = [rng() * 6.3, rng() * 6.3];
+      for (let row = map.row(p.z - r - 2); row <= map.row(p.z + r + 2); row++)
+        for (let c = map.col(p.x - r - 2); c <= map.col(p.x + r + 2); c++) {
+          const q = map.centre(c, row);
+          const t = Math.atan2(q.z - p.z, q.x - p.x);
+          if (q.x < box.x0 + 6 || q.x > box.x1 - 6 || q.z < box.z0 + 6 || q.z > box.z1 - 6) continue;
+          if (Math.hypot(q.x - p.x, q.z - p.z) <= r * (1 + rough * Math.sin(2 * t + a) + rough * 0.7 * Math.sin(5 * t + b))) map.tiles[row * map.cols + c] = FLOOR;
+        }
+    };
+    /** A burrow from `p` to `q`, bending on the way. */
+    const tunnel = (p: Spot, q: Spot, r = 2.7) => {
+      const n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 1.2);
+      const [bend, phase] = [1.6 + rng() * 1.2, rng() * 6.3];
+      for (let k = 0; k <= n; k++) {
+        const t = k / n;
+        const off = Math.sin(t * Math.PI) * Math.sin(t * 5 + phase) * bend;
+        dig({ x: p.x + (q.x - p.x) * t + off, z: p.z + (q.z - p.z) * t }, r + Math.sin(t * 9 + phase) * 0.35, 0);
+      }
+    };
+    const hall = (x0m: number, z0m: number, x1m: number, z1m: number) => {
+      const [a, b] = [at(x0m, z0m), at(x1m, z1m)];
+      for (let row = map.row(a.z); row < map.row(b.z); row++) for (let c = map.col(a.x); c < map.col(b.x); c++) map.tiles[row * map.cols + c] = FLOOR;
+    };
+    return { box, at, dig, tunnel, hall };
+  };
+  const pack = (p: Spot, kinds: Pack['kinds'], deep = false): Pack => ({ x: p.x, z: p.z, kinds, boss: false, ...(deep ? { deep } : {}) });
+  /** On the wall side of the southernmost floor by `x`: the way back out. */
+  const mouth = (p: Spot): Spot => {
+    const c = map.col(p.x);
+    let r = map.row(p.z);
+    while (map.isFloor(c, r + 1)) r++;
+    return { x: map.centre(c, r).x, z: map.originZ + (r + 1) * TILE - 0.5 };
+  };
+
+  // ── Under the Great Oak: a warren in the roots, and the queen of the beetles at the end of it.
+  const oak = level.landmarks.find((l) => l.name === 'the Great Oak');
+  if (oak) {
+    const { box, at, dig, tunnel } = plot('oak');
+    const s = rng() < 0.5 ? -1 : 1;
+    const rooms = [
+      { ...at(jitter(2), 88), r: 6 },
+      { ...at(s * (8 + jitter(2)), 66 + jitter(2)), r: 8.5 },
+      { ...at(-s * (9 + jitter(2)), 47 + jitter(2)), r: 8 },
+      { ...at(jitter(3), 21), r: 13 },
+      { ...at(-s * 20, 66 + jitter(3)), r: 5 }, // (a side burrow)
+    ];
+    rooms.forEach((r) => dig(r, r.r));
+    tunnel(rooms[0], rooms[1]);
+    tunnel(rooms[1], rooms[2]);
+    tunnel(rooms[2], rooms[3], 3.1);
+    tunnel(rooms[4], rooms[2]);
+    const [first, a, b, queen, side] = rooms;
+    const inside = mouth(first);
+    const ring = (p: Spot, r: number, t: number): Spot => ({ x: p.x + Math.sin(t) * r, z: p.z + Math.cos(t) * r });
+    annexes.push({
+      kind: 'oak', box, rooms,
+      doors: [{ out: { x: oak.x, z: oak.z + 3.5 }, outTo: { x: oak.x, z: oak.z + 6.6 }, in: inside, inTo: { x: inside.x, z: inside.z - 4 } }],
+      packs: [
+        pack(a, ['beetle', 'beetle', 'beetle', 'beetle']), pack(b, ['beetle', 'beetle', 'beetle']),
+        { ...queen, kinds: ['beetlequeen', 'beetle', 'beetle'], boss: true },
+      ],
+      prize: { x: queen.x, z: queen.z - 9 },
+      eggs: [ring(b, 5, 1.2), ring(side, 1.4, 4), ring(queen, 8.6, 1.35), ring(queen, 8.6, 2.2), ring(queen, 8.6, -1.35), ring(queen, 8.6, -2.2)],
+      window: null, blocks: [],
+    });
+  }
+
+  // ── The Fox Den: a long dark burrow to the guardian's glade, snakes asleep in it.
+  const fox = placeFoxQuest(level, theme, level.seed);
+
+  // ── The Old Mill on the brook, taken by wolves.
+  const site = millSite(level, fox ? [fox.kit, ...fox.trail, fox.den] : []);
+  if (site) {
+    const { box, at, hall } = plot('mill');
+    hall(-9, 66, 9, 82);
+    hall(-3, 62, 3, 66);
+    hall(-7, 48, 7, 62);
+    const [low, loft] = [{ ...at(0, 74), r: 8 }, { ...at(0, 55), r: 6.5 }];
+    const middle = { x: site.x, z: site.z - MILL.bank - MILL.d };
+    const door = { x: middle.x + MILL.door, z: middle.z + MILL.d + 0.7 };
+    // Room for it among the trees, and on the other bank to see it from.
+    props = props.filter((p) => p.kind === 'landmark' || (Math.hypot(p.x - middle.x, p.z - middle.z) > 8.5 + p.r && Math.hypot(p.x - site.x, p.z - site.z - 5) > 6.5 + p.r));
+    annexes.push({
+      kind: 'mill', box, rooms: [low, loft],
+      doors: [{ out: door, outTo: { x: door.x, z: door.z + 3.2 }, in: at(1, 81.5), inTo: at(1, 78) }],
+      packs: [pack({ x: site.x - 3, z: site.z + 6 }, ['direwolf', 'direwolf']), pack(at(-4, 70), ['direwolf', 'direwolf']), pack(at(0, 55), ['direwolf', 'direwolf'])],
+      prize: at(-4.6, 50.4),
+      eggs: [], window: at(1, 49.2),
+      blocks: [{ ...at(-3.5, 75.5), r: 2.1 }, { ...at(7.4, 68), r: 1.3 }, { ...at(7.2, 71), r: 1.1 }, { ...at(-7.6, 67.4), r: 1 }, { ...at(5.6, 58), r: 1.1 }, { ...at(5.4, 60.4), r: 1 }, { ...at(-5.8, 59.6), r: 1.1 }],
+    });
+  }
+
+  if (fox) {
+    const { box, at, dig, tunnel } = plot('den');
+    const s = rng() < 0.5 ? -1 : 1;
+    const rooms = [
+      { ...at(jitter(2), 90), r: 5.5 },
+      { ...at(-s * (11 + jitter(2)), 71 + jitter(2)), r: 7.5 },
+      { ...at(s * (7 + jitter(2)), 53 + jitter(2)), r: 6.5 },
+      { ...at(-s * (9 + jitter(2)), 33 + jitter(2)), r: 8 },
+      { ...at(jitter(2), 13), r: 5.5 },
+      { ...at(s * 21, 50 + jitter(2)), r: 5 }, // the nest
+    ];
+    rooms.forEach((r) => dig(r, r.r));
+    for (let i = 0; i < 4; i++) tunnel(rooms[i], rooms[i + 1], 2.5);
+    tunnel(rooms[2], rooms[5], 2.5);
+    const [first, a, , b, last, nest] = rooms;
+    const inside = mouth(first);
+    let r = map.row(last.z);
+    while (map.isFloor(map.col(last.x), r - 1)) r--;
+    const far = { x: map.centre(map.col(last.x), r).x, z: map.originZ + r * TILE + 0.5 };
+    /** Snakes round the sides of `p`, off the way through from room to room. */
+    const asleep = (p: Spot & { r: number }, n: number, next: Spot[]) => {
+      const ring = (turn: number) => Array.from({ length: n }, (_, i) => {
+        const t = turn + (i / n) * Math.PI * 2;
+        return { x: p.x + Math.sin(t) * p.r * 0.6, z: p.z + Math.cos(t) * p.r * 0.6 };
+      });
+      const off = (s: Spot) => Math.min(...next.map((q) => {
+        const [dx, dz] = [q.x - p.x, q.z - p.z];
+        const t = Math.max(0, ((s.x - p.x) * dx + (s.z - p.z) * dz) / (dx * dx + dz * dz));
+        return Math.hypot(s.x - p.x - dx * t, s.z - p.z - dz * t);
+      }));
+      const turns = Array.from({ length: 24 }, (_, i) => ring((i / 24) * ((Math.PI * 2) / n)));
+      return turns.reduce((a, b) => (Math.min(...b.map(off)) > Math.min(...a.map(off)) ? b : a)).map((s) => pack(s, ['snake'], true));
+    };
+    annexes.push({
+      kind: 'den', box, rooms,
+      doors: [
+        { out: fox.den, outTo: { x: fox.den.x, z: fox.den.z + 2.6 }, in: inside, inTo: { x: inside.x, z: inside.z - 3.6 } },
+        { out: fox.exit, outTo: { x: fox.exit.x, z: fox.exit.z - 2.6 }, in: far, inTo: { x: far.x, z: far.z + 3.6 } },
+      ],
+      packs: [...asleep(a, 3, [first, rooms[2]]), ...asleep(b, 4, [rooms[2], last])],
+      prize: nest, eggs: [], window: null, blocks: [],
+    });
+  }
+  return { ...level, map, props, annexes };
+}

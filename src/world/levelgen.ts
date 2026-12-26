@@ -5,6 +5,7 @@
  * Pure and deterministic: the same theme and seed always give the same level, so the familiar's
  * tablet rebuilds it from the seed alone. Unit tested.
  */
+import { withAnnexes, type Annex } from './annexes';
 import { withOutpost, type Outpost, type OutpostKind } from './outposts';
 import { FLOOR, TILE, WALL, WalkMap, insideShape, type Shape } from '../game/walkmap';
 import type { EnemyKind } from '../game/enemies';
@@ -36,6 +37,8 @@ export interface LevelTheme {
   alarm?: number;
   /** The safe place beyond its exit gate, on the road to the next level (outposts.ts). */
   outpost?: OutpostKind;
+  /** Has places to go into (annexes.ts). */
+  annexes?: boolean;
 }
 
 export interface Hall {
@@ -53,6 +56,8 @@ export interface Pack {
   kinds: EnemyKind[];
   /** The boss's pack: the boss comes first in `kinds`. */
   boss: boolean;
+  /** Fast asleep: only a touch, or somebody right beside it, wakes it. */
+  deep?: boolean;
 }
 
 export interface Prop {
@@ -97,6 +102,8 @@ export interface Level {
   trails?: Spot[][];
   brook?: Spot[];
   outpost?: Outpost;
+  /** Caves and buildings to go into (annexes.ts). */
+  annexes?: Annex[];
 }
 
 interface Spot {
@@ -112,7 +119,8 @@ const HALF_H = (ROWS * TILE) / 2; // 200 m
 const BLOCKING: Record<PropKind, number> = { tree: 0.7, ancient: 1.7, boulder: 1.2, crystal: 1.4, pillar: 1.3, brazier: 1.3, lavapit: 3.6, spire: 1.6, pool: 3.3, throne: 3, landmark: 2.4, stalagmite: 0.9, chasm: 3.4, sarcophagus: 1.3, candles: 0.5, tent: 2.6, campfire: 1.1, rack: 0.9, boiler: 1.7 };
 
 export function generateLevel(theme: LevelTheme, seed: number): Level {
-  const level = layOut(theme, seed);
+  let level = layOut(theme, seed);
+  if (theme.annexes && theme.layout !== 'practice') level = withAnnexes(level, theme);
   return theme.outpost && theme.layout !== 'practice' ? withOutpost(level, theme.outpost) : level;
 }
 
@@ -149,7 +157,8 @@ export function mapTint(level: Level): ((c: number, r: number) => string | null)
   for (const p of level.props) mark(p, p.kind === 'boulder' ? 'rgba(150, 150, 140, 0.9)' : 'rgba(52, 92, 40, 0.92)');
   for (const p of trails.flat()) mark(p, 'rgba(206, 172, 118, 0.95)');
   for (const p of brook ?? []) for (const dz of [-0.9, 0.9]) mark({ x: p.x, z: p.z + dz }, 'rgba(92, 164, 200, 0.95)');
-  return (c, r) => marks.get(r * m.cols + c) ?? 'rgba(118, 156, 84, 0.88)';
+  const inside = level.annexes?.length ? m.row(level.annexes[0].box.z0) : Infinity;
+  return (c, r) => (r >= inside ? 'rgba(176, 138, 96, 0.9)' : marks.get(r * m.cols + c) ?? 'rgba(118, 156, 84, 0.88)');
 }
 
 /** How far (m) from the nearest of `line`'s points `p` is. */

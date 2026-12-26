@@ -4,6 +4,9 @@ import { Dungeon } from '../world/dungeon';
 import { generateLevel, mapTint, type Level } from '../world/levelgen';
 import { TRADE_REACH, tentSpot } from '../world/merchant';
 import { Ahead } from '../world/ahead';
+import { annexAt, ANNEX_ICONS, ANNEX_NAMES, DOOR_REACH, type Annex, type AnnexKind } from '../world/annexes';
+import { PlaceSite } from './placeSite';
+import { Eggs, heartroot, placeLine, PlaceQuest, PLACES } from './places';
 import { FIRE_HEAL, FIRE_REACH, OUTPOST_CALLS, OUTPOST_ICONS, OUTPOST_NAMES } from '../world/outposts';
 import { PRAY_REACH } from '../world/shrine';
 import { ROOMS, runLabel, type RunPhase } from '../world/rooms';
@@ -149,7 +152,7 @@ export class Game {
   /** This run's current level (regenerated, with a new seed, every time you enter one). */
   private level!: Level;
   /** The guardian's health bar has been announced. */
-  private bossAnnounced = false;
+  private readonly bossesSeen = new Set<number>();
   private phase: RunPhase = 'fight';
   private doorT = 0;
   private doorSwitched = false;
@@ -292,6 +295,12 @@ export class Game {
   private readonly skillPick: SkillPick;
   private readonly spellPanel: SpellPanel;
   /** Q01 The Lantern Fox (docs/quests.md): its places, state, the kit and how it looks, while in this level. */
+  /** The level's caves and buildings (annexes.ts), and their quests. */
+  private places: { annex: Annex; quest: PlaceQuest; site: PlaceSite; foes: Enemy[]; eggs: Eggs }[] = [];
+  /** Going through a doorway: `t` s so far, and where it leads. */
+  private crossing: { t: number; to: { x: number; z: number }; yaw: number; into: AnnexKind | null; moved: boolean } | null = null;
+  /** The view from the mill: seconds the big map stays up. */
+  private viewLeft = 0;
   private fox: { plan: FoxPlan; quest: FoxQuest; kit: FoxKit; site: FoxSite } | null = null;
   /** Q03 Cages of the War Camp: its places, state, cages, the war horns (enemies), and alarms already counted. */
   private camp: { plan: CampPlan; quest: CampQuest; site: CageSite; horns: Enemy[]; alarmsSeen: number; silenced: boolean } | null = null;
@@ -685,6 +694,7 @@ export class Game {
     this.onward = false;
     this.hud.fade.set(true, room);
     if (import.meta.env.DEV && new URLSearchParams(location.search).has('camp')) this.skipToGate();
+    if (import.meta.env.DEV) for (const kind of ['oak', 'mill', 'den'] as const) if (new URLSearchParams(location.search).has(kind)) this.skipToPlace(kind);
     this.invulnerable = 0;
     this.playTime = 0;
     this.dungeon.setExitOpen(false);
@@ -702,6 +712,17 @@ export class Game {
     this.doorT = DOOR_TOTAL;
     this.wave = 1;
     this.health = 40;
+  }
+
+  /** For trying things out (development only): /?oak, /?mill and /?den start at the door of that place. */
+  private skipToPlace(kind: AnnexKind): void {
+    const d = this.level.annexes?.find((a) => a.kind === kind)?.doors[0];
+    if (!d) return;
+    if (kind === 'den' && this.fox) this.fox.quest.state = 'home';
+    this.player.spawn(d.outTo.x, d.outTo.z + 3, 0);
+    this.pack.arrive(this.player.position);
+    this.doorT = DOOR_TOTAL;
+    this.wave = 1;
   }
 
   /** A new level `index` with a fresh seed (the practice room: one plain hall). */
@@ -728,7 +749,7 @@ export class Game {
     this.arena.obstacles = this.dungeon.obstacles;
     this.enemies.clear();
     this.enemies.spawnPacks(this.level.packs, this.dungeon.obstacles);
-    this.bossAnnounced = false;
+    this.bossesSeen.clear();
     this.chestsOpened = 0;
     this.landmarksSeen.clear();
     this.sealPending = false;
@@ -739,6 +760,9 @@ export class Game {
     this.enemies.alarmRadius = ROOMS[index].alarm ?? 0;
     this.enemies.alarms = 0;
     this.minimap?.setLevel(this.level.map, mapTint(this.level));
+    this.crossing = null;
+    this.viewLeft = 0;
+    this.showWhere();
     this.warmed = false;
     this.setupQuests();
     this.nextLevelStats();
@@ -1009,6 +1033,13 @@ export class Game {
 
   /** A new level: its quests, placed from its seed (the tablet places the same). */
   private setupQuests(): void {
+    for (const p of this.places) p.site.dispose();
+    this.places = (this.level.annexes ?? []).map((annex) => {
+      const all = this.enemies.spawnPacks(annex.packs, this.dungeon.obstacles);
+      const site = new PlaceSite(annex);
+      this.scene.add(site.group);
+      return { annex, quest: new PlaceQuest(annex.kind), site, foes: annex.kind === 'oak' ? all.filter((e) => e.bossName) : annex.kind === 'mill' ? all : [], eggs: new Eggs(annex.eggs.length) };
+    });
     if (this.fox) {
       this.scene.remove(this.fox.kit.group);
       this.fox.site.dispose();
@@ -1065,7 +1096,7 @@ export class Game {
 
   /** Runs the level's quests this step, and shows them on the tracker. */
   private updateQuests(dt: number): void {
-    const lines = [this.updateFox(dt), this.updateKnight(dt), this.updateCamp(dt)].filter((l): l is { text: string; done: boolean } => !!l);
+    const lines = [this.updateFox(dt), ...this.updatePlaces(dt), this.updateKnight(dt), this.updateCamp(dt)].filter((l): l is { text: string; done: boolean } => !!l);
     this.hud.setQuests(lines);
   }
 
@@ -1103,12 +1134,145 @@ export class Game {
     // The familiar leads it (the hero, playing solo); home, it trots into the den.
     f.kit.update(dt, f.quest.state, fam ?? hero, f.plan.den, walkMap(), this.dungeon.obstacles, this.time);
     f.site.update(f.quest.state, dt, this.time);
-    // The open burrow: step in at the oak, come out by the guardian's hall.
-    if (f.quest.burrowOpen) {
-      if (near(hero, f.plan.den, FOX.burrowRange)) this.throughBurrow('hero');
-      if (fam && near(fam, f.plan.den, FOX.burrowRange)) this.throughBurrow('familiar');
-    }
+    // (Home, the open burrow is a place of its own: updatePlaces.)
+    if (f.quest.state === 'home' && this.places.some((p) => p.annex.kind === 'den')) return null;
     return foxTrackerLine(f.quest.state, Math.hypot(kit.x - f.plan.den.x, kit.z - f.plan.den.z));
+  }
+
+  /** The caves and buildings this step: their doors and their quests. Returns their tracker lines. */
+  private updatePlaces(dt: number): ({ text: string; done: boolean } | null)[] {
+    if (!this.places.length) return [];
+    const hero = this.player.position;
+    const fam = this.companion.present ? this.companion.position : null;
+    const near = (p: { x: number; z: number } | null, q: { x: number; z: number }, r: number) => !!p && Math.hypot(p.x - q.x, p.z - q.z) <= r;
+    const either = (q: { x: number; z: number }, r: number) => near(hero, q, r) || near(fam, q, r);
+    this.updateCrossing(dt);
+    if (this.viewLeft > 0 && (this.viewLeft -= dt) <= 0 && this.minimap.open) this.minimap.toggle();
+    const here = annexAt(this.level, hero.x, hero.z);
+    return this.places.map((p) => {
+      const { annex, quest, site, eggs } = p;
+      const inside = here === annex;
+      const den = annex.kind === 'den';
+      if (inside && annex.eggs.length) {
+        annex.eggs.forEach((e, i) => {
+          if (eggs.whole[i] && either(e, PLACES.eggReach) && eggs.squash(i)) this.eggsBurst(e, false);
+        });
+        const queen = p.foes[0];
+        if (queen?.alive && !this.enemies.isAsleep(queen)) {
+          const i = eggs.call(dt, !!queen.enraged);
+          if (i !== null) {
+            this.eggsBurst(annex.eggs[i], true);
+            this.enemies.spawnAwake(Array<EnemyKind>(PLACES.hatchlings).fill('beetle'), annex.eggs[i].x, annex.eggs[i].z, this.dungeon.obstacles);
+          }
+        }
+      }
+      const events = quest.step({
+        found: den ? !!this.fox?.quest.burrowOpen : inside || (annex.kind === 'mill' && near(hero, annex.doors[0].out, PLACES.millSeen)),
+        foes: p.foes.filter((f) => f.alive).length,
+        atPrize: inside && either(annex.prize, den ? PLACES.nestReach : PLACES.prizeReach),
+        atWindow: inside && !!annex.window && near(hero, annex.window, PLACES.windowReach),
+      });
+      for (const ev of events) {
+        if (ev === 'found' && annex.kind === 'oak') this.hud.toast('🌳 Beetles have eaten into the great roots', 0xffd9a0);
+        else if (ev === 'found' && annex.kind === 'mill') this.hud.toast('🐺 Wolves have taken the Old Mill', 0xffd9a0);
+        else if (ev === 'cleared') this.banner(annex.kind === 'oak' ? '🌳 The Beetle Queen is beaten!' : '🐺 The wolves are gone!');
+        else if (ev === 'prize') this.givePrize(annex);
+        else if (ev === 'view') this.lookOut();
+      }
+      site.update(quest.state, quest.prize, quest.view, eggs.bits, inside, dt, this.time);
+      return placeLine(annex.kind, quest.state, quest.foes, quest.prize, eggs.whole.filter(Boolean).length, inside);
+    });
+  }
+
+  /** A clutch of eggs trodden on, or hatching at the queen's call. */
+  private eggsBurst(at: { x: number; z: number }, hatched: boolean): void {
+    const c = hatched ? 0x3fc0b8 : 0xffb040;
+    this.effects.burst(at.x, 0.5, at.z, new THREE.Color(c), 26, 5, 0.13);
+    this.events.push({ e: 'splat', x: q(at.x), z: q(at.z), c, big: false });
+    this.sfx.splat(false);
+    if (hatched) this.hud.toast('🥚 The queen calls: her eggs hatch!', 0xffb040);
+  }
+
+  /** What a place is worth: always the same. */
+  private givePrize(annex: Annex): void {
+    const { x, z } = annex.prize;
+    const { kind } = annex;
+    this.gainXp(PLACES.xp[kind]);
+    if (kind === 'den') {
+      const charm = makeItem(Math.random, 'rare', this.room + 1, 'charm');
+      this.pickups.spawn('item_rare', x, z + 1.5, undefined, 0, { ...charm, name: 'Lantern Charm', stats: { famSpeed: FOX.charmSpeed } });
+    } else {
+      this.dungeon.openPrize(kind);
+      if (kind === 'oak') this.pickups.spawn('item_epic', x, z + 1.9, undefined, 0, heartroot());
+      else {
+        for (let i = 0; i < 4; i++) this.pickups.spawn('gold', x - 0.9 + i * 0.9, z + 1.9 + (i % 2) * 0.8, undefined, PLACES.gold / 4);
+        this.pickups.spawn('potion_health', x + 2.6, z + 1.2, undefined, 0, makePotion('health'));
+      }
+      this.sfx.chest();
+    }
+    this.banner({ oak: '🌳 The heart of the oak is yours', mill: '🐺 The miller’s savings!', den: '🦊 The foxes’ present: a lantern charm' }[kind]);
+    this.effects.burst(x, 1.2, z, new THREE.Color(0xffd34d), 40, 6, 0.14);
+    this.events.push({ e: 'burst', x: q(x), z: q(z), c: 0xffd34d, n: 30 });
+    this.sfx.powerUp();
+  }
+
+  /** Out of the mill's window the whole forest can be seen: it's all on the map from now on. */
+  private lookOut(): void {
+    this.gainXp(PLACES.xp.mill);
+    this.minimap.showAll(0, this.level.map.row(this.level.annexes![0].box.z0));
+    this.banner('🗺️ From up here you see the whole forest!');
+    this.minimap.setRows(0, this.level.map.row(this.level.annexes![0].box.z0));
+    if (!this.minimap.open) this.minimap.toggle();
+    this.viewLeft = 6;
+    this.sfx.calm();
+  }
+
+  /** Doorways: step into one and it's dark for a moment, then you're on the other side, everyone with you. */
+  private updateCrossing(dt: number): void {
+    const hero = this.player.position;
+    const c = this.crossing;
+    if (c) {
+      c.t += dt;
+      if (!c.moved && c.t >= DOOR_FADE) {
+        c.moved = true;
+        this.arrows.clear();
+        this.globs.clear();
+        this.player.spawn(c.to.x, c.to.z, c.yaw);
+        this.pack.regroup(hero);
+        if (this.companion.kind && this.companion.present) this.companion.appear(this.companion.kind, hero.x + 1.4, hero.z + (c.yaw ? -0.8 : 0.8));
+        this.dungeon.update(this.time, 0, hero);
+        this.showWhere();
+        if (c.into) this.banner(`${ANNEX_ICONS[c.into]} ${ANNEX_NAMES[c.into]}`);
+      }
+      if (c.t >= DOOR_FADE + 0.12) {
+        this.crossing = null;
+        this.hud.fade.set(false);
+      }
+      return;
+    }
+    if ((this.phase !== 'fight' && this.phase !== 'cleared') || this.health <= 0 || this.dungeon.inOutpost) return;
+    const here = annexAt(this.level, hero.x, hero.z);
+    for (const { annex } of this.places) {
+      if (here && here !== annex) continue;
+      if (annex.kind === 'den' && !this.fox?.quest.burrowOpen) continue;
+      for (const d of annex.doors) {
+        const [from, to] = here ? [d.in, d.outTo] : [d.out, d.inTo];
+        if (Math.hypot(hero.x - from.x, hero.z - from.z) > DOOR_REACH) continue;
+        // (Looking the way you're going, except out of a door in a south wall: then back at it.)
+        this.crossing = { t: 0, to, yaw: !here && to.z > d.in.z ? Math.PI : 0, into: here ? null : annex.kind, moved: false };
+        this.hud.fade.set(true);
+        this.sfx.whoosh();
+        return;
+      }
+    }
+  }
+
+  /** The camera and the map keep to where the party is: out in the level, or in one of its places. */
+  private showWhere(): void {
+    this.arena.wallHeight = this.dungeon.cameraWall;
+    const { annexes, map } = this.level;
+    const inside = this.dungeon.inside;
+    if (annexes?.length) this.minimap?.setRows(inside ? map.row(inside.box.z0) : 0, map.row(annexes[0].box.z0) + (inside ? map.rows : 0));
   }
 
   /** Q03 this step; returns its tracker line. */
@@ -1172,8 +1336,6 @@ export class Game {
     if (!f.quest.claimReward()) return;
     this.banner('🦊 Home safe! The foxes open their burrow for you');
     this.gainXp(FOX.xp);
-    const charm = makeItem(Math.random, 'rare', this.room + 1, 'charm');
-    this.pickups.spawn('item_rare', f.plan.den.x + 1.5, f.plan.den.z + 1.5, undefined, 0, { ...charm, name: 'Lantern Charm', stats: { famSpeed: FOX.charmSpeed } });
     this.effects.burst(f.plan.den.x, 1, f.plan.den.z, new THREE.Color(0xffc45a), 40, 5, 0.14);
     this.effects.ring(f.plan.den.x, f.plan.den.z, 0xffc45a, 3);
     this.events.push({ e: 'ring', x: q(f.plan.den.x), z: q(f.plan.den.z), r: 3, c: 0xffc45a });
@@ -1344,20 +1506,6 @@ export class Game {
     ];
   }
 
-  /** Through the foxes' burrow: from the oak to just outside the guardian's hall. */
-  private throughBurrow(who: 'hero' | 'familiar'): void {
-    const { exit } = this.fox!.plan;
-    const at = walkMap().nearestFloor(exit.x, exit.z - 1.8); // a step toward the hall (north is −z)
-    if (who === 'hero') {
-      this.player.position.set(at.x, 0, at.z);
-      this.effects.burst(at.x, 0.8, at.z, new THREE.Color(0xffc45a), 24, 4, 0.12);
-      this.sfx.whoosh();
-      this.hud.toast('🦊 Through the fox burrow', 0xffc45a);
-    } else if (this.companion.kind) {
-      this.companion.appear(this.companion.kind, at.x + 1.2, at.z);
-    }
-  }
-
   private frame(timestamp: number): void {
     this.timer.update(timestamp);
     const real = Math.min(this.timer.getDelta(), MAX_FRAME);
@@ -1443,7 +1591,7 @@ export class Game {
     this.showMana();
     this.showSpells();
     this.showCooldowns();
-    this.player.update(dt, !panel);
+    this.player.update(dt, !panel && !this.crossing);
     this.playTime += dt;
     this.invulnerable = Math.max(0, this.invulnerable - dt);
     this.elf.group.visible = this.invulnerable === 0 || Math.floor(this.time * 16) % 2 === 0;
@@ -2114,6 +2262,7 @@ export class Game {
       fighting: this.enemies.all.some((s) => s.alive && !s.inert && !s.calmed && !this.enemies.isAsleep(s) && close(s, 18)),
       // (The knight's and the captives' music stays near them: those quests can be left open.)
       quest:
+        !!this.dungeon.inside ||
         fox === 'following' || fox === 'hiding' ||
         ((knight === 'bound' || knight === 'freeing') && close(this.knight!.plan.tomb, 25)) ||
         (this.camp?.quest.status === 'active' && close(this.camp.plan.centre, 35)),
@@ -2173,6 +2322,8 @@ export class Game {
       ...(this.ult ? { ult: [FAMILIAR_KINDS.indexOf(this.ult.kind), q(this.crabScale)] as [number, number] } : {}),
       ...(cards ? { up: cards.flatMap((id) => [CARD_IDS.indexOf(id), this.growth.rank(id)]) } : {}),
       ...(this.fox ? { fox: [FOX_STATES.indexOf(this.fox.quest.state), ...this.fox.kit.tuple()] } : {}),
+      ...(this.places.length ? { an: this.places.flatMap((p) => [...p.quest.tuple(), p.eggs.bits]) } : {}),
+      ...(this.crossing ? { cx: 1 as const } : {}),
       ...(this.camp ? { camp: this.campTuple() } : {}),
       ...(this.dungeon.tentAt ? { mt: [q(this.dungeon.tentAt.x), q(this.dungeon.tentAt.z)] as [number, number] } : {}),
       ...(this.dungeon.shrineAt ? { sh: [q(this.dungeon.shrineAt.x), q(this.dungeon.shrineAt.z)] as [number, number] } : {}),
@@ -2203,13 +2354,23 @@ export class Game {
     const c = this.companion;
     const e = this.level.exit || this.phase === 'cleared' ? this.dungeon.way : null;
     const bossHall = this.level.halls.find((h) => h.kind === 'boss');
+    const inside = this.places.find((pl) => pl.annex === this.dungeon.inside);
+    if (inside) {
+      const { annex, quest } = inside;
+      const out = annex.doors[quest.prize ? annex.doors.length - 1 : 0].in;
+      this.minimap.update(dt, {
+        hero: { x: p.x, z: p.z, facing: this.player.motion.facing }, familiar: c.present ? c.position : null,
+        exit: { ...out, open: true }, chests: quest.prize ? [] : [annex.prize], goal: quest.prize ? (annex.window && !quest.view ? annex.window : out) : annex.prize, pings: this.pings.list(),
+      });
+      return;
+    }
     this.minimap.update(dt, {
       hero: { x: p.x, z: p.z, facing: this.player.motion.facing },
       familiar: c.present ? c.position : null,
       exit: e ? { ...e, open: this.dungeon.exitTarget === 1 } : null,
       chests: this.level.chests,
       boss: bossHall && this.enemies.guardianAlive ? bossHall : null,
-      landmarks: this.level.landmarks,
+      landmarks: [...this.level.landmarks, ...this.places.filter((pl) => pl.annex.kind === 'mill').map((pl) => pl.annex.doors[0].out)],
       tent: this.dungeon.tentAt,
       shrine: this.dungeon.shrineAt,
       goal: this.phase === 'cleared' && e ? e : bossHall ?? null,
@@ -2475,6 +2636,7 @@ export class Game {
 
   /** A hit on the hero, travelling along (dirX, dirZ); false if it was dodged, blocked or shielded off. */
   private hurtPlayer(amount: number, dirX: number, dirZ: number, knock = 16): boolean {
+    if (this.crossing) return false; // (halfway through a door)
     const p = this.player.position;
     if (Math.random() < RACES[HEROES[this.heroClass].race].evasion) {
       this.invulnerable = Math.max(this.invulnerable, 0.35);
@@ -5039,6 +5201,20 @@ export class Game {
     this.sfx.wave();
   }
 
+  /** A boss wakes: its name across the screen and its health bar. */
+  private announceBoss(): void {
+    const boss = this.enemies.boss;
+    if (!boss || this.bossesSeen.has(boss.id)) return;
+    this.bossesSeen.add(boss.id);
+    this.effects.ring(boss.x, boss.z, boss.color.getHex(), 5);
+    this.effects.burst(boss.x, 2, boss.z, boss.color, 50, 9, 0.2);
+    this.banner(`⚔️ ${boss.bossName}!`);
+    if (boss.kind === 'ashking') {
+      this.sfx.dragonRoar();
+      this.shake = Math.max(this.shake, 1);
+    } else this.sfx.burst();
+  }
+
   /** The level: hunt down its guardian; then the exit opens (or, in the lair, you win). */
   private updateWaves(dt: number): void {
     this.hud.setWave(this.sealPending ? '🔮 The exit door is sealed — your familiar must go to it' : this.riddle && !this.practice ? `🔮 Rune seal — your familiar is solving it (${this.sealSolved}/${SEAL_RIDDLES})` : runLabel(this.room, this.enemies.remaining, this.phase, this.enemies.boss?.bossName ?? null, this.dungeon.inOutpost));
@@ -5050,6 +5226,7 @@ export class Game {
       this.updateDoor(dt);
       return;
     }
+    if (!this.practice && this.phase !== 'shop') this.announceBoss();
     if (this.phase === 'cleared') {
       const p = this.player.position;
       if (this.victoryPending) {
@@ -5077,18 +5254,6 @@ export class Game {
     }
     if (this.phase === 'shop') return;
     if (this.practice) return;
-    // The guardian wakes: its name across the screen and its health bar.
-    const boss = this.enemies.boss;
-    if (boss && !this.bossAnnounced) {
-      this.bossAnnounced = true;
-      this.effects.ring(boss.x, boss.z, boss.color.getHex(), 5);
-      this.effects.burst(boss.x, 2, boss.z, boss.color, 50, 9, 0.2);
-      this.banner(`⚔️ ${boss.bossName}!`);
-      if (boss.kind === 'ashking') {
-        this.sfx.dragonRoar();
-        this.shake = Math.max(this.shake, 1);
-      } else this.sfx.burst();
-    }
     if (this.enemies.guardianAlive) return;
     // Guardian down: a breather, and the way on.
     this.heal(HEALING.waveClear);

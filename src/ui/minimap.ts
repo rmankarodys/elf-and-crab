@@ -105,7 +105,46 @@ export class Minimap {
     this.canvas.width = this.canvas.height = VIEW * PX;
     this.base.getContext('2d')!.clearRect(0, 0, this.base.width, this.base.height);
     this.bounds = [map.cols, map.rows, 0, 0];
+    this.rows = [0, Infinity];
     this.timer = 0;
+  }
+
+  /** Everything from row `from` to row `to` is known from now on (seen from a high window). */
+  showAll(from: number, to: number): void {
+    const m = this.map;
+    if (!m) return;
+    const g = this.base.getContext('2d')!;
+    for (let r = Math.max(0, from); r < Math.min(m.rows, to); r++)
+      for (let c = 0; c < m.cols; c++) {
+        if (this.seen[r * m.cols + c] || !m.isFloor(c, r)) continue;
+        this.paint(g, m, c, r, 1);
+      }
+  }
+
+  /** The big map shows only the rows from `from` to `to` (a cave, or the level without its caves). */
+  setRows(from: number, to: number): void {
+    if (this.rows[0] === from && this.rows[1] === to) return;
+    this.rows = [from, to];
+    this.bounds = [Infinity, Infinity, -Infinity, -Infinity];
+    const m = this.map;
+    if (!m) return;
+    for (let r = Math.max(0, from); r < Math.min(m.rows, to); r++) for (let c = 0; c < m.cols; c++) if (this.seen[r * m.cols + c]) this.grow(c, r);
+    if (this.bounds[0] > this.bounds[2]) this.bounds = [m.cols, m.rows, 0, 0];
+    this.timer = 0;
+  }
+  private rows: [number, number] = [0, Infinity];
+
+  private grow(c: number, r: number): void {
+    if (r < this.rows[0] || r >= this.rows[1]) return;
+    const b = this.bounds;
+    this.bounds = [Math.min(b[0], c), Math.min(b[1], r), Math.max(b[2], c), Math.max(b[3], r)];
+  }
+
+  private paint(g: CanvasRenderingContext2D, m: WalkMap, c: number, r: number, seen: 1 | 2): void {
+    this.seen[r * m.cols + c] = seen;
+    g.fillStyle = seen === 1 ? (this.tint?.(c, r) ?? 'rgba(214, 200, 168, 0.85)') : 'rgba(70, 62, 52, 0.9)';
+    g.fillRect(c * PX, r * PX, PX, PX);
+    this.grow(c, r);
   }
 
   /** `tiles` changed: they're painted afresh when next seen. */
@@ -269,16 +308,11 @@ export class Minimap {
         // Floor is seen if a straight line reaches it; walls next to seen floor show as walls.
         if (m.isFloor(c, r)) {
           if (!m.lineOfSight({ x, z }, p)) continue;
-          this.seen[i] = 1;
-          g.fillStyle = this.tint?.(c, r) ?? 'rgba(214, 200, 168, 0.85)';
+          this.paint(g, m, c, r, 1);
         } else {
           if (!this.nextToSeenFloor(c, r)) continue;
-          this.seen[i] = 2;
-          g.fillStyle = 'rgba(70, 62, 52, 0.9)';
+          this.paint(g, m, c, r, 2);
         }
-        g.fillRect(c * PX, r * PX, PX, PX);
-        const b = this.bounds;
-        this.bounds = [Math.min(b[0], c), Math.min(b[1], r), Math.max(b[2], c), Math.max(b[3], r)];
       }
   }
 

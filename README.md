@@ -311,9 +311,14 @@ level label on both screens. They're placed from the level's seed, so the tablet
 - 🦊 **The Lantern Fox** (the Woodland): a lost fox kit waits a little way north of the start. Walk up to it and it
   follows the familiar (the hero, playing solo) home to its den under the Hollow Oak. Glowing paw prints show the
   way. It hides whenever a monster is awake within 10 m and comes out once it's been clear for 2 s, so the hero
-  clears the way, lures the monsters off, or takes the quiet route. Home safe: +300 XP, the **Lantern Charm**
-  (familiar +10% speed) drops, and the foxes' burrow opens. Step in at the oak and come out just outside the
-  guardian's hall. If the guardian falls first, the kit finds its own way home (no reward).
+  clears the way, lures the monsters off, or takes the quiet route. Home safe: +300 XP, and the foxes' den opens.
+  If the guardian falls first, the kit finds its own way home (no reward).
+- 🌳🐺🦊 **The Woodland's places** (`src/world/annexes.ts` lays them out, `annexWorks.ts` builds them, `src/game/places.ts`
+  has the quests' rules): caves and buildings on the level's own map, south of the forest, so nothing is loaded when
+  you step through a door. **Under the Great Oak** (the Beetle Queen; tread on her eggs before they hatch; epic
+  Heartroot Amulet, +250 XP), **the Old Mill** (wolves; 120 gold, +200 XP; its window shows the whole forest on the
+  map, +200 XP) and **the Fox Den** (tiptoe past sleeping snakes; the **Lantern Charm**, familiar +10% speed, +100 XP;
+  the far end comes out by the guardian). In development, `/?oak`, `/?mill` and `/?den` start at their doors.
 
 - 🔵 **The Knight Who Would Not Rest** (the Crypt): Sir Aldric's glowing tomb stands by the Weeping Obelisk, with
   three rune stones round it. Choose one:

@@ -249,6 +249,10 @@ export interface Snapshot {
   up?: number[];
   /** Q01 The Lantern Fox: [state (FOX_STATES index), kit x, z, yaw, speed]. */
   fox?: number[];
+  /** The level's places (annexes.ts), in order: [state (PLACE_STATES), foes left, chest opened, view seen] each, then the whole clutches of eggs (bits). */
+  an?: number[];
+  /** Going through a doorway: dark for a moment. */
+  cx?: 1;
   /** Q03 Cages of the War Camp: [status (CAMP_STATUSES), alarm seconds left, horns down, 3 × cage state (CAGE_STATES), 3 × unlatch progress]. */
   camp?: number[];
   /** A word from the merchant over the wares (quests). */

@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { Circle } from '../game/combat';
 import type { FolkPlan } from '../player/folk';
-import type { Outpost } from './outposts';
 import { Kit } from './works';
 
 /** What every outpost is made with: the great fire, lanterns, guards, and the shapes they share. */
@@ -100,7 +99,7 @@ export interface Yard {
   person(look: FolkPlan['look'], task: FolkPlan['task'], x: number, z: number, turn: number, to?: [number, number]): void;
 }
 
-export function yard(o: Outpost): Yard {
+export function yard(o: { x: number; z: number }): Yard {
   const works: OutpostWorks = { still: [], lit: [], wheels: [], dark: null, blocks: [], fires: [], smoke: [], folk: [] };
   return {
     works,

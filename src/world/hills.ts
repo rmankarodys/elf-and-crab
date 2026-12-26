@@ -152,6 +152,15 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
   if (level.outpost && level.exit) level_(level.outpost.x, level.outpost.z, level.outpost.r + 6, 10, heightIn(h, level.exit.x, level.exit.z));
   if (level.outpost) level_(level.outpost.gate.x, level.outpost.gate.z - 8, 15, 8, heightIn(h, level.outpost.x, level.outpost.z)); // (and what's seen of the next level through its way on)
   for (const p of upright) level_(p.x, p.z, p.r + 1.5, 4);
+  if (level.annexes?.length) {
+    // The mill stands level with the brook; caves are flat (their doors on even ground).
+    for (const a of level.annexes) for (const d of a.doors) {
+      if (a.kind === 'mill') level_(d.out.x - 2, d.out.z - 2.5, 6.5, 6, heightIn(h, d.out.x, d.out.z + 1.6) + 0.1);
+      else level_(d.out.x, d.out.z, 3.4, 4);
+    }
+    const to = level.annexes[0].box.z0;
+    each((_x, z, i) => (h.at[i] *= 1 - THREE.MathUtils.smoothstep(z, to - 44, to - 14)));
+  }
   ease();
   return h;
 }

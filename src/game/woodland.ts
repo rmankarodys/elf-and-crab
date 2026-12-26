@@ -6,7 +6,7 @@ import { Sculpt, ball, crystal, limb, marking, spike, surface, type Bone, type L
  * leg_<side>_<0-2> and wing_<side>; the snake neck, head, jaw, tail; the plants leg_, arm_ and head.
  */
 
-export type WoodlandKind = 'beetle' | 'snake' | 'direwolf' | 'boar' | 'bear' | 'vine' | 'treant';
+export type WoodlandKind = 'beetle' | 'snake' | 'direwolf' | 'boar' | 'bear' | 'vine' | 'treant' | 'beetlequeen';
 /** The wolf's model also plays the foxes, the Beast Master's wolves and the spirit wolf; the bear's, the Beast Master's bear. */
 export type Coat = 'wild' | 'fox' | 'pet' | 'spirit';
 
@@ -34,9 +34,14 @@ export function leg(s: Sculpt, side: number, i: number, hip: V, knee: V, foot: V
 
 // ── Beetle: 1 m ─────────────────────────────────────────────────────────────────────────────────
 
-function beetle(): Sculpt {
+const beetle = (): Sculpt => beetleShape(false);
+/** The queen: a beetle's shape in amber, with a crown of horns, pincers and a swollen, banded tail end (drawn over twice the size). */
+const beetlequeen = (): Sculpt => beetleShape(true);
+
+function beetleShape(queen: boolean): Sculpt {
   const s = new Sculpt();
-  const [shell, dark, legs] = [0x17807f, 0x0f5a5e, 0x42566a];
+  const [shell, dark, legs] = queen ? [0xc98a22, 0x6e3a14, 0x4a2e22] : [0x17807f, 0x0f5a5e, 0x42566a];
+  const sheen = queen ? 0xf2c860 : 0x4fb9b2;
   s.put('body', ball([0, 0.4, -0.12], [0.42, 0.24, 0.52]), 0x1c3540);
   s.both((k) => {
     s.bone(`wing_${k}`, [k * 0.1, 0.6, 0.34]);
@@ -45,14 +50,21 @@ function beetle(): Sculpt {
     const p = half.getAttribute('position');
     for (let i = 0; i < p.count; i++) p.setXYZ(i, k * Math.max(0.006, k * p.getX(i)), Math.max(0.34, p.getY(i)), p.getZ(i));
     // A light sheen on each side, a dark hem along the bottom.
-    s.put(`wing_${k}`, half, (q) => (q.y < 0.42 ? dark : q.y > 0.68 && Math.abs(q.x) > 0.14 && Math.abs(q.x) < 0.34 && q.z > -0.46 && q.z < 0.0 ? 0x4fb9b2 : shell));
+    s.put(`wing_${k}`, half, (q) => (q.y < 0.42 ? dark : q.y > 0.68 && Math.abs(q.x) > 0.14 && Math.abs(q.x) < 0.34 && q.z > -0.46 && q.z < 0.0 ? sheen : queen && Math.abs(Math.sin(q.z * 9)) > 0.93 ? dark : shell));
   });
   s.bone('head', [0, 0.45, 0.32]);
+  if (queen) {
+    s.put('body', limb([[0, 0.42, -0.5, 0.36, 0.28], [0, 0.42, -0.85, 0.42, 0.34], [0, 0.38, -1.15, 0.3, 0.25], [0, 0.33, -1.36, 0.08, 0.08]], { radial: 16, steps: 4 }), (q) => (Math.floor(-q.z * 9) % 2 ? 0xf0dcae : 0xc79a5a));
+    s.both((k) => {
+      s.put('head', limb([[k * 0.2, 0.62, 0.52, 0.07], [k * 0.42, 0.84, 0.6, 0.055], [k * 0.44, 1.12, 0.52, 0.01]], { radial: 8 }), IVORY);
+      s.put('head', limb([[k * 0.2, 0.32, 0.7, 0.07], [k * 0.3, 0.27, 0.92, 0.055], [k * 0.1, 0.24, 1.08, 0.008]], { radial: 8 }), INK);
+    });
+  }
   const head = ball([0, 0.44, 0.5], [0.31, 0.27, 0.28], [0, 0, 0], 16);
   s.put('head', head, (q) => (q.y > 0.56 ? shell : dark));
   s.put('head', limb([[0, 0.5, 0.68, 0.12], [0, 0.62, 0.9, 0.105], [0, 0.86, 0.99, 0.07], [0, 1.1, 0.93, 0.01]], { radial: 9 }), IVORY);
   s.both((k) => {
-    s.eye('head', head, k, [k * 0.15, 0.5, 0.52], [k * 0.62, 0.55, 1], 0.13, { lid: 0x0b4448, slant: 0.65 });
+    s.eye('head', head, k, [k * 0.15, 0.5, 0.52], [k * 0.62, 0.55, 1], 0.13, { lid: queen ? 0x4a2410 : 0x0b4448, slant: 0.65, ...(queen ? { white: 0xffe9a0 } : {}) });
     s.put('head', limb([[k * 0.12, 0.66, 0.46, 0.022], [k * 0.2, 0.86, 0.42, 0.02], [k * 0.26, 0.98, 0.5, 0.02]], { radial: 5 }), dark);
     s.put('head', ball([k * 0.27, 1.0, 0.52], 0.06, [0, 0, 0], 8), shell);
     s.put('head', spike([k * 0.12, 0.3, 0.7], [k * 0.03, 0.24, 0.86], 0.05, [k * 0.06, 0, 0.02]), INK, { ink: false });
@@ -344,7 +356,7 @@ function treant(): Sculpt {
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 
-const MAKERS: Record<WoodlandKind, (coat: Coat) => Sculpt> = { beetle, snake, direwolf, boar, bear, vine, treant };
+const MAKERS: Record<WoodlandKind, (coat: Coat) => Sculpt> = { beetle, snake, direwolf, boar, bear, vine, treant, beetlequeen };
 const made = new Map<string, Bone[]>();
 
 /** A monster's shapes and joints (made once, then shared). */

@@ -68,6 +68,7 @@ export const ROOMS: RoomDef[] = [
     escort: { beetle: 3 },
     foes: 140,
     outpost: 'hunters',
+    annexes: true,
   },
   {
     name: 'The Crystal Cave',

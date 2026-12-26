@@ -530,7 +530,7 @@ export class FamiliarHud {
     const g = `🪙 ${s.gold ?? 0}`;
     if (this.gold.textContent !== g) this.gold.textContent = g;
     this.bossBar.set(s.boss);
-    this.fade.set(s.phase === 'transition', s.card ?? -1);
+    this.fade.set(s.phase === 'transition' || !!s.cx, s.card ?? -1);
 
     // Creature can be changed between runs or while paused (or before it's placed at all).
     this.canChange = s.state !== 'playing' || !s.fam || !!s.practice; // any time in the practice room

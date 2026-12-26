@@ -32,6 +32,7 @@ export const BEASTS: Record<BeastKind, BeastDef> = {
   snake: { name: 'Venomous Snake', tier: 'normal', hp: 30, speed: 3.5, radius: 0.7, touch: 10, push: 7, score: 15, color: 0x2f8f3a, drop: 0.06 },
   direwolf: { name: 'Dire Wolf', tier: 'tough', hp: 50, speed: 7.5, radius: 0.8, touch: 15, push: 5, score: 30, color: 0x3a4250, drop: 0.12 },
   boar: { name: 'Thorn Boar', tier: 'elite', hp: 90, speed: 4.2, radius: 1.0, touch: 15, push: 2.5, score: 60, color: 0x7a4a26, drop: 0.25 },
+  beetlequeen: { name: 'The Beetle Queen', tier: 'mini-boss', hp: 260, speed: 3.6, radius: 1.5, touch: 14, push: 1, score: 180, color: 0xb8862a, drop: 0 },
   bear: { name: 'The Crystal Bear', tier: 'mini-boss', hp: 450, speed: 5.2, radius: 1.7, touch: 22, push: 0.8, score: 300, color: 0x6b4226, drop: 0 },
 };
 
@@ -52,6 +53,14 @@ export const BEAR = {
   roar: 0.8, roarBeetles: 6,
   /** After the roar: speed ×, and pound / charge timers ×. */
   enragedSpeed: 1.2, enragedCooldown: 0.75,
+};
+
+// Beetle queen: a heavy bite up close, and a charge with her horn down (dazed if she hits a wall). At
+// half health she shrieks, and is quicker from then on. Her eggs hatch at her call (Game: the oak's quest).
+export const QUEEN = {
+  biteRange: 3, biteWindup: 0.55, biteRadius: 2.2, biteDamage: 16, biteEvery: 1.6,
+  chargeMin: 5, chargeMax: 15, chargeWindup: 0.85, chargeSpeed: 13, chargeTime: 0.95, chargeDamage: 22, chargeKnock: 20, chargeDaze: 1.8, chargeEvery: 7, chargeFirst: 3,
+  shriek: 0.8, enragedSpeed: 1.25,
 };
 
 let nextBeastId = 100000; // separate from other enemy ids
@@ -85,6 +94,8 @@ export class Beast implements Enemy {
   private cooldown = 0;
   private poundTimer = BEAR.poundEvery;
   private chargeTimer = BEAR.chargeFirst;
+  /** Fast asleep (Enemies): it doesn't stir, and hurts nobody. */
+  private dozing = false;
   private bearMove: 'swipe' | 'pound' | 'charge' = 'swipe';
   private roared = false;
   get enraged(): boolean {
@@ -118,6 +129,7 @@ export class Beast implements Enemy {
     this.color = new THREE.Color(this.def.color);
     this.maxHp = this.hp = scaledHp(this.def.hp); // per difficulty
     this.visual = new BeastVisual(kind);
+    if (kind === 'beetlequeen') this.chargeTimer = QUEEN.chargeFirst;
     this.pose = { x, z, yaw: 0, y: 0, speed: 0, act: 0, mode: 0, flash: 0, stun: 0, death: 0, calm: 0 };
     this.visual.apply(this.pose, 0, 0);
   }
@@ -141,21 +153,31 @@ export class Beast implements Enemy {
     return this.calmTimer > 0;
   }
   get harmless(): boolean {
-    return this.stunned || this.calmed || this.blind || this.mode === 'dazed' || this.mode === 'retreat';
+    return this.dozing || this.stunned || this.calmed || this.blind || this.mode === 'dazed' || this.mode === 'retreat';
   }
   private get charging(): boolean {
-    return this.mode === 'attack' && (this.kind === 'boar' || (this.kind === 'bear' && this.bearMove === 'charge'));
+    return this.mode === 'attack' && (this.kind === 'boar' || (this.big && this.bearMove === 'charge'));
   }
   get touchDamage(): number {
     if (!this.charging) return this.def.touch;
-    return this.kind === 'bear' ? BEAR.chargeDamage : BOAR.chargeDamage;
+    return this.kind === 'bear' ? BEAR.chargeDamage : this.kind === 'beetlequeen' ? QUEEN.chargeDamage : BOAR.chargeDamage;
   }
   get touchKnock(): number {
     if (!this.charging) return 12;
-    return this.kind === 'bear' ? BEAR.chargeKnock : BOAR.chargeKnock;
+    return this.kind === 'bear' ? BEAR.chargeKnock : this.kind === 'beetlequeen' ? QUEEN.chargeKnock : BOAR.chargeKnock;
   }
   get bossName(): string | null {
-    return this.kind === 'bear' ? this.def.name : null;
+    return this.big ? this.def.name : null;
+  }
+  /** One of the two that lead: too heavy to calm, scare or stop. */
+  private get big(): boolean {
+    return this.kind === 'bear' || this.kind === 'beetlequeen';
+  }
+
+  doze(on: boolean): void {
+    this.dozing = on;
+    this.pose.calm = on ? 3 : 0;
+    this.visual.apply(this.pose, 0, this.time);
   }
 
   setPosition(x: number, z: number): void {
@@ -172,10 +194,10 @@ export class Beast implements Enemy {
     if (this.hp <= 0) {
       this.dying = true;
       this.telegraph = null;
-    } else if (this.kind === 'bear' && !this.roared && this.hp <= this.maxHp / 2) {
+    } else if (this.big && !this.roared && this.hp <= this.maxHp / 2) {
       this.roared = true;
       this.telegraph = null; // the roar cuts off whatever it was winding up
-      this.setMode('windup', BEAR.roar);
+      this.setMode('windup', this.kind === 'bear' ? BEAR.roar : QUEEN.shriek);
       this.pose.act = 0;
       this.roaring = true;
     }
@@ -185,7 +207,7 @@ export class Beast implements Enemy {
 
   stun(seconds: number): void {
     if (this.dying) return;
-    if (this.kind === 'bear') seconds *= 0.5;
+    if (this.big) seconds *= 0.5;
     if (this.charging) return; // a charge can't be stopped
     this.stunTimer = Math.max(this.stunTimer, seconds);
     this.telegraph = null;
@@ -211,13 +233,13 @@ export class Beast implements Enemy {
   }
 
   scare(seconds: number): void {
-    if (this.dying || this.kind === 'bear') return;
+    if (this.dying || this.big) return;
     this.calm(seconds);
     this.scared = seconds;
   }
 
   calm(seconds: number): void {
-    if (this.dying || this.kind === 'bear') return; // the bear can't be calmed
+    if (this.dying || this.big) return; // the bear can't be calmed
     this.calmTimer = Math.max(this.calmTimer, seconds);
     if (this.mode !== 'chase') this.setMode('chase', 0);
   }
@@ -301,20 +323,20 @@ export class Beast implements Enemy {
     const dist = Math.hypot(tx, tz) || 1;
     tx /= dist;
     tz /= dist;
-    const chase = this.def.speed * this.slow * (this.roared ? BEAR.enragedSpeed : 1);
+    const chase = this.def.speed * this.slow * (!this.roared ? 1 : this.kind === 'bear' ? BEAR.enragedSpeed : QUEEN.enragedSpeed);
     const face = (x: number, z: number) => (p.yaw = Math.atan2(x, z));
     // The bear's pound and charge come every few seconds whatever it's doing (at the next chance).
-    if (this.kind === 'bear') {
+    if (this.big) {
       this.poundTimer -= dt;
       this.chargeTimer -= dt;
     }
 
     // Bear: the roar at half health summons beetles.
     if (this.roaring) {
-      p.act = 1 - Math.max(0, this.timer) / BEAR.roar;
+      p.act = 1 - Math.max(0, this.timer) / (this.kind === 'bear' ? BEAR.roar : QUEEN.shriek);
       if (this.timer <= 0) {
         this.roaring = false;
-        this.summon = { kind: 'beetle', count: BEAR.roarBeetles };
+        if (this.kind === 'bear') this.summon = { kind: 'beetle', count: BEAR.roarBeetles };
         this.setMode('recover', 0.4);
       }
       return 0;
@@ -335,7 +357,7 @@ export class Beast implements Enemy {
       }
       case 'windup': {
         p.act = 1 - Math.max(0, this.timer) / this.windupTime();
-        if (this.kind === 'snake' || (this.kind === 'bear' && this.bearMove !== 'charge')) face(tx, tz);
+        if (this.kind === 'snake' || (this.big && this.bearMove !== 'charge')) face(tx, tz);
         else face(this.lockDir.x, this.lockDir.z); // a charge keeps its aim
         if (this.telegraph) this.telegraph.p = p.act;
         if (this.timer <= 0) this.release(tx, tz);
@@ -355,16 +377,17 @@ export class Beast implements Enemy {
         if (this.charging) {
           // Boar or bear charge: a straight rush; dazed if it smacks into something.
           const bear = this.kind === 'bear';
-          const speed = bear ? BEAR.chargeSpeed : BOAR.chargeSpeed;
+          const queen = this.kind === 'beetlequeen';
+          const speed = bear ? BEAR.chargeSpeed : queen ? QUEEN.chargeSpeed : BOAR.chargeSpeed;
           const before = { x: p.x, z: p.z };
           p.x += this.lockDir.x * speed * dt;
           p.z += this.lockDir.z * speed * dt;
           const hitWall = clampToArena(p, this.radius);
           const hitRock = pushOutOfCircles(p, this.radius, obstacles.filter((o) => !o.low));
-          if (!bear) this.cooldown = BOAR.cooldown;
+          if (!this.big) this.cooldown = BOAR.cooldown;
           if (hitWall || hitRock || Math.hypot(p.x - before.x, p.z - before.z) < 0.01) {
             this.chargeAgain = false;
-            this.setMode('dazed', bear ? BEAR.chargeDaze : BOAR.daze);
+            this.setMode('dazed', bear ? BEAR.chargeDaze : queen ? QUEEN.chargeDaze : BOAR.daze);
           } else if (this.timer <= 0) {
             this.setMode('recover', 0.5);
             // Enraged: turns and charges again straight away.
@@ -399,6 +422,7 @@ export class Beast implements Enemy {
   private windupTime(): number {
     if (this.kind === 'snake') return SNAKE.coil;
     if (this.kind === 'boar') return BOAR.paw;
+    if (this.kind === 'beetlequeen') return this.bearMove === 'charge' ? QUEEN.chargeWindup : QUEEN.biteWindup;
     return this.bearMove === 'pound' ? BEAR.poundWindup : this.bearMove === 'charge' ? BEAR.chargeWindup : BEAR.swipeWindup;
   }
 
@@ -411,6 +435,19 @@ export class Beast implements Enemy {
       this.lockDir = { x: tx, z: tz };
       this.setMode('windup', BOAR.paw);
       this.telegraph = { x: this.pose.x, z: this.pose.z, r: 1.6, p: 0 };
+    } else if (this.kind === 'beetlequeen') {
+      if (this.chargeTimer <= 0 && dist > QUEEN.chargeMin && dist < QUEEN.chargeMax) {
+        this.chargeTimer = QUEEN.chargeEvery * (this.roared ? 0.7 : 1);
+        this.bearMove = 'charge';
+        this.lockDir = { x: tx, z: tz };
+        this.telegraph = { x: this.pose.x, z: this.pose.z, r: 2.2, p: 0 };
+        this.setMode('windup', QUEEN.chargeWindup);
+      } else if (this.cooldown === 0 && dist < QUEEN.biteRange) {
+        this.bearMove = 'swipe';
+        this.lockDir = { x: tx, z: tz };
+        this.telegraph = { x: this.pose.x + tx * 1.7, z: this.pose.z + tz * 1.7, r: QUEEN.biteRadius, p: 0 };
+        this.setMode('windup', QUEEN.biteWindup);
+      }
     } else if (this.kind === 'bear') {
       const faster = this.roared ? BEAR.enragedCooldown : 1;
       if (this.poundTimer <= 0) {
@@ -442,6 +479,16 @@ export class Beast implements Enemy {
     } else if (this.kind === 'boar') {
       this.telegraph = null;
       this.setMode('attack', BOAR.chargeTime);
+    } else if (this.kind === 'beetlequeen') {
+      const bitten = this.telegraph;
+      this.telegraph = null;
+      if (this.bearMove === 'charge') this.setMode('attack', QUEEN.chargeTime);
+      else {
+        // The bite lands where it was shown: there's time to step aside.
+        this.strike = { x: bitten?.x ?? p.x, z: bitten?.z ?? p.z, r: QUEEN.biteRadius, damage: QUEEN.biteDamage, knock: 12 };
+        this.cooldown = QUEEN.biteEvery;
+        this.setMode('recover', 0.5);
+      }
     } else if (this.kind === 'bear') {
       if (this.bearMove === 'charge') {
         this.telegraph = null;

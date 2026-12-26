@@ -21,7 +21,10 @@ import { KnightSite } from '../game/knight';
 import { PING_KINDS, ULTIMATES } from '../game/teamplay';
 import { PingMarkers, TidalWave } from '../game/teamfx';
 import { CageSite } from '../game/cages';
+import { annexAt } from '../world/annexes';
 import { FoxKit, FoxSite } from '../game/fox';
+import { PLACE_STATES, placeLine } from '../game/places';
+import { PlaceSite } from '../game/placeSite';
 import { HERO_CLASSES } from '../game/heroes';
 import { WEAPON_TYPES } from '../game/items';
 import type { InvState, StockEntry } from '../game/inventory';
@@ -135,6 +138,8 @@ export class FamiliarGame {
   /** Allies by kind and how many of that kind came before (three spirit wolves at once). */
   private readonly allies = new Map<string, Ally>();
   /** Q01 The Lantern Fox, placed from the level's seed like on the hero's browser. */
+  /** The level's caves and buildings, in their order. */
+  private places: { site: PlaceSite; opened: boolean; seen: boolean }[] = [];
   private fox: { plan: FoxPlan; kit: FoxKit; site: FoxSite } | null = null;
   /** Q03 Cages of the War Camp. */
   private camp: { plan: CampPlan; site: CageSite } | null = null;
@@ -585,6 +590,34 @@ export class FamiliarGame {
     this.ahead?.step(dt, this.dungeon, this.renderer, this.scene, this.camera);
   }
 
+  /** The caves and buildings as the hero's side has them; returns their tracker lines. */
+  private showPlaces(s: Snapshot, dt: number): { text: string; done: boolean }[] {
+    const { level, map } = this.dungeon;
+    const { an } = s;
+    if (!an || !level.annexes || s.lvl !== level.seed) return [];
+    const cave = map.row(level.annexes[0].box.z0);
+    const here = annexAt(level, s.hero.x, s.hero.z);
+    this.minimap.setRows(here ? cave : 0, here ? map.rows : cave);
+    return level.annexes.flatMap((a, i) => {
+      const [code, foes, prize, view, eggs] = an.slice(i * 5, i * 5 + 5);
+      const state = PLACE_STATES[code] ?? 'unknown';
+      const p = this.places[i];
+      p.site.update(state, prize === 1, view === 1, eggs, a === here, dt, this.time);
+      if (prize && !p.opened) {
+        p.opened = true;
+        if (a.kind !== 'den') this.dungeon.openPrize(a.kind);
+      }
+      if (view && !p.seen) {
+        p.seen = true;
+        this.minimap.showAll(0, cave);
+      }
+      let left = 0;
+      for (let b = eggs; b; b >>= 1) left += b & 1;
+      const line = placeLine(a.kind, state, foes, prize === 1, left, a === here);
+      return line ? [line] : [];
+    });
+  }
+
   /** Builds the hero's current level from its seed (the same generator gives the same level). */
   private loadRoom(index: number, seed: number, practice: boolean): void {
     const room = ROOMS[index];
@@ -599,6 +632,12 @@ export class FamiliarGame {
     this.ahead = null;
     this.gateSeen = false;
     // The level's quests.
+    for (const p of this.places) p.site.dispose();
+    this.places = (level.annexes ?? []).map((a) => {
+      const site = new PlaceSite(a);
+      this.scene.add(site.group);
+      return { site, opened: false, seen: false };
+    });
     if (this.fox) {
       this.scene.remove(this.fox.kit.group);
       this.fox.site.dispose();
@@ -721,8 +760,9 @@ export class FamiliarGame {
       this.fox.kit.showFrom(s.fox!.slice(1), fs, dt, this.time);
       this.fox.site.update(fs, dt, this.time);
       const line = foxTrackerLine(fs, Math.hypot(s.fox![1] - this.fox.plan.den.x, s.fox![2] - this.fox.plan.den.z));
-      if (line) lines.push(line);
+      if (line && !(fs === 'home' && this.places.length)) lines.push(line);
     }
+    lines.push(...this.showPlaces(s, dt));
     if (this.knight && s.knight) {
       const state = KNIGHT_STATES[s.knight[0]] ?? 'sleeping';
       this.knight.site.update(state, s.knight[1], -1, s.knight[2], dt, this.time);
@@ -771,7 +811,10 @@ export class FamiliarGame {
     const e = this.dungeon.way; // (in the lair: the gate home, once the Ash King falls)
     const bossHall = this.dungeon.level.halls.find((hh) => hh.kind === 'boss');
     this.minimap.setVisible(!s.practice && (s.state === 'playing' || s.state === 'paused'));
-    this.minimap.update(dt, {
+    const cave = annexAt(this.dungeon.level, s.hero.x, s.hero.z);
+    const taken = cave ? s.an?.[this.dungeon.level.annexes!.indexOf(cave) * 5 + 2] === 1 : false;
+    if (cave) this.minimap.update(dt, { hero: { x: s.hero.x, z: s.hero.z, facing: s.hero.f }, familiar: s.fam, exit: { ...cave.doors[taken ? cave.doors.length - 1 : 0].in, open: true }, chests: taken ? [] : [cave.prize], goal: taken ? null : cave.prize, pings: this.pings.list() });
+    else this.minimap.update(dt, {
       hero: { x: s.hero.x, z: s.hero.z, facing: s.hero.f },
       familiar: s.fam,
       exit: e && (this.dungeon.level.exit || beaten) ? { x: e.x, z: e.z, open: beaten && !s.rid } : null,
@@ -958,7 +1001,8 @@ export class FamiliarGame {
 
   /** Third person, always facing north: eases after the creature from behind and above. */
   private updateCamera(dt: number): void {
-    if (!this.camPlaced) {
+    // (Through a doorway: it doesn't glide across.)
+    if (!this.camPlaced || this.camFocus.distanceTo(this.camGoal) > 40) {
       this.camFocus.copy(this.camGoal);
       this.camPlaced = true;
     } else {

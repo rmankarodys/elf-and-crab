@@ -19,6 +19,7 @@ export const RESISTS: Record<EnemyKind, Resists> = {
   snake: { earth: 0.3 },
   direwolf: { water: 0.4 },
   boar: { earth: 0.4 },
+  beetlequeen: { earth: 0.4 },
   bear: { earth: 0.5, water: 0.3 },
   // The elementals: nearly deaf to what they're made of.
   vine: { water: 0.5, earth: 0.5 },

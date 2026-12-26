@@ -6,7 +6,7 @@ import { ELEMENTALS, Elemental } from './elementals';
 import { MONSTERS, Monster } from './monsters';
 import type { ProjectileKind } from './globs';
 
-export type BeastKind = 'beetle' | 'snake' | 'direwolf' | 'boar' | 'bear';
+export type BeastKind = 'beetle' | 'snake' | 'direwolf' | 'boar' | 'bear' | 'beetlequeen';
 export type ElementalKind = 'vine' | 'wind' | 'water' | 'fire' | 'treant' | 'golem';
 export type MonsterKind =
   | 'brawler' | 'rotor' | 'riveter' | 'lobber' | 'tinkerer' | 'scrapboss'
@@ -19,7 +19,9 @@ export type MonsterKind =
   | 'horntotem'
   | 'runestone';
 export type EnemyKind = BeastKind | ElementalKind | MonsterKind;
-export const BEAST_KIND_LIST: BeastKind[] = ['beetle', 'snake', 'direwolf', 'boar', 'bear'];
+export const BEAST_KIND_LIST: BeastKind[] = ['beetle', 'snake', 'direwolf', 'boar', 'bear', 'beetlequeen'];
+/** Bosses of a place off the way (annexes.ts): beating one doesn't open the level's gate. */
+export const SIDE_BOSSES: readonly EnemyKind[] = ['beetlequeen'];
 export const ELEMENTAL_KIND_LIST: ElementalKind[] = ['vine', 'wind', 'water', 'fire', 'treant', 'golem'];
 
 export interface Spit {
@@ -120,6 +122,8 @@ export interface Enemy {
   /** Slowed to `factor` of its speed for `seconds` (drenched). */
   soak(seconds: number, factor: number): void;
   setPosition(x: number, z: number): void;
+  /** Fast asleep, or not any more. */
+  doze?(on: boolean): void;
   /** Called when its contact hit the hero (e.g. the wolf backs off). */
   onHitTarget(): void;
   /** Moves / attacks; returns any bolts it fires this step. */
@@ -151,6 +155,10 @@ export function createEnemy(kind: EnemyKind, x: number, z: number): Enemy {
 export const WAKE_RANGE = 17;
 /** A pack also wakes when the hero is this close, seen or not (heard). */
 const HEAR_RANGE = 7;
+/** Fast asleep, only somebody this close (m, from its side) wakes it. */
+export const TIPTOE = 1.5;
+/** Bosses further off than this have no health bar (the party has gone in somewhere). */
+const BOSS_NEAR = 120;
 /** Sight lines and routes are rechecked this often (steps), staggered across enemies. */
 const THINK_EVERY = 6;
 
@@ -164,6 +172,8 @@ interface Brain {
   pack: number;
   /** Unaware of the hero yet: strolling about its spot. */
   asleep: boolean;
+  /** Fast asleep: a touch or somebody right beside it wakes it, nothing else. */
+  deep: boolean;
   /** Where it started, and the spot it's strolling to (null: standing for `rest` s). */
   home: { x: number; z: number };
   stroll: { x: number; z: number } | null;
@@ -207,12 +217,15 @@ export class Enemies {
 
   /** The mini-boss or boss, once it's awake (it gets a health bar then). */
   get boss(): Enemy | null {
-    return this.all.find((s) => s.bossName !== null && s.alive && !this.brains.get(s)?.asleep) ?? null;
+    const h = this.heroAt;
+    return this.all.find((s) => s.bossName !== null && s.alive && !this.brains.get(s)?.asleep && (!h || Math.hypot(s.x - h.x, s.z - h.z) < BOSS_NEAR)) ?? null;
   }
 
-  /** Is the level's guardian (any boss) still alive, awake or not? */
+  private heroAt: { x: number; z: number } | null = null;
+
+  /** Is the level's guardian still alive, awake or not? */
   get guardianAlive(): boolean {
-    return this.all.some((s) => s.bossName !== null && s.alive);
+    return this.all.some((s) => s.bossName !== null && s.alive && !SIDE_BOSSES.includes(s.kind));
   }
 
   isAsleep(e: Enemy): boolean {
@@ -225,22 +238,24 @@ export class Enemies {
   }
 
   /** Places the level's packs, asleep: members stand round the pack's spot. */
-  spawnPacks(packs: readonly { x: number; z: number; kinds: readonly EnemyKind[]; boss: boolean }[], obstacles: readonly Circle[]): void {
-    for (const pack of packs) {
+  spawnPacks(packs: readonly { x: number; z: number; kinds: readonly EnemyKind[]; boss: boolean; deep?: boolean }[], obstacles: readonly Circle[]): Enemy[] {
+    return packs.flatMap((pack) => {
       const id = this.nextPack++;
-      pack.kinds.forEach((kind, i) => {
+      return pack.kinds.map((kind, i) => {
         // The boss stands in the middle; the rest in a loose ring.
         const lead = pack.boss && i === 0;
         const a = (i / pack.kinds.length) * Math.PI * 2 + id;
-        const d = lead ? 0 : pack.boss ? 5 : 1.5 + (i % 2) * 1.5;
+        const d = lead || pack.kinds.length === 1 ? 0 : pack.boss ? 5 : 1.5 + (i % 2) * 1.5;
         const e = createEnemy(kind, pack.x + Math.cos(a) * d, pack.z + Math.sin(a) * d);
         const pos = { x: e.x, z: e.z };
         pushOutOfCircles(pos, e.radius, obstacles);
         clampToArena(pos, e.radius);
         e.setPosition(pos.x, pos.z);
-        this.add(e, id, true);
+        this.add(e, id, true, pack.deep);
+        if (pack.deep) e.doze?.(true);
+        return e;
       });
-    }
+    });
   }
 
   /** The practice room's showcase: replaces everything with one monster of `kind`, awake and behaving as usual. */
@@ -257,6 +272,7 @@ export class Enemies {
     this.blinded.clear();
     this.field = null;
     this.fieldTile = -1;
+    this.heroAt = null;
   }
 
   /** Draws only the enemies within `range` m of `focus` (the level is big; fog hides the rest). */
@@ -278,6 +294,7 @@ export class Enemies {
     const b = this.brains.get(e);
     if (!b?.asleep) return;
     for (const ob of this.brains.values()) if (ob.pack === b.pack) ob.asleep = false;
+    if (b.deep) e.doze?.(false);
     if (!spread || !this.alarmRadius) return;
     let raised = false;
     // The guardian's pack keeps to its hall: the alarm doesn't reach it.
@@ -343,11 +360,11 @@ export class Enemies {
     s.stun(0.35); // (it flinches: whatever it was about to do comes to nothing)
   }
 
-  private add<T extends Enemy>(e: T, pack: number, asleep: boolean): T {
+  private add<T extends Enemy>(e: T, pack: number, asleep: boolean, deep = false): T {
     this.all.push(e);
     this.group.add(e.group);
     sleepHidden(e.group);
-    this.brains.set(e, { pack, asleep, home: { x: e.x, z: e.z }, stroll: null, rest: Math.random() * 3, sees: false, waypoint: null, at: { x: e.x, z: e.z }, look: 0.5, round: 0, side: 1, tries: 0 });
+    this.brains.set(e, { pack, asleep, deep, home: { x: e.x, z: e.z }, stroll: null, rest: Math.random() * 3, sees: false, waypoint: null, at: { x: e.x, z: e.z }, look: 0.5, round: 0, side: 1, tries: 0 });
     return e;
   }
 
@@ -439,6 +456,7 @@ export class Enemies {
   update(dt: number, target: THREE.Vector3, obstacles: readonly Circle[], hero: THREE.Vector3 = target): { spits: Spit[]; strikes: Strike[] } {
     const map = walkMap();
     this.step++;
+    this.heroAt = { x: hero.x, z: hero.z };
     // The way to the hero round the walls, redone when the hero moves to another tile.
     const tile = map.row(target.z) * map.cols + map.col(target.x);
     if (tile !== this.fieldTile || !this.field) {
@@ -453,9 +471,10 @@ export class Enemies {
       if (b.asleep) {
         if (!s.alive) continue;
         const d = Math.hypot(hero.x - s.x, hero.z - s.z);
-        if ((this.step + s.id) % THINK_EVERY === 0 && (s.hp < s.maxHp || d < HEAR_RANGE || (d < WAKE_RANGE && map.lineOfSight(s, hero)))) {
+        if ((this.step + s.id) % THINK_EVERY === 0 && (s.hp < s.maxHp || (b.deep ? d < TIPTOE + s.radius : d < HEAR_RANGE || (d < WAKE_RANGE && map.lineOfSight(s, hero))))) {
           this.wake(s); // hurt, heard or seen
         } else {
+          if (b.deep) continue;
           this.roam(s, b, dt, d, obstacles);
           continue;
         }

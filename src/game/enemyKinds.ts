@@ -12,4 +12,5 @@ export const ENEMY_KIND_LIST: EnemyKind[] = [
   'ashking',
   'horntotem',
   'runestone',
+  'beetlequeen',
 ];

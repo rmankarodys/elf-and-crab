@@ -1095,7 +1095,7 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 /* (The letters come first.) */
 body:has(.cast-bar:not([hidden])) .interact-prompt { opacity: 0; pointer-events: none; }
 /* A boss bar is up: the tracker moves down out of its way. */
-body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 38px; }
+body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 
 /* Team play: the combo pop, the familiar's meter and ultimate button, pings, the highlights card. */
 .combo-pop { position: fixed; left: 50%; top: 36%; transform: translate(-50%, -50%); z-index: 14; pointer-events: none;
