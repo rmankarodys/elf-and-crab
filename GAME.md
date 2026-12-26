@@ -13,7 +13,7 @@ This file describes how the game plays. [README.md](README.md) covers the same g
 - [Magic](#magic)
 - [Gear, gold and potions](#gear-gold-and-potions)
 - [The familiar](#the-familiar)
-- [The seven levels](#the-seven-levels)
+- [The seven levels and their monsters](#the-seven-levels-and-their-monsters)
 - [The Hunters' Camp](#the-hunters-camp)
 - [Quests](#quests)
 - [Difficulty and progress](#difficulty-and-progress)
@@ -273,19 +273,147 @@ touches, casts two spells and fetches loot.
 - **Pings:** the familiar can mark *Look here!*, *Danger!*, *Loot here!* or send hearts.
 - **Rune seals:** the familiar's riddles open the exit and give the hero 20 health.
 
-## The seven levels
+## The seven levels and their monsters
 
-| | Level | Monsters | Guardian (health) |
+| | Level | Who lives there | Guardian |
 | --- | --- | --- | --- |
-| 1 | The Woodland: an open forest with a brook, glades and giant trees | Beetles, snakes, wolves, boars, living plants | 🐻 The Crystal Bear (450) |
-| 2 | The Crystal Cave: winding caverns lit by crystals | Spiders, slimes, mushrooms, mold | 🪱 The Giant Cave Worm (420) |
-| 3 | The Crypt: stone halls and chapels | Skeletons, ghosts, zombies, undead knights | 💀 The Necromancer (575) |
-| 4 | The Throne Room: an orc war camp; woken packs raise the alarm | Orc scouts, warriors, archers, shamans, shield guards | 🪓 The Orc Chieftain (745) |
-| 5 | The Flooded Hall: caverns under shallow water | Goblins with machines, water elementals | ⚙️ The Scrap Boss (950) |
-| 6 | The Lava Chamber: halls with pits of lava | Fire and wind elementals, rock golems | 🔥 The Inferno (1380) |
-| 7 | The Ash King's Lair: one vast hall | None: the dragon alone | 🐉 The Ash King (2600) |
+| 1 | [The Woodland](#1-the-woodland) | Forest beasts and living plants | 🐻 The Crystal Bear |
+| 2 | [The Crystal Cave](#2-the-crystal-cave) | Creatures of the deep | 🪱 The Giant Cave Worm |
+| 3 | [The Crypt](#3-the-crypt) | The undead | 💀 The Necromancer |
+| 4 | [The Throne Room](#4-the-throne-room) | Orcs | 🪓 The Orc Chieftain |
+| 5 | [The Flooded Hall](#5-the-flooded-hall) | Goblins and water elementals | ⚙️ The Scrap Boss |
+| 6 | [The Lava Chamber](#6-the-lava-chamber) | Fire, wind and stone elementals | 🔥 The Inferno |
+| 7 | [The Ash King's Lair](#7-the-ash-kings-lair) | The dragon, alone | 🐉 The Ash King |
 
-Every monster's numbers are in [docs/enemies.csv](docs/enemies.csv).
+You always arrive in the south, and the guardian holds the far north. The first six levels have three named landmarks to find your way by,
+and chests with loot.
+
+**In the monster tables:** health and damage are for Normal difficulty (a hero has 85–150 health). *Damage* is for the
+monster's main attack. *Resists* is the share of that type of damage it ignores. Every number, including speed and
+range, is in [docs/enemies.csv](docs/enemies.csv).
+
+### 1. The Woodland
+
+An open forest by day, to cross any way you like: oaks, pines and birches, a few giant ancient trees, sunny glades, two
+footpaths, a shallow brook, thickets and mossy boulders.
+
+*Landmarks:* the Great Oak, the Hollow Oak, the Ember Oak. *Quest:* the Lantern Fox.
+
+| Monster | Health | Damage | How it fights | Resists |
+| --- | --- | --- | --- | --- |
+| Armored Beetle | 10 | 8 | Weak alone, but comes in swarms | Earth 30% |
+| Venomous Snake | 30 | 18 | Coils up, then strikes | Earth 30% |
+| Thorn Vine | 22 | 10 | Lashes from 3 m away | Water 50%, earth 50% |
+| Dire Wolf | 50 | 15 | Very fast: bites, backs off, comes again | Water 40% |
+| Thorn Boar | 90 | 30 | Paws the ground, then charges; dazed if it hits a tree | Earth 40% |
+| Treant | 90 | 16 | Roots burst up where you stand and slow you; a ring on the ground warns you | Water 50%, earth 60% |
+
+**🐻 The Crystal Bear** · 450 health · resists earth 50%, water 30%  
+Swipes, pounds the ground so crystal shards fly out all around, and charges from afar. Get a tree between you and it: hitting one
+dazes it. *At half health* it calls 6 beetles, gets faster, sends out a second wave of shards and charges twice in a row.
+
+### 2. The Crystal Cave
+
+Winding caverns of rough purple rock, lit only by glowing crystals. Stalagmites narrow the way, and chasms must be walked
+round, though arrows fly over them.
+
+*Landmarks:* the Violet Geode, the Singing Crystal, the Moon Geode.
+
+| Monster | Health | Damage | How it fights | Resists |
+| --- | --- | --- | --- | --- |
+| Cave Spider | 22 | 12 | Fast; leaps at you | Earth 30% |
+| Cave Slime | 28 | 9 | Spits acid that slows you | Water 60% |
+| Spore Crawler | 25 | 8 | Throws spore bombs that leave poison clouds | Earth 40% |
+| Mushroom Monster | 55 | 14 | Bursts poison all round itself | Water 40%, earth 40% |
+| Living Mold | 80 | 18 | Slow, hard punches; grows back when you stop hitting it | Water 50%, earth 50% |
+
+**🪱 The Giant Cave Worm** · 420 health · resists earth 70%  
+Burrows, where nothing can hit it, and bursts up under you after a warning ring, spraying acid. Also spits fans of acid aimed
+where you're heading. *At half health* it calls 3 spiders, burrows twice in a row and spins out rings of acid.
+
+### 3. The Crypt
+
+A grid of pale stone halls lined with burial niches, with chapels and candles. Some of the stone coffins burst open as you walk past, and
+two skeletons climb out.
+
+*Landmarks:* the Grave Obelisk, the Weeping Obelisk, the Bone Obelisk. *Quest:* the Knight Who Would Not Rest.
+
+| Monster | Health | Damage | How it fights | Resists |
+| --- | --- | --- | --- | --- |
+| Skeleton Warrior | 35 | 14 | Slashes with a sword | Water 40% |
+| Skeleton Archer | 30 | 13 | Keeps its distance and shoots arrows | Water 40% |
+| Ghost | 30 | 12 | Floats straight through pillars | Weapons and skills 50% |
+| Zombie Brute | 105 | 25 | Slow, with a heavy fist slam | Water 30% |
+| Undead Knight | 150 | 22 | Its shield halves damage from the front: hit it from the side | Water 40% |
+
+**💀 The Necromancer** · 575 health · resists water 40%  
+Fires volleys of souls and blasts the spot where you stand. Come close, and he blinks away in a burst of souls. Raises 2
+skeletons every 10 seconds, up to 6. *At half health* he gets faster and adds rings of souls and more blasts in a row.
+
+### 4. The Throne Room
+
+An orc war camp: muddy courtyards behind palisades, tents and campfires, and the throne in the keep at the end. A pack that
+wakes raises the alarm and wakes sleeping packs nearby.
+
+*Landmarks:* the War Banner, the Chieftain's Standard, the Blood Banner. *Quest:* Cages of the War Camp.
+
+| Monster | Health | Damage | How it fights | Resists |
+| --- | --- | --- | --- | --- |
+| Orc Scout | 40 | 12 | Fast: stabs, then backs off | Air 20% |
+| Orc Archer | 50 | 13 | Keeps its distance and shoots arrows | Air 20% |
+| Orc Warrior | 70 | 20 | Swings an axe | Fire 30% |
+| Orc Shaman | 55 | 12 | Throws magic and heals the orcs around it: take it out first | Fire 40%, lightning 40% |
+| Orc Shield Guard | 170 | 22 | Its shield stops 85% of damage from the front | Fire 30%, earth 30% |
+
+**🪓 The Orc Chieftain** · 745 health · resists fire 40%, earth 40%  
+Swings a hammer, slams the ground, charges and throws axes. *At half health* he calls 3 warriors, gets faster and charges several
+times in a row.
+
+### 5. The Flooded Hall
+
+Wide caverns under ankle-deep water, with waterfalls, old pillars and floating wreckage. Goblins have set up boilers and
+machines among the ruins.
+
+*Landmarks:* the Drowned Beacon, the Old Lamp Tower, the Tide Beacon.
+
+| Monster | Health | Damage | How it fights | Resists |
+| --- | --- | --- | --- | --- |
+| Scrap Brawler | 45 | 18 | Quick punches with a mechanical fist | Fire 30% |
+| Rotor Scout | 40 | 20 | Flies, and dives at you | Air 50% |
+| Rivet Shooter | 50 | 14 | Keeps its distance and fires rivets | Fire 30% |
+| Bomb Lobber | 55 | 26 | Throws bombs where you stand; a ring warns you | Fire 50% |
+| Boiler Tinkerer | 130 | 24 | Bursts steam all round itself | Fire 60% |
+| Water Elemental | 65 | 12 | Shoots water that slows you for 2 s | Water 80% |
+
+**⚙️ The Scrap Boss** · 950 health · resists fire 60%, earth 30%  
+A goblin in a walking machine: stomps, punches, bursts of rivets and strings of bombs. Drops in 4 brawlers at two thirds and at one
+third of its health. *At half health* it gets faster and fires rings of rivets.
+
+### 6. The Lava Chamber
+
+Dark stone halls with glowing pits of lava. You walk round the pits, but arrows fly over them.
+
+*Landmarks:* the Great Forge Stack, the Ember Chimney, the Smelter Stack.
+
+| Monster | Health | Damage | How it fights | Resists |
+| --- | --- | --- | --- | --- |
+| Wind Elemental | 65 | 8 | Its gusts hurt little but throw you far | Air 80%, lightning 40% |
+| Fire Elemental | 105 | 15 | Its fireballs leave the ground burning | Fire 80% |
+| Rock Golem | 255 | 30 | Slow; one heavy punch sends you flying | Earth 80%, weapons and skills 30% |
+
+**🔥 The Inferno** · 1380 health · resists fire 80%, earth 30%  
+Sends out a ring of flame, double fans of fireballs and three meteors in a row, most of which leave the ground burning. Calls 2 fire
+elementals at two thirds and at one third of its health. *At half health* it gets faster and adds rings of fire.
+
+### 7. The Ash King's Lair
+
+A long approach to one vast round hall, with black glass spires, pools and falls of lava, and a circle of runes. No other
+monsters wait here.
+
+**🐉 The Ash King** · 2600 health · resists fire 80%, earth 40%  
+A volcanic dragon, and the end of the run. He slams his wings, swoops across the hall, breathes wide fans of fire, bites, and
+brings down four meteors in a row that leave the ground burning. Calls 3 fire elementals at two thirds and at one third of his health. *At half health*
+he gets faster, swoops several times in a row and adds rings of fire.
 
 ## The Hunters' Camp
 
