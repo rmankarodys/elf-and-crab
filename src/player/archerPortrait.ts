@@ -31,6 +31,7 @@ export const FACES: Record<HeroClass, Features> = {
   barbarian: { skin: '#f7c398', shade: '#d99566', brow: '#8a3012', heavy: 11, eyes: 0.68, square: true, nose: 2 },
   beastmaster: { skin: '#f8bd84', shade: '#d9935c', brow: '#2c1712', heavy: 9, eyes: 0.82, square: true, nose: 1.35 },
   gnomewarrior: { skin: '#fbb68c', shade: '#dd8a60', brow: '#a8391a', heavy: 13, eyes: 0.95, square: true, nose: 1.2 },
+  gnomemechanic: { skin: '#fbb68c', shade: '#dd8a60', brow: '#efe9e0', heavy: 12, eyes: 1.05, square: true, nose: 1.2 },
 };
 const radius = 145;
 const span = Math.PI * radius;

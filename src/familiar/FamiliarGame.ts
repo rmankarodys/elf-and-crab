@@ -9,6 +9,8 @@ import { generateLevel, mapTint } from '../world/levelgen';
 import { Minimap } from '../ui/minimap';
 import { InventoryPanel } from '../ui/inventory';
 import { Pack } from '../game/pack';
+import { Turrets } from '../game/turrets';
+import { SKILL_VALUES } from '../game/skills';
 import { ALLY_KINDS, Ally, type AllyKind } from '../game/ally';
 import { MOVES } from '../player/moves';
 import { MAX_LEVEL, levelFor, levelProgress } from '../game/progression';
@@ -127,6 +129,7 @@ export class FamiliarGame {
   private lastPhase = '';
   private beaconMoved = false;
   private readonly pack = new Pack();
+  private readonly turrets = new Turrets();
   /** Allies by kind and how many of that kind came before (three spirit wolves at once). */
   private readonly allies = new Map<string, Ally>();
   /** Q01 The Lantern Fox, placed from the level's seed like on the hero's browser. */
@@ -441,6 +444,10 @@ export class FamiliarGame {
           this.magic.crack(ev.x, ev.z, ev.h, ev.r);
           this.sfx.slam();
           break;
+        case 'steam':
+          this.magic.steam(ev.x, ev.z, ev.h, ev.r, SKILL_VALUES.steamblast.arc);
+          this.sfx.steam();
+          break;
         case 'blink':
           this.magic.blink(ev.x, ev.z, ev.x2, ev.z2);
           this.sfx.blink();
@@ -654,9 +661,11 @@ export class FamiliarGame {
     const hero = HERO_CLASSES[s.hero.c ?? 0] ?? 'elf';
     if (hero !== this.elf.hero) this.elf.setHeroClass(hero);
     this.elf.setWeapon(WEAPON_TYPES[s.hero.wt ?? -1] ?? null);
-    if (!this.pack.group.parent) this.scene.add(this.pack.group);
+    if (!this.pack.group.parent) this.scene.add(this.pack.group, this.turrets.group);
     this.pack.show(s.pack ?? [], dt, this.time);
+    if (this.turrets.show(s.tu ?? [], dt)) this.sfx.pop();
     this.elf.setBear(s.hero.wb === 1);
+    this.elf.setRobot(s.hero.rb !== undefined, s.hero.rb);
     this.elf.setGiant(s.hero.mk === 1);
     const here = new Set<string>();
     const counted = new Map<AllyKind, number>();

@@ -4,10 +4,11 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { heroOutline, paintMaterial, toonify } from './toon';
 import { damp } from './gait';
 import { bindBowstring, bowShot, dressArcher, fingertips, makeCloak, stance, stringRest } from './archer';
-import { BUILDS, CLOAKS, HERO_SCALE, SHIELD_RAISED, SHIELD_REST, SHIELD_YAW, STANCES, dressHero } from './heroLooks';
+import { BOILER_TOP, BUILDS, CLOAKS, HERO_SCALE, SHIELD_RAISED, SHIELD_REST, SHIELD_YAW, STANCES, dressHero } from './heroLooks';
 import type { HeroClass } from '../game/heroes';
 import { buildPortrait, type Mood } from './archerPortrait';
 import type { ElfMotion } from './elf';
+import { Smoke } from './smoke';
 import { MOVES, MOVE_DEFS, moveClip, type Move } from './moves';
 import type { WeaponType } from '../game/items';
 
@@ -71,6 +72,8 @@ export class AnimatedHero {
   /** The hero's drawn face (null: a face modelled into the head). */
   readonly face: ReturnType<typeof buildPortrait> | null = null;
   private readonly cloak: ((time: number, move: number) => void) | null = null;
+  /** The Mechanic's boiler smokes. */
+  private readonly smoke: Smoke | null = null;
   private faceT = 0;
   private winceT = 0;
   private readonly model: THREE.Object3D;
@@ -111,6 +114,7 @@ export class AnimatedHero {
     }
     if (look && look !== 'elf') {
       this.shield = dressHero(model, look).shield;
+      if (look === 'gnomemechanic') this.smoke = new Smoke(model.getObjectByName('chest')!, BOILER_TOP, 0.62);
       if (look in CLOAKS) {
         const [fill, line] = [paintMaterial(), heroOutline()];
         const layers = CLOAKS[look as keyof typeof CLOAKS].map((c) => makeCloak(model.getObjectByName('cape')!, fill, line, c));
@@ -405,6 +409,7 @@ export class AnimatedHero {
     this.animate(dt);
     this.syncBow();
     this.animateFace(dt, m.aiming);
+    this.smoke?.update(dt);
     this.cloak?.(this.faceT, this.weights.Run + 0.3 * this.weights.Walk);
 
     // Footsteps: twice per walk / run cycle.

@@ -47,7 +47,8 @@ import { SpellPanel, type SpellView } from '../ui/spellpanel';
 import { chestLoot, rollLoot, tierOf, type Drop } from './loot';
 import { Inventory, makeGifts, makeStock, type InvOp, type StockEntry } from './inventory';
 import { FISTS, HEROES, RACES, HERO_CLASSES, PREFERRED_BONUS, WEAPON_ATTACKS, inSwing, loadHero, type Attack, type HeroClass } from './heroes';
-import { Pack, type Animal } from './pack';
+import { Animal, Pack } from './pack';
+import { Turret, Turrets } from './turrets';
 import { Ally } from './ally';
 import { Leveling, MAX_LEVEL, XP_AT_ROOM, levelProgress, respecCost } from './progression';
 import { Cooldowns, KITS, SKILLS, SKILL_VALUES, blastRadius, blinkDistance, fromTheFront, wildBloodRegen, type SkillId } from './skills';
@@ -63,7 +64,7 @@ import { PingMarkers, TidalWave } from './teamfx';
 import { CageSite } from './cages';
 import { FoxKit, FoxSite } from './fox';
 import { POTIONS, RARITY_INFO, WEAPON_TYPES, makeItem, makePotion, type BagEntry, type WeaponType } from './items';
-import { afterFirstHit, ENCHANT_CHAIN, ENCHANT_FIRE, ENCHANT_FROST, LOOK_FIREBALL, type ArrowHit } from './arrows';
+import { afterFirstHit, ENCHANT_CHAIN, ENCHANT_FIRE, ENCHANT_FROST, LOOK_FIREBALL, LOOK_RIVET, type ArrowHit } from './arrows';
 import type { HeroLink } from '../net/client';
 import { POWER_CODES, q, type GameEvent, type Snapshot , WORDS } from '../net/snapshot';
 
@@ -269,6 +270,10 @@ export class Game {
   /** Seconds left as the Mountain King, and its level. */
   private kingLeft = 0;
   private kingRank = 0;
+  /** The Mechanic's turrets; seconds left in the Steam Robot, and its health. */
+  private readonly turrets = new Turrets();
+  private robotLeft = 0;
+  private robotHealth = 0;
   /** What the gnomes' extra gold comes to beyond whole coins. */
   private spareGold = 0;
   /** Bosses whose second phase has been announced. */
@@ -414,7 +419,7 @@ export class Game {
     this.wardRing = jadeRing(SPELLS.ward.radius);
     this.scene.add(this.wardRing, this.numbers.group, this.pings.group);
     this.scene.add(...Object.values(familiars).map((b) => b.group));
-    this.scene.add(elf.group, this.springPools.group, this.enemies.group, this.pack.group, this.arrows.group, this.globs.group, this.pickups.group, this.shieldBubble, this.effects.mesh, this.effects.rings, this.telegraph.group, this.magic.group);
+    this.scene.add(elf.group, this.springPools.group, this.enemies.group, this.pack.group, this.turrets.group, this.arrows.group, this.globs.group, this.pickups.group, this.shieldBubble, this.effects.mesh, this.effects.rings, this.telegraph.group, this.magic.group);
 
     this.player = new Player(
       this.camera,
@@ -440,7 +445,7 @@ export class Game {
           // The run is given up: whatever it scored still counts.
           if (this.state === 'playing' && this.score > 0) recordRun({ score: this.score, wave: this.wave });
           this.state = 'ready';
-          this.bearLeft = this.kingLeft = 0;
+          this.bearLeft = this.kingLeft = this.robotLeft = 0;
           this.elf.setPose('none');
           this.hud.setBest(loadBest());
           this.hud.showTitle();
@@ -588,6 +593,7 @@ export class Game {
     const e = this.dungeon.entry;
     this.player.spawn(e.x, e.z, 0);
     this.pack.arrive(e);
+    this.turrets.clear();
     this.companion.reset(e.x + 2.5, e.z + 0.5);
     this.telegraph.sync([], 0);
     this.enemies.cull(e, 50);
@@ -1350,7 +1356,7 @@ export class Game {
     this.updateQuests(dt);
     // Nothing stirs before the hero starts, or while walking between levels.
     const still = !this.practice && (this.phase === 'ready' || this.phase === 'transition' || this.phase === 'shop');
-    this.enemies.lure = this.pack.wolves.length || this.pack.bear || this.companion.able ? (s) => this.lured(s) : null;
+    this.enemies.lure = this.pack.wolves.length || this.pack.bear || this.turrets.all.length || this.companion.able ? (s) => this.lured(s) : null;
     const { spits, strikes } = still ? { spits: [], strikes: [] } : this.enemies.update(dt, this.player.position, this.dungeon.obstacles);
     for (const spit of spits) {
       this.globs.fire(spit);
@@ -1385,6 +1391,7 @@ export class Game {
     this.rest(dt);
     this.player.speedScale = (1 + this.heroGear.moveSpeed) * (this.powers.has('swift') ? 1.35 : 1) * (1 + this.haste); // gear, Swiftness, Haste
     this.updatePack(dt);
+    this.updateMechanic(dt);
 
     this.checkContacts();
     this.updatePowerUps(dt);
@@ -1405,7 +1412,8 @@ export class Game {
     if (!this.player.trigger || this.fireCooldown > 0 || this.player.dashing || this.burst) return;
     const bear = this.bearLeft > 0;
     const attack = this.attack();
-    const interval = bear ? SKILL_VALUES.werebear.every / (1 + this.pack.haste) : attack.kind === 'arrow' ? FIRE_INTERVAL : attack.interval;
+    const robot = this.robotLeft > 0;
+    const interval = robot ? SKILL_VALUES.steamrobot.every : bear ? SKILL_VALUES.werebear.every / (1 + this.pack.haste) : attack.kind === 'arrow' ? FIRE_INTERVAL : attack.interval;
     this.fireCooldown = ((this.powers.has('rapid') ? interval / 2 : interval) / ((1 + this.heroGear.attackSpeed) * (1 + this.haste))) * (this.quickShot ? SKILL_VALUES.roll.quick : 1);
     this.quickShot = false;
 
@@ -1414,6 +1422,11 @@ export class Game {
     if (bear) {
       const V = SKILL_VALUES.werebear;
       this.meleeSwing(dir, V.reach, V.arc, V.damage);
+      return;
+    }
+    if (robot) {
+      const V = SKILL_VALUES.steamrobot;
+      this.meleeSwing(dir, V.reach, V.arc, 0, V.damage);
       return;
     }
     if (this.kingLeft > 0 && attack.kind === 'melee') {
@@ -1479,6 +1492,10 @@ export class Game {
   private arrowHit(hit: ArrowHit): void {
     const t = hit.slime;
     const base = this.arrowDamage() * hit.power;
+    if (hit.look === LOOK_RIVET) {
+      this.damage(t, hit.dirX, hit.dirZ, base, true);
+      return;
+    }
     let amount = base;
     if (hit.head > 0 && !t.inert && t.kind !== 'runestone' && t.alive && Math.random() < hit.head) {
       amount = t.bossName ? amount * SKILL_VALUES.headshot.boss : t.maxHp * 1000; // (whatever its shield takes off)
@@ -2014,7 +2031,7 @@ export class Game {
       t: q(this.time),
       state,
       ...(this.practice ? { practice: 1 } : {}),
-      hero: { c: HERO_CLASSES.indexOf(this.heroClass), wt: WEAPON_TYPES.indexOf(this.weaponType() ?? ('' as WeaponType)), x: q(p.x), z: q(p.z), f: q(m.facing), s: q(m.speed), m: q(m.moveYaw), a: m.aiming ? 1 : 0, d: m.dashing ? 1 : 0, v: this.elf.group.visible ? 1 : 0, ...(this.player.hop > 0.02 ? { y: q(this.player.hop) } : {}), ...(this.auraColor ? { u: this.auraColor } : {}), ...(this.enchants.size ? { en: this.enchantBits } : {}), ...(this.ward > 0 ? { w: 1 } : {}), ...(this.plates ? { sk: this.plates } : {}), ...(this.chanceLeft > 0 ? { ch: 1 as const } : {}), ...(this.bearLeft > 0 ? { wb: 1 as const } : {}), ...(this.kingLeft > 0 ? { mk: 1 as const } : {}), ...(this.stored.length ? { rs: this.storedColors } : {}) },
+      hero: { c: HERO_CLASSES.indexOf(this.heroClass), wt: WEAPON_TYPES.indexOf(this.weaponType() ?? ('' as WeaponType)), x: q(p.x), z: q(p.z), f: q(m.facing), s: q(m.speed), m: q(m.moveYaw), a: m.aiming ? 1 : 0, d: m.dashing ? 1 : 0, v: this.elf.group.visible ? 1 : 0, ...(this.player.hop > 0.02 ? { y: q(this.player.hop) } : {}), ...(this.auraColor ? { u: this.auraColor } : {}), ...(this.enchants.size ? { en: this.enchantBits } : {}), ...(this.ward > 0 ? { w: 1 } : {}), ...(this.plates ? { sk: this.plates } : {}), ...(this.chanceLeft > 0 ? { ch: 1 as const } : {}), ...(this.bearLeft > 0 ? { wb: 1 as const } : {}), ...(this.kingLeft > 0 ? { mk: 1 as const } : {}), ...(this.robotLeft > 0 ? { rb: q(this.robotHealth / SKILL_VALUES.steamrobot.health) } : {}), ...(this.stored.length ? { rs: this.storedColors } : {}) },
       fam: c.kind
         ? { k: FAMILIAR_KINDS.indexOf(c.kind), x: q(c.position.x), z: q(c.position.z), h: q(c.facing), s: q(c.speed), y: q(c.height), hp: Math.ceil(c.life.health), mx: c.life.max, m: FAMILIAR_MODES.indexOf(c.life.mode), ...(c.life.up ? {} : { d: q(c.life.waking) }) }
         : null,
@@ -2048,6 +2065,7 @@ export class Game {
       ch: this.chestsOpened,
       ...(this.sealPending ? { seal: 1 } : {}),
       ...(this.pack.wolves.length || this.pack.bear ? { pack: this.pack.tuples() } : {}),
+      ...(this.turrets.all.length ? { tu: this.turrets.tuples() } : {}),
       lv: this.leveling.encode(),
       pw: Math.round(this.meter.value),
       ...(this.ult ? { ult: [FAMILIAR_KINDS.indexOf(this.ult.kind), q(this.crabScale)] as [number, number] } : {}),
@@ -2183,6 +2201,7 @@ export class Game {
       this.score += Math.round(slime.score * DIFFICULTIES[difficulty()].score);
       this.hud.setScore(this.score);
       if (!this.practice) this.gainXp(slime.score);
+      if (!slime.inert) this.dropScrap(slime.x, slime.z);
       if (this.rampage > 0) this.cooldowns.cut('leap'); // Rampage: on to the next one
       this.effects.burst(slime.x, y, slime.z, slime.color, big ? 40 : 22, big ? 8 : 6);
       this.sfx.splat(big);
@@ -2283,7 +2302,8 @@ export class Game {
 
   /** Where a monster heads that goes for one of the hero's animals: its near flank (null: it's after the hero). */
   private lured(s: Enemy): { x: number; z: number } | null {
-    const a = this.pack.lure(s, (u, v) => walkMap().lineOfSight(u, v)) ?? this.famLure(s);
+    const seen = (u: { x: number; z: number }, v: { x: number; z: number }) => walkMap().lineOfSight(u, v);
+    const a = this.pack.lure(s, seen) ?? this.turrets.lure(s, seen) ?? this.famLure(s);
     if (!a) return null;
     const d = Math.hypot(s.x - a.x, s.z - a.z) || 1;
     const out = Math.max(0, Math.min(a.radius + 0.15, d - 0.1));
@@ -2294,7 +2314,7 @@ export class Game {
     const p = this.player.position;
     const canBeHit = this.invulnerable === 0 && !this.player.dashing;
     const target = canBeHit ? { x: p.x, z: p.z, radius: PLAYER_RADIUS } : null;
-    const animals = this.pack.standing;
+    const animals = this.helpers;
     const c = this.companion;
     const fam = c.able && c.height < 0.5 && c.kind ? { x: c.position.x, z: c.position.z, radius: FAMILIARS[c.kind].radius } : null;
     for (const hit of this.globs.update(dt, this.time, target, this.dungeon.obstacles, fam ? [...animals, fam] : animals)) {
@@ -2302,7 +2322,7 @@ export class Game {
       this.events.push({ e: 'glob', x: q(hit.x), z: q(hit.z), k: PROJECTILE_KINDS.indexOf(hit.kind) });
       if (hit.kind === 'fire') this.igniteGround(hit);
       if (hit.other === animals.length) this.hurtFamiliar(shotDamage(hit.kind) * hit.power);
-      else if (hit.other !== undefined) this.hurtAnimal(animals[hit.other], shotDamage(hit.kind) * hit.power);
+      else if (hit.other !== undefined) this.hurtHelper(animals[hit.other], shotDamage(hit.kind) * hit.power);
       if (!hit.hitPlayer) continue;
       const dx = p.x - hit.x;
       const dz = p.z - hit.z;
@@ -2360,7 +2380,7 @@ export class Game {
       this.sfx.whoosh();
       return false;
     }
-    if (this.kingLeft > 0) knock = 0;
+    if (this.kingLeft > 0 || this.robotLeft > 0) knock = 0;
     const block = this.leveling.rank('block');
     if (block && fromTheFront(this.player.facing, dirX, dirZ) && Math.random() < SKILL_VALUES.block.chance[block - 1]) {
       this.invulnerable = Math.max(this.invulnerable, 0.35);
@@ -2390,6 +2410,10 @@ export class Game {
     if (!taken) {
       this.invulnerable = HERO.hurtInvulnerable;
       this.player.knockback(dirX, dirZ, knock * 0.4);
+      return false;
+    }
+    if (this.robotLeft > 0) {
+      this.hitRobot(taken);
       return false;
     }
     this.health -= taken;
@@ -2639,6 +2663,21 @@ export class Game {
       case 'mountainking':
         this.setKing(true, r);
         return true;
+      case 'turret': {
+        const at = this.spotBeside(1.8, 0.7);
+        this.act('Build');
+        const t = this.turrets.build(r, at, this.player.facing);
+        this.spellFx(t.x, t.z, 0xffb347, 1.1, 16);
+        this.dust(t.x, t.z, 8);
+        this.sfx.clang();
+        return true;
+      }
+      case 'steamblast':
+        this.ventSteam(r);
+        return true;
+      case 'steamrobot':
+        this.setRobot(true);
+        return true;
       case 'rampage':
         this.rampage = V.rampage.seconds;
         this.cooldowns.cut('leap');
@@ -2819,7 +2858,7 @@ export class Game {
   }
 
   private get auraColor(): number {
-    return this.kingLeft > 2 || (this.kingLeft > 0 && Math.floor(this.kingLeft * 5) % 2 === 0) ? 0xffc64a : this.rampage > 0 ? 0xff3a24 : this.momentum > 0 ? 0xffd36b : this.overLeft > 0 ? ELEMENT_COLOR.electric : this.haste ? ELEMENT_COLOR.air : this.bearLeft > 2 || (this.bearLeft > 0 && Math.floor(this.bearLeft * 5) % 2 === 0) ? 0xffa53a : 0; // (the werebear's flickers as it runs out)
+    return this.kingLeft > 2 || (this.kingLeft > 0 && Math.floor(this.kingLeft * 5) % 2 === 0) ? 0xffc64a : this.robotLeft > 2 || (this.robotLeft > 0 && Math.floor(this.robotLeft * 5) % 2 === 0) ? 0x4fe0ee : this.rampage > 0 ? 0xff3a24 : this.momentum > 0 ? 0xffd36b : this.overLeft > 0 ? ELEMENT_COLOR.electric : this.haste ? ELEMENT_COLOR.air : this.bearLeft > 2 || (this.bearLeft > 0 && Math.floor(this.bearLeft * 5) % 2 === 0) ? 0xffa53a : 0; // (the werebear's flickers as it runs out)
   }
 
   /** Bågskytt: the next arrow, at the same foe while it stands, then at the nearest other. */
@@ -3021,6 +3060,8 @@ export class Game {
     this.hardened = 0;
     this.showHardened();
     this.setKing(false);
+    this.setRobot(false);
+    this.turrets.clear();
     this.quickShot = false;
     this.doubleShots = 0;
     this.stored = [];
@@ -3038,14 +3079,18 @@ export class Game {
     if (!quiet) this.sfx.bearRoar();
   }
 
-  /** Summon Bear: it comes charging up beside the hero. */
-  private summonBear(r: number): void {
+  /** Somewhere `away` metres off with `room` around it: in front, else to a side, else right here. */
+  private spotBeside(away: number, room: number): { x: number; z: number } {
     const p = this.player.position;
     const dir = this.player.aimDirection(this.aim);
-    const free = (x: number, z: number) => walkMap().raycast(p.x, p.z, x, z, 0.8) === null && !this.dungeon.obstacles.some((o) => !o.low && Math.hypot(o.x - x, o.z - z) < o.radius + 1.2);
-    // In front, else to a side, else right here.
-    const spots = [0, 0.8, -0.8, 1.6, -1.6, Math.PI].map((a) => ({ x: p.x + (dir.x * Math.cos(a) + dir.z * Math.sin(a)) * 3, z: p.z + (dir.z * Math.cos(a) - dir.x * Math.sin(a)) * 3 }));
-    const at = spots.find((o) => free(o.x, o.z)) ?? p;
+    const free = (x: number, z: number) => walkMap().raycast(p.x, p.z, x, z, room * 0.67) === null && !this.dungeon.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.radius + room) && !this.turrets.standing.some((t) => Math.hypot(t.x - x, t.z - z) < t.radius + room);
+    const spots = [0, 0.8, -0.8, 1.6, -1.6, Math.PI].map((a) => ({ x: p.x + (dir.x * Math.cos(a) + dir.z * Math.sin(a)) * away, z: p.z + (dir.z * Math.cos(a) - dir.x * Math.sin(a)) * away }));
+    return spots.find((o) => free(o.x, o.z)) ?? { x: p.x, z: p.z };
+  }
+
+  /** Summon Bear: it comes charging up beside the hero. */
+  private summonBear(r: number): void {
+    const at = this.spotBeside(3, 1.2);
     this.pack.summonBear(r, at);
     this.roarAt(at.x, at.z, 4, 0x8fd05a);
     this.dust(at.x, at.z, 24);
@@ -3114,21 +3159,155 @@ export class Game {
       this.showClaws(by.x, by.z, by.yaw, reach, arc || 0.45);
       for (const s of struck) this.damage(s, s.x - by.x, s.z - by.z, this.arrowDamage() * V.damage[pack.bearRank], true);
     }
-    // Monsters that went for an animal and reached it.
-    for (const s of quiet ? [] : foes) {
+    this.clash(foes, (s) => pack.lure(s, clear));
+  }
+
+  /** Monsters that went for an animal or a turret (`lure`) and reached it. */
+  private clash(foes: readonly Enemy[], lure: (s: Enemy) => Animal | Turret | null): void {
+    for (const s of foes) {
       if (!s.alive || s.harmless || s.touchDamage <= 0) continue;
-      const a = pack.lure(s, clear);
+      const a = lure(s);
       if (!a || Math.hypot(a.x - s.x, a.z - s.z) > s.radius + a.radius + 0.1) continue;
-      this.hurtAnimal(a, s.touchDamage * this.enemies.power(s));
+      this.hurtHelper(a, s.touchDamage * this.enemies.power(s));
       s.onHitTarget();
     }
   }
 
-  private hurtAnimal(a: Animal, amount: number): void {
+  /** Everything that fights for the hero and can be hit: animals and turrets. */
+  private get helpers(): (Animal | Turret)[] {
+    return [...this.pack.standing, ...this.turrets.standing];
+  }
+
+  private hurtHelper(a: Animal | Turret, amount: number): void {
     if (!a.up || a.safe > 0) return;
+    if (a instanceof Turret) {
+      a.hurt(scaledDamage(amount));
+      this.effects.burst(a.x, 1.1, a.z, new THREE.Color(0xffc060), 8, 4, 0.08);
+      this.sfx.clang();
+      return;
+    }
     const fell = this.pack.hurt(a, scaledDamage(amount));
     this.effects.burst(a.x, 0.9, a.z, new THREE.Color(0xc05a4a), fell ? 18 : 7, 3, 0.1);
     if (fell) this.hud.toast(a.kind === 'bear' ? '🐻 Your bear has fallen' : `🐺 A wolf has fallen: back in ${SKILL_VALUES.wolfpack.back} s`, 0xff8a8a);
+  }
+
+  // ── The Gnome Mechanic's machines (turrets.ts, steamRobot.ts) ───────────────────────────────
+
+  /** The turrets shoot and are shot at; the robot's time runs. */
+  private updateMechanic(dt: number): void {
+    if (this.robotLeft > 0) {
+      if (this.robotLeft <= dt) this.setRobot(false);
+      else this.robotLeft -= dt;
+    }
+    if (!this.turrets.all.length) return;
+    const map = walkMap();
+    const clear = (a: { x: number; z: number }, b: { x: number; z: number }) => map.raycast(a.x, a.z, b.x, b.z, 0.2) === null;
+    const quiet = this.phase === 'transition' || this.phase === 'shop' || (this.phase === 'ready' && !this.practice);
+    const foes = quiet ? [] : this.enemies.all.filter((s) => s.alive && !s.hidden && !s.inert && !s.stone && !s.calmed && !this.enemies.isAsleep(s));
+    const { damage } = SKILL_VALUES.turret;
+    this.turrets.update(
+      dt,
+      foes,
+      clear,
+      (from, dir) => {
+        this.arrows.fire(from.x, from.z, dir, { look: LOOK_RIVET, power: damage[this.turrets.rank] });
+        this.sfx.pop();
+      },
+      (t, broken) => {
+        this.spellFx(t.x, t.z, broken ? 0xff7a3a : 0xd9d4cc, broken ? 1.4 : 0, broken ? 26 : 12);
+        if (broken) {
+          this.sfx.shatter();
+          this.hud.toast('🛠️ Your turret is broken', 0xff8a8a);
+        }
+      },
+    );
+    this.clash(foes, (s) => this.turrets.lure(s, clear));
+  }
+
+  /** Steam Blast: everyone ahead is scalded and thrown back. */
+  private ventSteam(r: number): void {
+    const V = SKILL_VALUES.steamblast;
+    const p = this.player.position;
+    const dir = this.player.aimDirection(this.aim).clone();
+    this.player.face(dir);
+    this.act('Vent');
+    const h = Math.atan2(dir.x, dir.z);
+    this.magic.steam(p.x, p.z, h, V.reach[r], V.arc);
+    this.events.push({ e: 'steam', x: q(p.x), z: q(p.z), h: q(h), r: V.reach[r] });
+    this.sfx.steam();
+    this.shake = Math.max(this.shake, 0.2);
+    for (const s of this.inArc(dir, V.reach[r], V.arc)) {
+      if (!walkMap().lineOfSight(p, s)) continue;
+      this.strikeFoe(s, V.damage[r]);
+      if (!s.alive || s.inert || s.kind === 'runestone') continue;
+      this.burns.light(s, V.seconds, this.arrowDamage() * V.burn);
+      const d = Math.hypot(s.x - p.x, s.z - p.z) || 1;
+      if (!s.bossName) s.shove((s.x - p.x) / d, (s.z - p.z) / d, V.push[r]);
+    }
+  }
+
+  /** Steam Robot: in, and out again (`broken`: it was beaten to pieces). */
+  private setRobot(on: boolean, broken = false): void {
+    if (on === this.robotLeft > 0) return;
+    const V = SKILL_VALUES.steamrobot;
+    this.robotLeft = on ? V.seconds : 0;
+    this.robotHealth = on ? V.health : 0;
+    this.elf.setRobot(on);
+    const p = this.player.position;
+    if (on) {
+      this.clearLetters();
+      this.fireCooldown = 0;
+      this.sfx.clang();
+      this.shake = Math.max(this.shake, 0.5);
+    } else {
+      this.invulnerable = Math.max(this.invulnerable, 1);
+      if (broken) this.sfx.shatter();
+    }
+    this.sfx.steam();
+    this.dust(p.x, p.z, on ? 22 : 12);
+    this.spellFx(p.x, p.z, broken ? 0xff7a3a : 0xffc060, on || broken ? 3 : 1.6, 34);
+  }
+
+  /** The robot takes a hit for the hero. */
+  private hitRobot(taken: number): void {
+    const p = this.player.position;
+    this.robotHealth -= taken;
+    this.invulnerable = 0.35;
+    this.numbers.show(taken, p.x, 3.2, p.z, 'hit');
+    this.events.push({ e: 'num', x: q(p.x), y: 3.2, z: q(p.z), n: taken, k: NUMBER_CODES.indexOf('hit') });
+    this.effects.burst(p.x, 1.5, p.z, new THREE.Color(0xffc060), 10, 5, 0.08);
+    this.elf.setRobot(true, Math.max(0, this.robotHealth) / SKILL_VALUES.steamrobot.health);
+    this.elf.flinch();
+    this.sfx.clang();
+    if (this.robotHealth > 0) return;
+    this.setRobot(false, true);
+    this.hud.toast('🤖 Your robot is broken', 0xff8a8a);
+  }
+
+  /** Spare Parts: a fallen monster may leave scrap. */
+  private dropScrap(x: number, z: number): void {
+    const r = this.leveling.rank('spareparts');
+    if (!r || Math.random() >= SKILL_VALUES.spareparts.chance[r - 1]) return;
+    const a = Math.random() * Math.PI * 2;
+    const at = { x: x + Math.cos(a) * 0.8, z: z + Math.sin(a) * 0.8 };
+    const spot = walkMap().clear(at.x, at.z, 0.4) ? at : walkMap().nearestFloor(at.x, at.z);
+    this.pickups.spawn('scrap', spot.x, spot.z);
+  }
+
+  /** Scrap picked up: the machines are mended, and the hero has some stamina back. */
+  private useScrap(x: number, z: number): void {
+    const V = SKILL_VALUES.spareparts;
+    const r = Math.max(1, this.leveling.rank('spareparts')) - 1;
+    this.resources.stamina = Math.min(this.resources.maxStamina, this.resources.stamina + V.stamina);
+    for (const t of this.turrets.mend(V.mend[r], V.seconds)) this.spellFx(t.x, t.z, 0x7dff8a, 1.1, 12);
+    if (this.robotLeft > 0) {
+      const { health } = SKILL_VALUES.steamrobot;
+      this.robotHealth = Math.min(health, this.robotHealth + health * V.mend[r]);
+      this.elf.setRobot(true, this.robotHealth / health);
+    }
+    this.hud.toast('⚙️ Scrap: +1 ⚡', 0xffb347);
+    this.spellFx(x, z, 0xffb347, 0, 14);
+    this.sfx.clang();
   }
 
   // ── Levels and the hero's skills ─────────────────────────────────────────────────────────────
@@ -3636,6 +3815,10 @@ export class Game {
       this.sfx.powerUp();
       return;
     }
+    if (c.type === 'scrap') {
+      this.useScrap(c.x, c.z);
+      return;
+    }
     if (c.type in POWER_UPS) this.applyPowerUp(c.type as PowerUpType, c.by === 1);
   }
 
@@ -3775,8 +3958,8 @@ export class Game {
   /** A spell letter (Z X C V B N, or its button). */
   private typeLetter(l: Letter): void {
     if (this.state !== 'playing' || !this.player.isActive || this.panelOpen || this.phase === 'transition' || this.phase === 'shop') return;
-    if (this.bearLeft > 0) {
-      if (this.castHint <= 0) this.hud.toast('🐾 Paws can’t cast spells', 0x9a9a9a);
+    if (this.bearLeft > 0 || this.robotLeft > 0) {
+      if (this.castHint <= 0) this.hud.toast(this.robotLeft > 0 ? '🤖 Hands on the levers: no spells' : '🐾 Paws can’t cast spells', 0x9a9a9a);
       this.castHint = 1.5;
       return;
     }
@@ -4731,6 +4914,7 @@ export class Game {
       const e = this.dungeon.entry;
       this.player.spawn(e.x, e.z, 0);
       this.pack.arrive(e);
+      this.turrets.clear();
       this.famGrudges.clear();
       if (this.companion.kind) this.companion.reset(e.x + 2.5, e.z + 0.5);
       this.heal(this.maxHealth); // a fresh start in every level
@@ -4774,7 +4958,7 @@ export class Game {
     this.events.push({ e: 'slam', x: q(s.x), z: q(s.z), r: s.r });
     if (s.wild) return; // (a blind foe's blow)
     if (s.zone) this.addHazard(s.zone === 'fire' ? ZONE_FIRE : ZONE_POISON, s.x, s.z, s.r * 0.85);
-    for (const a of this.pack.standing) if (Math.hypot(a.x - s.x, a.z - s.z) <= s.r + a.radius && !(s.from && this.walledOff(s.from, a))) this.hurtAnimal(a, s.damage);
+    for (const a of this.helpers) if (Math.hypot(a.x - s.x, a.z - s.z) <= s.r + a.radius && !(s.from && this.walledOff(s.from, a))) this.hurtHelper(a, s.damage);
     const f = this.companion;
     if (f.able && f.kind && Math.hypot(f.position.x - s.x, f.position.z - s.z) <= s.r + FAMILIARS[f.kind].radius && !(s.from && this.walledOff(s.from, f.position))) this.hurtFamiliar(s.damage);
     const p = this.player.position;
@@ -4817,7 +5001,7 @@ export class Game {
   private victory(): void {
     this.victoryPending = false;
     this.state = 'won';
-    this.bearLeft = this.kingLeft = 0;
+    this.bearLeft = this.kingLeft = this.robotLeft = 0;
     this.elf.group.visible = true;
     this.elf.setPose('victory');
     this.score += Math.max(0, this.health) * VICTORY_SCORE_PER_HP; // a bonus for health left
@@ -4849,7 +5033,7 @@ export class Game {
       return;
     }
     this.state = 'over';
-    this.bearLeft = this.kingLeft = 0;
+    this.bearLeft = this.kingLeft = this.robotLeft = 0;
     this.elf.group.visible = true;
     this.elf.setPose('dead');
     const run = { score: this.score, wave: this.wave };

@@ -1,11 +1,12 @@
 import * as T from 'three';
 import { Sculpt, ball, block, crystal, drum, hoop, limb, spike, type Paint, type V } from '../game/sculpt';
+import { gear } from './steamRobot';
 import { heroOutline, paintMaterial } from './toon';
 import type { HeroClass } from '../game/heroes';
 import type { WeaponType } from '../game/items';
 
 /**
- * The Knight, Mage, Barbarian, Beast Master and Gnome Warrior, sculpted after their concept art and hung on the
+ * The Knight, Mage, Barbarian, Beast Master and the two Gnomes, sculpted after their concept art and hung on the
  * joints of the delivered models (which supply the skeleton and the clips), and the heroes' weapons.
  * The Elf Archer has a file of her own (archer.ts); every hero's face is drawn by archerPortrait.ts.
  * Metres, feet on y = 0, facing +Z; the right hand (side −1) holds the weapon.
@@ -467,7 +468,7 @@ const GNOME: Record<string, V> = {
   hipL: [0.15, 0.46, 0], kneeL: [0.17, 0.28, 0.02], ankleL: [0.18, 0.1, 0], hipR: [-0.15, 0.46, 0], kneeR: [-0.17, 0.28, 0.02], ankleR: [-0.18, 0.1, 0],
 };
 /** Heroes who aren't built like the skeleton: where their joints are, how big the head is, and how long the legs (next to a human's). */
-export const BUILDS: Partial<Record<HeroClass, { joints: Record<string, V>; head: number; legs: number }>> = { gnomewarrior: { joints: GNOME, head: 1.5, legs: 0.52 } };
+export const BUILDS: Partial<Record<HeroClass, { joints: Record<string, V>; head: number; legs: number }>> = { gnomewarrior: { joints: GNOME, head: 1.5, legs: 0.52 }, gnomemechanic: { joints: GNOME, head: 1.5, legs: 0.52 } };
 
 const MAROON = 0x7a2340;
 const MAROON_DARK = 0x521529;
@@ -546,7 +547,98 @@ function gnomewarrior(): Sculpt {
   return s;
 }
 
-/** His round shield, the clan's gold mountain on iron: centred on its grip, facing +Z. */
+const [TEAL, TEAL_DARK, SHIRT, SHIRT_DARK, GLOVE, GLOVE_DARK, PACK, LENS] = [0x1b5565, 0x113b48, 0xe2a22f, 0xb37a1c, 0x643a2c, 0x432519, 0x5a3226, 0x3ee6f2];
+/** The top of the boiler's chimney, from the chest joint. */
+export const BOILER_TOP = new T.Vector3(0.14, 0.56, -0.38);
+
+/** After the art: white hair blown to one side, goggles on the forehead, a great moustache; teal dungarees, a tool belt, a brass lamp in the left hand and a smoking boiler on the back. */
+function gnomemechanic(): Sculpt {
+  const s = new Sculpt();
+  for (const [name, at] of Object.entries(GNOME)) s.bone(name, name === 'head' ? [0, 1.64, 0] : at);
+  const [teal, shirt, glove] = [shaded(TEAL, TEAL_DARK), shaded(SHIRT, SHIRT_DARK), shaded(GLOVE, GLOVE_DARK)];
+  s.put('chest', limb([[0, 0.66, 0, 0.27, 0.22], [0, 0.78, 0.01, 0.315, 0.24], [0, 0.9, 0, 0.315, 0.21], [0, 0.985, -0.01, 0.19, 0.135]], { radial: 16, steps: 3, round: 0.3 }), shirt);
+  s.put('spine', limb([[0, 0.52, 0, 0.27, 0.22], [0, 0.66, 0, 0.292, 0.238], [0, 0.73, 0.004, 0.31, 0.25]], { radial: 16 }), teal);
+  s.put('pelvis', limb([[0, 0.36, 0, 0.21, 0.17], [0, 0.55, 0, 0.275, 0.22]], { radial: 14 }), teal);
+  // The bib, its braces and their gold buckles.
+  s.put('chest', sheet([[0.885, 0.165, 0.258], [0.8, 0.19, 0.29], [0.68, 0.215, 0.285]], { curve: 0.07, thick: 0.03, hem: [0, 0, 0, 0, 0, 0, 0] }), TEAL);
+  s.both((k) => {
+    s.put('chest', limb([[k * 0.14, 0.86, 0.258, 0.034, 0.014], [k * 0.155, 0.965, 0.185, 0.034, 0.014], [k * 0.16, 1.015, 0.02, 0.034, 0.014], [k * 0.15, 0.95, -0.16, 0.034, 0.014]], { radial: 6, steps: 4, round: 0.3 }), TEAL);
+    for (const [x, y, w, h] of [[0, 0.036, 0.1, 0.022], [0, -0.036, 0.1, 0.022], [-0.04, 0, 0.022, 0.06], [0.04, 0, 0.022, 0.06]] as const) s.put('chest', block([k * 0.135 + x, 0.85 + y, 0.275], [w, h, 0.028]), GOLD, { flat: true });
+    // Straps that carry the boiler.
+    s.put('chest', limb([[k * 0.25, 0.72, 0.17, 0.03, 0.016], [k * 0.265, 0.88, 0.17, 0.032, 0.016], [k * 0.245, 1.0, 0.03, 0.034, 0.016], [k * 0.22, 0.96, -0.18, 0.032, 0.016]], { radial: 6, steps: 4, round: 0.3 }), 0x8a4a2a);
+  });
+  // The boiler: dark red wood and iron, a gold lid, a chimney, lit windows and a cogwheel.
+  s.put('chest', block([0, 0.86, -0.36], [0.46, 0.5, 0.3]), PACK, { flat: true }).put('chest', block([0, 1.13, -0.36], [0.51, 0.07, 0.35]), gilt, { flat: true }).put('chest', block([0, 0.62, -0.36], [0.49, 0.05, 0.33]), IRON_DARK, { flat: true });
+  s.put('chest', drum([0.14, 1.14, -0.38], [0.14, 1.27, -0.38], 0.062, 0.062, 10), 0x8a4a2a).put('chest', drum([0.14, 1.25, -0.38], [0.14, 1.31, -0.38], 0.085, 0.085, 10), PACK);
+  for (const x of [-0.05, 0, 0.05]) s.put('chest', block([x, 1.02, -0.515], [0.036, 0.08, 0.02]), LENS, { ink: false, flat: true });
+  gear(s, 'chest', [0, 0.83, -0.53], 0.115, GOLD);
+  s.both((k) => {
+    gear(s, 'chest', [k * 0.245, 0.84, -0.36], 0.1, GOLD, [0, Math.PI / 2, 0]);
+    for (const z of [-0.41, -0.36, -0.31]) s.put('chest', block([k * 0.235, 1.03, z], [0.02, 0.07, 0.034]), LENS, { ink: false, flat: true });
+  });
+
+  // The tool belt: a pouch, a spanner and a hammer in their loops.
+  belt(s, 0.56, 0.306, GOLD, 0.085);
+  s.put('pelvis', block([-0.27, 0.55, 0.08], [0.09, 0.13, 0.15], [0, -0.35, 0]), 0x4c2a1f, { flat: true });
+  for (const [x, c] of [[-0.17, 0xb8bac6], [0.17, 0xa36a34]] as const) {
+    const f = x < 0 ? 'skirtR' : 'skirtL';
+    s.put(f, drum([x, 0.36, 0.235], [x * 1.02, 0.6, 0.222], 0.023, 0.021, 7), c).put(f, block([x, 0.535, 0.24], [0.085, 0.06, 0.045]), 0xa36a34, { flat: true });
+  }
+  s.put('skirtR', limb([[-0.225, 0.68, 0.225, 0.02], [-0.222, 0.625, 0.228, 0.026], [-0.174, 0.6, 0.228, 0.032], [-0.128, 0.625, 0.228, 0.026], [-0.125, 0.68, 0.225, 0.02]], { radial: 7, steps: 3 }), IRON_LIGHT);
+  s.put('skirtL', block([0.175, 0.635, 0.228], [0.16, 0.07, 0.06]), IRON_LIGHT, { flat: true });
+
+  s.both((k) => {
+    const L = suffix(k);
+    // Baggy legs cut off at the knee, over great round boots.
+    s.put(`hip${L}`, limb([[k * 0.13, 0.49, 0, 0.14], [k * 0.17, 0.36, 0.01, 0.142], [k * 0.178, 0.25, 0.01, 0.152]], { radial: 11, steps: 2, round: 0.2 }), teal);
+    s.put(`knee${L}`, limb([[k * 0.175, 0.29, 0.01, 0.115], [k * 0.18, 0.12, 0, 0.122]], { radial: 12, steps: 1, round: 0.25 }), glove);
+    const x = k * 0.185;
+    s.put(`ankle${L}`, limb([[x, 0.09, -0.07, 0.125, 0.09], [x + k * 0.01, 0.1, 0.08, 0.15, 0.105], [x + k * 0.02, 0.075, 0.21, 0.125, 0.072]], { radial: 12, steps: 3 }), glove);
+    s.put(`ankle${L}`, limb([[x, 0.018, -0.085, 0.132, 0.018], [x + k * 0.01, 0.018, 0.08, 0.158, 0.018], [x + k * 0.02, 0.018, 0.225, 0.128, 0.018]], { radial: 10 }), GLOVE_DARK);
+
+    // Sleeves rolled up over strong arms, and gloves that flare at the wrist.
+    const [sh, e, w] = [GNOME[`sh${L}`], GNOME[`el${L}`], GNOME[`wr${L}`]];
+    const mid = (f: number): V => [e[0] + (w[0] - e[0]) * f, e[1] + (w[1] - e[1]) * f, e[2] + (w[2] - e[2]) * f];
+    s.put(`sh${L}`, limb([[sh[0] - k * 0.05, sh[1] + 0.01, sh[2], 0.13], [k * 0.425, 0.83, 0, 0.135], [k * 0.455, 0.745, -0.012, 0.118]], { radial: 12 }), shirt).put(`sh${L}`, hoop([k * 0.458, 0.745, -0.012], 0.108, 0.026, { turn: [0, 0, k * 0.35] }), SHIRT);
+    s.put(`el${L}`, limb([[...e, 0.094], [...mid(0.6), 0.092]], { radial: 10 }), GNOME_SKIN);
+    s.put(`el${L}`, drum(mid(0.42), mid(0.95), 0.128, 0.094, 12), glove);
+    hand(s, k, w, 0.105, glove);
+  });
+  // The lamp: a brass drum with a bright lens ahead of the fist, a cap on top.
+  s.put('wrL', drum([0.49, 0.5, 0.1], [0.49, 0.5, 0.3], 0.105, 0.115, 14), gilt).put('wrL', drum([0.49, 0.5, 0.28], [0.49, 0.5, 0.33], 0.135, 0.135, 14), GOLD, { flat: true });
+  s.put('wrL', drum([0.49, 0.5, 0.325], [0.49, 0.5, 0.34], 0.1, 0.1, 14), LENS, { ink: false }).put('wrL', drum([0.49, 0.6, 0.2], [0.49, 0.66, 0.2], 0.055, 0.05, 10), GOLD_DARK);
+
+  // The head: hair swept up and to his right, the goggles' strap round it.
+  const [white, pale, grey] = [0xf5f1ea, 0xe3ddd3, 0xc4bcb1];
+  const hair: Paint = (_, n) => (n.y < -0.4 || n.z < -0.75 ? grey : white);
+  s.put('head', ball([0, 1.875, -0.04], [0.168, 0.145, 0.168], [-0.14, 0, 0], 16), hair);
+  s.put('head', limb([[0, 1.8, -0.07, 0.152, 0.12], [0, 1.67, -0.075, 0.13, 0.09], [0, 1.6, -0.075, 0.08, 0.05]], { radial: 12 }), grey);
+  // Great locks, all blown the same way.
+  for (const lock of [
+    [[0.11, 1.95, -0.02, 0.06, 0.07], [0.06, 2.06, -0.03, 0.075, 0.075], [-0.06, 2.15, -0.05, 0.055, 0.055], [-0.2, 2.17, -0.08, 0.005]],
+    [[0.03, 1.96, 0.03, 0.08, 0.06], [-0.07, 2.05, 0.02, 0.085, 0.07], [-0.21, 2.09, -0.02, 0.055, 0.05], [-0.35, 2.06, -0.06, 0.005]],
+    [[-0.07, 1.92, 0.03, 0.07, 0.07], [-0.18, 1.97, 0.0, 0.075, 0.07], [-0.3, 1.97, -0.05, 0.05, 0.045], [-0.42, 1.92, -0.1, 0.005]],
+    [[-0.1, 1.86, -0.03, 0.06, 0.08], [-0.2, 1.86, -0.07, 0.06, 0.065], [-0.3, 1.83, -0.12, 0.035, 0.035], [-0.38, 1.77, -0.16, 0.005]],
+    [[0.03, 1.95, -0.12, 0.08, 0.07], [-0.05, 2.02, -0.21, 0.075, 0.065], [-0.17, 2.03, -0.3, 0.04, 0.04], [-0.27, 1.98, -0.36, 0.005]],
+    [[0.05, 1.83, -0.14, 0.08, 0.06], [0.0, 1.83, -0.24, 0.06, 0.05], [-0.08, 1.79, -0.33, 0.005]],
+  ] as const) s.put('head', limb(lock, { radial: 7, steps: 2 }), hair);
+  s.put('head', hoop([0, 1.915, -0.035], 0.172, 0.024, { turn: [-0.3, 0, 0], squash: 1.02 }), 0x5a3226);
+  s.both((k) => {
+    s.put('head', drum([k * 0.068, 1.955, 0.08], [k * 0.072, 1.995, 0.15], 0.052, 0.056, 14), GOLD_DARK).put('head', drum([k * 0.072, 1.989, 0.139], [k * 0.073, 2.0, 0.159], 0.061, 0.061, 14), GOLD, { flat: true }).put('head', drum([k * 0.073, 1.998, 0.155], [k * 0.073, 2.004, 0.165], 0.043, 0.043, 14), LENS, { ink: false });
+    s.put('head', ball([k * 0.17, 1.765, 0.01], [0.036, 0.062, 0.046], [0, 0, -k * 0.25], 10), GNOME_SKIN).put('head', ball([k * 0.182, 1.76, 0.032], [0.016, 0.036, 0.024], [0, 0, -k * 0.25], 8), 0xdd8a60, { ink: false });
+    // Side whiskers, and one half of the moustache, curling up at its tip.
+    s.put('head', limb([[k * 0.146, 1.83, 0.045, 0.014, 0.03], [k * 0.15, 1.75, 0.05, 0.018, 0.036], [k * 0.132, 1.675, 0.065, 0.02, 0.04]], { radial: 6 }), pale);
+    s.put('head', limb([[k * 0.008, 1.735, 0.19, 0.024], [k * 0.075, 1.716, 0.18, 0.036, 0.03], [k * 0.16, 1.705, 0.135, 0.03, 0.026], [k * 0.225, 1.765, 0.09, 0.004]], { radial: 8, steps: 4 }), white);
+  });
+  s.put('head', ball([0, 1.775, 0.182], [0.054, 0.044, 0.056], [0, 0, 0], 12), GNOME_SKIN);
+  // A short square beard, and the laugh in it.
+  s.put('head', limb([[0, 1.69, 0.03, 0.142, 0.112], [0, 1.63, 0.066, 0.128, 0.1], [0, 1.565, 0.086, 0.105, 0.072], [0, 1.53, 0.09, 0.08, 0.05]], { radial: 12, steps: 2, round: 0.25 }), (_, n) => (n.y < -0.4 ? grey : white));
+  for (const x of [-0.07, 0, 0.07]) s.put('head', spike([x, 1.57, 0.115 - Math.abs(x) * 0.3], [x * 1.1, 1.485, 0.11], 0.04, [0, 0, 0], 0.7, 6), x ? pale : white);
+  s.put('head', ball([0, 1.678, 0.158], [0.054, 0.034, 0.026], [0.3, 0, 0], 12), 0x4a1218).put('head', ball([0.004, 1.664, 0.172], [0.032, 0.014, 0.016], [0.3, 0, 0], 8), 0xe57564, { ink: false });
+  return s;
+}
+
+/** The Gnome Warrior's round shield, the clan's gold mountain on iron: centred on its grip, facing +Z. */
 function roundShield(): Sculpt {
   const s = new Sculpt();
   s.put('body', drum([0, 0, 0], [0, 0, 0.045], 0.295, 0.285, 22), GOLD, { flat: true }).put('body', drum([0, 0, 0.04], [0, 0, 0.056], 0.225, 0.22, 22), 0x56525f, { flat: true });
@@ -561,14 +653,14 @@ function roundShield(): Sculpt {
 
 // ── Dressing ────────────────────────────────────────────────────────────────────────────────────
 
-const SCULPTS: Record<SculptedHero, () => Sculpt> = { knight, mage, barbarian, beastmaster, gnomewarrior };
+const SCULPTS: Record<SculptedHero, () => Sculpt> = { knight, mage, barbarian, beastmaster, gnomewarrior, gnomemechanic };
 const SHIELDS: Partial<Record<SculptedHero, () => Sculpt>> = { knight: shield, gnomewarrior: roundShield };
 
-/** The delivered model whose joints and clips each hero uses: the Barbarian's own has too few clips, the gnome has none. */
-export const SKELETON: Partial<Record<HeroClass, HeroClass>> = { barbarian: 'knight', gnomewarrior: 'knight' };
+/** The delivered model whose joints and clips each hero uses: the Barbarian's own has too few clips, the gnomes have none. */
+export const SKELETON: Partial<Record<HeroClass, HeroClass>> = { barbarian: 'knight', gnomewarrior: 'knight', gnomemechanic: 'knight' };
 
 /** How big each stands, next to the skeleton as delivered. */
-export const HERO_SCALE: Record<SculptedHero, number> = { knight: 1.06, mage: 1.0, barbarian: 1.1, beastmaster: 1.06, gnomewarrior: 1.08 };
+export const HERO_SCALE: Record<SculptedHero, number> = { knight: 1.06, mage: 1.0, barbarian: 1.1, beastmaster: 1.06, gnomewarrior: 1.08, gnomemechanic: 1.06 };
 
 /** Which way the shield faces on a lowered arm (its yaw). */
 export const SHIELD_YAW = 0.75;
@@ -645,15 +737,17 @@ export const STANCES: Record<SculptedHero, Record<string, V>> = {
   barbarian: { ...LEGS_APART, shR: [-0.1, 0, -0.34], elR: [-0.25, 0, 0], wrR: [0.33, 0, 0.32], shL: [0.1, 0, 0.3], elL: [-0.3, 0, -0.1], head: [0, 0.1, 0], cape: [0.07, 0, 0] },
   beastmaster: { ...LEGS_APART, shR: [-0.1, 0, -0.32], elR: [-0.25, 0, 0], wrR: [0.33, 0, 0.3], shL: [0.05, 0, 0.22], elL: [-0.25, 0, 0], head: [0, 0.14, 0] },
   gnomewarrior: { hipR: [0, -0.1, -0.1], hipL: [0, 0.1, 0.1], ankleR: [0, -0.25, 0.1], ankleL: [0, 0.25, -0.1], shR: [-0.15, 0, -0.34], elR: [-0.35, 0, 0], wrR: [0.5, 0, 0.3], shL: [-0.05, 0, 0.3], elL: [-0.5, 0, 0], head: [0, 0.1, 0], cape: [0.07, 0, 0] },
+  gnomemechanic: { hipR: [0, -0.1, -0.12], hipL: [0, 0.1, 0.12], ankleR: [0, -0.25, 0.12], ankleL: [0, 0.25, -0.12], shR: [-0.55, 0, -0.3], elR: [-1.75, 0, 0], wrR: [0.75, 0, 0], shL: [-0.05, 0, 0.26], elL: [-0.85, 0, 0], wrL: [0.85, -0.2, 0], head: [0, 0.12, 0] },
 };
 
 // ── Weapons ─────────────────────────────────────────────────────────────────────────────────────
 
-export type WeaponShape = 'sword' | 'axe' | 'staff' | 'quarterstaff' | 'gnomeaxe';
+export type WeaponShape = 'sword' | 'axe' | 'staff' | 'quarterstaff' | 'gnomeaxe' | 'wrench';
 
 /** What a hero holds for a weapon type (bows are the Elf's own parts, elf.ts). */
 export function weaponShape(type: Exclude<WeaponType, 'bow'>, hero: HeroClass): WeaponShape {
-  if (type === 'twohand') return hero === 'beastmaster' ? 'quarterstaff' : hero === 'gnomewarrior' ? 'gnomeaxe' : 'axe';
+  if (type === 'twohand') return hero === 'beastmaster' ? 'quarterstaff' : hero === 'gnomewarrior' || hero === 'gnomemechanic' ? 'gnomeaxe' : 'axe';
+  if (type === 'onehand' && hero === 'gnomemechanic') return 'wrench';
   return type === 'staff' ? 'staff' : 'sword';
 }
 
@@ -705,6 +799,13 @@ const FORGE: Record<WeaponShape, (s: Sculpt) => void> = {
     s.put('body', drum([0, 0.36, 0], [0, 0.5, 0], 0.052, 0.056, 10), IRON).put('body', drum([0, 0.8, 0], [0, 0.88, 0], 0.052, 0.046, 10), GOLD, { flat: true });
     s.put('body', block([0, 0.66, -0.01], [0.1, 0.3, 0.17]), IRON_DARK, { flat: true }).put('body', block([0, 0.68, -0.14], [0.115, 0.2, 0.12]), IRON, { flat: true });
     s.put('body', bit(0.14, 0.56, 0.05).translate(0, -0.86, 0).scale(1, 1.0, 1.12).translate(0, 0.66, 0.02), (q) => (Math.hypot(q.z - 0.0, (q.y - 0.66) * 0.62) > 0.31 ? 0xe9e6ee : IRON), { flat: true });
+  },
+  wrench(s) {
+    // As long as his leg: a ring at the grip's end, an open jaw on top.
+    s.put('body', drum([0, -0.12, 0], [0, 0.66, 0], 0.04, 0.05, 8), IRON).put('body', drum([0, -0.09, 0], [0, 0.12, 0], 0.05, 0.05, 9), LEATHER);
+    s.put('body', hoop([0, -0.21, 0], 0.075, 0.034, { turn: [Math.PI / 2, 0, 0] }), IRON_LIGHT);
+    s.put('body', ball([0, 0.72, 0], [0.055, 0.13, 0.15], [0, 0, 0], 12), IRON_LIGHT);
+    for (const k of [-1, 1]) s.put('body', limb([[0, 0.74, k * 0.09, 0.05, 0.06], [0, 0.86, k * 0.145, 0.05, 0.06], [0, 0.98, k * 0.1, 0.04, 0.03]], { radial: 8, steps: 3 }), k > 0 ? IRON_LIGHT : IRON);
   },
   staff(s) {
     s.put('body', limb([[0, -0.94, 0, 0.026], [0.012, -0.5, 0, 0.028], [-0.01, 0, 0, 0.03], [0.012, 0.45, 0, 0.034], [0, 0.72, 0, 0.044]], { radial: 7, steps: 3 }), (q) => (Math.floor(q.y * 9 + 20) % 3 ? WOOD : WOOD_LIGHT));

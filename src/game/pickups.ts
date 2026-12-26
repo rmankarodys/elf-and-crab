@@ -16,7 +16,7 @@ const MAGNET_RADIUS = 3.5;
 const MAGNET_SPEED = 14;
 
 /** Anything lying on the floor to pick up: a power-up, or loot (gold, a spell scroll or book). */
-export type LootKind = 'gold' | 'book' | `scroll_${SpellKey}` | 'item_common' | 'item_rare' | 'item_epic' | 'potion_health' | 'potion_mana';
+export type LootKind = 'gold' | 'book' | `scroll_${SpellKey}` | 'item_common' | 'item_rare' | 'item_epic' | 'potion_health' | 'potion_mana' | 'scrap';
 export type PickupKind = PowerUpType | LootKind;
 
 export interface Collected {
@@ -39,6 +39,7 @@ const LOOT_COLORS: Record<LootKind, number> = {
   item_epic: 0xc77dff,
   potion_health: 0xff2436,
   potion_mana: 0x2a62ff,
+  scrap: 0xffb347,
   ...(Object.fromEntries(SPELL_KEYS.map((k) => [`scroll_${k}`, ELEMENT_COLOR[SPELLBOOK[k].element]])) as Record<`scroll_${SpellKey}`, number>),
 };
 /** The spell on a scroll. */
@@ -228,6 +229,32 @@ export class Pickups {
       return turn;
     };
 
+    // Scrap: a cogwheel and a bolt.
+    const cog = new THREE.Shape();
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2;
+      const r = i % 4 < 2 ? 0.44 : 0.32;
+      if (i) cog.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      else cog.moveTo(r, 0);
+    }
+    cog.closePath();
+    cog.holes.push(new THREE.Path().absarc(0, 0, 0.13, 0, Math.PI * 2, true));
+    const cogGeo = extrude(cog, 0.1);
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xe0a437, emissive: 0x6a4408, emissiveIntensity: 0.6, roughness: 0.4, flatShading: true });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xa9a7b4, emissive: 0x2c2b33, roughness: 0.4, flatShading: true });
+    const scrap = () => {
+      const g = new THREE.Group();
+      const bolt = new THREE.Group();
+      bolt.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.4, 8), steelMat));
+      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.1, 6), steelMat);
+      nut.position.y = 0.2;
+      bolt.add(nut);
+      bolt.position.set(0.26, -0.16, 0.18);
+      bolt.rotation.z = 0.7;
+      g.add(new THREE.Mesh(cogGeo, brassMat), bolt);
+      return g;
+    };
+
     this.icons = {
       multishot,
       rapid,
@@ -243,6 +270,7 @@ export class Pickups {
       item_epic: () => new THREE.Group(),
       potion_health: () => potionModel('health'),
       potion_mana: () => potionModel('mana'),
+      scrap,
       ...(Object.fromEntries(SPELL_KEYS.map((k) => [`scroll_${k}`, scroll(LOOT_COLORS[`scroll_${k}`])])) as Record<`scroll_${SpellKey}`, () => THREE.Group>),
     };
   }
@@ -266,7 +294,7 @@ export class Pickups {
     let model = this.made.get(type);
     if (!model) {
       model = this.icons[type]();
-      model.scale.setScalar(type === 'gold' ? 0.48 : type.startsWith('potion_') ? 1 : 1.35); // readable from the default camera distance (coins: small)
+      model.scale.setScalar(type === 'gold' ? 0.48 : type === 'scrap' ? 0.8 : type.startsWith('potion_') ? 1 : 1.35); // readable from the default camera distance (coins: small)
       model.traverse((o) => (o.castShadow = true));
       this.made.set(type, model);
     }
@@ -309,13 +337,14 @@ export class Pickups {
     if (name) group.add(name);
     group.scale.setScalar(0.01);
     this.group.add(group);
-    if (type === 'gold') {
-      glow.scale.setScalar(0.9);
+    if (type === 'gold' || type === 'scrap') {
+      const k = type === 'gold' ? 1 : 1.6;
+      glow.scale.setScalar(0.9 * k);
       glow.position.y = COIN_HEIGHT;
-      ring.scale.setScalar(0.3);
+      ring.scale.setScalar(0.3 * k);
     }
     if (name) own.push(name);
-    this.items.push({ id, type, amount, payload, look: look ?? undefined, group, icon, own, life: isLoot(type) ? Infinity : LIFETIME, age: 0 });
+    this.items.push({ id, type, amount, payload, look: look ?? undefined, group, icon, own, life: isLoot(type) && type !== 'scrap' ? Infinity : LIFETIME, age: 0 });
     return id;
   }
 
@@ -345,7 +374,7 @@ export class Pickups {
 
   /** Bobs and turns; gear first hops out of whatever dropped it, tumbling, and lands with a ring of light. */
   private float(p: Pickup, time: number): void {
-    const rest = (p.type === 'gold' ? COIN_HEIGHT : FLOAT_HEIGHT) + Math.sin(time * 2.4 + p.group.position.x) * 0.15;
+    const rest = (p.type === 'gold' || p.type === 'scrap' ? COIN_HEIGHT : FLOAT_HEIGHT) + Math.sin(time * 2.4 + p.group.position.x) * 0.15;
     p.icon.position.y = rest;
     p.icon.rotation.y = time * (p.look ? 1.3 : 2);
     if (!p.look) return;
@@ -391,8 +420,8 @@ export class Pickups {
       p.age += dt;
       p.life -= dt;
       const gp = p.group.position;
-      if (p.type === 'gold' && p.age > 0.4) {
-        // Coins fly to whoever's near.
+      if ((p.type === 'gold' || p.type === 'scrap') && p.age > 0.4) {
+        // Coins and scrap fly to whoever's near.
         let best: Point | null = null;
         let bestD = MAGNET_RADIUS;
         for (const c of collectors) {

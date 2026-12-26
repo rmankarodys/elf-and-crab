@@ -30,7 +30,7 @@ interface MoveDef {
   keys: Key[];
 }
 
-export const MOVES = ['Roll', 'Nock', 'Volley', 'Sweep', 'Spin', 'Bash', 'Block', 'Charge', 'Slam', 'Leap', 'Roar', 'Quake'] as const; // index = wire code: append only
+export const MOVES = ['Roll', 'Nock', 'Volley', 'Sweep', 'Spin', 'Bash', 'Block', 'Charge', 'Slam', 'Leap', 'Roar', 'Quake', 'Build', 'Vent'] as const; // index = wire code: append only
 export type Move = (typeof MOVES)[number];
 
 const LUNGE = { hipL: [-42], kneeL: [48], ankleL: [-6], hipR: [24], kneeR: [22], ankleR: [-40] } satisfies Record<string, Turn>;
@@ -163,6 +163,30 @@ export const MOVE_DEFS: Record<Move, MoveDef> = {
       { at: 0.28, hips: -0.3, pose: { spine: [34], chest: [20], head: [-34], shR: [-56, 8, 0], elR: [-6], wrR: [118], shL: [24, 0, 48], elL: [-40], hipL: [-66], kneeL: [80], ankleL: [-12], hipR: [20], kneeR: [50], ankleR: [-50], cape: [40] } },
       { at: 0.52, hips: -0.3, pose: { spine: [36], cape: [14] } },
       { at: 0.86, hips: 0, pose: { spine: [2], chest: [0], head: [0], shR: [-14, 0, -8], elR: [-30], wrR: [60], shL: [-6, 0, 10], elL: [-30], ...STAND, cape: [4] } },
+    ],
+  },
+  // Turret: down on one knee, and two knocks of the wrench.
+  Build: {
+    time: 0.7, body: 'stand', free: 0.4,
+    keys: [
+      { at: 0, hips: -0.1, pose: { spine: [14], chest: [8], head: [6], shR: [-70, 0, -14], elR: [-70], wrR: [90], shL: [-40, 0, 12], elL: [-40], ...STAND } },
+      { at: 0.12, hips: -0.36, pose: { spine: [26], chest: [16], head: [2], shR: [-130, 0, -10], elR: [-70], wrR: [90], shL: [-54, 0, 8], elL: [-26], hipL: [-80], kneeL: [88], ankleL: [-10], hipR: [10], kneeR: [84], ankleR: [-50] } },
+      { at: 0.22, pose: { spine: [34], shR: [-52], elR: [-16], wrR: [100] } },
+      { at: 0.32, pose: { spine: [26], shR: [-120], elR: [-70], wrR: [90] } },
+      { at: 0.42, hips: -0.36, pose: { spine: [36], shR: [-52], elR: [-16], wrR: [100] } },
+      { at: 0.7, hips: 0, pose: { spine: [2], chest: [0], head: [0], shR: [-14, 0, -8], elR: [-30], wrR: [85], shL: [-6, 0, 10], elL: [-30], ...STAND } },
+    ],
+  },
+  // Steam Blast: the lamp thrust out ahead, leaning into the push of it.
+  Vent: {
+    time: 0.75, body: 'stand', free: 0.45,
+    keys: [
+      { at: 0, hips: -0.04, pose: { spine: [4, 16], chest: [0, 12], head: [0, -24], shL: [-30, 0, 6], elL: [-95], wrL: [60], shR: [20, 0, -26], elR: [-50], wrR: [70], ...STAND } },
+      { at: 0.1, hips: -0.16, pose: { spine: [16, -14], chest: [8, -14], head: [-14, 26], shL: [-88, 6, -6], elL: [-6], wrL: [92], ...LUNGE } },
+      { at: 0.22, pose: { spine: [8, -14], shL: [-84, 6, -6], elL: [-18], wrL: [100] } },
+      { at: 0.32, pose: { spine: [14, -14], shL: [-88, 6, -6], elL: [-8], wrL: [94] } },
+      { at: 0.46, hips: -0.16, pose: { spine: [10, -12] } },
+      { at: 0.75, hips: 0, pose: { spine: [2, 0], chest: [0, 0], head: [0, 0], shL: [-6, 0, 10], elL: [-40], wrL: [46], shR: [-14, 0, -8], elR: [-30], wrR: [85], ...STAND } },
     ],
   },
   // Battle Roar: a breath in, arms flung wide, chest and voice out.

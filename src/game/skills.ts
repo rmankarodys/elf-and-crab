@@ -13,9 +13,10 @@ export type SkillId =
   | 'leap' | 'roar' | 'wildblood' | 'rampage'
   | 'blink' | 'reserve' | 'manablast'
   | 'bear' | 'wildroar' | 'wolfpack' | 'werebear'
-  | 'quake' | 'thickarmour' | 'mountainking';
+  | 'quake' | 'thickarmour' | 'mountainking'
+  | 'turret' | 'steamblast' | 'spareparts' | 'steamrobot';
 
-export const SKILL_IDS: SkillId[] = ['roll', 'doubleshot', 'headshot', 'bagskytt', 'sweep', 'bash', 'block', 'shieldcharge', 'leap', 'roar', 'wildblood', 'rampage', 'blink', 'reserve', 'manablast', 'bear', 'wildroar', 'wolfpack', 'werebear', 'quake', 'thickarmour', 'mountainking']; // index = wire code: append only
+export const SKILL_IDS: SkillId[] = ['roll', 'doubleshot', 'headshot', 'bagskytt', 'sweep', 'bash', 'block', 'shieldcharge', 'leap', 'roar', 'wildblood', 'rampage', 'blink', 'reserve', 'manablast', 'bear', 'wildroar', 'wolfpack', 'werebear', 'quake', 'thickarmour', 'mountainking', 'turret', 'steamblast', 'spareparts', 'steamrobot']; // index = wire code: append only
 
 export interface HeroSkill {
   id: SkillId;
@@ -75,6 +76,14 @@ export const SKILL_VALUES = {
   quake: { length: [6, 7, 8, 10], damage: [1.25, 1.5, 1.75, 2], trip: [0.8, 1, 1.3, 1.6], half: 1.1, speed: 22, windup: 0.28 },
   /** Thick Armour: each hit taken takes this share off the next ones, up to `most` times over, until `seconds` pass without one. */
   thickarmour: { each: [0.04, 0.05, 0.06, 0.07], most: 5, seconds: 5 },
+  /** Turret: seconds it stands, its health, a shot's share of a normal hit, seconds between shots, how far it shoots, how many may stand at once, and how near monsters turn on it. */
+  turret: { seconds: 20, health: [60, 80, 100, 120], damage: [0.35, 0.45, 0.55, 0.6], every: 0.6, range: 12, most: [1, 1, 1, 2], lure: 5 },
+  /** Steam Blast: how far it reaches, how wide either side, metres it pushes, and the burn after it (share of a normal hit each second). */
+  steamblast: { reach: [5, 5.5, 6, 7], arc: 0.6, damage: [1, 1.25, 1.5, 1.75], push: [2, 2.5, 3, 3.5], burn: 0.2, seconds: 3 },
+  /** Spare Parts: the chance a kill leaves scrap; it gives machines this share of their health, turrets `seconds` more, and the hero stamina. */
+  spareparts: { chance: [0.2, 0.25, 0.3, 0.4], mend: [0.2, 0.25, 0.3, 0.4], seconds: 3, stamina: 1 },
+  /** Steam Robot: seconds, its own health, a punch's share of a normal hit, its reach and sweep, and seconds between punches. */
+  steamrobot: { seconds: 12, health: 250, damage: 2, reach: 4, arc: 1.1, every: 0.65 },
   /** Mountain King: seconds, a swing's share of a normal hit, its reach and sweep, how far it throws foes, the share of damage shrugged off, and how many times the size. */
   mountainking: { seconds: 10, damage: [1.5, 1.75, 2, 2.25], reach: 4.8, arc: 1.4, shove: 1.5, tough: 0.3, size: 1.9 },
 } as const;
@@ -193,6 +202,26 @@ export const SKILLS: Record<SkillId, HeroSkill> = {
     description: 'Grow into a giant for 10 s: huge swings that throw foes back, 30% less damage taken, and nothing pushes you.',
     levels: V.mountainking.damage.map((d) => `Swings for ${pct(d)} damage`),
   },
+  turret: {
+    id: 'turret', name: 'Turret', icon: '🛠️', kind: 'active', cost: 2, cooldown: [14, 12, 10, 8],
+    description: 'Put up a small brass gun that shoots the nearest monster by itself for 20 s. Monsters near it go for the turret.',
+    levels: V.turret.damage.map((d, i) => `${pct(d)} damage a shot, ${V.turret.health[i]} health${V.turret.most[i] > 1 ? `, ${V.turret.most[i]} at once` : ''}`),
+  },
+  steamblast: {
+    id: 'steamblast', name: 'Steam Blast', icon: '♨️', kind: 'active', cost: 1, cooldown: [9, 8, 7, 6],
+    description: 'Hot steam bursts out ahead: it throws monsters back and burns them for 3 s.',
+    levels: V.steamblast.reach.map((m, i) => `${m} m, ${pct(V.steamblast.damage[i])} damage, thrown back ${V.steamblast.push[i]} m`),
+  },
+  spareparts: {
+    id: 'spareparts', name: 'Spare Parts', icon: '⚙️', kind: 'passive', cost: 0, cooldown: [],
+    description: 'Monsters may drop scrap. It gives back 1 stamina, mends your turrets and robot, and keeps turrets going 3 s longer.',
+    levels: V.spareparts.chance.map((c, i) => `${pct(c)} of monsters drop it, mends ${pct(V.spareparts.mend[i])}`),
+  },
+  steamrobot: {
+    id: 'steamrobot', name: 'Steam Robot', icon: '🤖', kind: 'ultimate', cost: 3, cooldown: [45],
+    description: 'Climb into a walking machine for 12 s: fists for 200% damage at everyone in front, and its own 250 health takes the hits. No spells at the levers.',
+    levels: ['12 s in the robot'],
+  },
 };
 
 /** Each hero's kit, in slot order: actives, then the passive, the ultimate last. The Mage and the Gnome Warrior have two skills and an ultimate that grows. */
@@ -203,6 +232,7 @@ export const KITS: Record<HeroClass, readonly SkillId[]> = {
   mage: ['blink', 'reserve', 'manablast'],
   beastmaster: ['bear', 'wildroar', 'wolfpack', 'werebear'],
   gnomewarrior: ['quake', 'thickarmour', 'mountainking'],
+  gnomemechanic: ['turret', 'steamblast', 'spareparts', 'steamrobot'],
 };
 
 /** Wild Blood: health back per second at `health` of `max`. */

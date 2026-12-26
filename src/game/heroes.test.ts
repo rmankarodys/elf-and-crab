@@ -22,7 +22,7 @@ describe('heroes', () => {
     expect(HEROES.elf.race).toBe('elf');
     expect(RACES.human).toMatchObject({ stamina: 1, evasion: 0 });
     expect(RACES.elf).toMatchObject({ stamina: 0, evasion: 0.1 });
-    expect(HEROES.gnomewarrior.race).toBe('gnome');
+    expect([HEROES.gnomewarrior.race, HEROES.gnomemechanic.race]).toEqual(['gnome', 'gnome']);
     expect(RACES.gnome).toMatchObject({ stamina: 0, evasion: 0, gold: 0.15 });
   });
 

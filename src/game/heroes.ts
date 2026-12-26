@@ -6,8 +6,8 @@
 import { profileKey } from './profiles';
 import type { WeaponType } from './items';
 
-export type HeroClass = 'elf' | 'knight' | 'mage' | 'barbarian' | 'beastmaster' | 'gnomewarrior';
-export const HERO_CLASSES: HeroClass[] = ['elf', 'knight', 'mage', 'barbarian', 'beastmaster', 'gnomewarrior']; // index = wire code: append only
+export type HeroClass = 'elf' | 'knight' | 'mage' | 'barbarian' | 'beastmaster' | 'gnomewarrior' | 'gnomemechanic';
+export const HERO_CLASSES: HeroClass[] = ['elf', 'knight', 'mage', 'barbarian', 'beastmaster', 'gnomewarrior', 'gnomemechanic']; // index = wire code: append only
 
 /** arrow / bolt / spear: projectiles · melee: a swing that hits everything in an arc in front. */
 export type AttackKind = 'arrow' | 'bolt' | 'spear' | 'melee';
@@ -130,6 +130,17 @@ export const HEROES: Record<HeroClass, HeroDef> = {
     mana: 0,
     preferred: 'twohand',
     colors: [0x6e1f38, 0x8a8794],
+  },
+  gnomemechanic: {
+    name: 'Gnome Mechanic',
+    race: 'gnome',
+    icon: '🔧',
+    blurb: 'Builds things that fight for him; best with one-handed weapons, like his wrench.',
+    hp: 110,
+    armor: 0.05,
+    mana: 0,
+    preferred: 'onehand',
+    colors: [0x1b5565, 0xe2a22f],
   },
 };
 

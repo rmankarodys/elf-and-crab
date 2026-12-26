@@ -21,7 +21,7 @@ interface Arrow {
   /** Piercing arrows fly through slimes, hitting each one once. */
   pierce: boolean;
   enchant: number;
-  /** 0 an arrow, 1 a magic bolt (the mage), 2 a spear (the beast master), 3 a fireball. */
+  /** 0 an arrow, 1 a magic bolt (the mage), 2 a spear (the beast master), 3 a fireball, 4 a turret's rivet. */
   look: number;
   /** Times a normal shot's damage. */
   power: number;
@@ -46,6 +46,8 @@ export interface ArrowHit {
 
 /** A fireball. */
 export const LOOK_FIREBALL = 3;
+/** A turret's rivet. */
+export const LOOK_RIVET = 4;
 
 /** Weapon enchantments (bits). */
 export const ENCHANT_FIRE = 1;
@@ -159,8 +161,8 @@ export class Arrows {
       a.mesh.visible = true;
       a.mesh.position.set(x, HEIGHT, z);
       a.mesh.rotation.set(0, yaw, 0);
-      this.setLook(a.mesh, (pierce >> 4) & 3);
-      this.setGlow(a.mesh, i, (pierce & 1) === 1, (pierce >> 1) & 7, (pierce >> 4) & 3);
+      this.setLook(a.mesh, (pierce >> 4) & 7);
+      this.setGlow(a.mesh, i, (pierce & 1) === 1, (pierce >> 1) & 7, (pierce >> 4) & 7);
     }
     this.arrows.forEach((a, i) => {
       if (!seen.has(i)) a.mesh.visible = false;
@@ -169,16 +171,17 @@ export class Arrows {
 
   private setGlow(mesh: THREE.Group, i: number, pierce: boolean, enchant: number, look = 0): void {
     const glow = mesh.userData.glow as THREE.Sprite;
-    glow.visible = look !== LOOK_FIREBALL && (pierce || enchant > 0 || look === 1);
-    if (glow.visible) glow.material.color.setHex(look === 1 && !enchant ? 0x8fb8ff : glowColor(pierce && look !== 1, enchant, i));
+    glow.visible = look !== LOOK_FIREBALL && (pierce || enchant > 0 || look === 1 || look === LOOK_RIVET);
+    if (glow.visible) glow.material.color.setHex(look === LOOK_RIVET ? 0xffb347 : look === 1 && !enchant ? 0x8fb8ff : glowColor(pierce && look !== 1, enchant, i));
     glow.scale.setScalar(look === 1 ? 1.5 : 0.9);
   }
 
-  /** An arrow, a magic bolt (just the glow), a spear (long, no feathers), or a fireball. */
+  /** An arrow, a magic bolt (just the glow), a spear (long, no feathers), a fireball, or a rivet (just the tip, glowing). */
   private setLook(mesh: THREE.Group, look: number): void {
     const [shaft, head, f1, f2, , flame] = mesh.children;
     flame.visible = look === LOOK_FIREBALL;
-    shaft.visible = head.visible = look === 0 || look === 2;
+    shaft.visible = look === 0 || look === 2;
+    head.visible = shaft.visible || look === LOOK_RIVET;
     f1.visible = f2.visible = look === 0;
     mesh.scale.set(1, 1, look === 2 ? 1.8 : 1);
   }

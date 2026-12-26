@@ -170,6 +170,19 @@ export class Sfx {
     this.hiss(0.25, 0.1, 2400, 'bandpass');
   }
 
+  /** Steam let out all at once. */
+  steam(): void {
+    this.hiss(0.75, 0.24, 3200, 'highpass');
+    this.hiss(0.4, 0.2, 900, 'bandpass');
+    this.tone('sine', 1500, 1250, 0.35, 0.03);
+  }
+
+  /** A turret's shot: a small dry pop. */
+  pop(): void {
+    this.tone('square', 260, 110, 0.06, 0.035);
+    this.hiss(0.05, 0.06, 2000, 'bandpass');
+  }
+
   /** Someone thrown against a wall. */
   slam(): void {
     this.hiss(0.18, 0.24, 420, 'lowpass');

@@ -76,9 +76,10 @@ built-in-code versions, `scripts/models/build-heroes.mjs`, are the fallback).
 | 🪓 Barbarian | 🪓 two-handed | Leaping Chop, Battle Roar, Wild Blood, Rampage | 125 health, 10% armour |
 | 🐺 Beast Master | 🪓 two-handed, and animals that fight beside you | Summon Bear, Wild Roar, Wolf Pack (passive), Werebear (ultimate) | 105 health |
 | ⛰️ Gnome Warrior | 🪓 two-handed, in one hand, with a shield | Ground Slam, Thick Armour (passive), Mountain King (ultimate) | 140 health, 20% armour |
+| 🔧 Gnome Mechanic | 🗡️ one-handed (a wrench) | Turret, Steam Blast, Spare Parts (passive), Steam Robot (ultimate) | 110 health, 5% armour |
 
 Each hero belongs to a **race**: humans (Knight, Mage, Barbarian) have 1 more stamina, elves (Archer, Beast Master)
-dodge 1 hit in 10, and gnomes (Warrior; a Mechanic is still to come) find 15% more gold.
+dodge 1 hit in 10, and gnomes (Warrior, Mechanic) find 15% more gold.
 
 ### Weapons and attack types
 
@@ -104,7 +105,7 @@ A hero can also come as an animated model (rigid parts on named bones, no weapon
 and an attack clip per weapon type — Attack1H / Attack2H / AttackBow / AttackStaff — optionally Skill / Hit /
 Death / Victory): see [`docs/hero-model-spec.md`](docs/hero-model-spec.md).
 `node scripts/models/prepare-hero.mjs model.glb <hero>` checks it and slims it down into
-`public/models/heroes/<hero>.glb`, which then replaces that hero's built model. All heroes now use one (the Gnome Warrior stands on the Knight's skeleton, made shorter: `BUILDS` in `src/player/heroLooks.ts`)
+`public/models/heroes/<hero>.glb`, which then replaces that hero's built model. All heroes now use one (the gnomes stand on the Knight's skeleton, made shorter: `BUILDS` in `src/player/heroLooks.ts`)
 (the built models remain as a fallback if a delivered one fails to load).
 
 ## Skills and spells

@@ -32,6 +32,12 @@ describe('hero skills', () => {
     }
   });
 
+  it('has the Mechanic’s numbers', () => {
+    expect(SKILL_VALUES.turret).toMatchObject({ seconds: 20, health: [60, 80, 100, 120], damage: [0.35, 0.45, 0.55, 0.6], most: [1, 1, 1, 2] });
+    expect(SKILL_VALUES.steamblast).toMatchObject({ reach: [5, 5.5, 6, 7], damage: [1, 1.25, 1.5, 1.75] });
+    expect(SKILL_VALUES.steamrobot).toMatchObject({ seconds: 12, health: 250, damage: 2 });
+  });
+
   it('has the agreed numbers', () => {
     expect(SKILLS.roll.cooldown).toEqual([5, 4, 3, 2]);
     expect(SKILL_VALUES.headshot.chance).toEqual([0.03, 0.06, 0.09, 0.13]);

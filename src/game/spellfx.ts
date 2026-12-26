@@ -355,6 +355,29 @@ export class SpellFx {
     });
   }
 
+  /** Steam bursts from (x, z) towards `heading`, `reach` long, `arc` either side: white clouds that swell and thin out. */
+  steam(x: number, z: number, heading: number, reach: number, arc: number): void {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = heading;
+    const puffs = Array.from({ length: 46 }, (_, i) => {
+      const mat = new THREE.SpriteMaterial({ map: glowTexture(), color: i % 4 ? 0xf6f3ee : 0xffd9a8, transparent: true, depthWrite: false, opacity: 0 });
+      const m = new THREE.Sprite(mat);
+      const a = (Math.random() * 2 - 1) * arc;
+      group.add(m);
+      return { m, mat, a, far: reach * (0.35 + 0.65 * Math.random()), wait: (i % 10) * 0.022, y: 0.5 + Math.random() * 0.9, size: 1.7 + Math.random() * 1.5 };
+    });
+    this.blow(group, 1.05, (t) => {
+      for (const p of puffs) {
+        const k = Math.max(0, Math.min(1, (t - p.wait) / 0.8));
+        const r = 0.7 + (p.far - 0.7) * (1 - (1 - k) ** 3);
+        p.m.position.set(Math.sin(p.a) * r, p.y + k * 0.9, Math.cos(p.a) * r);
+        p.m.scale.setScalar(p.size * (0.35 + 1.1 * k));
+        p.mat.opacity = 0.7 * Math.min(1, k * 9) * (1 - k) ** 0.8;
+      }
+    });
+  }
+
   /** Rock Wall `id`: jagged rocks bursting up at these spots, standing for `time` seconds. */
   rockWall(id: number, at: readonly { x: number; z: number }[], time: number): void {
     const group = new THREE.Group();

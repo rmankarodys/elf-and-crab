@@ -52,6 +52,7 @@ describe('the sculpted heroes', () => {
     expect(weaponShape('twohand', 'barbarian')).toBe('axe');
     expect(weaponShape('twohand', 'beastmaster')).toBe('quarterstaff');
     expect(weaponShape('twohand', 'gnomewarrior')).toBe('gnomeaxe');
+    expect(weaponShape('onehand', 'gnomemechanic')).toBe('wrench');
     for (const type of ['onehand', 'twohand', 'staff'] as const) {
       const box = new THREE.Box3().setFromObject(forge(weaponShape(type, 'knight')));
       expect(box.min.y).toBeLessThan(-0.05);

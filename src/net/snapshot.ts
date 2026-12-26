@@ -14,7 +14,7 @@ export type GameState = 'ready' | 'playing' | 'paused' | 'over' | 'won';
 export { ENEMY_KIND_LIST as SLIME_KIND_CODES } from '../game/enemyKinds';
 export const POWER_CODES = ['multishot', 'rapid', 'pierce', 'shield', 'heart', 'swift'] as const;
 /** Pickup codes on the wire: the power-ups (0–4), then loot. Append only. */
-export const PICKUP_CODES = [...POWER_CODES, 'gold', 'book', 'item_common', 'item_rare', 'item_epic', 'potion_health', 'potion_mana', 'scroll_fireEnchant', 'scroll_iceEnchant', 'scroll_electricEnchant', 'scroll_fireball', 'scroll_meteor', 'scroll_tidalWave', 'scroll_storm', 'scroll_haste', 'scroll_overcharge', 'scroll_thunderbolt', 'scroll_gust', 'scroll_skyDrop', 'scroll_stoneSkin', 'scroll_rockWall', 'scroll_petrify', 'scroll_flash', 'scroll_healingCircle', 'scroll_secondChance'] as const; // append only
+export const PICKUP_CODES = [...POWER_CODES, 'gold', 'book', 'item_common', 'item_rare', 'item_epic', 'potion_health', 'potion_mana', 'scroll_fireEnchant', 'scroll_iceEnchant', 'scroll_electricEnchant', 'scroll_fireball', 'scroll_meteor', 'scroll_tidalWave', 'scroll_storm', 'scroll_haste', 'scroll_overcharge', 'scroll_thunderbolt', 'scroll_gust', 'scroll_skyDrop', 'scroll_stoneSkin', 'scroll_rockWall', 'scroll_petrify', 'scroll_flash', 'scroll_healingCircle', 'scroll_secondChance', 'scrap'] as const; // append only
 
 /** Words shown over someone's head (index = wire code: append only). */
 export const WORDS = ['Headshot!', 'Dodged!', 'Blocked!'] as const;
@@ -63,6 +63,8 @@ export interface HeroState {
   ch?: 1;
   /** The hero is a werebear: 1. */
   wb?: 1;
+  /** The hero is in the Steam Robot: what's left of its health (0 … 1). */
+  rb?: number;
   /** The hero is the Mountain King, a giant: 1. */
   mk?: 1;
 }
@@ -149,6 +151,8 @@ export type GameEvent =
   | { e: 'roar'; x: number; z: number; r: number; c: number; q?: 1 }
   /** The ground cracks open from (x, z) towards h, for r metres. */
   | { e: 'crack'; x: number; z: number; h: number; r: number }
+  /** Steam bursts from (x, z) towards h, for r metres. */
+  | { e: 'steam'; x: number; z: number; h: number; r: number }
   /** The Mage blinks from (x, z) to (x2, z2). */
   | { e: 'blink'; x: number; z: number; x2: number; z2: number }
   /** Light bursts r metres out of (x, z), blinding; and the hero comes back from the dead there. */
@@ -230,6 +234,8 @@ export interface Snapshot {
   amb?: number[];
   /** The Beast Master's animals (pack.ts, Animal.tuple). */
   pack?: number[][];
+  /** The Mechanic's turrets (turrets.ts, Turret.tuple). */
+  tu?: number[][];
   /** The familiar's power meter (0–100), and its ultimate while it lasts: [kind (FAMILIAR_KINDS), size]. */
   pw?: number;
   ult?: [number, number];

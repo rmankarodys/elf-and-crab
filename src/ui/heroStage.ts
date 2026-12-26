@@ -16,7 +16,7 @@ const AWAY = 5000;
 const FRONT = new THREE.Vector3(0, 0, 2.3);
 const FIRE = new THREE.Vector3(-3.1, 0, 0.9);
 /** Where the others wait, left to right. */
-const LINE = [[-4.1, -1.7], [-2.75, -2.6], [-1.45, -3], [1.6, -2.8], [3.4, -1.9]].map(([x, z]) => new THREE.Vector3(x, 0, z));
+const LINE = [[-4.1, -1.7], [-2.75, -2.6], [-1.45, -3], [1.35, -3], [2.65, -2.5], [3.9, -1.6]].map(([x, z]) => new THREE.Vector3(x, 0, z));
 const WALK = 3.4;
 const DUSK = 0x2a3350;
 

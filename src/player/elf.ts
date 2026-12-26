@@ -11,6 +11,7 @@ import { Halo } from './halo';
 import { Kept } from './kept';
 import { Plates } from './plates';
 import { Werebear } from './werebear';
+import { SteamRobot } from './steamRobot';
 import { SKILL_VALUES } from '../game/skills';
 import { WeaponGlow } from './weaponGlow';
 import type { Move } from './moves';
@@ -301,9 +302,20 @@ export class Elf {
     else this.body.visible = !on;
   }
 
-  /** The werebear, while the hero is one. */
-  private get beast(): Werebear | null {
-    return this.bear?.group.visible ? this.bear : null;
+  /** The hero is in the Steam Robot, or no longer; `health`: what's left of its own (0 … 1). */
+  setRobot(on: boolean, health = 1): void {
+    if (on !== !!this.robot?.group.visible) {
+      this.robot ??= new SteamRobot(this.group);
+      this.robot.show(on);
+      if (this.active) this.active.group.visible = !on;
+      else this.body.visible = !on;
+    }
+    if (on) this.robot!.setHealth(health);
+  }
+
+  /** The werebear or the robot, while the hero is one. */
+  private get beast(): Werebear | SteamRobot | null {
+    return this.bear?.group.visible ? this.bear : this.robot?.group.visible ? this.robot : null;
   }
 
   /** Spells kept in reserve circle the hero, each in its colour. */
@@ -332,6 +344,7 @@ export class Elf {
   private halo: Halo | null = null;
   private kept: Kept | null = null;
   private bear: Werebear | null = null;
+  private robot: SteamRobot | null = null;
   private giant = false;
   /** How much of a giant it is now (0 … 1). */
   private grown = 0;
@@ -352,6 +365,7 @@ export class Elf {
       return;
     }
     this.setBear(false);
+    this.setRobot(false);
     this.shrink();
     this.heroClass = h;
     const def = HEROES[h];
@@ -437,6 +451,7 @@ export class Elf {
   setPose(pose: 'none' | 'dead' | 'victory'): void {
     if (pose !== 'none') {
       this.setBear(false);
+      this.setRobot(false);
       this.shrink();
     }
     this.active?.setPose(pose);
