@@ -57,6 +57,11 @@ export interface BeastPose {
   stun: number;
   death: number;
   calm: number;
+  /**
+   * What sets it apart just now. Beetle: 1 on its back; wolf: 1 howling; boar: 1 thorns broken; bear: 0 … 1
+   * how much of its crystals is gone; vine: 1 reaching out to grab; treant: 1 rooted, healing.
+   */
+  trait?: number;
 }
 
 /** Sculpts every beast's shapes ahead of time, so the first one met doesn't cause a hitch. */
@@ -97,6 +102,8 @@ export class BeastVisual {
   /** Eased: how far it has wound up, and how far into its attack it is (0..1). */
   private wind = 0;
   private hit = 0;
+  /** Eased: `trait` (on its back, howling). */
+  private trait = 0;
 
   /** `size` scales it (a fox is a small wolf). Not the group's own scale: hits and deaths animate that. */
   constructor(kind: BeastKind, coat: Coat = 'wild', size = kind === 'beetlequeen' ? 2.3 : 1) {
@@ -127,6 +134,12 @@ export class BeastVisual {
 
   private readonly heft = new Heft();
 
+  /** Parts that can be broken off. */
+  private show(joint: string, there: boolean): void {
+    const j = this.joint(joint);
+    if (j) j.visible = there;
+  }
+
   /** Turned to stone: the moment it stands still in. */
   private still: number | null = null;
 
@@ -144,6 +157,20 @@ export class BeastVisual {
     g.rotation.y = this.heft.yaw;
     // Hit flinch and death (shared by every monster).
     applyReaction(g, p.flash, p.death, DEATHS[kind][0], time, this.seed, DEATHS[kind][1] * (this.ours ? this.size : 1));
+
+    const alive = p.death === 0;
+    const trait = kind === 'beetle' || kind === 'direwolf' ? (p.trait ?? 0) : 0;
+    this.trait = alive ? THREE.MathUtils.damp(this.trait, trait, trait ? 12 : 9, dt) : 0;
+    const flip = kind === 'beetle' ? this.trait : 0;
+    const howl = kind === 'direwolf' ? this.trait : 0;
+    if (flip > 0.01) {
+      // Pushed over: it lands on its back, and rocks there until it's up again.
+      const side = Math.sin(this.seed * 12.9) >= 0 ? 1 : -1;
+      g.rotation.z += side * (flip * Math.PI + Math.sin(time * 7) * 0.13 * flip);
+      g.position.y += Math.sin(flip * Math.PI) * 0.6 + flip * DEATHS.beetle[1];
+    }
+    if (kind === 'boar') this.show('thorns', !p.trait);
+    if (kind === 'bear') for (const i of [0, 1, 2]) this.show(`gems_${i}`, (p.trait ?? 0) < (i + 1) / 3 - 0.001);
 
     const move = Math.min(1, pace / 4);
     const stunned = p.stun > 0.5 && p.death === 0;
@@ -200,6 +227,7 @@ export class BeastVisual {
         // Alternating tripods.
         const a = phase + (leg.i + (leg.side > 0 ? 0 : 1)) * Math.PI;
         leg.hip.rotation.set(0, Math.sin(a) * 0.38 * move, Math.max(0, Math.cos(a)) * 0.3 * move * leg.side);
+        if (flip > 0.01) leg.hip.rotation.set(0, Math.sin(time * 17 + leg.i * 2.1 + leg.side) * 0.5 * flip, (Math.sin(time * 13 + leg.i) * 0.25 - 0.35) * leg.side * flip);
         // On its back its legs kick, then curl up.
         if (p.death > 0) leg.hip.rotation.set(0, Math.sin(p.death * 60 + leg.i * 2 + leg.side) * 0.4 * (1 - limp), -leg.side * (1.15 * limp + 0.3 * weak));
       }
@@ -246,6 +274,17 @@ export class BeastVisual {
         for (const leg of this.legs) {
           leg.hip.rotation.x += leg.i === 1 ? -hit * 1.05 - w * 0.25 : hit * 0.75 + w * 0.2;
           leg.shin!.rotation.x += (leg.i === 1 ? 0.55 : 0.1) * hit + w * 0.35;
+        }
+        if (howl > 0.01) {
+          // It plants its feet and howls at the sky.
+          nod += -0.95 * howl;
+          gape = 0.04 + howl * (0.42 + Math.sin(time * 9) * 0.05);
+          body.rotation.x += -0.16 * howl - w * 0.1 * howl;
+          body.position.y += w * 0.14 * howl;
+          for (const leg of this.legs) {
+            leg.hip.rotation.x *= 1 - howl;
+            leg.shin!.rotation.x *= 1 - howl;
+          }
         }
       } else if (kind === 'boar') {
         // Head down, pawing the ground, then the charge.

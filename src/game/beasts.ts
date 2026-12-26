@@ -7,6 +7,8 @@ import { BeastVisual, type BeastPose } from './beastVisual';
 import type { BeastKind, Enemy, EnemyTuple, Spit, Strike, Summon, Telegraph } from './enemies';
 import { ENEMY_KIND_LIST } from './enemyKinds';
 import { q } from '../net/snapshot';
+import { RESISTS } from './resists';
+import type { DamageType } from './spells';
 
 /**
  * The forest beasts (all melee), by strength tier. HP and damage are on the hero's 100 HP scale.
@@ -36,21 +38,30 @@ export const BEASTS: Record<BeastKind, BeastDef> = {
   bear: { name: 'The Crystal Bear', tier: 'mini-boss', hp: 450, speed: 5.2, radius: 1.7, touch: 22, push: 0.8, score: 300, color: 0x6b4226, drop: 0 },
 };
 
-// Snake: coils, then lunges.
-export const SNAKE = { range: 3.4, coil: 0.45, lungeTime: 0.18, lungeDistance: 3.2, damage: 18, cooldown: 1.8 };
-// Dire wolf: bites, then backs off before coming again.
-export const DIREWOLF = { retreat: 0.9, retreatSpeed: 6.5 };
-// Thorn boar: paws the ground, then charges in a straight line; dazed if it hits something.
-export const BOAR = { minRange: 5, maxRange: 16, paw: 0.8, chargeSpeed: 15, chargeTime: 1.1, chargeDamage: 30, chargeKnock: 22, daze: 1.2, cooldown: 3.5 };
+// Beetle: a strong push (this many metres) turns it on its back: no armour there, and blows hurt more.
+export const BEETLE = { push: 2, seconds: 3, hurt: 2 };
+// Snake: coils, then lunges; its bite is poisonous.
+export const SNAKE = { range: 3.4, coil: 0.45, lungeTime: 0.18, lungeDistance: 3.2, damage: 12, cooldown: 1.8, poison: { seconds: 4, dps: 2 } };
+// Dire wolf: leaps at the hero to bite, then backs off before coming again. With others of its pack
+// about it stops to howl, and they all run faster.
+export const DIREWOLF = {
+  retreat: 0.9, retreatSpeed: 6.5,
+  leapMin: 3.4, leapMax: 6.5, leapWindup: 0.4, leapTime: 0.34, leapSpeed: 15, leapHeight: 1, leapReach: 1.1, leapEvery: 3.4,
+  howl: 0.9, howlEvery: 11, howlFirst: 0.2, howlRadius: 14, haste: 1.35, hasteSeconds: 4.5,
+};
+// Thorn boar: paws the ground, then charges in a straight line; dazed if it hits something, which
+// also breaks its thorns. Until then they prick whoever hits it up close.
+export const BOAR = { minRange: 5, maxRange: 16, paw: 0.8, chargeSpeed: 15, chargeTime: 1.1, chargeDamage: 30, chargeKnock: 22, daze: 1.2, cooldown: 3.5, prick: 4 };
 // Crystal bear: swipes up close; ground-pounds every few seconds, flinging a ring of crystal shards;
 // charges from afar (dazed if it hits a tree or wall). At half health it roars in beetles and enrages:
 // faster, pounding and charging more often, a second wave of shards after each pound, and a second
-// charge straight after the first.
+// charge straight after the first. The crystals on its back are armour: blows wear them down (they take
+// `crystals` of its health), and once they're broken it feels everything in full.
 export const BEAR = {
   swipeRange: 3.2, swipeWindup: 0.4, swipeRadius: 2.8, swipeDamage: 28,
   poundEvery: 6, poundWindup: 0.9, poundRadius: 4.5, poundDamage: 25, shards: 12, shardSpeed: 1.5,
   chargeMin: 6, chargeMax: 18, chargeWindup: 0.6, chargeSpeed: 20, chargeTime: 1.1, chargeDamage: 26, chargeKnock: 24, chargeDaze: 1.6, chargeEvery: 8.5, chargeFirst: 4,
-  roar: 0.8, roarBeetles: 6,
+  roar: 0.8, roarBeetles: 6, crystals: 0.3, broken: 1.5,
   /** After the roar: speed ×, and pound / charge timers ×. */
   enragedSpeed: 1.2, enragedCooldown: 0.75,
 };
@@ -97,6 +108,19 @@ export class Beast implements Enemy {
   /** Fast asleep (Enemies): it doesn't stir, and hurts nobody. */
   private dozing = false;
   private bearMove: 'swipe' | 'pound' | 'charge' = 'swipe';
+  private wolfMove: 'leap' | 'howl' = 'leap';
+  private howlTimer = DIREWOLF.howlFirst + Math.random() * 0.6; // (as they catch sight of the hero)
+  /** Faster for this long, by this much. */
+  private hurried = 0;
+  private hurryBy = 1;
+  /** Beetle: on its back for this long. */
+  private flipped = 0;
+  /** Boar: its thorns aren't broken yet. */
+  thorny: boolean;
+  /** Bear: what its crystals can still take. */
+  private crystals = 0;
+  private readonly allCrystals: number = 0;
+  cry: { r: number; color: number } | null = null;
   private roared = false;
   get enraged(): boolean {
     return this.roared;
@@ -109,6 +133,8 @@ export class Beast implements Enemy {
   /** Bolts to fire this step (the bear's crystal shards). */
   private spits: Spit[] = [];
   private lockDir = { x: 0, z: 1 };
+  /** How fast it lunges or leaps, to come down right by its prey. */
+  private lungeSpeed = 0;
   private flash = 0;
   private stunTimer = 0;
   stone = false;
@@ -130,6 +156,8 @@ export class Beast implements Enemy {
     this.maxHp = this.hp = scaledHp(this.def.hp); // per difficulty
     this.visual = new BeastVisual(kind);
     if (kind === 'beetlequeen') this.chargeTimer = QUEEN.chargeFirst;
+    if (kind === 'bear') this.crystals = this.allCrystals = this.maxHp * BEAR.crystals;
+    this.thorny = kind === 'boar';
     this.pose = { x, z, yaw: 0, y: 0, speed: 0, act: 0, mode: 0, flash: 0, stun: 0, death: 0, calm: 0 };
     this.visual.apply(this.pose, 0, 0);
   }
@@ -153,7 +181,8 @@ export class Beast implements Enemy {
     return this.calmTimer > 0;
   }
   get harmless(): boolean {
-    return this.dozing || this.stunned || this.calmed || this.blind || this.mode === 'dazed' || this.mode === 'retreat';
+    if (this.kind === 'snake' && this.mode === 'attack') return true; // (its fangs do the hurting, not a bump on the way)
+    return this.dozing || this.flipped > 0 || this.stunned || this.calmed || this.blind || this.mode === 'dazed' || this.mode === 'retreat';
   }
   private get charging(): boolean {
     return this.mode === 'attack' && (this.kind === 'boar' || (this.big && this.bearMove === 'charge'));
@@ -186,8 +215,35 @@ export class Beast implements Enemy {
     this.visual.apply(this.pose, 0, this.time);
   }
 
+  get bare(): boolean {
+    return this.kind === 'bear' && this.crystals <= 0;
+  }
+
+  guard(type: DamageType, amount: number): number | null {
+    if (this.flipped > 0) return 0; // (a soft belly)
+    if (this.kind !== 'bear' || type === 'pure') return null;
+    if (this.crystals <= 0) return 0;
+    this.crystals -= amount;
+    if (this.crystals <= 0) {
+      this.cry = { r: 4, color: 0xa566ff };
+      if (!this.roaring && !this.charging) {
+        this.telegraph = null;
+        this.setMode('dazed', BEAR.broken);
+      }
+    }
+    return type === 'physical' || type === 'earth' ? RESISTS.bear[type]! : 0;
+  }
+
+  hurry(seconds: number, factor: number): void {
+    this.hurried = seconds;
+    this.hurryBy = factor;
+    this.howlTimer = DIREWOLF.howlEvery + Math.random() * 4; // (one howl is enough for them all)
+    if (this.mode === 'windup' && this.wolfMove === 'howl') this.setMode('chase', 0);
+  }
+
   hurt(amount: number, dirX: number, dirZ: number): boolean {
     if (this.dying) return false;
+    if (this.flipped > 0) amount *= BEETLE.hurt;
     this.hp -= amount;
     this.flash = 1;
     this.knock.set(dirX * this.def.push, dirZ * this.def.push);
@@ -217,6 +273,10 @@ export class Beast implements Enemy {
   /** Shoved about `metres` along (dirX, dirZ) (heavier foes go less far). */
   shove(dirX: number, dirZ: number, metres: number): number {
     if (this.dying) return 0;
+    if (this.kind === 'beetle' && metres >= BEETLE.push) {
+      this.flipped = BEETLE.seconds;
+      this.nip = this.closing = 0;
+    }
     const v = metres * 8 * Math.min(1, this.def.push / 6); // knockback decays at 8/s: it travels ≈ v / 8
     this.knock.set(dirX * v, dirZ * v);
     return v / 8;
@@ -256,7 +316,7 @@ export class Beast implements Enemy {
 
   tuple(): EnemyTuple {
     const o = this.pose;
-    return [this.id, ENEMY_KIND_LIST.indexOf(this.kind), q(o.x), q(o.z), q(o.yaw), q(o.y), q(o.speed), q(o.act), o.mode, q(o.flash), o.stun, q(o.death), o.calm];
+    return [this.id, ENEMY_KIND_LIST.indexOf(this.kind), q(o.x), q(o.z), q(o.yaw), q(o.y), q(o.speed), q(o.act), o.mode, q(o.flash), o.stun, q(o.death), o.calm, q(o.trait ?? 0)];
   }
 
   update(dt: number, target: THREE.Vector3, others: readonly Enemy[], obstacles: readonly Circle[]): Spit[] {
@@ -285,8 +345,14 @@ export class Beast implements Enemy {
       this.slow = Math.min(this.slow, this.soakFactor);
     }
 
+    if (this.leaping) p.y = 0; // (set again below, if it's still in the air)
+    this.hurried = Math.max(0, this.hurried - dt);
     let speed = 0;
-    if (this.stunTimer > 0) {
+    if (this.flipped > 0) {
+      this.flipped = Math.max(0, this.flipped - dt);
+      this.stunTimer = Math.max(0, this.stunTimer - dt);
+      this.calmTimer = Math.max(0, this.calmTimer - dt);
+    } else if (this.stunTimer > 0) {
       this.stunTimer = Math.max(0, this.stunTimer - dt);
     } else if (this.calmTimer > 0) {
       this.calmTimer = Math.max(0, this.calmTimer - dt);
@@ -309,6 +375,7 @@ export class Beast implements Enemy {
     p.mode = this.mode === 'windup' ? 1 : this.mode === 'attack' ? 2 : this.mode === 'dazed' || this.mode === 'retreat' ? 3 : 0;
     // The wolf and the beetle strike with their bodies: they gather themselves as they close in, and spring.
     this.nip = Math.max(0, this.nip - dt);
+    p.trait = this.kind === 'beetle' ? Math.min(1, this.flipped * 4) : this.kind === 'boar' ? (this.thorny ? 0 : 1) : this.kind === 'bear' ? 1 - Math.max(0, this.crystals) / this.allCrystals : this.kind === 'direwolf' && this.mode === 'windup' && this.wolfMove === 'howl' ? 1 : 0;
     if (this.nip > 0 && !p.stun && !p.calm) {
       p.mode = 2;
       p.act = 1;
@@ -323,7 +390,14 @@ export class Beast implements Enemy {
     return spits;
   }
 
+  /** In the air, on its way to a bite. */
+  private leaping = false;
+
   private setMode(mode: Mode, time: number): void {
+    if (mode !== 'attack' && this.leaping) {
+      this.leaping = false;
+      this.pose.y = 0;
+    }
     this.mode = mode;
     this.timer = time;
   }
@@ -338,7 +412,7 @@ export class Beast implements Enemy {
     const dist = Math.hypot(tx, tz) || 1;
     tx /= dist;
     tz /= dist;
-    const chase = this.def.speed * this.slow * (!this.roared ? 1 : this.kind === 'bear' ? BEAR.enragedSpeed : QUEEN.enragedSpeed);
+    const chase = this.def.speed * this.slow * (this.hurried > 0 ? this.hurryBy : 1) * (!this.roared ? 1 : this.kind === 'bear' ? BEAR.enragedSpeed : QUEEN.enragedSpeed);
     const face = (x: number, z: number) => (p.yaw = Math.atan2(x, z));
     // The bear's pound and charge come every few seconds whatever it's doing (at the next chance).
     if (this.big) {
@@ -368,27 +442,37 @@ export class Beast implements Enemy {
         face(tx, tz);
         p.act = 0;
         this.closing = this.kind === 'direwolf' || this.kind === 'beetle' ? THREE.MathUtils.clamp((3.4 - dist) / 1.8, 0, 1) : 0;
-        this.startSpecial(dist, tx, tz);
+        this.startSpecial(dist, tx, tz, dt, others);
         return chase;
       }
       case 'windup': {
         p.act = 1 - Math.max(0, this.timer) / this.windupTime();
-        if (this.kind === 'snake' || (this.big && this.bearMove !== 'charge')) face(tx, tz);
+        if (this.kind === 'snake' || this.kind === 'direwolf' || (this.big && this.bearMove !== 'charge')) face(tx, tz);
         else face(this.lockDir.x, this.lockDir.z); // a charge keeps its aim
         if (this.telegraph) this.telegraph.p = p.act;
-        if (this.timer <= 0) this.release(tx, tz);
+        if (this.timer <= 0) this.release(tx, tz, others, dist);
         return 0;
       }
       case 'attack': {
+        if (this.leaping) {
+          this.move(this.lockDir.x, this.lockDir.z, this.lungeSpeed, dt, [], obstacles);
+          p.y = Math.sin(Math.PI * THREE.MathUtils.clamp(1 - this.timer / DIREWOLF.leapTime, 0, 1)) * DIREWOLF.leapHeight;
+          if (this.timer <= 0) {
+            this.strike = { x: p.x + this.lockDir.x * 0.5, z: p.z + this.lockDir.z * 0.5, r: DIREWOLF.leapReach, damage: this.def.touch, knock: 12 };
+            this.cooldown = DIREWOLF.leapEvery;
+            this.setMode('retreat', DIREWOLF.retreat);
+          }
+          return this.lungeSpeed;
+        }
         if (this.kind === 'snake') {
-          this.move(this.lockDir.x, this.lockDir.z, SNAKE.lungeDistance / SNAKE.lungeTime, dt, others, []);
+          this.move(this.lockDir.x, this.lockDir.z, this.lungeSpeed, dt, others, []);
           if (this.timer <= 0) {
             // The fangs land just ahead of the head.
-            this.strike = { x: p.x + this.lockDir.x * 0.9, z: p.z + this.lockDir.z * 0.9, r: 1.3, damage: SNAKE.damage, knock: 10 };
+            this.strike = { x: p.x + this.lockDir.x * 0.9, z: p.z + this.lockDir.z * 0.9, r: 1.3, damage: SNAKE.damage, knock: 10, poison: SNAKE.poison };
             this.cooldown = SNAKE.cooldown;
             this.setMode('recover', 0.5);
           }
-          return SNAKE.lungeDistance / SNAKE.lungeTime;
+          return this.lungeSpeed;
         }
         if (this.charging) {
           // Boar or bear charge: a straight rush; dazed if it smacks into something.
@@ -403,6 +487,10 @@ export class Beast implements Enemy {
           if (!this.big) this.cooldown = BOAR.cooldown;
           if (hitWall || hitRock || Math.hypot(p.x - before.x, p.z - before.z) < 0.01) {
             this.chargeAgain = false;
+            if (this.thorny) {
+              this.thorny = false;
+              this.cry = { r: 2.5, color: 0xefdfb8 };
+            }
             this.setMode('dazed', bear ? BEAR.chargeDaze : queen ? QUEEN.chargeDaze : BOAR.daze);
           } else if (this.timer <= 0) {
             this.setMode('recover', 0.5);
@@ -437,13 +525,34 @@ export class Beast implements Enemy {
 
   private windupTime(): number {
     if (this.kind === 'snake') return SNAKE.coil;
+    if (this.kind === 'direwolf') return this.wolfMove === 'howl' ? DIREWOLF.howl : DIREWOLF.leapWindup;
     if (this.kind === 'boar') return BOAR.paw;
     if (this.kind === 'beetlequeen') return this.bearMove === 'charge' ? QUEEN.chargeWindup : QUEEN.biteWindup;
     return this.bearMove === 'pound' ? BEAR.poundWindup : this.bearMove === 'charge' ? BEAR.chargeWindup : BEAR.swipeWindup;
   }
 
+  /** The other wolves within earshot. */
+  private packNear(others: readonly Enemy[]): Enemy[] {
+    return others.filter((o) => o !== this && o.kind === 'direwolf' && o.alive && Math.hypot(o.x - this.x, o.z - this.z) < DIREWOLF.howlRadius);
+  }
+
   /** Decides whether to start this kind's special move. */
-  private startSpecial(dist: number, tx: number, tz: number): void {
+  private startSpecial(dist: number, tx: number, tz: number, dt: number, others: readonly Enemy[]): void {
+    if (this.kind === 'direwolf') {
+      this.howlTimer -= dt;
+      const near = dist > 5 && dist < 20;
+      if (near && this.howlTimer <= 0) {
+        this.howlTimer = 1; // (alone, it looks round again in a while)
+        if (this.packNear(others).length) {
+          this.wolfMove = 'howl';
+          this.setMode('windup', DIREWOLF.howl);
+        }
+      } else if (this.cooldown === 0 && dist > DIREWOLF.leapMin && dist < DIREWOLF.leapMax) {
+        this.wolfMove = 'leap';
+        this.setMode('windup', DIREWOLF.leapWindup);
+      }
+      return;
+    }
     if (this.kind === 'snake' && this.cooldown === 0 && dist < SNAKE.range) {
       this.lockDir = { x: tx, z: tz };
       this.setMode('windup', SNAKE.coil);
@@ -488,9 +597,23 @@ export class Beast implements Enemy {
   }
 
   /** The wind-up is over: let the attack go. */
-  private release(tx: number, tz: number): void {
+  private release(tx: number, tz: number, others: readonly Enemy[], dist: number): void {
     const p = this.pose;
-    if (this.kind === 'snake') {
+    if (this.kind === 'direwolf') {
+      if (this.wolfMove === 'howl') {
+        for (const o of [this, ...this.packNear(others)]) o.hurry?.(DIREWOLF.hasteSeconds, DIREWOLF.haste);
+        this.cry = { r: 6, color: 0x4cc4ff };
+        this.setMode('chase', 0);
+      } else {
+        this.lockDir = { x: tx, z: tz };
+        this.setMode('attack', DIREWOLF.leapTime);
+        this.leaping = true;
+        this.lungeSpeed = Math.min(DIREWOLF.leapSpeed, Math.max(0, dist - 0.8) / DIREWOLF.leapTime);
+      }
+      p.act = 1;
+    } else if (this.kind === 'snake') {
+      this.lockDir = { x: tx, z: tz };
+      this.lungeSpeed = Math.min(SNAKE.lungeDistance, Math.max(0, dist - 0.9)) / SNAKE.lungeTime;
       this.setMode('attack', SNAKE.lungeTime);
     } else if (this.kind === 'boar') {
       this.telegraph = null;

@@ -49,8 +49,8 @@ describe('interpolate', () => {
   });
 
   it('matches slimes by id; new ones appear, removed ones vanish', () => {
-    const a = snap(0, { slimes: [[1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0], [2, 1, 5, 5, 0, 0, 1, 1, 1, 0, 0, 0, 0]] });
-    const b = snap(1, { slimes: [[1, 0, 4, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1], [3, 2, 9, 9, 0, 0, 1, 1, 1, 0, 0, 0, 0]] });
+    const a = snap(0, { slimes: [[1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0], [2, 1, 5, 5, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0]] });
+    const b = snap(1, { slimes: [[1, 0, 4, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0], [3, 2, 9, 9, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0]] });
     const m = interpolate(a, b, 0.25);
     expect(m.slimes.map((s) => s[0])).toEqual([1, 3]);
     expect(m.slimes[0][2]).toBeCloseTo(1);

@@ -64,6 +64,8 @@ export class ElementalVisual {
   /** Eased: how far it has wound up, and how far into its attack it is (0..1). */
   private wind = 0;
   private hit = 0;
+  /** Eased `trait`: the vine reaching out, the treant rooted. */
+  private trait = 0;
 
   /** `height` overrides the usual size; `look` a grander shape (the Inferno). */
   constructor(kind: ElementalKind, height = ELEMENTAL_MODELS[kind].height, look: Look = kind) {
@@ -142,8 +144,13 @@ export class ElementalVisual {
     body.rotation.x = 0.08 * move - 0.14 * w + 0.24 * hit;
     body.rotation.z = stunned ? Math.sin(time * 9) * 0.1 : floats ? idle * 0.06 : s * 0.04 * move;
 
+    const trait = p.death > 0 ? 0 : (p.trait ?? 0);
+    this.trait = THREE.MathUtils.damp(this.trait, trait, 9, dt);
     if (kind === 'vine') this.lash(w, hit, p.death);
-    else if (kind === 'treant') this.root(w, hit, p.death);
+    else if (kind === 'treant') {
+      this.root(w, hit, p.death);
+      if (this.trait > 0.01) this.heal(this.trait, time);
+    }
     // Whorls turn at different paces, and faster as it gathers itself.
     for (const [i, o] of this.spins.entries()) o.rotation.y -= dt * (5 + i * 1.3 + p.speed + w * 14);
     for (const [i, f] of this.flames.entries()) {
@@ -172,6 +179,13 @@ export class ElementalVisual {
       body.rotation.y = -0.75 * w + 0.85 * hit;
       body.rotation.x = -0.12 * w + 0.32 * hit;
     } else body.rotation.y = 0;
+    // Reaching out to grab: the arm shoots out to three times its length, straight ahead.
+    const reach = this.trait * hit;
+    arm?.scale.set(1 - reach * 0.25, 1 + reach * 2.4, 1 - reach * 0.25);
+    if (this.trait > 0.01) {
+      body.rotation.y *= 1 - 0.75 * this.trait;
+      if (hit > 0.01) arm?.rotation.set(-1.5 * hit, 0.12, -0.12);
+    }
     if (!limp) return;
     // Its flower droops, its arms hang.
     this.turn('head', 0.95 * limp, 0.2 * limp, 0.25 * limp);
@@ -181,6 +195,19 @@ export class ElementalVisual {
       this.turn(`shin_${k}`, 1.1 * limp);
     }
     body.rotation.x = 0.3 * limp;
+  }
+
+  /** The treant, rooted: sunk into the ground to its knees, its arms and crown spread to the sun, drinking. */
+  private heal(k: number, time: number): void {
+    const { body } = this;
+    const drink = Math.sin(time * 3.2) * 0.05;
+    body.position.y -= (0.36 + drink * 0.6) * k * body.scale.y;
+    body.rotation.set(0, 0, Math.sin(time * 1.4) * 0.03 * k);
+    this.turn('head', -0.3 * k, 0, Math.sin(time * 1.7) * 0.06 * k);
+    for (const s of [-1, 1]) {
+      this.turn(`arm_${s}`, -0.35 * k, 0, s * (2.05 + drink) * k);
+      this.turn(`leg_${s}`, 0, 0, s * 0.3 * k);
+    }
   }
 
   /** The treant: draws itself up with its arms wide, then drives both fists into the ground to send its roots out. */

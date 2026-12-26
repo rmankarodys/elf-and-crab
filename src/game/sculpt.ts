@@ -88,7 +88,7 @@ export function ball(at: V, r: number | V, turn: V = [0, 0, 0], detail = 12): TH
 /** A pointed horn, tuft or thorn from `a` to `b`, its middle pushed by `bend`; `flat` thins it one way. */
 export function spike(a: V, b: V, r: number, bend: V = [0, 0, 0], flat = 1, radial = 5): THREE.BufferGeometry {
   const m = (k: number) => (a[k] + b[k]) / 2 + bend[k];
-  return limb([[a[0], a[1], a[2], r, r * flat], [m(0), m(1), m(2), r * 0.62, r * 0.62 * flat], [b[0], b[1], b[2], 0.005]], { radial, steps: 2, round: 0.4 });
+  return limb([[a[0], a[1], a[2], r, r * flat], [m(0), m(1), m(2), r * 0.62, r * 0.62 * flat], [b[0], b[1], b[2], 0.005]], { radial, steps: radial > 3 ? 2 : 1, round: 0.4 }); // (three-sided: the little ones)
 }
 
 /** A drum or cone from `a` to `b` with hard edges (pipes, barrels, handles). */

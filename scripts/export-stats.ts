@@ -3,8 +3,8 @@
  * drift from the code. Run: npm run stats
  */
 import fs from 'node:fs';
-import { BEASTS, SNAKE, BOAR, BEAR, DIREWOLF } from '../src/game/beasts';
-import { CASTERS, ELEMENTALS, GOLEM, TREANT, VINE } from '../src/game/elementals';
+import { BEASTS, BEETLE, QUEEN, SNAKE, BOAR, BEAR, DIREWOLF } from '../src/game/beasts';
+import { CASTERS, ELEMENTALS, GOLEM, GRAB, ROOTED, TREANT, VINE } from '../src/game/elementals';
 import { MONSTERS, type Attack } from '../src/game/monsters';
 import { ELEMENTAL_ATTACKS, HERO, HEALING, MONSTER_SHOTS, POISON } from '../src/game/balance';
 import { ROOMS } from '../src/world/rooms';
@@ -24,24 +24,26 @@ const enemies: (string | number)[][] = [
   ['enemy', 'room', 'type', 'tier', 'hp', 'speed_mps', 'radius_m', 'touch_damage', 'special_attack', 'special_damage', 'special_details', 'score', 'drop_chance'],
 ];
 const special: Record<string, [string, string | number, string]> = {
-  beetle: ['', '', 'comes in swarms'],
-  snake: ['coil + lunge', SNAKE.damage, `strikes within ${SNAKE.range} m after a ${SNAKE.coil} s coil; every ${SNAKE.cooldown} s`],
-  direwolf: ['hit and run', '', `backs off for ${DIREWOLF.retreat} s after each bite (harmless while retreating)`],
-  boar: ['paw + charge', BOAR.chargeDamage, `charges at ${BOAR.chargeSpeed} m/s from ${BOAR.minRange}-${BOAR.maxRange} m after a ${BOAR.paw} s paw; dazed ${BOAR.daze} s if it hits a wall or tree`],
-  bear: ['swipe / ground pound + shards / charge / roar', `${BEAR.swipeDamage} / ${BEAR.poundDamage} / ${BEAR.chargeDamage}`, `pound radius ${BEAR.poundRadius} m every ${BEAR.poundEvery} s with warning ring, flinging ${BEAR.shards} crystal shards; charges at ${BEAR.chargeSpeed} m/s from ${BEAR.chargeMin}-${BEAR.chargeMax} m every ${BEAR.chargeEvery} s (dazed ${BEAR.chargeDaze} s if it hits a tree or wall); roars ${BEAR.roarBeetles} beetles in at half HP and enrages (${BEAR.enragedSpeed}x speed, attacks ${Math.round(1 / BEAR.enragedCooldown * 100 - 100)}% more often)`],
+  beetle: ['', '', `comes in swarms; pushed ${BEETLE.push} m or more it lies on its back for ${BEETLE.seconds} s (no armour, ${BEETLE.hurt}x damage)`],
+  snake: ['coil + lunge', SNAKE.damage, `strikes within ${SNAKE.range} m after a ${SNAKE.coil} s coil; every ${SNAKE.cooldown} s; poisons for ${SNAKE.poison.dps}/s over ${SNAKE.poison.seconds} s`],
+  direwolf: ['leap + howl', BEASTS.direwolf.touch, `leaps from ${DIREWOLF.leapMin}-${DIREWOLF.leapMax} m; a pack howls and runs ${DIREWOLF.haste}x as fast for ${DIREWOLF.hasteSeconds} s; backs off for ${DIREWOLF.retreat} s after each bite (harmless while retreating)`],
+  boar: ['paw + charge', BOAR.chargeDamage, `charges at ${BOAR.chargeSpeed} m/s from ${BOAR.minRange}-${BOAR.maxRange} m after a ${BOAR.paw} s paw; dazed ${BOAR.daze} s if it hits a wall or tree, which breaks its thorns; until then hitting it up close pricks for ${BOAR.prick}`],
+  beetlequeen: ['bite / horn charge / shriek', `${QUEEN.biteDamage} / ${QUEEN.chargeDamage}`, `bites within ${QUEEN.biteRange} m; charges from ${QUEEN.chargeMin}-${QUEEN.chargeMax} m every ${QUEEN.chargeEvery} s (dazed ${QUEEN.chargeDaze} s if she hits a wall); shrieks and gets ${QUEEN.enragedSpeed}x faster at half HP`],
+  bear: ['swipe / ground pound + shards / charge / roar', `${BEAR.swipeDamage} / ${BEAR.poundDamage} / ${BEAR.chargeDamage}`, `pound radius ${BEAR.poundRadius} m every ${BEAR.poundEvery} s with warning ring, flinging ${BEAR.shards} crystal shards; charges at ${BEAR.chargeSpeed} m/s from ${BEAR.chargeMin}-${BEAR.chargeMax} m every ${BEAR.chargeEvery} s (dazed ${BEAR.chargeDaze} s if it hits a tree or wall); its crystals halve weapon and earth damage until they have taken ${pct(BEAR.crystals)} of its health in blows; roars ${BEAR.roarBeetles} beetles in at half HP and enrages (${BEAR.enragedSpeed}x speed, attacks ${Math.round(1 / BEAR.enragedCooldown * 100 - 100)}% more often)`],
 };
 for (const [k, d] of Object.entries(BEASTS)) {
   const [name, dmg, details] = special[k];
-  enemies.push([d.name, roomOf(k), 'melee', d.tier, d.hp, d.speed, d.radius, d.touch, name, dmg, details, d.score, pct(d.drop)]);
+  const under = k === 'beetlequeen'; // (she's in a place off the way, not a level's own boss)
+  enemies.push([d.name, under ? 'Woodland (under the Great Oak)' : roomOf(k), 'melee', under ? 'side boss' : d.tier, d.hp, d.speed, d.radius, d.touch, name, dmg, details, d.score, pct(d.drop)]);
 }
 
 const g = ELEMENTAL_ATTACKS;
 const elemSpecial: Record<string, [string, string | number, string]> = {
-  vine: ['vine lash', VINE.damage, `lashes within ${VINE.range} m after a ${VINE.windup} s rear-back; every ${VINE.cooldown} s`],
+  vine: ['vine lash', VINE.damage, `lashes within ${VINE.range} m after a ${VINE.windup} s rear-back; every ${VINE.cooldown} s; from ${GRAB.min}-${GRAB.max} m grabs (${GRAB.damage} damage) and drags the hero in, every ${GRAB.every} s`],
   wind: ['gust bolt', g.gust.damage, `keeps ${CASTERS.wind.min}-${CASTERS.wind.max} m away; every ${CASTERS.wind.interval} s; big shove (knock ${g.gust.knock})`],
   water: ['water bolt', g.water.damage, `keeps ${CASTERS.water.min}-${CASTERS.water.max} m away; every ${CASTERS.water.interval} s; slows the hero to ${pct(g.water.slowFactor)} speed for ${g.water.slowSeconds} s`],
   fire: ['fireball', g.fire.damage, `keeps ${CASTERS.fire.min}-${CASTERS.fire.max} m away; every ${CASTERS.fire.interval} s; leaves burning ground (r ${g.fire.burnRadius} m, ${g.fire.burnSeconds} s, ${g.fire.burnDps} HP/s)`],
-  treant: ['erupting roots', TREANT.damage, `targets the hero's spot within ${TREANT.range} m with a ${TREANT.windup} s warning ring (r ${TREANT.radius} m); slows to ${pct(TREANT.slowFactor)} for ${TREANT.slowSeconds} s; every ${TREANT.cooldown} s`],
+  treant: ['erupting roots', TREANT.damage, `targets the hero's spot within ${TREANT.range} m with a ${TREANT.windup} s warning ring (r ${TREANT.radius} m); slows to ${pct(TREANT.slowFactor)} for ${TREANT.slowSeconds} s; every ${TREANT.cooldown} s; below ${pct(ROOTED.under)} health takes root and heals ${pct(ROOTED.heal * ROOTED.seconds)}, ${ROOTED.times} times at most (fire stops it)`],
   golem: ['heavy punch', GOLEM.damage, `punches within ${GOLEM.range} m after a ${GOLEM.windup} s wind-up; huge knockback (${GOLEM.knock}); every ${GOLEM.cooldown} s`],
 };
 for (const [k, d] of Object.entries(ELEMENTALS)) {

@@ -47,6 +47,7 @@ import { loadBest, recordRun } from './highscore';
 import { ActivePowers, POWER_UPS, pickPowerUp, randomSpawnPoint, spreadDirections, type PowerUpType } from './powerups';
 import { Pickups, scrollSpell, type Collected } from './pickups';
 import { resist, resistText } from './resists';
+import { BOAR } from './beasts';
 import { Charge, ELEMENT_COLOR, HEAVY_BLOW, SPELL_KEYS, LETTERS, MAX_SPELL_LEVEL, SPELLBOOK, Spellbook, isEnchant, wetFactor, type DamageType, type Letter, type SpellKey, rollSpell } from './spells';
 import { SpellFx } from './spellfx';
 import { SpellPanel } from '../ui/spellpanel';
@@ -92,6 +93,8 @@ const TONGUE_PINK = new THREE.Color(0xff7aa8);
 
 
 const HEAL_GREEN = 0x7dff8a;
+/** Knockback dies down at 9/s: thrown at this many times the distance, the hero lands there. */
+const PULL = 9;
 
 type State = 'ready' | 'playing' | 'over' | 'won';
 const CARD_SKIP_AFTER = 1.1; // a click / tap / key skips the card after this long
@@ -159,6 +162,11 @@ export class Game {
   /** Burn damage owed from standing in fire (dealt in small ticks). */
   private burn = 0;
   private burnTick = 0;
+  /** Poisoned (a snake's bite): seconds left, and how much it hurts. */
+  private poisoned = 0;
+  private poisonDps = 0;
+  /** When thorns last pricked the hero. */
+  private prickedAt = -9;
   nextZoneId = 1;
   readonly effects = new Effects();
   readonly hud: Hud;
@@ -525,6 +533,7 @@ export class Game {
     this.enemies.cull(e, 50);
     this.hud.bossBar.set(null);
     this.zones = [];
+    this.poisoned = 0;
     this.burn = 0;
     this.springPools.sync([], 0, 0);
     this.events = [];
@@ -662,6 +671,7 @@ export class Game {
     this.globs.clear();
     this.telegraph.sync([], 0);
     this.zones = [];
+    this.poisoned = 0;
     this.gear.levelHighlights();
     // Nobody is left on the wrong side.
     const p = this.player.position;
@@ -1536,11 +1546,14 @@ export class Game {
     }
     this.zones = this.zones.filter((z) => z.t > 0);
     this.springPools.sync(this.zoneTuples(), dt, this.time);
-    this.updateBurn(dt, this.player.dashing ? 0 : burning);
+    if (this.player.dashing) burning = 0;
+    this.poisoned = Math.max(0, this.poisoned - dt);
+    const poison = this.poisoned > 0 ? this.poisonDps : 0;
+    this.updateBurn(dt, Math.max(burning, poison), poison > burning ? 0x9bf03c : PROJECTILES.fire.color);
   }
 
   /** Standing in fire or poison: a few HP every half second (no knockback, no invulnerability). */
-  private updateBurn(dt: number, dps: number): void {
+  private updateBurn(dt: number, dps: number, color: number): void {
     this.burnTick = Math.max(0, this.burnTick - dt);
     if (!dps) return;
     this.burn += dps * dt;
@@ -1548,6 +1561,21 @@ export class Game {
     this.burnTick = 0.5;
     const amount = Math.floor(this.burn);
     this.burn -= amount;
+    this.sting(amount, color);
+  }
+
+  /** Its thorns prick whoever hits it with something in their hands (not an arrow). */
+  private prick(s: Enemy): void {
+    const p = this.player.position;
+    if (this.time - this.prickedAt < 0.8 || this.robotLeft > 0 || Math.hypot(p.x - s.x, p.z - s.z) > s.radius + 3.2) return;
+    if (this.attack().kind === 'arrow' && this.bearLeft <= 0) return;
+    this.prickedAt = this.time;
+    this.sting(BOAR.prick, 0xefdfb8);
+  }
+
+  /** Hurts the hero a little, without knocking them back. */
+  private sting(amount: number, color: number): void {
+    this.sinceHurt = 0; // (no resting meanwhile)
     if (this.powers.has('shield') || this.skills.risen > 0) return; // the shield keeps the flames off
     const hurt = this.magic.soakUp(scaledDamage(amount));
     if (!hurt) return;
@@ -1555,7 +1583,7 @@ export class Game {
     this.hud.setHealth(Math.max(0, this.health));
     this.hud.flashHurt();
     const p = this.player.position;
-    this.effects.burst(p.x, 0.6, p.z, new THREE.Color(PROJECTILES.fire.color), 6, 3, 0.1);
+    this.effects.burst(p.x, 0.6, p.z, new THREE.Color(color), 6, 3, 0.1);
     this.events.push({ e: 'hurt' });
     if (this.health <= 0) this.gameOver();
   }
@@ -1847,7 +1875,8 @@ export class Game {
       }
     }
     const stone = fromHero ? this.magic.breakStone(slime) : 0;
-    const shrugged = resist(slime.kind, type);
+    const shrugged = (slime.alive ? slime.guard?.(type, amount) : null) ?? resist(slime.kind, type);
+    if (fromHero && type === 'physical' && slime.thorny && slime.alive) this.prick(slime);
     amount *= 1 - shrugged;
     if (this.magic.wet.has(slime)) amount *= wetFactor(type);
     const hpBefore = slime.hp;
@@ -2621,6 +2650,7 @@ export class Game {
       this.globs.clear();
       this.pickups.clear();
       this.zones = [];
+    this.poisoned = 0;
       this.springPools.sync([], 0, 0);
       this.effects.clear();
       const e = this.dungeon.entry;
@@ -2646,6 +2676,13 @@ export class Game {
   /** Orc shamans patching up their friends: a green ring (and green sparkles on those healed). */
   private showHealPulses(): void {
     for (const s of this.enemies.all) {
+      if (s.cry) {
+        const { r, color } = s.cry;
+        s.cry = null;
+        this.effects.ring(s.x, s.z, new THREE.Color(color), r);
+        this.effects.burst(s.x, s.radius + 0.8, s.z, new THREE.Color(color), 18, 6, 0.14);
+        this.events.push({ e: 'ring', x: q(s.x), z: q(s.z), r, c: color });
+      }
       if (!(s instanceof Monster) || !s.healPulse) continue;
       const h = s.healPulse;
       this.effects.ring(h.x, h.z, HEAL_GREEN, h.r);
@@ -2676,16 +2713,28 @@ export class Game {
     if (f.able && f.kind && Math.hypot(f.position.x - s.x, f.position.z - s.z) <= s.r + FAMILIARS[f.kind].radius && !(s.from && this.magic.walledOff(s.from, f.position))) this.hurtFamiliar(s.damage);
     const p = this.player.position;
     const d = Math.hypot(p.x - s.x, p.z - s.z);
-    if (s.from && Math.hypot(s.x - s.from.x, s.z - s.from.z) < s.from.r + 2.5 && this.magic.walledOff(s.from, p)) return; // a blow at arm's length, with a Rock Wall between
+    if (s.from && (s.pull || Math.hypot(s.x - s.from.x, s.z - s.from.z) < s.from.r + 2.5) && this.magic.walledOff(s.from, p)) return; // a blow at arm's length, with a Rock Wall between
     if (d <= s.r + PLAYER_RADIUS && this.invulnerable === 0 && !this.player.dashing) {
       const landed = this.hurtPlayer(s.damage, (p.x - s.x) / (d || 1), (p.z - s.z) / (d || 1), s.knock);
-      if (s.slow && landed) this.player.slow(s.slow.seconds, s.slow.factor);
+      if (!landed) return;
+      if (s.slow) this.player.slow(s.slow.seconds, s.slow.factor);
+      if (s.poison) {
+        if (!this.poisoned) this.word('Poisoned!', p.x, 2.9, p.z);
+        this.poisoned = Math.max(this.poisoned, s.poison.seconds);
+        this.poisonDps = s.poison.dps;
+      }
+      if (s.pull && s.from && this.kingLeft <= 0) {
+        // Dragged to arm's length of it.
+        const [fx, fz] = [s.from.x - p.x, s.from.z - p.z];
+        const far = Math.hypot(fx, fz) || 1;
+        this.player.knockback(fx / far, fz / far, Math.max(0, far - s.from.r - 1.4) * PULL);
+      }
     }
   }
 
   private bossState(): Snapshot['boss'] {
     const b = this.enemies.boss;
-    return b ? { hp: Math.max(0, b.hp), max: b.maxHp, name: b.bossName!, r: resistText(b.kind) } : null;
+    return b ? { hp: Math.max(0, b.hp), max: b.maxHp, name: b.bossName!, r: b.bare ? '' : resistText(b.kind) } : null;
   }
 
   private telegraphTuples(): Snapshot['tels'] {

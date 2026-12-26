@@ -896,7 +896,7 @@ export class FamiliarGame {
         this.slimes.set(id, v);
         this.scene.add(v.group);
       }
-      v.apply({ x: t[2], z: t[3], yaw: t[4], y: t[5], speed: t[6], act: t[7], mode: t[8], flash: t[9], stun: t[10], death: t[11], calm: t[12] ?? 0 }, dt, this.time);
+      v.apply({ x: t[2], z: t[3], yaw: t[4], y: t[5], speed: t[6], act: t[7], mode: t[8], flash: t[9], stun: t[10], death: t[11], calm: t[12] ?? 0, trait: t[13] ?? 0 }, dt, this.time);
     }
     for (const [id, v] of this.slimes) {
       if (seen.has(id)) continue;

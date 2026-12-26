@@ -9,6 +9,7 @@ import type { ElementalKind, Enemy, EnemyTuple, Spit, Strike, Summon, Telegraph 
 import type { ProjectileKind } from './globs';
 import { ENEMY_KIND_LIST } from './enemyKinds';
 import { q } from '../net/snapshot';
+import type { DamageType } from './spells';
 
 /**
  * The nature elementals: thorn vines and treants in the Woodland, water elementals in the Flooded Hall,
@@ -40,10 +41,14 @@ export const ELEMENTALS: Record<ElementalKind, ElementalDef> = {
 
 // Thorn vine: rears back, then lashes a vine out in front.
 export const VINE = { range: 3.0, windup: 0.55, reach: 2.0, radius: 1.4, damage: 10, knock: 10, cooldown: 2.0 };
+// …or from further off it throws out a long one (a ring shows where), and drags the hero in.
+export const GRAB = { min: 3.8, max: 7.5, windup: 0.75, radius: 1.1, damage: 5, slow: { seconds: 0.8, factor: 0.5 }, every: 6 };
 // Rock golem: raises both fists, then punches with huge knockback.
 export const GOLEM = { range: 3.0, windup: 0.75, reach: 1.6, radius: 2.2, damage: 30, knock: 34, cooldown: 2.4 };
 // Treant: roots burst out of the ground under the hero (warning ring first).
 export const TREANT = { range: 14, windup: 1.2, radius: 2.2, damage: 16, knock: 6, slowSeconds: 1.5, slowFactor: 0.5, cooldown: 5 };
+// Hurt (below `under` of its health), it takes root and heals, twice at most. Fire stops that, and it won't try again for `scorched` s.
+export const ROOTED = { under: 0.5, seconds: 4, heal: 0.08, times: 2, every: 9, scorched: 8 };
 // Ranged elementals: distance band, time between shots, cast wind-up.
 export const CASTERS: Record<'wind' | 'water' | 'fire', { min: number; max: number; interval: number; windup: number; shot: ProjectileKind }> = {
   wind: { min: 10.5, max: 18, interval: 2.4, windup: 0.5, shot: 'gust' },
@@ -53,7 +58,7 @@ export const CASTERS: Record<'wind' | 'water' | 'fire', { min: number; max: numb
 
 let nextElementalId = 200000; // separate from beast ids
 
-type Mode = 'chase' | 'windup' | 'recover';
+type Mode = 'chase' | 'windup' | 'recover' | 'rooted';
 
 export class Elemental implements Enemy {
   readonly id = nextElementalId++;
@@ -80,6 +85,13 @@ export class Elemental implements Enemy {
   private mode: Mode = 'chase';
   private timer = 0;
   private cooldown: number;
+  /** Vine: the blow being wound up is the long grab; seconds until it may grab again. */
+  private grabbing = false;
+  private grabTimer = Math.random() * 0.6;
+  /** Treant: how often it may still take root, and how long until then. */
+  private roots = ROOTED.times;
+  private rootTimer = 0;
+  cry: { r: number; color: number } | null = null;
   private flash = 0;
   private stunTimer = 0;
   stone = false;
@@ -141,6 +153,14 @@ export class Elemental implements Enemy {
     this.visual.apply(this.pose, 0, this.time);
   }
 
+  guard(type: DamageType): null {
+    if (this.kind === 'treant' && type === 'fire') {
+      this.rootTimer = Math.max(this.rootTimer, ROOTED.scorched);
+      if (this.mode === 'rooted') this.setMode('chase', 0);
+    }
+    return null;
+  }
+
   hurt(amount: number, dirX: number, dirZ: number): boolean {
     if (this.dying) return false;
     this.hp -= amount;
@@ -194,12 +214,12 @@ export class Elemental implements Enemy {
 
   tuple(): EnemyTuple {
     const o = this.pose;
-    return [this.id, ENEMY_KIND_LIST.indexOf(this.kind), q(o.x), q(o.z), q(o.yaw), q(o.y), q(o.speed), q(o.act), o.mode, q(o.flash), o.stun, q(o.death), o.calm];
+    return [this.id, ENEMY_KIND_LIST.indexOf(this.kind), q(o.x), q(o.z), q(o.yaw), q(o.y), q(o.speed), q(o.act), o.mode, q(o.flash), o.stun, q(o.death), o.calm, q(o.trait ?? 0)];
   }
 
   private cancel(): void {
     this.telegraph = null;
-    if (this.mode === 'windup') this.setMode('chase', 0);
+    if (this.mode === 'windup' || this.mode === 'rooted') this.setMode('chase', 0);
   }
 
   update(dt: number, target: THREE.Vector3, others: readonly Enemy[], obstacles: readonly Circle[]): Spit[] {
@@ -249,6 +269,7 @@ export class Elemental implements Enemy {
     p.stun = this.stunTimer > 0 ? (this.stone ? 2 : 1) : 0;
     p.calm = this.blind ? 2 : this.calmTimer > 0 ? 1 : 0;
     p.mode = this.mode === 'windup' ? 1 : this.mode === 'recover' && p.act > 0 ? 2 : 0;
+    p.trait = this.mode === 'rooted' || (this.grabbing && this.mode !== 'chase') ? 1 : 0;
     this.visual.apply(p, dt, this.time);
     this.slow = 1;
     return spits;
@@ -262,7 +283,7 @@ export class Elemental implements Enemy {
   private windupTime(): number {
     switch (this.kind) {
       case 'vine':
-        return VINE.windup;
+        return this.grabbing ? GRAB.windup : VINE.windup;
       case 'golem':
         return GOLEM.windup;
       case 'treant':
@@ -276,6 +297,8 @@ export class Elemental implements Enemy {
     const p = this.pose;
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.timer -= dt;
+    this.grabTimer = Math.max(0, this.grabTimer - dt);
+    this.rootTimer = Math.max(0, this.rootTimer - dt);
     let tx = target.x - p.x;
     let tz = target.z - p.z;
     const dist = Math.hypot(tx, tz) || 1;
@@ -298,6 +321,15 @@ export class Elemental implements Enemy {
       return [0, []];
     }
 
+    if (this.mode === 'rooted') {
+      p.act = 0;
+      const beat = Math.ceil(this.timer) !== Math.ceil(this.timer + dt);
+      this.hp = Math.min(this.maxHp, this.hp + this.maxHp * ROOTED.heal * dt);
+      if (beat) this.cry = { r: 2.4, color: 0x7fe07a };
+      if (this.timer <= 0) this.setMode('chase', 0);
+      return [0, []];
+    }
+
     // Chase (melee) or hold a distance band and circle (ranged).
     const speed = this.def.speed * this.slow;
     face(tx, tz);
@@ -312,6 +344,18 @@ export class Elemental implements Enemy {
       if (this.cooldown === 0 && dist <= c.max + 2) this.setMode('windup', c.windup);
       return [s, []];
     }
+    if (this.kind === 'treant' && this.roots > 0 && this.rootTimer === 0 && this.hp < this.maxHp * ROOTED.under && dist < 25) {
+      this.roots--;
+      this.rootTimer = ROOTED.every;
+      this.setMode('rooted', ROOTED.seconds);
+      return [0, []];
+    }
+    if (this.kind === 'vine' && this.grabTimer === 0 && dist > GRAB.min && dist < GRAB.max) {
+      this.grabbing = true;
+      this.telegraph = { x: target.x, z: target.z, r: GRAB.radius, p: 0 };
+      this.setMode('windup', GRAB.windup);
+      return [0, []];
+    }
     if (this.kind === 'treant' && this.cooldown === 0 && dist < TREANT.range) {
       // Roots will erupt where the hero stands now.
       this.telegraph = { x: target.x, z: target.z, r: TREANT.radius, p: 0 };
@@ -320,6 +364,7 @@ export class Elemental implements Enemy {
     }
     const melee = this.kind === 'golem' ? GOLEM : this.kind === 'vine' ? VINE : null;
     if (melee && this.cooldown === 0 && dist < melee.range + this.radius) {
+      this.grabbing = false;
       this.setMode('windup', melee.windup);
       return [0, []];
     }
@@ -336,6 +381,16 @@ export class Elemental implements Enemy {
       this.strike = { x: t.x, z: t.z, r: TREANT.radius, damage: TREANT.damage, knock: TREANT.knock, slow: { seconds: TREANT.slowSeconds, factor: TREANT.slowFactor } };
       this.telegraph = null;
       this.cooldown = TREANT.cooldown;
+      this.setMode('recover', 0.5);
+      return [];
+    }
+    if (this.kind === 'vine' && this.grabbing) {
+      const t = this.telegraph!;
+      p.yaw = Math.atan2(t.x - p.x, t.z - p.z);
+      this.strike = { x: t.x, z: t.z, r: GRAB.radius, damage: GRAB.damage, knock: 0, pull: true, slow: GRAB.slow };
+      this.telegraph = null;
+      this.grabTimer = GRAB.every;
+      this.cooldown = 0.6;
       this.setMode('recover', 0.5);
       return [];
     }

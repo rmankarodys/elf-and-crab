@@ -14,13 +14,13 @@ const SCHOOL_OF: Record<Exclude<DamageType, 'pure'>, ResistKey> = { physical: 'p
 
 /** (Dark counts once there's dark magic.) */
 export const RESISTS: Record<EnemyKind, Resists> = {
-  // The Woodland: thick hides and fur.
-  beetle: { earth: 0.3 },
+  // The Woodland: shells, scales and fur.
+  beetle: { physical: 0.4 },
   snake: { earth: 0.3 },
   direwolf: { water: 0.4 },
   boar: { earth: 0.4 },
   beetlequeen: { earth: 0.4 },
-  bear: { earth: 0.5, water: 0.3 },
+  bear: { physical: 0.5, earth: 0.5 }, // (its crystals: gone once they're broken)
   // The elementals: nearly deaf to what they're made of.
   vine: { water: 0.5, earth: 0.5 },
   wind: { air: 0.8, lightning: 0.4 },

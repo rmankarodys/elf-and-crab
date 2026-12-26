@@ -5,6 +5,7 @@ import { BEASTS, Beast } from './beasts';
 import { ELEMENTALS, Elemental } from './elementals';
 import { MONSTERS, Monster } from './monsters';
 import type { ProjectileKind } from './globs';
+import type { DamageType } from './spells';
 
 export type BeastKind = 'beetle' | 'snake' | 'direwolf' | 'boar' | 'bear' | 'beetlequeen';
 export type ElementalKind = 'vine' | 'wind' | 'water' | 'fire' | 'treant' | 'golem';
@@ -49,6 +50,10 @@ export interface Strike {
   from?: { x: number; z: number; r: number };
   /** Also slows the hero (roots, acid). */
   slow?: { seconds: number; factor: number };
+  /** Drags the hero toward whoever struck. */
+  pull?: boolean;
+  /** Poisons: hurts on for a while. */
+  poison?: { seconds: number; dps: number };
   /** Leaves burning / poisonous ground behind. */
   zone?: 'fire' | 'poison';
   /** By a blind foe: it hits nobody. */
@@ -63,9 +68,9 @@ export interface Summon {
 
 /**
  * Network form of any enemy: [id, kind, x, z, yaw, y, speed, act, mode, flash, stun, death, calm].
- * mode: 0 moving, 1 winding up, 2 attacking, 3 dazed or retreating.
+ * mode: 0 moving, 1 winding up, 2 attacking, 3 dazed or retreating. A 14th, `trait`: see BeastPose.
  */
-export type EnemyTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number];
+export type EnemyTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number, number];
 
 /** What the game needs from any enemy. */
 export interface Enemy {
@@ -100,6 +105,16 @@ export interface Enemy {
   slow: number;
   /** Mini-bosses and bosses get a health bar. */
   readonly bossName: string | null;
+  /** The share of a blow of `amount` it shrugs off just now, if not its kind's usual (it feels the blow here too: armour chips, fire scorches). */
+  guard?(type: DamageType, amount: number): number | null;
+  /** Its armour is gone: nothing is shrugged off any more. */
+  readonly bare?: boolean;
+  /** Pricks whoever hits it up close. */
+  readonly thorny?: boolean;
+  /** Quicker for a while (a wolf's howl). */
+  hurry?(seconds: number, factor: number): void;
+  /** Set during update(): something everybody should notice (a howl, armour breaking): a ring of this size and colour. */
+  cry?: { r: number; color: number } | null;
   /** A boss in its second phase (after the roar at half health). */
   readonly enraged?: boolean;
   /** A thing, not a foe (a war horn): never attacks or moves, isn't counted as a foe. */

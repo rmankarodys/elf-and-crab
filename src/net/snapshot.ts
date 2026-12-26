@@ -17,10 +17,10 @@ export const POWER_CODES = ['multishot', 'rapid', 'pierce', 'shield', 'heart', '
 export const PICKUP_CODES = [...POWER_CODES, 'gold', 'book', 'item_common', 'item_rare', 'item_epic', 'potion_health', 'potion_mana', 'scroll_fireEnchant', 'scroll_iceEnchant', 'scroll_electricEnchant', 'scroll_fireball', 'scroll_meteor', 'scroll_tidalWave', 'scroll_storm', 'scroll_haste', 'scroll_overcharge', 'scroll_thunderbolt', 'scroll_gust', 'scroll_skyDrop', 'scroll_stoneSkin', 'scroll_rockWall', 'scroll_petrify', 'scroll_flash', 'scroll_healingCircle', 'scroll_secondChance', 'scrap'] as const; // append only
 
 /** Words shown over someone's head (index = wire code: append only). */
-export const WORDS = ['Headshot!', 'Dodged!', 'Blocked!'] as const;
+export const WORDS = ['Headshot!', 'Dodged!', 'Blocked!', 'Poisoned!'] as const;
 
 /** Any enemy: see EnemyTuple in game/enemies.ts. */
-export type SlimeTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number];
+export type SlimeTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number, number];
 /** [poolIndex, x, z, yaw, pierce(0/1)] */
 export type ArrowTuple = [number, number, number, number, number, number, number];
 /** [poolIndex, x, z, projectile kind, height above the land] */
@@ -307,7 +307,7 @@ export function interpolate(a: Snapshot, b: Snapshot, t: number): Snapshot {
   const slimes = b.slimes.map((s) => {
     const p = prevSlimes.get(s[0]);
     if (!p) return s;
-    return [s[0], s[1], lerp(p[2], s[2], k), lerp(p[3], s[3], k), lerpAngle(p[4], s[4], k), lerp(p[5], s[5], k), lerp(p[6], s[6], k), lerp(p[7], s[7], k), lerp(p[8], s[8], k), lerp(p[9], s[9], k), s[10], lerp(p[11], s[11], k), s[12]] as SlimeTuple;
+    return [s[0], s[1], lerp(p[2], s[2], k), lerp(p[3], s[3], k), lerpAngle(p[4], s[4], k), lerp(p[5], s[5], k), lerp(p[6], s[6], k), lerp(p[7], s[7], k), lerp(p[8], s[8], k), lerp(p[9], s[9], k), s[10], lerp(p[11], s[11], k), s[12], s[13] ?? 0] as SlimeTuple;
   });
 
   const prevArrows = byId(a.arrows);
