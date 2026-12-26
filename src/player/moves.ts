@@ -240,7 +240,84 @@ const RAD = Math.PI / 180;
 
 /** Makes the clip for `move`, for a model whose hips rest at `hips`; `size`: how long its legs are, next to a human's. */
 export function moveClip(move: Move, hips: THREE.Vector3Like, size = 1): THREE.AnimationClip {
-  const { keys, time } = MOVE_DEFS[move];
+  return keyClip(move, MOVE_DEFS[move], hips, size);
+}
+
+/** The Elf's own ways: what she does with nothing to do, how she falls, and how she cheers. */
+const EASE = { pelvis: [0], spine: [0], chest: [0], head: [0, 6], shR: [-6, 0, -12], elR: [-22], wrR: [72], shL: [0, 0, 8], elL: [-12], ...STAND } satisfies Record<string, Turn>;
+export const FIDGETS: Record<string, { time: number; keys: Key[] }> = {
+  // The string tried: bow up, two fingers pull it and let it go, and she listens.
+  Pluck: {
+    time: 2.4,
+    keys: [
+      { at: 0, pose: EASE },
+      { at: 0.45, pose: { chest: [4, -10], head: [16, 8], shR: [-58, 8, -4], elR: [-22], wrR: [82], shL: [-64, -30, 0], elL: [-74] } },
+      { at: 0.95, pose: { chest: [2, 6], head: [14, 2, 6], shL: [-58, -4, 10], elL: [-100] } },
+      { at: 1.1, pose: { shL: [-50, 6, 18], elL: [-96] } },
+      { at: 1.7, pose: { head: [8, 4, 14] } },
+      { at: 2.4, pose: EASE },
+    ],
+  },
+  // A hand over the shoulder: how many arrows left?
+  Count: {
+    time: 2,
+    keys: [
+      { at: 0, pose: EASE },
+      { at: 0.45, pose: { spine: [-4], chest: [-4, 14], head: [4, 42], shL: [-164, 0, 8], elL: [-112] } },
+      { at: 0.8, pose: { shL: [-168, 0, 2], elL: [-122] } },
+      { at: 1.1, pose: { shL: [-162, 0, 10], elL: [-114] } },
+      { at: 1.4, pose: { shL: [-168, 0, 4], elL: [-120] } },
+      { at: 2, pose: EASE },
+    ],
+  },
+  // Down on one knee to read the ground.
+  Track: {
+    time: 3.4,
+    keys: [
+      { at: 0, hips: 0, pose: EASE },
+      { at: 0.6, hips: -0.4, pose: { spine: [26], chest: [16], head: [14], shR: [-24, 0, -26], elR: [-50], wrR: [96], shL: [-46, 0, 6], elL: [-14], hipL: [-86], kneeL: [94], ankleL: [-8], hipR: [6], kneeR: [88], ankleR: [-40] } },
+      { at: 1.2, hips: -0.42, pose: { shL: [-40, 0, -10], head: [18, -10] } },
+      { at: 1.7, pose: { shL: [-50, 0, 12], head: [12, 14] } },
+      { at: 2.2, hips: -0.4, pose: { spine: [12], chest: [4], head: [-14, 24], shL: [-40, 0, 6], elL: [-60] } },
+      { at: 2.7, pose: { head: [-12, -20] } },
+      { at: 3.4, hips: 0, pose: EASE },
+    ],
+  },
+};
+
+/** Struck, she staggers, goes down on her knees, and falls forward. */
+export const ELF_FALL: { time: number; keys: Key[] } = {
+  time: 1.5,
+  keys: [
+    { at: 0, hips: 0, pose: { ...EASE, wrR: [72] } },
+    { at: 0.12, hips: -0.05, pose: { pelvis: [-6], spine: [-16], chest: [-16, 10], head: [-26, 10], shR: [-30, 0, -58], elR: [-30], shL: [-40, 0, 64], elL: [-40], hipL: [-20], kneeL: [24], hipR: [14], kneeR: [16], ankleR: [-16], cape: [16] } },
+    { at: 0.4, hips: -0.2, pose: { pelvis: [2], spine: [14], chest: [12], head: [18, -6], shR: [-6, 0, -24], elR: [-16], shL: [-24, -20, 10], elL: [-80], hipL: [-40], kneeL: [72], ankleL: [-28], hipR: [-6], kneeR: [66], ankleR: [-34], cape: [2] } },
+    { at: 0.6, hips: -0.46, pose: { pelvis: [4], spine: [18], chest: [16], head: [30], shR: [-4, 0, -14], hipL: [-4], kneeL: [92], ankleL: [30], hipR: [-2], kneeR: [92], ankleR: [30] } },
+    { at: 0.95, hips: -0.48, pose: { pelvis: [6], spine: [10], chest: [6, 8], head: [8, 14, 6], shL: [-6, 0, 10], elL: [-30] } },
+    { at: 1.25, hips: -0.74, pose: { pelvis: [66], spine: [8], chest: [4], head: [-4, 40], shR: [-96, 0, -40], elR: [-30], shL: [-40, 0, 40], elL: [-60], hipL: [-2], kneeL: [44], hipR: [4], kneeR: [30], ankleL: [40], ankleR: [40], cape: [-6] } },
+    { at: 1.38, hips: -0.8, pose: { pelvis: [88], spine: [2], chest: [-2], head: [0, 62], shR: [-140, 0, -46], elR: [-24], wrR: [20], shL: [-30, 0, 54], elL: [-84], hipL: [0, 0, 8], kneeL: [16], hipR: [0, 0, -8], kneeR: [6] } },
+    { at: 1.5, hips: -0.8, pose: { pelvis: [87] } },
+  ],
+};
+
+/** Won: a leap with the bow flung up, and then she waves it over her head (over and over). */
+export const ELF_CHEER: { time: number; keys: Key[] } = {
+  time: 2.6,
+  keys: [
+    { at: 0, hips: 0, pose: { ...EASE, shR: [-150, 0, -16], elR: [-24], wrR: [90], shL: [0, 0, 34], elL: [-100, 0, 0] } },
+    { at: 0.22, hips: -0.2, pose: { spine: [16], chest: [8], head: [-6], shR: [-70, 0, -14], elR: [-60], shL: [-30, 0, 20], elL: [-90], hipL: [-44], kneeL: [74], ankleL: [-30], hipR: [-44], kneeR: [74], ankleR: [-30] } },
+    { at: 0.42, hips: 0.3, pose: { spine: [-10], chest: [-12], head: [-16], shR: [-176, 0, -8], elR: [-6], shL: [-166, 0, 24], elL: [-30], hipL: [-50], kneeL: [84], ankleL: [30], hipR: [14], kneeR: [30], ankleR: [34], cape: [30] } },
+    { at: 0.62, hips: -0.12, pose: { spine: [8], chest: [0], head: [-6], hipL: [-30], kneeL: [52], ankleL: [-22], hipR: [-30], kneeR: [52], ankleR: [-22], cape: [4] } },
+    { at: 0.85, hips: 0, pose: { spine: [-4], chest: [-6, 0, -6], head: [-12, 0, -8], shR: [-168, 0, -28], shL: [0, 0, 34], elL: [-100], ...STAND } },
+    { at: 1.25, pose: { chest: [-6, 0, 8], head: [-12, 0, 8], shR: [-172, 0, 14] } },
+    { at: 1.65, pose: { chest: [-6, 0, -6], head: [-12, 0, -8], shR: [-168, 0, -28] } },
+    { at: 2.05, pose: { chest: [-6, 0, 8], head: [-12, 0, 8], shR: [-172, 0, 14] } },
+    { at: 2.6, hips: 0, pose: { spine: [0], chest: [0], head: [0, 6], shR: [-150, 0, -16], elR: [-24] } },
+  ],
+};
+
+/** A clip from key poses. */
+export function keyClip(name: string, { keys, time }: { time: number; keys: readonly Key[] }, hips: THREE.Vector3Like, size = 1): THREE.AnimationClip {
   const times = keys.map((k) => k.at);
   const joints = new Set(keys.flatMap((k) => Object.keys(k.pose)));
   const tracks: THREE.KeyframeTrack[] = [];
@@ -256,5 +333,5 @@ export function moveClip(move: Move, hips: THREE.Vector3Like, size = 1): THREE.A
     let y = 0;
     tracks.push(new THREE.VectorKeyframeTrack('pelvis.position', times, keys.flatMap((k) => [hips.x, hips.y + (y = k.hips ?? y) * size, hips.z])));
   }
-  return new THREE.AnimationClip(move, time, tracks);
+  return new THREE.AnimationClip(name, time, tracks);
 }

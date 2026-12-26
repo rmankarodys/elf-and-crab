@@ -4,18 +4,20 @@ import { glowTexture } from '../util/glow';
 
 /**
  * [id, x, z, radius, secondsLeft, kind] — kind 0: a Soothing Spring pool, 1: burning ground, 2: poison
- * spores, 3: a Healing Circle.
+ * spores, 3: a Healing Circle, 4: a spider's web.
  */
 export type ZoneTuple = [number, number, number, number, number, number?];
 export const ZONE_SPRING = 0;
 export const ZONE_FIRE = 1;
 export const ZONE_POISON = 2;
 export const ZONE_LIGHT = 3;
+export const ZONE_WEB = 4;
 /** Disc, rim and particle colours for all but the spring. */
 const HAZARD: Record<number, { disc: number; rim: number; mote: number }> = {
   [ZONE_FIRE]: { disc: 0x7a2008, rim: 0xff7a2a, mote: 0xff8a3d },
   [ZONE_POISON]: { disc: 0x2f5a12, rim: 0x9be04a, mote: 0xb8f070 },
   [ZONE_LIGHT]: { disc: 0xffc832, rim: 0xffcf3a, mote: 0xffe07a },
+  [ZONE_WEB]: { disc: 0xb9b6cc, rim: 0xe6e4f2, mote: 0xffffff },
 };
 
 const WATER = 0x2fa6d0;
@@ -48,6 +50,29 @@ function starShape(): THREE.BufferGeometry {
   return geo;
 }
 
+/** A web's threads: spokes, and rings sagging between them, within a circle of radius 1. */
+function webShape(): THREE.BufferGeometry {
+  const at: number[] = [];
+  const thread = (a: [number, number], b: [number, number], w: number) => {
+    const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+    const l = Math.hypot(dx, dz) || 1;
+    const [nx, nz] = [(-dz / l) * w, (dx / l) * w];
+    const q = [[a[0] + nx, a[1] + nz], [a[0] - nx, a[1] - nz], [b[0] + nx, b[1] + nz], [b[0] - nx, b[1] - nz]];
+    for (const i of [0, 1, 2, 2, 1, 3]) at.push(q[i][0], 0, q[i][1]);
+  };
+  const n = 9;
+  const p = (i: number, r: number): [number, number] => [Math.cos((i / n) * Math.PI * 2) * r, Math.sin((i / n) * Math.PI * 2) * r];
+  for (let i = 0; i < n; i++) {
+    thread([0, 0], p(i, i % 2 ? 1.05 : 0.95), 0.013);
+    for (const r of [0.24, 0.45, 0.66, 0.87]) {
+      const mid = p(i + 0.5, r * 0.86);
+      thread(p(i, r), mid, 0.01);
+      thread(mid, p(i + 1, r), 0.01);
+    }
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+}
+
 /**
  * Ground zones: Soothing Spring pools (warm water, rising steam), burning ground (embers),
  * poison spores (green motes) and Healing Circles (a turning star, motes of light). Driven entirely by a list of zone tuples (hero sim and familiar view alike).
@@ -58,6 +83,7 @@ export class SpringPools {
   private readonly discGeo = patchGeometry(1, 40);
   private readonly rimGeo = new THREE.RingGeometry(0.93, 1.05, 48).rotateX(-Math.PI / 2);
   private readonly starGeo = starShape();
+  private readonly webGeo = webShape();
   private readonly steamMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xe8fbff, transparent: true, opacity: 0.35, depthWrite: false });
 
   sync(list: readonly ZoneTuple[], dt: number, time: number): void {
@@ -72,11 +98,12 @@ export class SpringPools {
       const fade = Math.min(1, p.age / FADE, left / FADE);
       const fire = p.kind === ZONE_FIRE || p.kind === ZONE_POISON;
       const light = p.kind === ZONE_LIGHT;
-      (p.water.material as THREE.MeshBasicMaterial).opacity = (fire ? 0.75 : light ? 0.42 : 0.6) * fade * (0.9 + Math.sin(time * (fire ? 9 : 3)) * 0.1);
-      (p.rim.material as THREE.MeshBasicMaterial).opacity = (fire ? 0.8 : light ? 0.95 : 0.45) * fade;
+      const web = p.kind === ZONE_WEB;
+      (p.water.material as THREE.MeshBasicMaterial).opacity = (fire ? 0.75 : web ? 0.22 : light ? 0.42 : 0.6) * fade * (0.9 + Math.sin(time * (fire ? 9 : 3)) * 0.1);
+      (p.rim.material as THREE.MeshBasicMaterial).opacity = (fire ? 0.8 : web ? 0 : light ? 0.95 : 0.45) * fade;
       if (p.star) {
-        p.star.rotation.y = time * 0.35;
-        (p.star.material as THREE.MeshBasicMaterial).opacity = (0.6 + 0.15 * Math.sin(time * 3)) * fade;
+        p.star.rotation.y = web ? id : time * 0.35;
+        (p.star.material as THREE.MeshBasicMaterial).opacity = (web ? 0.85 : 0.6 + 0.15 * Math.sin(time * 3)) * fade;
       }
       p.steam.forEach((s, i) => {
         const k = (time * (fire ? 1.1 : 0.5) + i / p!.steam.length) % 1;
@@ -107,9 +134,10 @@ export class SpringPools {
       steamMat.color.setHex(hazard.mote);
       steamMat.blending = THREE.AdditiveBlending;
     }
-    const steam = Array.from({ length: light ? 16 : hazard ? 9 : 6 }, () => new THREE.Sprite(steamMat.clone()));
+    const web = kind === ZONE_WEB;
+    const steam = Array.from({ length: web ? 0 : light ? 16 : hazard ? 9 : 6 }, () => new THREE.Sprite(steamMat.clone()));
     group.add(water, rim, ...steam);
-    const star = light ? new THREE.Mesh(this.starGeo, new THREE.MeshBasicMaterial({ color: 0xffdf6a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })) : null;
+    const star = light || web ? new THREE.Mesh(web ? this.webGeo : this.starGeo, new THREE.MeshBasicMaterial({ color: web ? 0xf4f2ff : 0xffdf6a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })) : null;
     if (star) {
       star.position.y = 0.02;
       group.add(star);

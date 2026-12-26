@@ -57,6 +57,8 @@ export interface HeroState {
   w?: number;
   /** Stone Skin: slabs left. */
   sk?: number;
+  /** What ails the hero (AIL bits, alive.ts). */
+  st?: number;
   /** Spells the Mage keeps in reserve: their colours. */
   rs?: number[];
   /** The spell being charged (SPELL_KEYS), and how far along (0 … 1). */
@@ -105,7 +107,7 @@ export type GameEvent =
   | { e: 'poof'; x: number; z: number }
   /** fam: the familiar grabbed it (at x, z); the elf's own burst comes as a second event. */
   | { e: 'pickup'; p: number; x: number; z: number; fam?: number }
-  | { e: 'hurt' }
+  | { e: 'hurt'; /** A blow, pushing the hero that way (none: a sting). */ d?: [number, number] }
   /** A damage number (k: NUMBER_CODES). */
   | { e: 'num'; x: number; y: number; z: number; n: number; k: number }
   | { e: 'shield'; x: number; z: number }

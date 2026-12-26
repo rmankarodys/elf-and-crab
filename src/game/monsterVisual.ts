@@ -89,6 +89,9 @@ export class MonsterVisual {
   private readonly scale: number;
   /** Bigger ones take longer steps. */
   private readonly stride: number;
+  private readonly kind: ModelKind;
+  private readonly headY: number;
+  private readonly headZ: number;
   private phase = Math.random() * 10;
   /** Which way it falls when it dies. */
   private readonly seed = Math.random() * 10;
@@ -98,6 +101,7 @@ export class MonsterVisual {
 
   constructor(kind: ModelKind) {
     const def = MONSTER_MODELS[kind];
+    this.kind = kind;
     this.rig = def.rig;
     this.move = def.move ?? 'slam';
     this.hover = !!def.hover;
@@ -110,6 +114,8 @@ export class MonsterVisual {
     this.group.add(this.body);
     const { joints, material } = assemble(model, this.body);
     this.joints = joints;
+    this.headY = joints.get('head')?.position.y ?? 0;
+    this.headZ = joints.get('head')?.position.z ?? 0;
     this.material = material;
     for (const [name, joint] of joints) {
       const leg = /^leg_(-?1)_(\d)$/.exec(name);
@@ -170,7 +176,9 @@ export class MonsterVisual {
 
     b.position.set(0, 0, 0);
     b.rotation.set(0, 0, 0);
-    b.scale.setScalar(this.scale);
+    const trait = p.trait ?? 0;
+    const size = this.scale * (this.kind === 'ooze' && trait > 0.5 ? 0.62 : 1); // (half of one that split)
+    b.scale.setScalar(size);
     this.turn('head', idle * 0.04 + hit * 0.12 - w * 0.12, Math.sin(time * 0.8 + seed) * 0.14 * (1 - move) * (1 - w));
 
     if (rig === 'biped') this.walk(s, move, w, hit, idle, time);
@@ -193,7 +201,7 @@ export class MonsterVisual {
     } else if (rig === 'blob') {
       // Slumps to gather itself, springs up as it spits, and wobbles along.
       const squash = w * 0.24 - hit * 0.2 + Math.sin(phase * 1.2) * (0.035 + 0.06 * move);
-      b.scale.set(this.scale * (1 + squash * 0.6), this.scale * (1 - squash), this.scale * (1 + squash * 0.6));
+      b.scale.set(size * (1 + squash * 0.6), size * (1 - squash), size * (1 + squash * 0.6));
       b.rotation.x = Math.sin(phase * 1.2 + 1) * 0.06 * move - w * 0.1 + hit * 0.18;
       b.rotation.z = idle * 0.035;
     } else {
@@ -203,6 +211,7 @@ export class MonsterVisual {
       // Reaches out as it comes for you.
       for (const k of [-1, 1]) this.turn(`arm_${k}`, -0.55 * move + Math.sin(time * 2.8 + k + seed) * 0.16, 0, Math.sin(time * 2.2 + k) * 0.16 * k);
     }
+    this.trick(trait, p.death, idle, time);
     if (stunned || p.mode === 3) b.rotation.z += Math.sin(time * 9) * (stunned ? 0.1 : 0.03);
 
     const spin = this.joints.get('spin');
@@ -210,10 +219,75 @@ export class MonsterVisual {
     for (const [i, o] of this.bobs.entries()) o.joint.position.y = o.y + Math.sin(time * 2.5 + i * 2 + seed) * 0.07;
 
     moodTint(this.material, stunned, calm, p.flash, rig === 'ghost' ? GHOST_GLOW : null, stone);
-    crumble(this.material, p.death);
+    crumble(this.material, p.death, this.kind === 'ghost' ? trait * 0.3 : 0);
     this.stars.visible = (stunned || p.calm > 1.5) && !stone && p.death === 0;
     this.stars.scale.setScalar(p.calm > 1.5 ? 1.7 : 1); // (blind: they swim before its eyes)
     if (this.stars.visible) this.stars.rotation.y = time * 4;
+  }
+
+  /** Each kind's own trick (BeastPose.trait, 0 … 1). */
+  private trick(k: number, death: number, idle: number, time: number): void {
+    const b = this.body;
+    const head = this.joints.get('head');
+    const ward = this.joints.get('ward');
+    if (ward) {
+      ward.visible = k > 0.05 && death === 0;
+      ward.scale.setScalar(Math.max(0.01, k));
+      ward.rotation.y = time * 1.4;
+    }
+    if (this.kind === 'mushroom' && head) {
+      // Down into the ground, till only its cap shows (trembling a little).
+      if (k > 0) {
+        b.position.y -= 1.28 * k * this.scale;
+        head.rotation.set(0.1 * k + Math.sin(time * 23) * 0.015, 0, 0);
+      }
+    } else if (this.kind === 'skeleton' && head) {
+      // A heap of bones, its skull on top.
+      head.position.set(0, this.headY - 0.5 * k, this.headZ + 0.42 * k);
+      if (k > 0) {
+        head.rotation.set(-0.35 * k, 0.5 * k, 0.4 * k);
+        b.position.y -= 0.5 * k * this.scale;
+        b.rotation.x += 0.25 * k;
+        for (const side of [-1, 1]) {
+          this.turn(`leg_${side}`, -1.35 * k, side * 0.6 * k, side * 0.5 * k);
+          this.turn(`shin_${side}`, 1.1 * k);
+          this.turn(`arm_${side}`, -0.7 * k, 0, side * 0.9 * k);
+          this.turn(`forearm_${side}`, -0.6 * k);
+        }
+      }
+    } else if (this.kind === 'zombie' && k > 0) {
+      // Arms out, jaw first.
+      b.rotation.x += 0.22 * k;
+      for (const side of [-1, 1]) {
+        const arm = this.joints.get(`arm_${side}`)!;
+        arm.rotation.x = Math.min(arm.rotation.x, -1.25 * k + Math.sin(time * 9 + side) * 0.12);
+      }
+    } else if (this.kind === 'orcwarrior' && k > 0) {
+      // Seeing red: hunched, shaking.
+      b.rotation.x += 0.2 * k;
+      b.position.x = Math.sin(time * 38) * 0.02 * k;
+      head!.rotation.x -= 0.25 * k;
+    } else if (this.kind === 'shieldguard' && k > 0) {
+      // Its shield knocked wide.
+      this.turn('arm_1', 0.5 * k, 0, 1.25 * k);
+      this.turn('off', 0, 1.1 * k, 0.5 * k);
+      b.rotation.y -= 0.2 * k;
+    } else if ((this.kind === 'chieftain' || this.kind === 'scrapboss') && k > 0) {
+      // Worn out: bent over, arms hanging, breathing hard.
+      const breath = Math.sin(time * 6) * 0.04;
+      b.rotation.x = (0.34 + breath) * k;
+      head!.rotation.set((0.4 + breath) * k, 0, Math.sin(time * 2.5) * 0.12 * k);
+      for (const side of [-1, 1]) {
+        this.turn(`arm_${side}`, -0.45 * k, 0, side * 0.1 * k);
+        this.turn(`forearm_${side}`, -0.15 * k);
+      }
+    } else if (this.kind === 'caveworm' && k > 0) {
+      // Hung over, its belly up to the sky, gasping.
+      const gasp = Math.sin(time * 7) * 0.05;
+      this.turn('neck', -0.62 * k + gasp, 0, 0.35 * k);
+      this.turn('head', -0.5 * k + gasp * 2, 0, 0.3 * k + idle * 0.06);
+      b.rotation.x = -0.12 * k;
+    }
   }
 
   /** Two legs, two arms, and this one's way of fighting. */

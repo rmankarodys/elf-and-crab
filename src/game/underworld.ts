@@ -1,4 +1,4 @@
-import { Sculpt, ball, limb, spike, surface, type Paint, type V } from './sculpt';
+import { Sculpt, ball, crystal, hoop, limb, skirt, spike, surface, type Paint, type V } from './sculpt';
 import { arms, legs, type Limbs } from './figures';
 
 /** The Crystal Cave's monsters, sculpted after the "Underworld Dwellers" art sheet. */
@@ -12,6 +12,10 @@ export function spider(): Sculpt {
   const facet: Paint = (_, n) => (n.y > 0.75 ? pale : n.y < -0.2 ? dark : fur);
   s.put('body', ball([0, 0.74, -0.56], [0.55, 0.52, 0.66], [0.25, 0, 0], 10), facet, { flat: true });
   s.put('body', ball([0, 0.52, 0.04], [0.32, 0.25, 0.32], [0, 0, 0], 8), dark, { flat: true });
+  // Crystals grown into its back, a pale mark, bristles, and the spinneret.
+  for (const [x, y, z, l, r] of [[0, 1.16, -0.6, 0.4, 0.12], [-0.2, 1.08, -0.42, 0.24, 0.08], [0.22, 1.08, -0.74, 0.28, 0.085], [0.05, 1.04, -0.95, 0.22, 0.075]]) s.put('body', crystal([x, y - 0.06, z], [x * 1.7, y + l, z - 0.12], r), (_, n) => (n.y > 0.3 ? 0xffc2ea : 0xff6fc4), { flat: true });
+  for (const [x, y, z] of [[-0.42, 1.02, -0.5], [0.42, 1.02, -0.5], [-0.46, 0.92, -0.82], [0.46, 0.92, -0.82], [-0.28, 1.0, -1.02], [0.3, 0.98, -1.02]]) s.put('body', spike([x * 0.9, y - 0.08, z], [x * 1.35, y + 0.16, z - 0.06], 0.045, [0, 0, 0], 1, 3), dark);
+  s.put('body', spike([0, 0.62, -1.1], [0, 0.55, -1.36], 0.1), pale);
   s.bone('head', [0, 0.5, 0.18]);
   const head = ball([0, 0.52, 0.38], [0.31, 0.27, 0.28], [0, 0, 0], 12);
   s.put('head', head, facet);
@@ -19,6 +23,7 @@ export function spider(): Sculpt {
     s.eye('head', head, k, [k * 0.13, 0.55, 0.38], [k * 0.45, 0.45, 1], 0.115, { white: 0xff4fa8, lid: dark, slant: 0.65 });
     for (const [x, y] of [[0.07, 0.7], [0.2, 0.68]]) s.patch('head', head, [k * x, y, 0.38], [k * 0.4, 1, 0.8], [0.035, 0.035], 0xff7ac0, { lift: 0.8, sides: 6 });
     s.put('head', spike([k * 0.09, 0.38, 0.6], [k * 0.07, 0.16, 0.68], 0.055, [0, 0, 0.03]), IVORY);
+    s.put('head', limb([[k * 0.2, 0.42, 0.52, 0.05], [k * 0.26, 0.36, 0.74, 0.045], [k * 0.16, 0.2, 0.86, 0.012]], { radial: 5 }), pale);
     // Tall, jointed legs: a pale knee above the back, a dark claw on the ground.
     [[-0.95, -0.24], [-0.4, -0.08], [0.28, 0.08], [0.86, 0.2]].forEach(([z, root], i) => {
       const name = `leg_${k}_${i}`;
@@ -47,6 +52,10 @@ export function ooze(): Sculpt {
   };
   s.put('body', limb([lip(-0.21, 0.82, 0.02, 0), lip(-0.12, 0.73, 0.055, 0), lip(0, 0.7, 0.065, 0), lip(0.12, 0.73, 0.055, 0), lip(0.21, 0.82, 0.02, 0)], { radial: 6 }), INK, { ink: false });
   s.put('body', limb([lip(-0.15, 0.765, 0.02, 0.025), lip(0, 0.715, 0.036, 0.03), lip(0.15, 0.765, 0.02, 0.025)], { radial: 6 }), 0xfffdf2, { ink: false });
+  // What it has swallowed: a rib cage of bones and a glinting crystal; and bubbles on its skin.
+  s.put('body', limb([[-0.5, 0.36, 0.42, 0.05], [-0.62, 0.62, 0.3, 0.035], [-0.6, 0.82, 0.12, 0.05]], { radial: 6 }), IVORY);
+  s.put('body', crystal([0.36, 0.7, -0.24], [0.66, 1.02, -0.36], 0.12), (_, n) => (n.y > 0.2 ? 0xb8f4ff : 0x5cc4e0), { flat: true });
+  for (const [x, y, z, r] of [[0.56, 0.38, 0.36, 0.1], [-0.4, 0.76, -0.3, 0.09], [0.1, 0.56, -0.5, 0.12], [-0.66, 0.24, -0.2, 0.1], [0.34, 1.02, 0.18, 0.06]]) s.put('body', ball([x, y, z], r, [0, 0, 0], 7), light);
   s.bone('bob_0', [0.62, 1.24, 0]);
   s.put('bob_0', limb([[0.62, 1.16, 0, 0.09], [0.62, 1.28, 0, 0.065], [0.63, 1.42, 0, 0.008]], { radial: 8 }), slime);
   return s;
@@ -82,6 +91,11 @@ export function sporecrawler(): Sculpt {
       s.put(name, limb([[k * 0.65, 0.6, (z + root) * 0.6, 0.12], [k * 0.86, 0.32, z * 0.9, 0.1], [k * 0.88, 0, z, 0.01]], { radial: 7 }), (q) => (q.y < 0.25 ? 0x4c3524 : legC));
     });
   });
+  // A swollen spore sac behind, ready to burst, ridges on its shell, and feelers.
+  s.put('body', ball([0, 0.52, -0.82], [0.3, 0.27, 0.3], [0, 0, 0], 11), (_, n) => (n.y > 0.55 ? 0xe6f59a : 0xb6d24e));
+  for (const [x, y, z] of [[0, 0.78, -0.86], [-0.2, 0.68, -0.96], [0.2, 0.68, -0.96], [0, 0.56, -1.12]]) s.put('body', ball([x, y, z], 0.06, [0, 0, 0], 6), 0x7e9a2c);
+  for (const z of [0.12, -0.08, -0.5]) s.put('body', limb([[-0.38, 0.52, z, 0.03], [0, 0.82 - Math.abs(z) * 0.12, z, 0.045], [0.38, 0.52, z, 0.03]], { radial: 5 }), light);
+  s.both((k) => s.put('head', limb([[k * 0.12, 0.7, 0.42, 0.035], [k * 0.24, 0.94, 0.56, 0.025], [k * 0.36, 0.98, 0.76, 0.02]], { radial: 5 }), legC).put('head', ball([k * 0.36, 0.98, 0.76], 0.06, [0, 0, 0], 7), mint));
   s.bone('bob_0', [0.5, 1.3, 0.1]).put('bob_0', ball([0.5, 1.3, 0.1], 0.075, [0, 0, 0], 8), teal);
   s.bone('bob_1', [-0.5, 1.12, -0.25]).put('bob_1', ball([-0.5, 1.12, -0.25], 0.05, [0, 0, 0], 8), mint);
   return s;
@@ -100,10 +114,24 @@ export function mushroom(): Sculpt {
   s.put('body', body, (_, n) => (n.y < -0.3 ? shade : flesh));
   s.both((k) => s.eye('body', body, k, [k * 0.17, 1.06, 0], [k * 0.24, 0.3, 1], 0.145, { lid: shade, slant: 0.7 }));
   s.put('body', limb([[-0.13, 0.84, 0.44, 0.022], [0, 0.88, 0.47, 0.026], [0.13, 0.84, 0.44, 0.022]], { radial: 5 }), INK, { ink: false });
+  // A ragged frill, a root beard, bark on its arms and a little one growing on its hip.
+  s.put('body', skirt(1.34, 0.36, 1.14, 0.62, 9, 0.09, { squash: 0.92 }), IVORY);
+  for (const [x, l] of [[-0.16, 0.2], [0, 0.3], [0.16, 0.22]]) s.put('body', spike([x, 0.8, 0.44], [x * 1.3, 0.8 - l, 0.52], 0.06, [0, 0, 0.04], 1, 4), shade);
+  s.both((k) => {
+    s.put(`forearm_${k}`, hoop([k * 0.76, 0.76, 0.1], 0.2, 0.035, { turn: [0.3, 0, k * 0.25] }), boot);
+    s.put(`arm_${k}`, ball([k * 0.44, 1.04, 0.02], [0.2, 0.17, 0.2], [0, 0, 0], 8), shade);
+  });
+  toadstool(s, 'body', [-0.42, 0.68, 0.24], 0.16, 0.16, -0.06, cap, under, 0xf5dfb6);
   s.bone('head', [0, 1.36, 0]);
   const hat = limb([[0, 1.4, 0.14, 0.82, 0.76], [0, 1.52, 0.08, 0.82, 0.77], [0, 1.78, -0.04, 0.63, 0.6], [0, 2.02, -0.14, 0.35, 0.34], [0, 2.12, -0.18, 0.14, 0.14]], { radial: 20, steps: 3, round: 0.08 });
   s.put('head', hat, (_, n) => (n.y < -0.4 ? under : cap));
   for (const [x, y, z, r] of [[0, 1, 1.1, 0.2], [0.95, 0.6, 0.5, 0.16], [-0.95, 0.62, 0.6, 0.17], [0.55, 1, -0.8, 0.18], [-0.7, 0.8, -0.8, 0.16], [0.1, 0.35, -1, 0.13]]) s.patch('head', hat, [0, 1.42, 0], [x, y, z], [r, r * 0.86], 0xf5dfb6, { lift: 0.2 });
+  // Gills underneath, and drops hanging from the rim.
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    s.put('head', limb([[Math.sin(a) * 0.4, 1.38, 0.1 + Math.cos(a) * 0.36, 0.022], [Math.sin(a) * 0.62, 1.37, 0.12 + Math.cos(a) * 0.56, 0.03]], { radial: 4, steps: 1 }), 0xe0a088, { ink: false });
+    if (Math.cos(a) < 0.2) s.put('head', spike([Math.sin(a) * 0.78, 1.4, 0.13 + Math.cos(a) * 0.72], [Math.sin(a) * 0.8, 1.2, 0.13 + Math.cos(a) * 0.74], 0.05, [0, 0, 0], 1, 4), cap);
+  }
   return s;
 }
 
@@ -146,6 +174,11 @@ export function mold(): Sculpt {
   clump('body', 0.32, 0.92, 0.36, 0.19);
   clump('body', -0.3, 1.2, -0.36, 0.2);
   clump('arm_-1', -0.68, 1.5, 0.12, 0.13);
+  // Shaggy brows over the hollow, a mane down its back, and toadstools on its shoulder.
+  s.both((k) => s.put('head', spike([k * 0.08, 1.95, 0.36], [k * 0.36, 2.06, 0.34], 0.1, [0, 0.03, 0.03], 0.7, 4), dark));
+  for (const [y, z, l] of [[1.98, -0.24, 0.26], [1.7, -0.36, 0.34], [1.4, -0.42, 0.34], [1.08, -0.44, 0.3]]) s.put(y > 1.6 ? 'head' : 'body', spike([0, y, z], [0, y + 0.1, z - l], 0.17, [0, 0.05, 0], 0.7, 5), light);
+  toadstool(s, 'arm_1', [0.52, 1.6, 0.02], 0.2, 0.17, 0.05, 0x4fb8a2, 0x2f8676, 0xa6ecd8);
+  toadstool(s, 'arm_1', [0.68, 1.5, -0.1], 0.13, 0.11, 0.06, 0x4fb8a2, 0x2f8676, 0xa6ecd8);
   return s;
 }
 
@@ -174,6 +207,17 @@ export function caveworm(): Sculpt {
     s.put('head', spike([Math.sin(a) * 0.74, 3.46 + Math.cos(a) * 0.7, 1.42], [Math.sin(a) * 0.34, 3.45 + Math.cos(a) * 0.32, 1.74], 0.17), IVORY);
   }
   s.both((k) => s.eye('head', head, k, [k * 0.46, 3.95, 0.7], [k * 0.5, 1.1, 0.8], 0.26, { white: 0xffa726, lid: dark, slant: 0.7 }));
+  // Its soft pale belly, ring by ring; crystal plates down its sides; a second row of teeth.
+  const belly: [string, V, V][] = [['body', [0, 0.95, 0.62], [0.62, 0.34, 0.26]], ['body', [0, 1.5, 0.56], [0.66, 0.36, 0.22]], ['neck', [0, 2.2, 0.44], [0.66, 0.36, 0.22]], ['neck', [0, 2.86, 0.66], [0.62, 0.34, 0.22]]];
+  for (const [bone, at, size] of belly) s.put(bone, ball(at, size, [bone === 'neck' && at[1] > 2.5 ? 0.4 : 0, 0, 0], 12), (_, n) => (n.y < -0.3 ? 0xd98f9a : 0xf6bdb8));
+  s.both((k) => {
+    for (const [bone, x, y, z, l] of [['body', 0.98, 1.4, -0.5, 0.5], ['neck', 0.96, 2.3, -0.6, 0.55], ['neck', 0.94, 3.02, -0.4, 0.45]] as const) s.put(bone, crystal([k * x * 0.92, y, z], [k * (x + l * 0.8), y + l * 0.55, z - 0.3], 0.2), (_, n) => (n.y > 0.2 ? 0xd8b4ff : 0x9a62e8), { flat: true });
+    s.put('head', spike([k * 0.8, 3.3, 0.9], [k * 1.32, 3.06, 1.5], 0.17, [k * 0.1, 0, 0]), dark);
+  });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    s.put('head', spike([Math.sin(a) * 0.46, 3.45 + Math.cos(a) * 0.43, 1.5], [Math.sin(a) * 0.2, 3.45 + Math.cos(a) * 0.18, 1.68], 0.09, [0, 0, 0], 1, 4), IVORY);
+  }
   for (let i = 0; i < 3; i++) s.put(i ? 'neck' : 'head', spike([0, 4.5 - i * 0.85, -0.2 - i * 0.65], [0, 4.98 - i * 0.95, -0.75 - i * 0.62], 0.24), dark);
   return s;
 }

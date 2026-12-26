@@ -83,7 +83,7 @@ On touch screens, the left thumb moves, the right thumb looks around, and button
 | --- | --- |
 | **Health** | Comes back slowly (6 a second) after 4 seconds out of a fight |
 | **Stamina** | Pays for skills: 4 charges (5 for humans), one back every 4 seconds |
-| **Mana** | Pays for spells: 100 points, 1 back a second (2 for the Mage) |
+| **Mana** | Pays for spells: 100 points, 1 back a second (2 for the Mage), five times as fast beside the god of magic's statue |
 | **Experience** | Fills towards the next level |
 
 **The weapon in hand decides how you attack.** Any hero can use any weapon, but does 15% more damage with its best type.
@@ -217,7 +217,8 @@ raises spells and offers two new ones, for gold.
 | Gnome Mechanic | Fire, lightning | 2 |
 | Barbarian | Fire, air, lightning | 1 |
 
-**Spells in artifacts:** at the god of magic's statue you can copy a spell you know into something you own.
+**Spells in artifacts:** at the god of magic's statue you can copy a spell you know into something you own: open Magic (R), and under
+*Put a spell into an artifact* press *Choose a spell and a thing*, pick both, and press *Put it in*. Everywhere else, the same place tells you to go to the statue.
 
 - One object of one material holds one spell. Gloves and boots come in pairs, so they hold two. That's 13 on a fully dressed hero.
 - It's for good: a filled slot can't be changed or emptied. The spell keeps the level it had when it was copied, and you keep it in your spellbook too.
@@ -263,6 +264,8 @@ stronger gear, and chests far off the path hold more. Guardians always drop a ra
 - **Potions:** health gives back 40, mana 50.
 
 **What the Elf wears is seen on her**, on both screens: helmet, armour, cape, belt, gloves, boots, amulet, rings, off-hand and weapon each look like their picture. In an empty slot she wears her own forest clothes. The other heroes change only their weapon so far.
+
+**The Elf shows how she is doing**, on both screens: a blow throws her the way it came from; below 30% health she bends over with a hand to her ribs; poison turns her green and unsteady; slowed, she labours. Left alone, she tries her bowstring, counts her arrows or reads the ground.
 
 **The merchant** appears after each guardian but the last. He sells four pieces of gear and two potions, buys anything for 30% of its worth, and resets skills.
 
@@ -316,6 +319,23 @@ and chests with loot.
 monster's main attack. *Resists* is the share of that type of damage it ignores. Every number, including speed and
 range, is in [docs/enemies.csv](docs/enemies.csv).
 
+### How groups behave
+
+Monsters live with their own kind, and each group has its own way of fighting:
+
+- **Beetles** (5 to 7), **spiders** (4 to 6) and **ghosts** (2 to 3) spread out and come from all sides.
+- **Wolves** (3 to 4) howl and circle you while one or two go in. The last one left runs away.
+- **Snakes** (1 to 2) lie still until you're close, and don't chase you far.
+- **Boars** (1 to 2) leave you alone until you come close or hurt one.
+- **A treant with 2 or 3 vines** guards its spot; so do **a mushroom and its spore crawlers**.
+- **Skeletons** keep in line and arrive together, with their archers behind; some squads are led by an Undead Knight.
+- **Orc scouts** (3 to 4) circle you, throwing bolas, while one or two go in. The last one left runs to wake the nearest camp.
+- **Orc patrols:** 2 or 3 warriors side by side, with archers behind.
+- **An orc command post:** a shield guard who walks between you and the shaman he guards, with a warrior and an archer.
+- **Brawlers** (4 to 5), **rotor scouts** (2 to 3) and **wind** (3 to 4) spread out and come from all sides.
+- **Goblin gun crews:** 2 or 3 rivet shooters with a bomb lobber. **A tinkerer** has two brawlers and a lobber round him: blow one up and the rest go with it.
+- **Water elementals** come in pairs, **fire** in 2s to 4s, sometimes with wind or led by a golem.
+
 ### 1. The Woodland
 
 The biggest level (280 m wide, 520 m long): an open forest by day, to cross any way you like: oaks, pines and birches, a few giant ancient trees, sunny glades, two
@@ -357,13 +377,14 @@ round, though arrows fly over them.
 
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
-| Cave Spider | 22 | 12 | Fast; leaps at you | Earth 30% |
-| Cave Slime | 28 | 9 | Spits acid that slows you | Water 60% |
-| Spore Crawler | 25 | 8 | Throws spore bombs that leave poison clouds | Earth 40% |
-| Mushroom Monster | 55 | 14 | Bursts poison all round itself | Water 40%, earth 40% |
-| Living Mold | 80 | 18 | Slow, hard punches; grows back when you stop hitting it | Water 50%, earth 50% |
+| Cave Spider | 22 | 12 | Fast; leaps at you, and spins webs on the ground that slow you (fire burns them away) | Earth 30% |
+| Cave Slime | 28 | 9 | Spits acid that slows you; splits into two small ones when it dies, unless it's frozen or stunned | Weapons 40%, water 60% |
+| Spore Crawler | 25 | 8 | Throws spore bombs that leave poison clouds, and bursts into one when it dies: kill it from afar | Earth 40% |
+| Mushroom Monster | 55 | 14 | Bursts poison all round itself; shot at from afar it hides under its cap (hit it from behind) | Water 40%, earth 40% |
+| Living Mold | 80 | 18 | Slow, hard punches; grows back when you stop hitting it, but not once burnt | Water 50%, earth 50% |
 
-**🪱 The Giant Cave Worm** · 420 health · resists earth 70%  
+**🪱 The Giant Cave Worm** · 420 health · resists weapons 40%, earth 70%  
+Each time it has burst up it is stuck for a moment, belly up: no armour, and double damage.  
 Burrows, where nothing can hit it, and bursts up under you after a warning ring, spraying acid. Also spits fans of acid aimed
 where you're heading. *At half health* it calls 3 spiders, burrows twice in a row and spins out rings of acid.
 
@@ -376,13 +397,14 @@ two skeletons climb out.
 
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
-| Skeleton Warrior | 35 | 14 | Slashes with a sword | Water 40% |
-| Skeleton Archer | 30 | 13 | Keeps its distance and shoots arrows | Water 40% |
-| Ghost | 30 | 12 | Floats straight through pillars | Weapons and skills 50% |
-| Zombie Brute | 105 | 25 | Slow, with a heavy fist slam | Water 30% |
-| Undead Knight | 150 | 22 | Its shield halves damage from the front: hit it from the side | Water 40% |
+| Skeleton Warrior | 35 | 14 | Slashes with a sword. Killed, it falls into a heap of bones and gets up again after 4.5 s, once: break the heap, or use fire or light | Water 40% |
+| Skeleton Archer | 30 | 13 | Stays behind the warriors and shoots arrows; springs back when you come close | Water 40% |
+| Ghost | 30 | 12 | Floats straight through pillars. Half faded until it's near you: weapons do hardly anything then. Its touch chills and slows you | Weapons and skills 50% (80% while faded) |
+| Zombie Brute | 105 | 25 | Slow, with a heavy fist slam; below half health it goes wild and nearly doubles its speed | Water 30% |
+| Undead Knight | 150 | 22 | Its shield halves damage from the front: hit it from the side. Fallen skeletons near it get up twice as fast | Water 40% |
 
 **💀 The Necromancer** · 575 health · resists water 40%  
+While a skeleton stands near him, he takes only half of any damage: knock them down first.  
 Fires volleys of souls and blasts the spot where you stand. Come close, and he blinks away in a burst of souls. Raises 2
 skeletons every 10 seconds, up to 6. *At half health* he gets faster and adds rings of souls and more blasts in a row.
 
@@ -395,15 +417,15 @@ wakes raises the alarm and wakes sleeping packs nearby.
 
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
-| Orc Scout | 40 | 12 | Fast: stabs, then backs off | Air 20% |
-| Orc Archer | 50 | 13 | Keeps its distance and shoots arrows | Air 20% |
-| Orc Warrior | 70 | 20 | Swings an axe | Fire 30% |
-| Orc Shaman | 55 | 12 | Throws magic and heals the orcs around it: take it out first | Fire 40%, lightning 40% |
-| Orc Shield Guard | 170 | 22 | Its shield stops 85% of damage from the front | Fire 30%, earth 30% |
+| Orc Scout | 40 | 12 | Fast: stabs, then backs off; throws a bola round your legs that slows you for 1.6 s (a ring warns you) | Air 20% |
+| Orc Archer | 50 | 13 | Keeps its distance and shoots arrows, now and then three at once | Air 20% |
+| Orc Warrior | 70 | 20 | Swings an axe; when another falls near it, it's furious for 5 s and half as fast again | Weapons 20%, fire 30% |
+| Orc Shaman | 55 | 12 | Throws magic and heals the orcs around it. Hit it, and it can't heal for 2.5 s | Fire 40%, lightning 40% |
+| Orc Shield Guard | 170 | 22 | Its shield stops 85% of damage from the front, and it bashes with it. A strong push knocks the shield aside for 3 s | Weapons 30%, fire 30% |
 
-**🪓 The Orc Chieftain** · 745 health · resists fire 40%, earth 40%  
-Swings a hammer, slams the ground, charges and throws axes. *At half health* he calls 3 warriors, gets faster and charges several
-times in a row.
+**🪓 The Orc Chieftain** · 745 health · resists weapons 30%, fire 40%  
+Swings a hammer, slams the ground, charges and throws axes. *At half health* he calls 3 warriors, gets faster and charges three
+times in a row; then he's worn out. If he charges into a wall he's dazed. Both times: no armour, and half as much damage again.
 
 ### 5. The Flooded Hall
 
@@ -414,14 +436,17 @@ machines among the ruins.
 
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
-| Scrap Brawler | 45 | 18 | Quick punches with a mechanical fist | Fire 30% |
-| Rotor Scout | 40 | 20 | Flies, and dives at you | Air 50% |
-| Rivet Shooter | 50 | 14 | Keeps its distance and fires rivets | Fire 30% |
-| Bomb Lobber | 55 | 26 | Throws bombs where you stand; a ring warns you | Fire 50% |
-| Boiler Tinkerer | 130 | 24 | Bursts steam all round itself | Fire 60% |
-| Water Elemental | 65 | 12 | Shoots water that slows you for 2 s | Water 80% |
+| Scrap Brawler | 45 | 18 | Quick punches with a mechanical fist, which also fires and drags him at you | Fire 30% |
+| Rotor Scout | 40 | 20 | Flies, and dives at you; shot down, it crashes and burns where it falls | Air 50% |
+| Rivet Shooter | 50 | 14 | Keeps its distance and fires three rivets in a row, then reloads | Fire 30% |
+| Bomb Lobber | 55 | 26 | Throws bombs where you stand; a ring warns you. When he dies his bombs go off, and hurt his friends too | Fire 50% |
+| Boiler Tinkerer | 130 | 24 | Bursts steam all round itself; when it dies the boiler blows up, a second later, friends and all | Weapons 30%, fire 60% |
+| Water Elemental | 65 | 12 | Shoots water that slows you for 2 s; come close and it melts away, and comes up further off. Lightning hurts it half as much again | Water 80% |
 
-**⚙️ The Scrap Boss** · 950 health · resists fire 60%, earth 30%  
+*Lightning shorts out the goblins' machines:* they stand still for a moment (once every 5 s).
+
+**⚙️ The Scrap Boss** · 950 health · resists weapons 30%, fire 60%  
+After a string of bombs or rings of rivets the machine is worn out for 2.5 s: no armour, and half as much damage again. Lightning shorts it out the same way.  
 A goblin in a walking machine: stomps, punches, bursts of rivets and strings of bombs. Drops in 4 brawlers at two thirds and at one
 third of its health. *At half health* it gets faster and fires rings of rivets.
 
@@ -433,11 +458,12 @@ Dark stone halls with glowing pits of lava. You walk round the pits, but arrows 
 
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
-| Wind Elemental | 65 | 8 | Its gusts hurt little but throw you far | Air 80%, lightning 40% |
-| Fire Elemental | 105 | 15 | Its fireballs leave the ground burning | Fire 80% |
-| Rock Golem | 255 | 30 | Slow; one heavy punch sends you flying | Earth 80%, weapons and skills 30% |
+| Wind Elemental | 65 | 8 | Its gusts hurt little but throw you far. Now and then it whirls itself up: weapons slide off, until earth magic brings it down | Air 80%, lightning 40% |
+| Fire Elemental | 105 | 15 | Its fireballs leave the ground burning, and it flares up where it dies. Cold puts it out for 2 s, and hurts it half as much again | Fire 80% |
+| Rock Golem | 255 | 30 | Slow; one heavy punch sends you flying, and its stomp slows you. At half health its shell falls off: no armour, but much quicker | Earth 80%, weapons and skills 30% |
 
 **🔥 The Inferno** · 1380 health · resists fire 80%, earth 30%  
+After its three meteors or its rings of fire it's burnt out for 2.6 s: no armour, and half as much damage again. Cold does the same.  
 Sends out a ring of flame, double fans of fireballs and three meteors in a row, most of which leave the ground burning. Calls 2 fire
 elementals at two thirds and at one third of its health. *At half health* it gets faster and adds rings of fire.
 
@@ -451,7 +477,8 @@ monsters wait here.
 **🐉 The Ash King** · 2600 health · resists fire 80%, earth 40%  
 A volcanic dragon, and the end of the run. He slams his wings, swoops across the hall, breathes wide fans of fire, bites, and
 brings down four meteors in a row that leave the ground burning. Calls 3 fire elementals at two thirds and at one third of his health. *At half health*
-he gets faster, swoops several times in a row and adds rings of fire.
+he gets faster, swoops three times in a row and adds rings of fire. After those swoops, or when he hits a wall, he lies worn out for 3 s:
+no armour, and half as much damage again.
 
 ## Outposts
 

@@ -311,10 +311,10 @@ const POP = new THREE.Color(0xfff1dc);
 /** From here on in a death (of 1), the body crumbles away. */
 const CRUMBLES = 0.62;
 
-/** How far through its death it is (0 … 1): it lies there a moment, then crumbles away. */
-export function crumble(m: THREE.Material, death: number): void {
+/** How far through its death it is (0 … 1): it lies there a moment, then crumbles away. `faded`: a ghost, half there. */
+export function crumble(m: THREE.Material, death: number, faded = 0): void {
   const { gone, skins, lines } = m.userData as { gone: { value: number }; skins: THREE.Mesh[]; lines: THREE.Mesh[] };
-  const k = Math.max(0, (death - CRUMBLES) / (1 - CRUMBLES));
+  const k = Math.max(faded, (death - CRUMBLES) / (1 - CRUMBLES));
   if (k === gone.value) return;
   gone.value = k;
   // (All monsters share one outline, which can't crumble; and shadows don't either.)

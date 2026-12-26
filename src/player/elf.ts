@@ -71,6 +71,8 @@ export interface ElfMotion {
   facing: number;
   aiming: boolean;
   dashing: boolean;
+  /** What ails them (AIL bits, alive.ts). */
+  ail?: number;
 }
 
 interface Leg {
@@ -165,6 +167,8 @@ export class Elf {
         if (parts) this.models.set(h, this.partition(parts));
       }),
     );
+    // (The one showing already gets its own model now.)
+    this.setHeroClass(this.heroClass);
   }
 
   /** Where each model's parts go: [pivot, its model-space position, name prefix]; the rest ride the torso. */
@@ -462,10 +466,12 @@ export class Elf {
     this.weapons.add(weapon);
   }
 
-  /** Recoil from a hit: a jolt back, the head snapping, a stagger. */
-  flinch(): void {
+  /** Recoil from a hit that pushes toward (x, z) in the world: a jolt, the head snapping, a stagger. */
+  flinch(x = 0, z = 0): void {
     this.beast?.flinch();
-    this.active?.flinch();
+    // (Not told where from: from the front.)
+    const [f, l] = [this.group.rotation.y, Math.hypot(x, z)];
+    this.active?.flinch(l ? (x * Math.cos(f) - z * Math.sin(f)) / l : 0, l ? (x * Math.sin(f) + z * Math.cos(f)) / l : -1);
     this.flinchAmount = 1;
     this.stagger = 1;
   }

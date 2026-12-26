@@ -103,3 +103,16 @@ describe('key bindings', () => {
     expect(artifactKeys(['Digit1', 'Digit6', 'KeyG', 'Digit4'])).toEqual(['Digit5', 'Digit7', 'Digit8', 'Digit9', 'Digit0']);
   });
 });
+
+describe('the god of magic', () => {
+  it('gives mana back five times as fast beside his statue, gear and all', () => {
+    const r = new Resources();
+    r.manaBonus = 1;
+    r.mana = 0;
+    r.tick(1);
+    const usual = r.mana;
+    r.mana = 0;
+    r.tick(1, true);
+    expect(r.mana).toBeCloseTo(usual * 5);
+  });
+});

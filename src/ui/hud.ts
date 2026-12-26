@@ -182,6 +182,11 @@ export class Hud {
     this.vitals.setChance(left);
   }
 
+  /** Mana streaming back beside the god of magic's statue. */
+  setBlessed(on: boolean): void {
+    this.vitals.setBlessed(on);
+  }
+
   /** `held`: the shares of the pool the enchantments hold back, each in its colour. */
   setMana(mana: number, max: number, held: readonly HeldMana[]): void {
     this.vitals.setMana(mana, max, held);

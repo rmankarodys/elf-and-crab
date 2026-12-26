@@ -3,6 +3,7 @@ import { BOSS_DEATH_SECONDS, DEATH_SECONDS } from './reactions';
 import { scaledHp } from './difficulty';
 import { clampToArena, insideArena, pushOutOfCircles, rangeIntent, type Circle } from './combat';
 import { steerMove } from './steer';
+import { resist } from './resists';
 import type { BeastPose } from './beastVisual';
 import { MonsterVisual } from './monsterVisual';
 import { ElementalVisual } from './elementalVisual';
@@ -12,6 +13,7 @@ import type { Enemy, EnemyKind, EnemyTuple, MonsterKind, Spit, Strike, Summon, T
 import { PROJECTILES, type ProjectileKind } from './globs';
 import { ENEMY_KIND_LIST } from './enemyKinds';
 import { q } from '../net/snapshot';
+import type { DamageType } from './spells';
 
 /**
  * The dungeon's monsters (goblins, undead, orcs, underworld dwellers) and the final boss, as data:
@@ -22,6 +24,8 @@ import { q } from '../net/snapshot';
 interface Chain {
   repeat?: number;
   repeatWindup?: number;
+  /** Worn out once it's done: stuck for a moment (MonsterDef.stuck). */
+  tires?: boolean;
 }
 
 export type Attack = (
@@ -45,8 +49,8 @@ export type Attack = (
       knock: number;
       cooldown: number;
       slow?: { seconds: number; factor: number };
-      /** Leaves burning / poisonous ground where it lands. */
-      zone?: 'fire' | 'poison';
+      /** Leaves burning / poisonous ground, or a web, where it lands. */
+      zone?: 'fire' | 'poison' | 'web';
     }
   /** A dash in a straight line (leap, dive, charge); hurts on contact while dashing. */
   | { type: 'lunge'; range: number; minRange?: number; windup: number; speed: number; time: number; damage: number; knock: number; cooldown: number }
@@ -99,6 +103,35 @@ export interface MonsterDef {
   summonAt?: { at: number[]; kind: EnemyKind; count: number };
   /** Calls in help every few seconds (up to `max` of them alive). */
   summonEvery?: { every: number; kind: EnemyKind; count: number; max: number };
+  /** Falls into this many small ones when killed (unless it's frozen or stunned). */
+  split?: number;
+  /** Bursts when it dies (`fuse` s later, a ring showing where), leaving poison or fire; `both`: hurts other foes too. */
+  burst?: { radius: number; damage: number; zone?: 'fire' | 'poison'; fuse?: number; both?: number };
+  /** This kind of magic stops it short for a moment, at most once in `every` s (a boss is stuck, not stunned). */
+  short?: { type: DamageType; seconds: number; every: number };
+  /** Charging into a wall or a pillar leaves it stuck (`stuck`). */
+  crash?: boolean;
+  /** Furious for a while when one of its own falls nearby. */
+  avenge?: { radius: number; seconds: number; speed: number };
+  /** A push this strong (m) knocks its shield aside for a while. */
+  opens?: { push: number; seconds: number };
+  /** Shot at from further than `beyond` m, it ducks under its cap: only `front` of a blow from ahead gets through. */
+  duck?: { beyond: number; seconds: number; every: number; front: number };
+  /** Fire stops its regrowing for this long (s). */
+  scorched?: number;
+  /** Stuck for a moment (the worm belly up, a boss worn out or dazed), unarmoured, taking `hurt` × damage. */
+  stuck?: { seconds: number; hurt: number };
+  /** Falls to a heap of bones with `heap` of its health, and gets up again after `seconds` with `back` of it: finish it off, or use fire or light. */
+  rise?: { seconds: number; heap: number; back: number };
+  /** Springs back when the hero gets this close (m). */
+  hop?: { range: number; every: number; time: number; speed: number };
+  /** Half there: weapons do hardly anything while it's further off than `near`, or has just struck. */
+  fade?: { near: number; shrugs: number };
+  chill?: { seconds: number; factor: number };
+  /** Below `at` of its health it goes berserk: speed ×. */
+  frenzy?: { at: number; speed: number };
+  /** Half of every blow is taken off while one of these stands within `radius`. */
+  ward?: { kind: EnemyKind; radius: number };
   /** A second phase (bosses). */
   enrage?: Enrage;
   /** A thing, not a foe (the war horn): never moves, attacks or hurts on contact. */
@@ -106,31 +139,42 @@ export interface MonsterDef {
   bossName?: string;
 }
 
+/** A spider's web on the ground: how long it lasts, and the hero's speed in it. */
+export const WEB = { seconds: 6, slow: 0.45 };
+/** Skeletons near an Undead Knight (m) get up this much quicker. */
+export const RALLY = { radius: 12, faster: 2 };
+
+/** The goblins' machines short out when lightning strikes them. */
+const SHORT = { type: 'electric', seconds: 1.2, every: 5 } as const;
+
 const LONG = 99;
 export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   // ── Underworld dwellers (Crystal Cave): critters of the deep, poison and acid ──
   spider: {
     name: 'Cave Spider', tier: 'normal', style: 'melee', hp: 22, speed: 6, radius: 0.9, touch: 9, push: 7, score: 15, drop: 0.05,
-    attacks: [{ type: 'lunge', range: 5, minRange: 1.5, windup: 0.45, speed: 17, time: 0.25, damage: 12, knock: 10, cooldown: 2.2 }],
+    attacks: [
+      { type: 'lunge', range: 5, minRange: 1.5, windup: 0.45, speed: 17, time: 0.25, damage: 12, knock: 10, cooldown: 2.2 },
+      { type: 'area', at: 'target', range: 13, minRange: 2.5, windup: 0.8, radius: 2.1, damage: 3, knock: 0, cooldown: 14, zone: 'web' },
+    ],
   },
   ooze: {
-    name: 'Cave Slime', tier: 'normal', style: 'ranged', hp: 28, speed: 3.1, radius: 0.8, touch: 8, push: 7, score: 15, drop: 0.06, keepAway: [9, 16.5],
+    name: 'Cave Slime', tier: 'normal', style: 'ranged', hp: 28, speed: 3.1, radius: 0.8, touch: 8, push: 7, score: 15, drop: 0.06, keepAway: [9, 16.5], split: 2,
     attacks: [{ type: 'shoot', range: 19.5, windup: 0.6, cooldown: 3, shot: 'acid' }],
   },
   sporecrawler: {
-    name: 'Spore Crawler', tier: 'normal', style: 'ranged', hp: 25, speed: 4, radius: 0.8, touch: 8, push: 7, score: 18, drop: 0.07, keepAway: [12, 19.5],
+    name: 'Spore Crawler', tier: 'normal', style: 'ranged', hp: 25, speed: 4, radius: 0.8, touch: 8, push: 7, score: 18, drop: 0.07, keepAway: [12, 19.5], burst: { radius: 2.4, damage: 6, zone: 'poison' },
     attacks: [{ type: 'area', at: 'target', range: 22.5, windup: 1.1, radius: 2.0, damage: 8, knock: 4, cooldown: 4.5, zone: 'poison' }],
   },
   mushroom: {
-    name: 'Mushroom Monster', tier: 'tough', style: 'melee', hp: 55, speed: 2.9, radius: 1.0, touch: 10, push: 4, score: 30, drop: 0.15,
+    name: 'Mushroom Monster', tier: 'tough', style: 'melee', hp: 55, speed: 2.9, radius: 1.0, touch: 10, push: 4, score: 30, drop: 0.15, duck: { beyond: 5, seconds: 2.4, every: 5.5, front: 0.15 },
     attacks: [{ type: 'area', at: 'self', range: 3, windup: 0.85, radius: 3, damage: 14, knock: 12, cooldown: 3.8, zone: 'poison' }],
   },
   mold: {
-    name: 'Living Mold', tier: 'elite', style: 'melee', hp: 80, speed: 2.4, radius: 1.0, touch: 12, push: 3, score: 45, drop: 0.25, regen: { delay: 2, rate: 3 },
+    name: 'Living Mold', tier: 'elite', style: 'melee', hp: 80, speed: 2.4, radius: 1.0, touch: 12, push: 3, score: 45, drop: 0.25, regen: { delay: 2, rate: 3 }, scorched: 7,
     attacks: [{ type: 'melee', range: 2.4, windup: 0.7, reach: 1.2, radius: 1.8, damage: 18, knock: 18, cooldown: 2.4 }],
   },
   caveworm: {
-    name: 'The Giant Cave Worm', tier: 'mini-boss', style: 'melee', hp: 420, speed: 2.6, radius: 1.6, touch: 12, push: 0.8, score: 300, drop: 0, bossName: 'The Giant Cave Worm',
+    name: 'The Giant Cave Worm', tier: 'mini-boss', style: 'melee', hp: 420, speed: 2.6, radius: 1.6, touch: 12, push: 0.8, score: 300, drop: 0, bossName: 'The Giant Cave Worm', stuck: { seconds: 2.4, hurt: 2 },
     attacks: [
       // Burrows and bursts up under the hero, spraying acid all round.
       { type: 'burrow', range: LONG, cooldown: 8, windup: 1.3, radius: 3, damage: 18, knock: 16, spray: { shot: 'acid', count: 10, speed: 1.3 } },
@@ -150,19 +194,19 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
 
   // ── Undead (Crypt) ──
   skeleton: {
-    name: 'Skeleton Warrior', tier: 'normal', style: 'melee', hp: 35, speed: 4.3, radius: 0.6, touch: 10, push: 7, score: 15, drop: 0.05,
+    name: 'Skeleton Warrior', tier: 'normal', style: 'melee', hp: 35, speed: 4.3, radius: 0.6, touch: 10, push: 7, score: 15, drop: 0.05, rise: { seconds: 4.5, heap: 0.25, back: 0.5 },
     attacks: [{ type: 'melee', range: 2, windup: 0.45, reach: 1.1, radius: 1.3, damage: 14, knock: 10, cooldown: 1.6 }],
   },
   skelarcher: {
-    name: 'Skeleton Archer', tier: 'normal', style: 'ranged', hp: 30, speed: 3.5, radius: 0.6, touch: 8, push: 7, score: 18, drop: 0.07, keepAway: [13.5, 21],
+    name: 'Skeleton Archer', tier: 'normal', style: 'ranged', hp: 30, speed: 3.5, radius: 0.6, touch: 8, push: 7, score: 18, drop: 0.07, keepAway: [13.5, 21], hop: { range: 5, every: 5, time: 0.45, speed: 13 },
     attacks: [{ type: 'shoot', range: 24, windup: 0.6, cooldown: 2.6, shot: 'arrow' }],
   },
   ghost: {
-    name: 'Ghost', tier: 'normal', style: 'melee', hp: 30, speed: 5, radius: 0.7, touch: 12, push: 8, score: 18, drop: 0.07, phasing: true,
+    name: 'Ghost', tier: 'normal', style: 'melee', hp: 30, speed: 5, radius: 0.7, touch: 12, push: 8, score: 18, drop: 0.07, phasing: true, hitAndRun: 1.1, fade: { near: 5, shrugs: 0.8 }, chill: { seconds: 1.8, factor: 0.55 },
     attacks: [],
   },
   zombie: {
-    name: 'Zombie Brute', tier: 'tough', style: 'melee', hp: 105, speed: 2.5, radius: 0.9, touch: 14, push: 3, score: 40, drop: 0.15,
+    name: 'Zombie Brute', tier: 'tough', style: 'melee', hp: 105, speed: 2.5, radius: 0.9, touch: 14, push: 3, score: 40, drop: 0.15, frenzy: { at: 0.5, speed: 1.9 },
     attacks: [{ type: 'melee', range: 2.4, windup: 0.7, reach: 1.2, radius: 1.8, damage: 25, knock: 20, cooldown: 2.4 }],
   },
   knight: {
@@ -170,7 +214,7 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
     attacks: [{ type: 'melee', range: 2.4, windup: 0.55, reach: 1.3, radius: 1.5, damage: 22, knock: 14, cooldown: 1.8 }],
   },
   necromancer: {
-    name: 'The Necromancer', tier: 'mini-boss', style: 'ranged', hp: 575, speed: 4.4, radius: 1.1, touch: 15, push: 1, score: 400, drop: 0, bossName: 'The Necromancer',
+    name: 'The Necromancer', tier: 'mini-boss', style: 'ranged', hp: 575, speed: 4.4, radius: 1.1, touch: 15, push: 1, score: 400, drop: 0, bossName: 'The Necromancer', ward: { kind: 'skeleton', radius: 16 },
     keepAway: [10.5, 18],
     attacks: [
       // Get too close and he vanishes, reappearing across the hall in a burst of souls.
@@ -193,15 +237,22 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   // ── Orcs (Throne Room) ──
   orcscout: {
     name: 'Orc Scout', tier: 'normal', style: 'melee', hp: 40, speed: 6.8, radius: 0.7, touch: 12, push: 6, score: 20, drop: 0.07, hitAndRun: 0.9,
-    attacks: [{ type: 'melee', range: 1.8, windup: 0.3, reach: 1, radius: 1.2, damage: 12, knock: 10, cooldown: 1.2 }],
+    attacks: [
+      { type: 'melee', range: 1.8, windup: 0.3, reach: 1, radius: 1.2, damage: 12, knock: 10, cooldown: 1.2 },
+      // A bola round the legs.
+      { type: 'area', at: 'target', range: 12, minRange: 4, windup: 0.65, radius: 1.3, damage: 4, knock: 0, cooldown: 9, slow: { seconds: 1.6, factor: 0.45 } },
+    ],
   },
   orcwarrior: {
-    name: 'Orc Warrior', tier: 'tough', style: 'melee', hp: 70, speed: 4, radius: 0.8, touch: 14, push: 4, score: 30, drop: 0.1,
+    name: 'Orc Warrior', tier: 'tough', style: 'melee', hp: 70, speed: 4, radius: 0.8, touch: 14, push: 4, score: 30, drop: 0.1, avenge: { radius: 11, seconds: 5, speed: 1.5 },
     attacks: [{ type: 'melee', range: 2.2, windup: 0.5, reach: 1.2, radius: 1.5, damage: 20, knock: 14, cooldown: 1.8 }],
   },
   orcarcher: {
     name: 'Orc Archer', tier: 'normal', style: 'ranged', hp: 50, speed: 3.7, radius: 0.7, touch: 10, push: 5, score: 25, drop: 0.1, keepAway: [13.5, 21],
-    attacks: [{ type: 'shoot', range: 24, windup: 0.55, cooldown: 2.4, shot: 'arrow' }],
+    attacks: [
+      { type: 'shoot', range: 24, windup: 0.85, cooldown: 8, shot: 'arrow', count: 3, spread: 0.17 },
+      { type: 'shoot', range: 24, windup: 0.55, cooldown: 2.4, shot: 'arrow' },
+    ],
   },
   shaman: {
     name: 'Orc Shaman', tier: 'tough', style: 'ranged', hp: 55, speed: 3.5, radius: 0.7, touch: 10, push: 5, score: 35, drop: 0.15, keepAway: [12, 19.5],
@@ -209,11 +260,15 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
     heal: { every: 4, amount: 12, radius: 7 },
   },
   shieldguard: {
-    name: 'Orc Shield Guard', tier: 'elite', style: 'melee', hp: 170, speed: 3.1, radius: 0.9, touch: 14, push: 2, score: 70, drop: 0.25, guard: 0.15,
-    attacks: [{ type: 'melee', range: 2.4, windup: 0.6, reach: 1.3, radius: 1.6, damage: 22, knock: 16, cooldown: 2 }],
+    name: 'Orc Shield Guard', tier: 'elite', style: 'melee', hp: 170, speed: 3.1, radius: 0.9, touch: 14, push: 2, score: 70, drop: 0.25, guard: 0.15, opens: { push: 2, seconds: 3 },
+    attacks: [
+      { type: 'melee', range: 2.4, windup: 0.6, reach: 1.3, radius: 1.6, damage: 22, knock: 16, cooldown: 2 },
+      // Shield first.
+      { type: 'lunge', range: 7, minRange: 3, windup: 0.6, speed: 14, time: 0.4, damage: 16, knock: 24, cooldown: 7 },
+    ],
   },
   chieftain: {
-    name: 'The Orc Chieftain', tier: 'mini-boss', style: 'melee', hp: 745, speed: 4.6, radius: 1.5, touch: 18, push: 0.8, score: 500, drop: 0, bossName: 'The Orc Chieftain',
+    name: 'The Orc Chieftain', tier: 'mini-boss', style: 'melee', hp: 745, speed: 4.6, radius: 1.5, touch: 18, push: 0.8, score: 500, drop: 0, bossName: 'The Orc Chieftain', crash: true, stuck: { seconds: 2.4, hurt: 1.5 },
     attacks: [
       { type: 'area', at: 'self', range: 5, windup: 1.0, radius: 4.8, damage: 30, knock: 20, cooldown: 7 },
       { type: 'lunge', range: 16, minRange: 6, windup: 0.7, speed: 20, time: 0.8, damage: 30, knock: 24, cooldown: 7 },
@@ -226,7 +281,7 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
     enrage: {
       at: 0.5, speed: 1.2, cooldown: 0.75,
       attacks: [
-        { type: 'lunge', range: 20, minRange: 5, windup: 0.6, speed: 22, time: 0.8, damage: 28, knock: 24, cooldown: 10, repeat: 2, repeatWindup: 0.4 },
+        { type: 'lunge', range: 20, minRange: 5, windup: 0.6, speed: 22, time: 0.8, damage: 28, knock: 24, cooldown: 10, repeat: 2, repeatWindup: 0.4, tires: true },
         { type: 'shoot', range: 20, windup: 0.4, cooldown: 5, shot: 'rivet', count: 3, spread: 0.25, lead: true, speed: 1.5, repeat: 2, repeatWindup: 0.25 },
       ],
     },
@@ -234,57 +289,61 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
 
   // ── Goblins (Flooded Hall): quick, well-armed tinkerers with nasty gadgets ──
   brawler: {
-    name: 'Scrap Brawler', tier: 'normal', style: 'melee', hp: 45, speed: 5.8, radius: 0.5, touch: 14, push: 6, score: 25, drop: 0.06,
-    attacks: [{ type: 'melee', range: 1.6, windup: 0.32, reach: 0.9, radius: 1.2, damage: 18, knock: 14, cooldown: 1.3 }],
+    name: 'Scrap Brawler', tier: 'normal', style: 'melee', hp: 45, speed: 5.8, radius: 0.5, touch: 14, push: 6, score: 25, drop: 0.06, short: SHORT,
+    attacks: [
+      { type: 'melee', range: 1.6, windup: 0.32, reach: 0.9, radius: 1.2, damage: 18, knock: 14, cooldown: 1.3 },
+      // The fist fires, and drags him along.
+      { type: 'lunge', range: 6.5, minRange: 2.8, windup: 0.5, speed: 17, time: 0.32, damage: 16, knock: 16, cooldown: 6 },
+    ],
   },
   rotor: {
-    name: 'Rotor Scout', tier: 'normal', style: 'melee', hp: 40, speed: 7.5, radius: 0.5, touch: 12, push: 6, score: 25, drop: 0.07,
+    name: 'Rotor Scout', tier: 'normal', style: 'melee', hp: 40, speed: 7.5, radius: 0.5, touch: 12, push: 6, score: 25, drop: 0.07, short: SHORT, burst: { radius: 2, damage: 10, zone: 'fire', fuse: 0.6 },
     attacks: [{ type: 'lunge', range: 8, minRange: 2.5, windup: 0.45, speed: 18, time: 0.4, damage: 20, knock: 14, cooldown: 2.6 }],
   },
   riveter: {
-    name: 'Rivet Shooter', tier: 'normal', style: 'ranged', hp: 50, speed: 4, radius: 0.5, touch: 10, push: 6, score: 30, drop: 0.1, keepAway: [10.5, 18],
-    attacks: [{ type: 'shoot', range: 21, windup: 0.4, cooldown: 2, shot: 'rivet' }],
+    name: 'Rivet Shooter', tier: 'normal', style: 'ranged', hp: 50, speed: 4, radius: 0.5, touch: 10, push: 6, score: 30, drop: 0.1, keepAway: [10.5, 18], short: SHORT,
+    attacks: [{ type: 'shoot', range: 21, windup: 0.45, cooldown: 4.8, shot: 'rivet', repeat: 2, repeatWindup: 0.16 }],
   },
   lobber: {
-    name: 'Bomb Lobber', tier: 'tough', style: 'ranged', hp: 55, speed: 3.7, radius: 0.5, touch: 10, push: 6, score: 35, drop: 0.12, keepAway: [12, 19.5],
+    name: 'Bomb Lobber', tier: 'tough', style: 'ranged', hp: 55, speed: 3.7, radius: 0.5, touch: 10, push: 6, score: 35, drop: 0.12, keepAway: [12, 19.5], burst: { radius: 2.8, damage: 20, fuse: 0.8, both: 35 },
     attacks: [{ type: 'area', at: 'target', range: 22.5, windup: 0.9, radius: 2.6, damage: 26, knock: 18, cooldown: 3.2 }],
   },
   tinkerer: {
-    name: 'Boiler Tinkerer', tier: 'elite', style: 'melee', hp: 130, speed: 3.3, radius: 0.6, touch: 15, push: 3, score: 60, drop: 0.25,
+    name: 'Boiler Tinkerer', tier: 'elite', style: 'melee', hp: 130, speed: 3.3, radius: 0.6, touch: 15, push: 3, score: 60, drop: 0.25, short: SHORT, burst: { radius: 3.4, damage: 24, fuse: 1.1, both: 45 },
     attacks: [{ type: 'area', at: 'self', range: 3, windup: 0.65, radius: 3, damage: 24, knock: 20, cooldown: 2.8 }],
   },
   scrapboss: {
-    name: 'The Scrap Boss', tier: 'mini-boss', style: 'melee', hp: 950, speed: 4.0, radius: 1.5, touch: 20, push: 0.5, score: 700, drop: 0, bossName: 'The Scrap Boss',
+    name: 'The Scrap Boss', tier: 'mini-boss', style: 'melee', hp: 950, speed: 4.0, radius: 1.5, touch: 20, push: 0.5, score: 700, drop: 0, bossName: 'The Scrap Boss', stuck: { seconds: 2.5, hurt: 1.5 }, short: { type: 'electric', seconds: 1.6, every: 10 },
     attacks: [
       { type: 'area', at: 'self', range: 6, windup: 0.9, radius: 5, damage: 32, knock: 22, cooldown: 5.5 },
       { type: 'melee', range: 3, windup: 0.5, reach: 1.4, radius: 2.2, damage: 32, knock: 28, cooldown: 1.8 },
       // A rivet-gun burst.
       { type: 'shoot', range: 24, windup: 0.5, cooldown: 5, shot: 'rivet', lead: true, speed: 1.5, repeat: 5, repeatWindup: 0.12 },
       // A string of bombs that follows you.
-      { type: 'area', at: 'target', range: 24, minRange: 6, windup: 0.8, radius: 2.6, damage: 22, knock: 16, cooldown: 6, repeat: 2, repeatWindup: 0.45 },
+      { type: 'area', at: 'target', range: 24, minRange: 6, windup: 0.8, radius: 2.6, damage: 22, knock: 16, cooldown: 6, repeat: 2, repeatWindup: 0.45, tires: true },
     ],
     summonAt: { at: [0.66, 0.33], kind: 'brawler', count: 4 },
     // Phase two: rings of rivets.
     enrage: {
       at: 0.5, speed: 1.25, cooldown: 0.7,
-      attacks: [{ type: 'shoot', range: 14, windup: 0.6, cooldown: 7, shot: 'rivet', count: 14, ring: true, speed: 1.3, repeat: 2, repeatWindup: 0.3 }],
+      attacks: [{ type: 'shoot', range: 14, windup: 0.6, cooldown: 7, shot: 'rivet', count: 14, ring: true, speed: 1.3, repeat: 2, repeatWindup: 0.3, tires: true }],
     },
   },
 
   // ── The Lava Chamber's boss ──
   inferno: {
-    name: 'The Inferno', tier: 'boss', style: 'ranged', hp: 1380, speed: 3.6, radius: 2.0, touch: 20, push: 0.4, score: 1000, drop: 0, bossName: 'The Inferno',
+    name: 'The Inferno', tier: 'boss', style: 'ranged', hp: 1380, speed: 3.6, radius: 2.0, touch: 20, push: 0.4, score: 1000, drop: 0, bossName: 'The Inferno', stuck: { seconds: 2.6, hurt: 1.5 }, short: { type: 'ice', seconds: 1.6, every: 10 },
     keepAway: [9, 18],
     attacks: [
       { type: 'area', at: 'self', range: 7, windup: 1.0, radius: 5.5, damage: 30, knock: 22, cooldown: 7, zone: 'fire' },
       { type: 'shoot', range: 30, windup: 0.6, cooldown: 3, shot: 'fire', count: 5, spread: 0.2, lead: true, speed: 1.5, repeat: 1, repeatWindup: 0.35 },
-      { type: 'area', at: 'target', range: 30, windup: 0.9, radius: 2.5, damage: 22, knock: 12, cooldown: 5, zone: 'fire', repeat: 2, repeatWindup: 0.5 },
+      { type: 'area', at: 'target', range: 30, windup: 0.9, radius: 2.5, damage: 22, knock: 12, cooldown: 5, zone: 'fire', repeat: 2, repeatWindup: 0.5, tires: true },
     ],
     summonAt: { at: [2 / 3, 1 / 3], kind: 'fire', count: 2 },
     // Phase two: a spiral of fire.
     enrage: {
       at: 0.5, speed: 1.2, cooldown: 0.75,
-      attacks: [{ type: 'shoot', range: 30, windup: 0.7, cooldown: 9, shot: 'fire', count: 12, ring: true, speed: 1.2, repeat: 5, repeatWindup: 0.2 }],
+      attacks: [{ type: 'shoot', range: 30, windup: 0.7, cooldown: 9, shot: 'fire', count: 12, ring: true, speed: 1.2, repeat: 5, repeatWindup: 0.2, tires: true }],
     },
   },
 
@@ -301,7 +360,7 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
 
   // ── The final boss (the Ash King's Lair): a volcanic dragon ──
   ashking: {
-    name: 'The Ash King', tier: 'boss', style: 'melee', hp: 2600, speed: 4.0, radius: 2.6, touch: 22, push: 0.25, score: 2500, drop: 0, bossName: 'The Ash King',
+    name: 'The Ash King', tier: 'boss', style: 'melee', hp: 2600, speed: 4.0, radius: 2.6, touch: 22, push: 0.25, score: 2500, drop: 0, bossName: 'The Ash King', crash: true, stuck: { seconds: 3, hurt: 1.5 },
     attacks: [
       // Wing slam: everything around him, with a warning ring; leaves fire behind.
       { type: 'area', at: 'self', range: 7, windup: 1.1, radius: 6.5, damage: 30, knock: 28, cooldown: 7, zone: 'fire' },
@@ -319,7 +378,7 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
     enrage: {
       at: 0.5, speed: 1.25, cooldown: 0.75,
       attacks: [
-        { type: 'lunge', range: 26, minRange: 8, windup: 0.8, speed: 26, time: 0.9, damage: 32, knock: 30, cooldown: 11, repeat: 2, repeatWindup: 0.45 },
+        { type: 'lunge', range: 26, minRange: 8, windup: 0.8, speed: 26, time: 0.9, damage: 32, knock: 30, cooldown: 11, repeat: 2, repeatWindup: 0.45, tires: true },
         { type: 'shoot', range: 28, windup: 0.8, cooldown: 8, shot: 'fire', count: 16, ring: true, speed: 1.3, repeat: 3, repeatWindup: 0.3 },
       ],
     },
@@ -359,7 +418,10 @@ export function createMonsterVisual(kind: MonsterKind): MonsterLook {
 let nextMonsterId = 300000; // separate from beast / elemental ids
 const GAP = 0.6; // seconds between one attack and the next
 
-type Mode = 'chase' | 'windup' | 'attack' | 'recover' | 'retreat' | 'sink' | 'under' | 'rise';
+type Mode = 'chase' | 'windup' | 'attack' | 'recover' | 'retreat' | 'sink' | 'under' | 'rise' | 'stuck' | 'duck' | 'heap' | 'hop';
+
+/** The half of a slime: smaller, weaker, and it doesn't split again. */
+const halfOf = (d: MonsterDef): MonsterDef => ({ ...d, tier: 'weak', hp: Math.round(d.hp * 0.35), radius: d.radius * 0.65, touch: Math.round(d.touch * 0.7), score: Math.round(d.score / 3), drop: 0, speed: d.speed * 1.25, split: undefined });
 
 export class Monster implements Enemy {
   readonly id = nextMonsterId++;
@@ -423,22 +485,45 @@ export class Monster implements Enemy {
   private wander = Math.random() * Math.PI * 2;
   private readonly side = Math.random() < 0.5 ? -1 : 1;
 
-  constructor(kind: MonsterKind, x: number, z: number) {
+  /** The last blow's type (guard comes just before hurt), and when it was last burnt. */
+  private lastType: DamageType | null = null;
+  private scorchedFor = 0;
+  private duckTimer = 0;
+  private hopTimer = 0;
+  /** It has got up once already. */
+  private risen = false;
+  prey: THREE.Vector3 | null = null;
+  /** Seconds until it bursts (0: it won't). */
+  private fuse = 0;
+  private shortTimer = 0;
+  /** Furious for this long, and whose deaths it has seen. */
+  private rage = 0;
+  private readonly mourned = new Set<number>();
+  /** Its shield is knocked aside for this long. */
+  private open = 0;
+  private faded = 0;
+  warded = false;
+  cry: { r: number; color: number } | null = null;
+  private readonly small: boolean;
+
+  constructor(kind: MonsterKind, x: number, z: number, small = false) {
     this.kind = kind;
-    this.def = MONSTERS[kind];
+    this.small = small;
+    this.def = small ? halfOf(MONSTERS[kind]) : MONSTERS[kind];
     this.radius = this.def.radius;
     this.score = this.def.score;
     this.color = new THREE.Color(COLORS[kind]);
     this.maxHp = this.hp = scaledHp(this.def.hp); // per difficulty
     this.bossName = this.def.bossName ?? null;
     this.attacks = [...this.def.attacks];
-    this.cooldowns = this.attacks.map(() => 0);
+    // (Not every spider in a nest spins at once.)
+    this.cooldowns = this.attacks.map((a) => (a.type === 'area' && (a.zone === 'web' || a.slow) ? Math.random() * a.cooldown : 0));
     // Shooters open fire a little after arriving, staggered so a group doesn't fire in unison.
     this.gap = this.def.style === 'ranged' ? 1 + Math.random() * 1.5 : 0.3;
     this.healTimer = this.def.heal?.every ?? 0;
     this.summonTimer = this.def.summonEvery?.every ?? 0;
     this.visual = createMonsterVisual(kind);
-    this.pose = { x, z, yaw: 0, y: 0, speed: 0, act: 0, mode: 0, flash: 0, stun: 0, death: 0, calm: 0 };
+    this.pose = { x, z, yaw: 0, y: 0, speed: 0, act: 0, mode: 0, flash: 0, stun: 0, death: 0, calm: 0, trait: small ? 1 : 0 };
     this.visual.apply(this.pose, 0, 0);
   }
 
@@ -468,7 +553,10 @@ export class Monster implements Enemy {
     return !!this.def.inert;
   }
   get harmless(): boolean {
-    return !!this.def.inert || this.stunned || this.calmed || this.blind || this.mode === 'retreat' || this.mode === 'sink' || this.mode === 'under' || this.mode === 'rise';
+    return !!this.def.inert || this.stunned || this.calmed || this.blind || this.mode === 'retreat' || this.mode === 'sink' || this.mode === 'under' || this.mode === 'rise' || this.mode === 'stuck' || this.mode === 'duck' || this.mode === 'heap' || this.mode === 'hop';
+  }
+  get chill(): { seconds: number; factor: number } | undefined {
+    return this.def.chill;
   }
   private get lunging(): Extract<Attack, { type: 'lunge' }> | null {
     return this.mode === 'attack' && this.current?.type === 'lunge' ? this.current : null;
@@ -486,22 +574,61 @@ export class Monster implements Enemy {
     this.visual.apply(this.pose, 0, this.time);
   }
 
+  guard(type: DamageType): number | null {
+    this.lastType = type;
+    if (type === 'fire' && this.def.scorched) this.scorchedFor = this.def.scorched;
+    const short = this.def.short;
+    if (short && type === short.type && this.shortTimer === 0 && !this.dying && !this.hidden) {
+      this.shortTimer = short.every;
+      this.cry = { r: 2 + this.radius, color: type === 'ice' ? 0x9fe8ff : 0xffee70 };
+      if (this.def.stuck) this.exhaust(short.seconds);
+      else this.stun(short.seconds);
+    }
+    if (type === 'pure') return null;
+    if (this.mode === 'stuck') return 0; // (a soft belly)
+    const own = resist(this.kind, type);
+    if (type === 'physical' && this.def.fade && this.faded > 0.5) return Math.max(own, this.def.fade.shrugs);
+    return this.warded ? Math.max(own, 0.5) : null;
+  }
+
   hurt(amount: number, dirX: number, dirZ: number): boolean {
     if (this.dying || this.hidden) return false;
-    if (this.def.guard !== undefined) {
+    const type = this.lastType;
+    this.lastType = null;
+    if (this.def.heal) this.healTimer = Math.max(this.healTimer, 2.5); // (hit, he loses the thread of his chant)
+    if (this.mode === 'stuck') amount *= this.def.stuck!.hurt;
+    const front = this.mode === 'duck' ? this.def.duck!.front : this.open > 0 ? undefined : this.def.guard;
+    if (front !== undefined) {
       // Hit from the front (travelling against its facing): the shield takes most of it.
       const fx = Math.sin(this.pose.yaw);
       const fz = Math.cos(this.pose.yaw);
-      if (dirX * fx + dirZ * fz < -0.3 && !this.stunned) amount *= this.def.guard;
+      if (dirX * fx + dirZ * fz < -0.3 && !this.stunned) amount *= front;
     }
     const before = this.hp / this.maxHp;
     this.hp -= amount;
     this.flash = 1;
     this.sinceHurt = 0;
     this.knock.set(dirX * this.def.push, dirZ * this.def.push);
+    const r = this.def.rise;
+    if (this.hp <= 0 && r && !this.risen && type !== 'fire' && type !== 'light' && type !== 'pure') {
+      // Only a heap of bones … for now.
+      this.risen = true;
+      this.hp = this.maxHp * r.heap;
+      this.telegraph = null;
+      this.stunTimer = this.calmTimer = this.scared = 0;
+      this.pose.act = 0;
+      this.setMode('heap', r.seconds);
+      return false;
+    }
     if (this.hp <= 0) {
       this.dying = true;
       this.telegraph = null;
+      const b = this.def.burst;
+      if (b) {
+        this.fuse = b.fuse ?? 0.01;
+        if (b.fuse) this.telegraph = { x: this.x, z: this.z, r: b.radius, p: 0 };
+      }
+      if (this.def.split && type !== 'ice' && type !== 'pure' && !this.stunned) this.summon = { kind: this.kind, count: this.def.split, small: true };
       return true;
     }
     const en = this.def.enrage;
@@ -521,7 +648,7 @@ export class Monster implements Enemy {
   }
 
   stun(seconds: number): void {
-    if (this.dying || this.hidden) return;
+    if (this.dying || this.hidden || this.mode === 'heap') return;
     if (this.bossName) seconds *= 0.5;
     else if (this.def.tier === 'elite') seconds *= 0.7;
     if (this.lunging && this.bossName) return; // a boss's charge can't be stopped
@@ -532,6 +659,7 @@ export class Monster implements Enemy {
   /** Shoved about `metres` along (dirX, dirZ) (heavier foes go less far). */
   shove(dirX: number, dirZ: number, metres: number): number {
     if (this.dying || this.hidden) return 0;
+    if (this.def.opens && metres >= this.def.opens.push) this.open = this.def.opens.seconds;
     const v = metres * 8 * Math.min(1, this.def.push / 6); // knockback decays at 8/s: it travels ≈ v / 8
     this.knock.set(dirX * v, dirZ * v);
     return v / 8;
@@ -548,13 +676,13 @@ export class Monster implements Enemy {
   }
 
   scare(seconds: number): void {
-    if (this.dying || this.bossName || this.hidden) return;
+    if (this.dying || this.bossName || this.hidden || this.mode === 'heap') return;
     this.calm(seconds);
     this.scared = seconds;
   }
 
   calm(seconds: number): void {
-    if (this.dying || this.bossName || this.hidden) return; // bosses can't be calmed
+    if (this.dying || this.bossName || this.hidden || this.mode === 'heap') return; // bosses can't be calmed
     this.calmTimer = Math.max(this.calmTimer, seconds);
     this.cancel();
   }
@@ -566,13 +694,16 @@ export class Monster implements Enemy {
 
   tuple(): EnemyTuple {
     const o = this.pose;
-    return [this.id, ENEMY_KIND_LIST.indexOf(this.kind), q(o.x), q(o.z), q(o.yaw), q(o.y), q(o.speed), q(o.act), o.mode, q(o.flash), o.stun, q(o.death), o.calm, 0];
+    return [this.id, ENEMY_KIND_LIST.indexOf(this.kind), q(o.x), q(o.z), q(o.yaw), q(o.y), q(o.speed), q(o.act), o.mode, q(o.flash), o.stun, q(o.death), o.calm, q(o.trait ?? 0)];
   }
 
   private cancel(): void {
     if (this.mode === 'sink' || this.mode === 'under' || this.mode === 'rise') return;
     this.telegraph = null;
-    if (this.mode === 'windup' || this.mode === 'attack') this.setMode('chase', 0);
+    if (this.mode === 'windup' || this.mode === 'attack' || this.mode === 'duck' || this.mode === 'hop') {
+      if (this.mode === 'hop') this.pose.y = 0;
+      this.setMode('chase', 0);
+    }
   }
 
   private setMode(mode: Mode, time: number): void {
@@ -597,6 +728,15 @@ export class Monster implements Enemy {
 
     if (this.dying) {
       this.deathTimer += dt;
+      if (this.fuse > 0) {
+        const b = this.def.burst!;
+        this.fuse -= dt;
+        if (this.telegraph) this.telegraph.p = 1 - Math.max(0, this.fuse) / b.fuse!;
+        if (this.fuse <= 0) {
+          this.strike = { x: p.x, z: p.z, r: b.radius, damage: b.damage, knock: b.both ? 18 : 8, zone: b.zone, both: b.both };
+          this.telegraph = null;
+        }
+      }
       p.death = Math.min(1, this.deathTimer / (this.bossName ? BOSS_DEATH_SECONDS : DEATH_SECONDS));
       p.speed = 0;
       p.y = p.y > 0 ? Math.max(0, p.y - dt * 14) : Math.min(0, p.y + dt * 8); // (killed in the air, it falls)
@@ -613,13 +753,20 @@ export class Monster implements Enemy {
       this.slow = Math.min(this.slow, this.soakFactor);
     }
     this.sinceHurt += dt;
-    if (this.def.regen && this.sinceHurt > this.def.regen.delay) this.hp = Math.min(this.maxHp, this.hp + this.def.regen.rate * dt);
+    this.scorchedFor = Math.max(0, this.scorchedFor - dt);
+    this.duckTimer = Math.max(0, this.duckTimer - dt);
+    this.shortTimer = Math.max(0, this.shortTimer - dt);
+    this.rage = Math.max(0, this.rage - dt);
+    this.open = Math.max(0, this.open - dt);
+    this.hopTimer = Math.max(0, this.hopTimer - dt);
+    if (this.def.regen && this.scorchedFor === 0 && this.sinceHurt > this.def.regen.delay) this.hp = Math.min(this.maxHp, this.hp + this.def.regen.rate * dt);
     this.support(dt, others);
 
     let speed = 0;
     let spits: Spit[] = [];
     const walls = this.def.phasing ? [] : obstacles;
-    if (this.stunTimer > 0) {
+    if (this.mode === 'heap') this.lie(dt, others);
+    else if (this.stunTimer > 0) {
       this.stunTimer = Math.max(0, this.stunTimer - dt);
     } else if (this.calmTimer > 0) {
       this.calmTimer = Math.max(0, this.calmTimer - dt);
@@ -638,10 +785,36 @@ export class Monster implements Enemy {
     p.speed = speed;
     p.stun = this.stunTimer > 0 ? (this.stone ? 2 : 1) : 0;
     p.calm = this.blind ? 2 : this.calmTimer > 0 ? 1 : 0;
-    p.mode = this.mode === 'windup' ? 1 : this.mode === 'attack' || (this.mode === 'recover' && p.act > 0) ? 2 : this.mode === 'retreat' ? 3 : 0;
+    p.mode = this.mode === 'windup' ? 1 : this.mode === 'attack' || (this.mode === 'recover' && p.act > 0) ? 2 : this.mode === 'retreat' || this.mode === 'stuck' ? 3 : 0;
+    p.trait = this.trait(dt, target);
     this.visual.apply(p, dt, this.time);
     this.slow = 1;
     return spits;
+  }
+
+  /** Bones on the ground: they pull themselves together again (sooner with a knight to call them). */
+  private lie(dt: number, others: readonly Enemy[]): void {
+    const called = others.some((o) => o.kind === 'knight' && o.alive && Math.hypot(o.x - this.x, o.z - this.z) < RALLY.radius);
+    this.timer -= dt * (called ? RALLY.faster : 1);
+    if (this.timer > 0) return;
+    this.hp = Math.max(this.hp, this.maxHp * this.def.rise!.back);
+    this.cry = { r: 1.8, color: 0x6ff5e6 };
+    this.setMode('chase', 0);
+  }
+
+  /** What shows of its own trick, 0 … 1 (BeastPose.trait). */
+  private trait(dt: number, target: THREE.Vector3): number {
+    if (this.small) return 1;
+    const f = this.def.fade;
+    if (f) {
+      const there = !this.stunned && (this.mode === 'retreat' || Math.hypot(target.x - this.x, target.z - this.z) > f.near);
+      this.faded = THREE.MathUtils.clamp(this.faded + (there ? dt : -dt) * 3, 0, 1);
+      return this.faded;
+    }
+    if (this.mode === 'heap') return Math.min(1, (this.def.rise!.seconds - this.timer) * 4, this.timer / 0.5);
+    const far = this.pose.trait ?? 0;
+    const to = this.mode === 'duck' || this.mode === 'stuck' || this.warded || this.rage > 0 || this.open > 0 || (this.def.frenzy && this.hp < this.maxHp * this.def.frenzy.at) ? 1 : 0;
+    return THREE.MathUtils.clamp(far + Math.sign(to - far) * Math.min(Math.abs(to - far), dt * 6), 0, 1);
   }
 
   /** Healing allies and calling in help. */
@@ -661,6 +834,16 @@ export class Monster implements Enemy {
         if (any) this.healPulse = { x: this.x, z: this.z, r: h.radius };
       }
     }
+    const av = this.def.avenge;
+    if (av)
+      for (const o of others) {
+        if (!o.dying || o.inert || this.mourned.has(o.id) || Math.hypot(o.x - this.x, o.z - this.z) > av.radius) continue;
+        this.mourned.add(o.id);
+        this.rage = av.seconds;
+        this.cry = { r: 2, color: 0xff4a30 };
+      }
+    const w = this.def.ward;
+    this.warded = !!w && others.some((o) => o.kind === w.kind && o.alive && !(o instanceof Monster && o.mode === 'heap') && Math.hypot(o.x - this.x, o.z - this.z) < w.radius);
     const s = this.def.summonEvery;
     if (s) {
       this.summonTimer -= dt;
@@ -716,7 +899,16 @@ export class Monster implements Enemy {
       return;
     }
     this.pose.act = 0;
-    this.setMode('chase', 0);
+    if (a?.tires && this.def.stuck) this.exhaust(this.def.stuck.seconds);
+    else this.setMode('chase', 0);
+  }
+
+  /** Worn out, dazed or short-circuited: open to anything for a moment. */
+  private exhaust(seconds: number): void {
+    this.telegraph = null;
+    this.repeatsLeft = 0;
+    this.pose.act = 0;
+    this.setMode('stuck', seconds);
   }
 
   /** Projectiles in a ring round (x, z), `count` of them, turned by `turn`. */
@@ -777,7 +969,10 @@ export class Monster implements Enemy {
         p.z += this.lockDir.z * l.speed * dt;
         const hitWall = clampToArena(p, this.radius);
         const hitRock = pushOutOfCircles(p, this.radius, obstacles.filter((o) => !o.low));
-        if (hitWall || hitRock || Math.hypot(p.x - before.x, p.z - before.z) < 0.01 || this.timer <= 0) this.setMode('recover', 0.5);
+        if (this.def.crash && (hitWall || hitRock)) {
+          this.cry = { r: 4, color: 0xffe28a };
+          this.exhaust(this.def.stuck!.seconds);
+        } else if (hitWall || hitRock || Math.hypot(p.x - before.x, p.z - before.z) < 0.01 || this.timer <= 0) this.setMode('recover', 0.5);
         return [l.speed, []];
       }
       case 'sink': {
@@ -814,9 +1009,26 @@ export class Monster implements Enemy {
         face(tx, tz);
         if (this.timer <= 0) {
           p.y = 0;
-          this.chainOrChase(target, tx, tz);
+          if (this.def.stuck && this.repeatsLeft === 0) this.exhaust(this.def.stuck.seconds);
+          else this.chainOrChase(target, tx, tz);
         }
         return [0, []];
+      }
+      case 'stuck':
+      case 'duck': {
+        p.act = 0;
+        if (this.timer <= 0) this.setMode('chase', 0);
+        return [0, []];
+      }
+      case 'hop': {
+        const h = this.def.hop!;
+        this.move(this.lockDir.x, this.lockDir.z, h.speed, dt, [], obstacles);
+        p.y = Math.sin(Math.PI * THREE.MathUtils.clamp(1 - this.timer / h.time, 0, 1)) * 0.9;
+        if (this.timer <= 0) {
+          p.y = 0;
+          this.setMode('chase', 0);
+        }
+        return [h.speed * 0.3, []];
       }
       case 'recover': {
         if (this.timer <= 0) this.chainOrChase(target, tx, tz);
@@ -847,11 +1059,34 @@ export class Monster implements Enemy {
       this.begin(ROAR, ROAR.windup, target, tx, tz);
       return [0, []];
     }
+    const duck = this.def.duck;
+    if (duck && this.duckTimer === 0 && this.sinceHurt < 0.4 && dist > duck.beyond) {
+      this.duckTimer = duck.every;
+      face(tx, tz);
+      this.setMode('duck', duck.seconds);
+      return [0, []];
+    }
+    const hop = this.def.hop;
+    if (hop && this.hopTimer === 0 && dist < hop.range) {
+      this.hopTimer = hop.every;
+      this.lockDir = { x: -tx, z: -tz };
+      this.setMode('hop', hop.time);
+      return [0, []];
+    }
     // Pick the first attack that's ready.
     if (this.gap === 0) {
       for (let i = 0; i < this.attacks.length; i++) {
         const atk = this.attacks[i];
-        if (this.cooldowns[i] > 0 || !this.ready(atk, dist)) continue;
+        if (this.cooldowns[i] > 0) continue;
+        if (this.prey && atk.type === 'area' && atk.at === 'target') {
+          const [px, pz] = [this.prey.x - p.x, this.prey.z - p.z];
+          const d = Math.hypot(px, pz) || 1;
+          if (!this.ready(atk, d)) continue;
+          this.cooldowns[i] = atk.cooldown;
+          this.begin(atk, atk.windup, this.prey, px / d, pz / d);
+          return [0, []];
+        }
+        if (!this.ready(atk, dist)) continue;
         this.cooldowns[i] = atk.cooldown * this.cooldownMul;
         this.repeatsLeft = atk.repeat ?? 0;
         this.begin(atk, atk.windup, target, tx, tz);
@@ -860,7 +1095,8 @@ export class Monster implements Enemy {
     }
 
     // Close in (melee) or hold a distance band and circle (ranged).
-    const speed = this.def.speed * this.speedMul * this.slow;
+    const wild = this.def.frenzy && this.hp < this.maxHp * this.def.frenzy.at ? this.def.frenzy.speed : this.rage > 0 ? this.def.avenge!.speed : 1;
+    const speed = this.def.speed * this.speedMul * this.slow * wild;
     face(tx, tz);
     if (this.def.keepAway) {
       const [min, max] = this.def.keepAway;

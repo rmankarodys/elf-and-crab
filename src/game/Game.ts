@@ -1,3 +1,4 @@
+import { AIL, WEAK_AT } from '../player/alive';
 import { Gear } from './parts/gear';
 import { Magic } from './parts/magic';
 import { Quests } from './parts/quests';
@@ -26,8 +27,8 @@ import { FamiliarBadge } from './famBadge';
 import { CARD_IDS, FAMILIAR_MODES, Growth, HELP, LITTLE_STEP } from './famlife';
 import { ELEMENTAL_ATTACKS, HEALING, HERO, MONSTER_SHOTS, POISON, VICTORY_SCORE_PER_HP } from './balance';
 import { BUBBLE_HITS, TONGUE_BOSS_FLINCH, WARD, FAMILIARS, FAMILIAR_KINDS, HOWL_BOSS_FLINCH, HOWL_RAPID_SECONDS, JET, POUNCE_DAMAGE, inJet, SPELLS, SPELL_IDS, SPRING_SLOW, type FamiliarKind, type SpellId } from './familiars';
-import { SpringPools, ZONE_FIRE, ZONE_LIGHT, ZONE_POISON, ZONE_SPRING, type ZoneTuple } from './zones';
-import { Monster } from './monsters';
+import { SpringPools, ZONE_FIRE, ZONE_LIGHT, ZONE_POISON, ZONE_SPRING, ZONE_WEB, type ZoneTuple } from './zones';
+import { Monster, WEB } from './monsters';
 import { RESOURCES, Resources, SLOT_COUNT, artifactKeys, keyLabel } from './abilities';
 import { DIFFICULTIES, difficulty, scaledDamage } from './difficulty';
 import { DamageNumbers, NUMBER_CODES, RESISTED } from './numbers';
@@ -1001,7 +1002,10 @@ export class Game {
       return;
     }
 
-    this.resources.tick(dt);
+    const blessed = this.gear.atShrine;
+    this.resources.tick(dt, blessed);
+    this.player.ail = (this.poisoned > 0 ? AIL.poisoned : 0) | (this.health < this.maxHealth * WEAK_AT ? AIL.weak : 0);
+    this.hud.setBlessed(blessed && this.resources.mana < this.resources.manaCap);
     this.updateWard(dt);
     this.cooldowns.tick(dt);
     this.hud.actionBar.update(this.resources);
@@ -1524,6 +1528,10 @@ export class Game {
     for (const z of this.zones) {
       z.t -= dt;
       if (z.kind === ZONE_LIGHT) continue; // (updateLight)
+      if (z.kind === ZONE_WEB) {
+        if (!this.player.dashing && Math.hypot(p.x - z.x, p.z - z.z) <= z.r) this.player.slow(0.15, WEB.slow);
+        continue;
+      }
       if (z.kind !== ZONE_SPRING) {
         if (Math.hypot(p.x - z.x, p.z - z.z) <= z.r + PLAYER_RADIUS * 0.5) burning = Math.max(burning, z.kind === ZONE_FIRE ? ELEMENTAL_ATTACKS.fire.burnDps : POISON.dps);
         continue;
@@ -1715,7 +1723,7 @@ export class Game {
       t: q(this.time),
       state,
       ...(this.practice ? { practice: 1 } : {}),
-      hero: { c: HERO_CLASSES.indexOf(this.heroClass), wt: WEAPON_TYPES.indexOf(this.weaponType() ?? ('' as WeaponType)), x: q(p.x), z: q(p.z), f: q(m.facing), s: q(m.speed), m: q(m.moveYaw), a: m.aiming ? 1 : 0, d: m.dashing ? 1 : 0, v: this.elf.group.visible ? 1 : 0, ...(this.player.hop > 0.02 ? { y: q(this.player.hop) } : {}), ...(this.skills.auraColor ? { u: this.skills.auraColor } : {}), ...(this.magic.enchants.size ? { en: this.magic.enchantBits } : {}), ...(this.ward > 0 ? { w: 1 } : {}), ...(this.magic.plates ? { sk: this.magic.plates } : {}), ...(this.charging ? { cg: [SPELL_KEYS.indexOf(this.charging.key), q(this.charging.share)] as [number, number] } : {}), ...(this.magic.chanceLeft > 0 ? { ch: 1 as const } : {}), ...(this.bearLeft > 0 ? { wb: 1 as const } : {}), ...(this.kingLeft > 0 ? { mk: 1 as const } : {}), ...(this.robotLeft > 0 ? { rb: q(this.skills.robotHealth / SKILL_VALUES.steamrobot.health) } : {}), ...(this.skills.stored.length ? { rs: this.skills.storedColors } : {}) },
+      hero: { c: HERO_CLASSES.indexOf(this.heroClass), wt: WEAPON_TYPES.indexOf(this.weaponType() ?? ('' as WeaponType)), x: q(p.x), z: q(p.z), f: q(m.facing), s: q(m.speed), m: q(m.moveYaw), a: m.aiming ? 1 : 0, d: m.dashing ? 1 : 0, v: this.elf.group.visible ? 1 : 0, ...(this.player.hop > 0.02 ? { y: q(this.player.hop) } : {}), ...(m.ail ? { st: m.ail } : {}), ...(this.skills.auraColor ? { u: this.skills.auraColor } : {}), ...(this.magic.enchants.size ? { en: this.magic.enchantBits } : {}), ...(this.ward > 0 ? { w: 1 } : {}), ...(this.magic.plates ? { sk: this.magic.plates } : {}), ...(this.charging ? { cg: [SPELL_KEYS.indexOf(this.charging.key), q(this.charging.share)] as [number, number] } : {}), ...(this.magic.chanceLeft > 0 ? { ch: 1 as const } : {}), ...(this.bearLeft > 0 ? { wb: 1 as const } : {}), ...(this.kingLeft > 0 ? { mk: 1 as const } : {}), ...(this.robotLeft > 0 ? { rb: q(this.skills.robotHealth / SKILL_VALUES.steamrobot.health) } : {}), ...(this.skills.stored.length ? { rs: this.skills.storedColors } : {}) },
       fam: c.kind
         ? { k: FAMILIAR_KINDS.indexOf(c.kind), x: q(c.position.x), z: q(c.position.z), h: q(c.facing), s: q(c.speed), y: q(c.height), hp: Math.ceil(c.life.health), mx: c.life.max, m: FAMILIAR_MODES.indexOf(c.life.mode), ...(c.life.up ? {} : { d: q(c.life.waking) }) }
         : null,
@@ -1892,6 +1900,7 @@ export class Game {
       this.numbers.show(dealt, slime.x, up, slime.z, kind, resisted);
       this.events.push({ e: 'num', x: q(slime.x), y: q(up), z: q(slime.z), n: Math.round(dealt), k: NUMBER_CODES.indexOf(kind) + (resisted ? RESISTED : 0) });
     }
+    if (type === 'fire') this.burnWebs(slime.x, slime.z, 2);
     if (stone && !killed) this.damage(slime, 0, 0, stone, false, 'earth');
     if (killed && slime.bossName) {
       // A boss falls: freeze for a beat, and shake.
@@ -1929,7 +1938,7 @@ export class Game {
       const d = Math.hypot(dx, dz);
       if (d > s.radius + PLAYER_RADIUS) continue;
 
-      this.hurtPlayer(s.touchDamage * this.enemies.power(s), dx / (d || 1), dz / (d || 1), s.touchKnock);
+      if (this.hurtPlayer(s.touchDamage * this.enemies.power(s), dx / (d || 1), dz / (d || 1), s.touchKnock) && s.chill) this.player.slow(s.chill.seconds, s.chill.factor);
       s.onHitTarget();
       return;
     }
@@ -2068,8 +2077,18 @@ export class Game {
 
   /** Burning or poisonous ground that hurts while the elf stands in it. */
   private addHazard(kind: number, x: number, z: number, r: number): void {
-    const t = kind === ZONE_FIRE ? ELEMENTAL_ATTACKS.fire.burnSeconds : POISON.seconds;
+    const t = kind === ZONE_FIRE ? ELEMENTAL_ATTACKS.fire.burnSeconds : kind === ZONE_WEB ? WEB.seconds : POISON.seconds;
     this.zones.push({ id: this.nextZoneId++, kind, x, z, r, t, healed: true });
+  }
+
+  /** Fire at (x, z): spiders' webs within `r` go up in flames. */
+  burnWebs(x: number, z: number, r: number): void {
+    for (const w of this.zones) {
+      if (w.kind !== ZONE_WEB || w.t < 0.3 || Math.hypot(w.x - x, w.z - z) > r + w.r) continue;
+      w.t = 0.3;
+      this.effects.burst(w.x, 0.3, w.z, new THREE.Color(0xff8a3d), 24, 4, 0.13);
+      this.events.push({ e: 'ring', x: q(w.x), z: q(w.z), r: w.r, c: 0xff8a3d });
+    }
   }
 
   /** A hit on the hero, travelling along (dirX, dirZ); false if it was dodged, blocked or shielded off. */
@@ -2130,7 +2149,7 @@ export class Game {
     this.hud.setHealth(Math.max(0, this.health));
     this.hud.flashHurt();
     this.sfx.hurt();
-    this.events.push({ e: 'hurt' });
+    this.events.push({ e: 'hurt', d: [q(dirX), q(dirZ)] });
     if (this.health <= 0) this.gameOver();
     return true;
   }
@@ -2707,7 +2726,8 @@ export class Game {
     }
     this.events.push({ e: 'slam', x: q(s.x), z: q(s.z), r: s.r });
     if (s.wild) return; // (a blind foe's blow)
-    if (s.zone) this.addHazard(s.zone === 'fire' ? ZONE_FIRE : ZONE_POISON, s.x, s.z, s.r * 0.85);
+    if (s.both) for (const e of this.enemies.all) if (e.alive && !e.inert && !e.hidden && Math.hypot(e.x - s.x, e.z - s.z) <= s.r + e.radius) (this.enemies.wake(e), this.damage(e, 0, 0, s.both));
+    if (s.zone) this.addHazard(s.zone === 'fire' ? ZONE_FIRE : s.zone === 'web' ? ZONE_WEB : ZONE_POISON, s.x, s.z, s.r * (s.zone === 'web' ? 1 : 0.85));
     for (const a of this.skills.helpers) if (Math.hypot(a.x - s.x, a.z - s.z) <= s.r + a.radius && !(s.from && this.magic.walledOff(s.from, a))) this.skills.hurtHelper(a, s.damage);
     const f = this.companion;
     if (f.able && f.kind && Math.hypot(f.position.x - s.x, f.position.z - s.z) <= s.r + FAMILIARS[f.kind].radius && !(s.from && this.magic.walledOff(s.from, f.position))) this.hurtFamiliar(s.damage);
@@ -2734,7 +2754,7 @@ export class Game {
 
   private bossState(): Snapshot['boss'] {
     const b = this.enemies.boss;
-    return b ? { hp: Math.max(0, b.hp), max: b.maxHp, name: b.bossName!, r: b.bare ? '' : resistText(b.kind) } : null;
+    return b ? { hp: Math.max(0, b.hp), max: b.maxHp, name: b.bossName!, r: b.bare ? '' : b.warded ? '50% 💀' : resistText(b.kind) } : null;
   }
 
   private telegraphTuples(): Snapshot['tels'] {

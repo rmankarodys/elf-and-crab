@@ -12,6 +12,8 @@ export const RESOURCES = {
   maxMana: 100,
   /** Mana per second. */
   manaRegen: 1,
+  /** Beside the god of magic's statue all mana comes back this many times as fast. */
+  statueMana: 5,
   /** Everyone's; a race may add to it (heroes.ts). */
   maxStamina: 4,
   /** Seconds to get one stamina charge back. */
@@ -61,8 +63,9 @@ export class Resources {
   manaBonus = 0;
   staminaBonus = 0;
 
-  tick(dt: number): void {
-    this.addMana((RESOURCES.manaRegen + this.manaBonus) * dt);
+  /** `blessed`: beside the god of magic's statue. */
+  tick(dt: number, blessed = false): void {
+    this.addMana((RESOURCES.manaRegen + this.manaBonus) * (blessed ? RESOURCES.statueMana : 1) * dt);
     if (this.stamina >= this.maxStamina) {
       this.staminaProgress = 0;
       return;

@@ -1,3 +1,4 @@
+import { AIL } from './alive';
 import { landAt } from '../world/hills';
 import * as THREE from 'three';
 import { clampToArena, insideArena, pushOutOfCircles, type Circle } from '../game/combat';
@@ -244,13 +245,16 @@ export class Player {
     this.slowFactor = Math.min(this.slowTimer > 0 ? this.slowFactor : 1, factor);
   }
 
+  /** What else ails the hero (AIL bits), for how they carry themselves. */
+  ail = 0;
+
   get slowed(): boolean {
     return this.slowTimer > 0;
   }
 
   knockback(dirX: number, dirZ: number, strength: number): void {
     this.knock.set(dirX * strength, 0, dirZ * strength);
-    this.elf.flinch();
+    this.elf.flinch(dirX, dirZ);
   }
 
   spawn(x: number, z: number, yaw: number): void {
@@ -333,6 +337,7 @@ export class Player {
     m.facing = this.facing;
     m.aiming = aiming;
     m.dashing = !!this.thrust?.lean;
+    m.ail = this.ail | (this.slowed ? AIL.slowed : 0);
     this.elf.update(dt, m);
 
     this.updateCamera(dt);

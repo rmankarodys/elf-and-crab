@@ -104,6 +104,11 @@ export class Vitals {
     this.body.el.classList.toggle('blessed', !!text);
   }
 
+  /** Mana streaming back beside the god of magic's statue. */
+  setBlessed(on: boolean): void {
+    this.brain.el.classList.toggle('streaming', on);
+  }
+
   /** `held`: the shares the enchantments keep for themselves, off the top, each in its colour. */
   setMana(mana: number, max: number, held: readonly HeldMana[]): void {
     const v = this.brain;

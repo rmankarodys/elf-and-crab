@@ -11,6 +11,7 @@ const COPPER = 0xb0714a;
 const COPPER_DARK = 0x7a4a30;
 const COPPER_LIGHT = 0xd49a6c;
 const INK = 0x1b1714;
+const PAINTED = 0xb0402c;
 
 type Hat = 'cap' | 'goggles' | 'hood';
 
@@ -82,6 +83,13 @@ export function brawler(): Sculpt {
   s.put(F, hoop([-0.55, 0.5, 0.42], 0.27, 0.035, { turn: [Math.PI / 2, 0, 0] }), COPPER_DARK);
   knuckles(s, F, [-0.55, 0.5, 0.54], 0.4);
   s.put(F, drum([-0.76, 0.52, 0.24], [-0.84, 0.52, 0.24], 0.13, 0.11, 10), COPPER_LIGHT).put(F, block([-0.55, 0.74, 0.2], [0.18, 0.1, 0.24]), STEEL_DARK, { flat: true });
+  // Its exhaust and gauge, pipes to a tank on his back, one shoulder plate and a rag round his neck.
+  s.put(F, drum([-0.66, 0.72, 0.1], [-0.72, 1.0, 0.02], 0.05, 0.065, 8), STEEL_DARK).put(F, spike([-0.72, 0.98, 0.02], [-0.76, 1.2, -0.02], 0.055, [0.02, 0, 0], 1, 5), 0xff9a3c);
+  s.put(F, drum([-0.55, 0.62, 0.46], [-0.55, 0.635, 0.5], 0.07, 0.07, 9), 0xf3e8cc);
+  s.put('body', drum([0, 0.56, -0.26], [0, 0.92, -0.26], 0.13, 0.13, 10), COPPER).put('body', ball([0, 0.93, -0.26], [0.13, 0.08, 0.13], [0, 0, 0], 8), COPPER_LIGHT);
+  s.put('body', limb([[-0.08, 0.9, -0.28, 0.03], [-0.28, 1.0, -0.26, 0.03], [-0.36, 0.84, -0.1, 0.03]], { radial: 6 }), STEEL_DARK);
+  s.put('arm_1', ball([0.27, 0.89, 0], [0.15, 0.11, 0.15], [0, 0, -0.4], 8), COPPER, { flat: true });
+  scarf(s);
   return s;
 }
 
@@ -99,6 +107,10 @@ export function riveter(): Sculpt {
   s.put('gun', drum([0.06, 0.68, 0.9], [0.06, 0.68, 0.935], 0.155, 0.155, 12), INK, { ink: false });
   s.put('gun', hoop([0.06, 0.645, 0.3], 0.135, 0.03, { turn: [Math.PI / 2, 0, 0] }), COPPER).put('gun', block([0.06, 0.5, 0.36], [0.14, 0.14, 0.2]), COPPER_DARK, { flat: true });
   s.put('gun', limb([[0.18, 0.52, 0.42, 0.022], [0.28, 0.42, 0.42, 0.022], [0.38, 0.42, 0.42, 0.04]], { radial: 6, steps: 1 }), STEEL);
+  // A drum of rivets, a sight, a belt feeding in from his back, and a lamp on his cap.
+  s.put('gun', drum([-0.1, 0.52, 0.34], [-0.1, 0.52, 0.52], 0.13, 0.13, 10), COPPER_LIGHT).put('gun', limb([[0.06, 0.84, 0.3, 0.02], [0.06, 0.9, 0.34, 0.03]], { radial: 5, steps: 1 }), STEEL);
+  for (const t of [0, 0.33, 0.66, 1]) s.put('body', drum([-0.2 - Math.sin(t * 3) * 0.1, 0.5 + t * 0.32, 0.2 - t * 0.36], [-0.25 - Math.sin(t * 3) * 0.1, 0.52 + t * 0.32, 0.23 - t * 0.36], 0.04, 0.03, 6), COPPER_LIGHT);
+  s.put('head', drum([0, 1.42, 0.12], [0, 1.44, 0.24], 0.06, 0.08, 9), COPPER).put('head', drum([0, 1.44, 0.235], [0, 1.443, 0.25], 0.06, 0.06, 9), 0xffe9a0, { ink: false });
   return s;
 }
 
@@ -121,6 +133,10 @@ export function lobber(): Sculpt {
   // Its clock face, ticking toward you.
   s.put('tool', drum([-0.54, 1.41, 0.26], [-0.54, 1.41, 0.325], 0.135, 0.13, 12), COPPER).put('tool', drum([-0.54, 1.41, 0.32], [-0.54, 1.41, 0.335], 0.1, 0.1, 12), 0xf3e8cc, { ink: false });
   s.put('tool', limb([[-0.54, 1.41, 0.345, 0.012], [-0.54, 1.48, 0.345, 0.012]], { radial: 4, steps: 1 }), INK, { ink: false }).put('tool', limb([[-0.54, 1.41, 0.345, 0.012], [-0.495, 1.43, 0.345, 0.012]], { radial: 4, steps: 1 }), 0xb02a20, { ink: false });
+  // A basket of more of the same on his back, two at his belt, fuses sticking out; singed gloves.
+  s.put('body', drum([0, 0.5, -0.28], [0, 0.88, -0.32], 0.17, 0.23, 9), LEATHER_DARK, { flat: true }).put('body', hoop([0, 0.88, -0.32], 0.23, 0.03), LEATHER);
+  for (const [x, y, z, q] of [[-0.1, 0.96, -0.36, 0.12], [0.11, 0.97, -0.3, 0.13], [0, 1.06, -0.42, 0.11]]) s.put('body', ball([x, y, z], q, [0, 0, 0], 9), 0x33323c).put('body', limb([[x, y + q, z, 0.012], [x + 0.04, y + q + 0.1, z, 0.012]], { radial: 4, steps: 1 }), 0xd8c49a);
+  for (const x of [-0.18, 0.05]) s.put('body', ball([x, 0.5, 0.22], 0.07, [0, 0, 0], 8), 0x33323c).put('body', drum([x, 0.56, 0.22], [x, 0.6, 0.22], 0.03, 0.03, 6), COPPER);
   return s;
 }
 
@@ -142,6 +158,15 @@ export function tinkerer(): Sculpt {
   s.bone('tool', r, 'forearm_-1');
   s.put('tool', limb([[-0.47, 0.36, 0.1, 0.045, 0.03], [-0.47, 0.98, 0.46, 0.05, 0.03]], { radial: 6, steps: 1 }), STEEL);
   s.both((k) => s.put('tool', limb([[-0.47, 0.96, 0.44, 0.08, 0.04], [-0.47 + k * 0.13, 1.08, 0.52, 0.055, 0.04], [-0.47 + k * 0.08, 1.21, 0.6, 0.035, 0.03]], { radial: 6 }), 0xb4b9c6));
+  // Its gauge, its firebox door glowing, pipes over his shoulders, plates on both arms and a heavy glove.
+  s.put('body', drum([0, 1.02, -0.74], [0, 1.03, -0.79], 0.12, 0.12, 10), COPPER_DARK).put('body', drum([0, 1.03, -0.785], [0, 1.033, -0.8], 0.09, 0.09, 10), 0xf3e8cc, { ink: false });
+  s.put('body', block([0, 0.74, -0.73], [0.24, 0.16, 0.05], [0.35, 0, 0]), 0xff8a2c, { flat: true });
+  for (const x of [-0.07, 0, 0.07]) s.put('body', block([x, 0.74, -0.76], [0.025, 0.17, 0.04], [0.35, 0, 0]), STEEL_DARK, { flat: true });
+  s.both((k) => {
+    s.put('body', limb([[k * 0.22, 1.16, -0.34, 0.045], [k * 0.27, 1.16, -0.08, 0.045], [k * 0.2, 0.92, 0.14, 0.04], [k * 0.12, 0.72, 0.2, 0.04]], { radial: 7 }), COPPER_LIGHT);
+    s.put(`arm_${k}`, ball([k * 0.28, 0.9, 0], [0.16, 0.12, 0.16], [0, 0, -k * 0.4], 8), COPPER_DARK, { flat: true });
+  });
+  s.put('body', drum([-0.26, 1.2, -0.5], [-0.3, 1.46, -0.54], 0.055, 0.06, 8), STEEL_DARK).put('forearm_1', ball([0.47, 0.5, 0.16], [0.14, 0.14, 0.14], [0, 0, 0], 8), LEATHER_DARK);
   return s;
 }
 
@@ -157,6 +182,14 @@ export function rotor(): Sculpt {
   s.bone('spin', [0, 1.62, -0.22]);
   s.put('spin', drum([0, 1.56, -0.22], [0, 1.68, -0.22], 0.08, 0.06, 9), COPPER);
   s.both((k) => s.put('spin', limb([[k * 0.05, 1.63, -0.22, 0.03, 0.05], [k * 0.4, 1.64, -0.22, 0.022, 0.1], [k * 0.86, 1.65, -0.22, 0.012, 0.05]], { radial: 7 }), 0x8a5b3c));
+  // Stub wings and a tail fin of canvas, a bomb slung underneath and a scarf in the wind.
+  s.both((k) => {
+    s.put('body', limb([[k * 0.24, 0.82, -0.3, 0.05, 0.02], [k * 0.5, 0.92, -0.36, 0.13, 0.018], [k * 0.78, 1.0, -0.46, 0.07, 0.012]], { radial: 6 }), MUSTARD);
+    s.put('body', limb([[k * 0.22, 0.82, -0.2, 0.016], [k * 0.78, 1.0, -0.4, 0.014]], { radial: 5, steps: 1 }), LEATHER_DARK);
+  });
+  s.put('body', limb([[0, 0.76, -0.42, 0.03, 0.05], [0, 0.78, -0.82, 0.025, 0.04]], { radial: 6, steps: 1 }), STEEL_DARK).put('body', spike([0, 0.8, -0.68], [0, 1.1, -0.98], 0.13, [0, 0, 0], 0.2, 4), MUSTARD_DARK);
+  s.put('body', ball([0, 0.46, -0.2], [0.11, 0.11, 0.16], [0, 0, 0], 9), 0x33323c).put('body', spike([0, 0.46, -0.32], [0, 0.46, -0.48], 0.1, [0, 0, 0], 0.3, 4), PAINTED);
+  s.put('body', limb([[0, 0.96, -0.06, 0.12, 0.1], [0, 1.0, -0.06, 0.12, 0.1]], { radial: 9, steps: 1 }), 0xb0402c).put('body', spike([0.06, 0.98, -0.12], [0.24, 1.04, -0.56], 0.08, [0, 0.08, 0], 0.3, 4), 0xb0402c);
   return s;
 }
 
@@ -177,7 +210,7 @@ export function scrapboss(): Sculpt {
   s.put('body', limb([[-0.1, 1.96, 1.06, 0.05], [0.02, 1.98, 1.06, 0.04]], { radial: 5, steps: 1 }), 0xfff1c8, { ink: false });
   for (let i = 0; i < 8; i++) {
     const a = ((i + 0.5) / 8) * Math.PI * 2;
-    for (const [y, r] of [[1.48, 0.86], [2.22, 0.98]]) s.put('body', ball([Math.sin(a) * r, y, Math.cos(a) * r], 0.05, [0, 0, 0], 6), COPPER_LIGHT, { ink: false });
+    for (const [y, r] of [[1.48, 0.86], [2.22, 0.98]]) s.put('body', ball([Math.sin(a) * r, y, Math.cos(a) * r], 0.05, [0, 0, 0], 5), COPPER_LIGHT, { ink: false });
   }
   s.both((k) => {
     s.put('body', drum([k * 0.3, 2.2, -0.86], [k * 0.36, 3.1, -0.95], 0.13, 0.15, 9), STEEL_DARK).put('body', hoop([k * 0.36, 3.08, -0.95], 0.15, 0.04), COPPER);
@@ -193,5 +226,18 @@ export function scrapboss(): Sculpt {
   goblinHead(s, 'head', [0, 2.86, 0.22], 0.35, 'goggles');
   s.put('head', limb([[0, 2.36, 0.08, 0.24, 0.2], [0, 2.62, 0.14, 0.2, 0.18]], { radial: 9, steps: 1 }), MUSTARD);
   s.both((k) => fist(s, 'body', [k * 0.46, 2.58, 0.6], 0.12, k, SKIN));
+  // A saw on the left fist, spikes and plates, a lamp, teeth painted round the porthole, fire in the chimneys.
+  s.put('forearm_1', drum([1.88, 1.12, 0.36], [1.96, 1.12, 0.36], 0.46, 0.46, 14), STEEL, { flat: true }).put('forearm_1', drum([1.95, 1.12, 0.36], [2.0, 1.12, 0.36], 0.14, 0.12, 8), COPPER_DARK);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    s.put('forearm_1', spike([1.92, 1.12 + Math.sin(a) * 0.42, 0.36 + Math.cos(a) * 0.42], [1.92, 1.12 + Math.sin(a + 0.22) * 0.62, 0.36 + Math.cos(a + 0.22) * 0.62], 0.09, [0, 0, 0], 0.4, 3), 0xc9ced8);
+    if (i < 7) s.put('body', spike([Math.sin((i - 3) * 0.36) * 0.3, 1.88 + Math.cos((i - 3) * 0.36) * -0.36, 0.98], [Math.sin((i - 3) * 0.36) * 0.26, 1.96 + Math.cos((i - 3) * 0.36) * -0.24, 1.08], 0.07, [0, 0, 0], 0.4, 3), 0xf3e8cc);
+  }
+  s.both((k) => {
+    s.put('body', spike([k * 0.36, 3.02, -0.95], [k * 0.38, 3.42, -1.0], 0.13, [0.04, 0, 0], 1, 3), 0xff9a3c);
+    for (const z of [-0.18, 0.14]) s.put(`arm_${k}`, spike([k * 1.1, 2.46, z], [k * 1.24, 2.86, z], 0.1, [0, 0, 0], 1, 3), STEEL);
+    s.put('body', block([k * 0.58, 1.62, 0.72], [0.34, 0.4, 0.07], [0, k * 0.65, k * 0.12]), STEEL_DARK, { flat: true });
+  });
+  s.put('body', drum([-0.52, 2.36, 0.74], [-0.56, 2.38, 0.96], 0.12, 0.15, 10), COPPER).put('body', drum([-0.56, 2.38, 0.955], [-0.562, 2.382, 0.98], 0.12, 0.12, 10), 0xffe9a0, { ink: false });
   return s;
 }

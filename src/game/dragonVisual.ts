@@ -37,6 +37,7 @@ export class DragonVisual {
   private readonly smoke: THREE.Sprite[] = [];
   private readonly stars = new THREE.Group();
   private phase = 0;
+  private tired = 0;
   private clear = 1;
   private readonly outlines: THREE.Object3D[] = [];
   /** Which way it falls when it dies. */
@@ -157,9 +158,23 @@ export class DragonVisual {
     this.turn('tail', Math.sin(time * 0.9) * 0.04, Math.sin(time * 1.5 + phase * 0.3) * (0.14 + 0.12 * move));
     this.turn('tail2', -0.06, Math.sin(time * 1.5 + phase * 0.3 - 0.9) * (0.24 + 0.15 * move));
 
+    // Worn out after his swoops: neck and head on the ground, wings spread, panting.
+    const tired = (this.tired = THREE.MathUtils.damp(this.tired, p.death > 0 ? 0 : (p.trait ?? 0), 6, dt));
+    if (tired > 0.01) {
+      const pant = Math.sin(time * 5) * 0.03;
+      const lay = (name: string, x: number, y = 0, z = 0) => {
+        const r = this.joints.get(name)!.rotation;
+        r.set(r.x + (x - r.x) * tired, r.y + (y - r.y) * tired, r.z + (z - r.z) * tired);
+      };
+      lay('neck', 0.72 + pant);
+      lay('head', -0.35 + pant, 0.12);
+      lay('jaw', 0.42 + pant * 3);
+      for (const k of [-1, 1]) lay(`wing_${k}`, 0, k * 0.25, -k * 0.32);
+    }
+
     // The fire inside beats like a heart, and swells before he strikes; it goes out when he dies.
     const beatHeart = 0.78 + 0.22 * Math.sin(time * 2.6) ** 2;
-    const heat = (beatHeart + 0.7 * Math.max(w, hit)) * (stunned ? 0.45 : 1) * (1 - p.death * 0.9);
+    const heat = (beatHeart + 0.7 * Math.max(w, hit)) * (stunned ? 0.45 : 1) * (1 - 0.5 * tired) * (1 - p.death * 0.9);
     this.fire.color.setScalar(heat);
     const mouth = this.breath.material;
     mouth.opacity = Math.min(1, 0.18 * beatHeart + 0.75 * Math.max(w, hit)) * (1 - p.death);

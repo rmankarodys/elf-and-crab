@@ -4,7 +4,7 @@
  */
 import fs from 'node:fs';
 import { BEASTS, BEETLE, QUEEN, SNAKE, BOAR, BEAR, DIREWOLF } from '../src/game/beasts';
-import { CASTERS, ELEMENTALS, GOLEM, GRAB, ROOTED, TREANT, VINE } from '../src/game/elementals';
+import { CASTERS, DIVE, DOUSED, ELEMENTALS, FLARE, GOLEM, SHELL, STOMP, WHIRL, GRAB, ROOTED, TREANT, VINE } from '../src/game/elementals';
 import { MONSTERS, type Attack } from '../src/game/monsters';
 import { ELEMENTAL_ATTACKS, HERO, HEALING, MONSTER_SHOTS, POISON } from '../src/game/balance';
 import { ROOMS } from '../src/world/rooms';
@@ -40,11 +40,11 @@ for (const [k, d] of Object.entries(BEASTS)) {
 const g = ELEMENTAL_ATTACKS;
 const elemSpecial: Record<string, [string, string | number, string]> = {
   vine: ['vine lash', VINE.damage, `lashes within ${VINE.range} m after a ${VINE.windup} s rear-back; every ${VINE.cooldown} s; from ${GRAB.min}-${GRAB.max} m grabs (${GRAB.damage} damage) and drags the hero in, every ${GRAB.every} s`],
-  wind: ['gust bolt', g.gust.damage, `keeps ${CASTERS.wind.min}-${CASTERS.wind.max} m away; every ${CASTERS.wind.interval} s; big shove (knock ${g.gust.knock})`],
-  water: ['water bolt', g.water.damage, `keeps ${CASTERS.water.min}-${CASTERS.water.max} m away; every ${CASTERS.water.interval} s; slows the hero to ${pct(g.water.slowFactor)} speed for ${g.water.slowSeconds} s`],
-  fire: ['fireball', g.fire.damage, `keeps ${CASTERS.fire.min}-${CASTERS.fire.max} m away; every ${CASTERS.fire.interval} s; leaves burning ground (r ${g.fire.burnRadius} m, ${g.fire.burnSeconds} s, ${g.fire.burnDps} HP/s)`],
+  wind: ['gust bolt', g.gust.damage, `keeps ${CASTERS.wind.min}-${CASTERS.wind.max} m away; every ${CASTERS.wind.interval} s; big shove (knock ${g.gust.knock}); whirls for ${WHIRL.seconds} s every ${WHIRL.every} s, shrugging off ${pct(WHIRL.shrugs)} of weapon damage until earth magic hits it`],
+  water: ['water bolt', g.water.damage, `keeps ${CASTERS.water.min}-${CASTERS.water.max} m away; every ${CASTERS.water.interval} s; slows the hero to ${pct(g.water.slowFactor)} speed for ${g.water.slowSeconds} s; melts away within ${DIVE.near} m and comes up ${DIVE.away} m off, every ${DIVE.every} s`],
+  fire: ['fireball', g.fire.damage, `keeps ${CASTERS.fire.min}-${CASTERS.fire.max} m away; every ${CASTERS.fire.interval} s; leaves burning ground (r ${g.fire.burnRadius} m, ${g.fire.burnSeconds} s, ${g.fire.burnDps} HP/s); flares up ${FLARE.fuse} s after it dies (${FLARE.damage} damage, r ${FLARE.radius} m); cold puts it out for ${DOUSED.seconds} s`],
   treant: ['erupting roots', TREANT.damage, `targets the hero's spot within ${TREANT.range} m with a ${TREANT.windup} s warning ring (r ${TREANT.radius} m); slows to ${pct(TREANT.slowFactor)} for ${TREANT.slowSeconds} s; every ${TREANT.cooldown} s; below ${pct(ROOTED.under)} health takes root and heals ${pct(ROOTED.heal * ROOTED.seconds)}, ${ROOTED.times} times at most (fire stops it)`],
-  golem: ['heavy punch', GOLEM.damage, `punches within ${GOLEM.range} m after a ${GOLEM.windup} s wind-up; huge knockback (${GOLEM.knock}); every ${GOLEM.cooldown} s`],
+  golem: ['heavy punch', GOLEM.damage, `punches within ${GOLEM.range} m after a ${GOLEM.windup} s wind-up; huge knockback (${GOLEM.knock}); every ${GOLEM.cooldown} s; stomps within ${STOMP.range} m (${STOMP.damage} damage, r ${STOMP.radius} m, slows) every ${STOMP.every} s; below ${pct(SHELL.under)} HP its shell falls off: no armour, ${SHELL.speed}x speed`],
 };
 for (const [k, d] of Object.entries(ELEMENTALS)) {
   const [name, dmg, details] = elemSpecial[k];
@@ -72,7 +72,7 @@ const describeOne = (a: Attack): [string, string | number, string] => {
       return [
         a.at === 'self' ? 'area blast around itself' : 'blast at the hero\'s spot',
         a.damage,
-        `${a.windup} s warning ring, r ${a.radius} m; every ${a.cooldown} s${a.zone ? `; leaves ${a.zone} ground (${a.zone === 'poison' ? `${POISON.dps} HP/s, ${POISON.seconds} s` : `${g.fire.burnDps} HP/s`})` : ''}`,
+        `${a.windup} s warning ring, r ${a.radius} m; every ${a.cooldown} s${a.zone ? `; leaves ${a.zone} ground (${a.zone === 'web' ? 'slows' : a.zone === 'poison' ? `${POISON.dps} HP/s, ${POISON.seconds} s` : `${g.fire.burnDps} HP/s`})` : ''}`,
       ];
     case 'lunge':
       return ['leap / charge', a.damage, `from ${a.minRange ?? 0}-${a.range} m at ${a.speed} m/s after a ${a.windup} s wind-up; every ${a.cooldown} s`];
@@ -91,6 +91,21 @@ for (const [k, d] of Object.entries(MONSTERS)) {
     d.regen && `regrows ${d.regen.rate} HP/s after ${d.regen.delay} s unhurt`,
     d.guard !== undefined && `shield: takes ${pct(d.guard)} damage from the front`,
     d.phasing && 'floats through pillars',
+    d.split && `splits into ${d.split} small ones when killed (not if frozen or stunned)`,
+    d.burst && `bursts when it dies${d.burst.fuse ? `, ${d.burst.fuse} s later` : ''} (${d.burst.damage} damage, r ${d.burst.radius} m)${d.burst.zone ? `, leaving ${d.burst.zone}` : ''}${d.burst.both ? `; ${d.burst.both} damage to other monsters` : ''}`,
+    d.short && `${d.short.type} magic stops it for ${d.short.seconds} s, at most every ${d.short.every} s`,
+    d.crash && 'dazed when it charges into a wall',
+    d.avenge && `when another falls within ${d.avenge.radius} m: ${d.avenge.speed}x speed for ${d.avenge.seconds} s`,
+    d.opens && `a push of ${d.opens.push} m or more opens its shield for ${d.opens.seconds} s`,
+    d.duck && `shot from over ${d.duck.beyond} m it hides under its cap for ${d.duck.seconds} s: takes ${pct(d.duck.front)} from the front`,
+    d.scorched && `fire stops the regrowing for ${d.scorched} s`,
+    d.stuck && `stuck for ${d.stuck.seconds} s when worn out: no armour, ${d.stuck.hurt}x damage`,
+    d.rise && `falls to a heap of bones (${pct(d.rise.heap)} HP) and rises once after ${d.rise.seconds} s with ${pct(d.rise.back)} HP, unless finished off or killed by fire or light`,
+    d.hop && `springs back when the hero is within ${d.hop.range} m, every ${d.hop.every} s`,
+    d.fade && `faded beyond ${d.fade.near} m: weapons do ${pct(1 - d.fade.shrugs)}`,
+    d.chill && `its touch slows to ${pct(d.chill.factor)} for ${d.chill.seconds} s`,
+    d.frenzy && `below ${pct(d.frenzy.at)} HP ${d.frenzy.speed}x speed`,
+    d.ward && `takes half damage while a ${nameOf(d.ward.kind)} stands within ${d.ward.radius} m`,
     d.summonAt && `calls ${d.summonAt.count} ${nameOf(d.summonAt.kind)}s at ${d.summonAt.at.map(pct).join(' and ')} HP`,
     d.enrage && `at ${pct(d.enrage.at)} HP roars and enrages: ${d.enrage.speed}x speed, ${d.enrage.cooldown}x cooldowns, adds ${d.enrage.attacks.map((a) => describe(a)[0]).join(' / ')}`,
     d.summonEvery && `raises ${d.summonEvery.count} ${nameOf(d.summonEvery.kind)}s every ${d.summonEvery.every} s (max ${d.summonEvery.max})`,

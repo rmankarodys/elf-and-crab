@@ -5,6 +5,7 @@
  * Pure and deterministic: the same theme and seed always give the same level, so the familiar's
  * tablet rebuilds it from the seed alone. Unit tested.
  */
+import { groupSize, type PackGroup } from './groups';
 import { withPlots, type QuestPlot } from './plots';
 import { withAnnexes, type Annex } from './annexes';
 import { withOutpost, type Outpost, type OutpostKind } from './outposts';
@@ -29,6 +30,8 @@ export interface LevelTheme {
   feature: string;
   /** Relative numbers of each monster in packs. */
   pool: Partial<Record<EnemyKind, number>>;
+  /** Who lives together here; without it, packs are drawn from the pool one by one. */
+  groups?: readonly PackGroup[];
   /** The miniboss (or boss) guarding the exit, and who stands with it. */
   boss?: EnemyKind;
   escort: Partial<Record<EnemyKind, number>>;
@@ -575,9 +578,30 @@ class Gen {
         i++;
       }
     }
-    for (let tries = 0; tries < 1500 && spots.length * ((minPack + maxPack) / 2) < theme.foes; tries++) {
+    for (let tries = 0; tries < 1500 && spots.length * (theme.groups ? groupSize(theme.groups) * 0.93 : (minPack + maxPack) / 2) < theme.foes; tries++) {
       const p = this.map.randomFloor(this.rng, 2);
       if (ok(p.x, p.z)) spots.push(p);
+    }
+    if (theme.groups) {
+      // Natural groups, from a shuffled deck (so every one of them turns up), on spots all over the level.
+      const shuffle = <T>(list: T[]): T[] => {
+        for (let i = list.length - 1; i > 0; i--) {
+          const j = Math.floor(this.rng() * (i + 1));
+          [list[i], list[j]] = [list[j], list[i]];
+        }
+        return list;
+      };
+      let deck: PackGroup[] = [];
+      for (const spot of shuffle(spots)) {
+        if (left <= 0) break;
+        const early = Math.hypot(spot.x - start.x, spot.z - start.z) < 75;
+        if (!deck.some((g) => !early || !g.late)) deck = [...deck, ...shuffle(theme.groups.flatMap((g) => Array<PackGroup>(g.weight).fill(g)))];
+        const [group] = deck.splice(deck.findIndex((g) => !early || !g.late), 1);
+        const kinds = group.members.flatMap(([k, lo, hi]) => Array<EnemyKind>(lo + Math.floor(this.rng() * (hi - lo + 1))).fill(k)).slice(0, left);
+        left -= kinds.length;
+        packs.push({ ...spot, kinds, boss: false });
+      }
+      return packs;
     }
     // Share the foes out.
     for (let i = 0; i < spots.length && left > 0; i++) {

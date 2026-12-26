@@ -896,6 +896,7 @@ export class Magic {
 
   private meteorLands(m: { x: number; z: number; r: number; amount: number }): void {
     for (const s of this.foesNear(m.x, m.z, m.r)) this.spellHit(s, s.x - m.x, s.z - m.z, m.amount);
+    this.g.burnWebs(m.x, m.z, m.r);
     this.spellFx(m.x, m.z, 0xff7a2a, m.r, 60);
     this.g.effects.burst(m.x, 0.6, m.z, new THREE.Color(0x5a4038), 26, 8, 0.24); // broken rock
     this.g.shake = Math.max(this.g.shake, 0.6);
@@ -910,6 +911,7 @@ export class Magic {
     const near = this.foesNear(x, z, V.radius).filter((s) => s !== struck);
     if (struck) this.spellHit(struck, dirX, dirZ, amount);
     for (const s of near) this.spellHit(s, s.x - x, s.z - z, amount * V.splash);
+    this.g.burnWebs(x, z, V.radius);
     this.spellFx(x, z, 0xff7a2a, V.radius, 34);
     this.g.sfx.burst();
     this.g.shake = Math.max(this.g.shake, 0.18);

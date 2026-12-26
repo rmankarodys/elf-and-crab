@@ -90,6 +90,12 @@ export class SpellPanel {
       else if (d.gift) this.onOffer?.(Number(d.gift));
       else if (d.wake) this.onWake?.(d.wake as SpellKey);
       else if ('copy' in d) this.copy(this.sel);
+      else if ('fill' in d) this.fill();
+      else if (d.copyspell) {
+        this.copying = this.sel = d.copyspell as SpellKey;
+        if (!this.carriers(this.copying).some((a) => a.item.id === this.onto)) this.onto = null;
+        this.render(false);
+      }
       else if (d.onto) {
         this.onto = Number(d.onto);
         this.render(false);
@@ -134,6 +140,23 @@ export class SpellPanel {
     this.copying = k;
     this.onto = null;
     this.render(false);
+  }
+
+  /** Opens the choice of a spell and the thing to hold it (starting with the spell that's picked, if anything can take it). */
+  private fill(): void {
+    const k = [this.sel, ...this.view!.known.map((s) => s.key)].find((q) => this.view!.level(q) && this.carriers(q).length);
+    if (k) this.copy((this.sel = k));
+  }
+
+  /** The way to put spells into things: always here, and what's missing when it can't be done. */
+  private artifactsHtml(): string {
+    const v = this.view!;
+    const room = v.artifacts.filter((a) => v.known.some((s) => canCarry(a.item, s.key)));
+    const title = '<b>◇ Put a spell into an artifact</b>';
+    if (!v.here) return `<div class="worn-spells fill">${title} <small>Go to the god of magic’s statue in a camp between levels, and open this there. Weapons, rings, gloves and other gear can each hold a spell; one key then casts it, no letters.</small></div>`;
+    if (!v.known.length) return `<div class="worn-spells fill">${title} <small>Learn a spell first.</small></div>`;
+    if (!room.length) return `<div class="worn-spells fill">${title} <small>Nothing you have has room for one. Find or buy some gear.</small></div>`;
+    return `<div class="worn-spells fill">${title} <small>One key then casts it, no letters. ${room.length} of your things ${room.length > 1 ? 'have' : 'has'} room.</small><div><button type="button" class="spell-act go" data-fill>Choose a spell and a thing</button></div></div>`;
   }
 
   /** What could still take spell `k`. */
@@ -194,10 +217,10 @@ export class SpellPanel {
       ? `No room for ${SPELLBOOK[this.arm].name}: click the lit spell it should replace.`
       : v.here
         ? 'Click a spell to light it up, click again to put it out. Lit spells are the ones you can cast. Gold raises a spell you know.'
-        : 'Lit spells are the ones you can cast. Change them at the god of magic’s statue, near each exit.';
+        : 'Lit spells are the ones you can cast. Change them at the god of magic’s statue, in the camps between levels.';
     const book = v.gifts?.findIndex((g) => g.what.kind === 'book') ?? -1;
     const bookBtn = book >= 0 ? `<button type="button" class="spell-book" data-gift="${book}" ${v.gifts![book].sold || v.gold < v.gifts![book].price ? 'disabled' : ''}><span>📖 Spell book: pick one of three</span><span class="price">${v.gifts![book].sold ? 'given' : `${v.gifts![book].price} gold`}</span></button>` : '';
-    this.el.innerHTML = `${head}<p class="spell-how${this.arm ? ' ask' : ''}">${how}</p><div class="spell-cols">${this.wheel(mine)}<div>${this.wornHtml()}${this.details(this.sel, this.actions(this.sel))}${bookBtn}</div></div>`;
+    this.el.innerHTML = `${head}<p class="spell-how${this.arm ? ' ask' : ''}">${how}</p><div class="spell-cols">${this.wheel(mine)}<div>${this.artifactsHtml()}${this.wornHtml()}${this.details(this.sel, this.actions(this.sel))}${bookBtn}</div></div>`;
   }
 
   /** Which artifact should carry `k`? Picked, it's asked once more: it can't be undone. */
@@ -212,7 +235,8 @@ export class SpellPanel {
     const ask = picked
       ? `<p>Put <b>${d.icon} ${d.name}</b>, level ${v.level(k)}, into <b>${picked.item.name}</b>? It stays there for good: it can’t be changed or taken out.</p><button type="button" class="spell-act go" data-inscribe>Put it in</button>`
       : `<p>Which one should carry <b>${d.icon} ${d.name}</b>, level ${v.level(k)}? Wear it, and one key casts the spell, with no letters. You keep the spell too.</p>`;
-    return `<div class="carriers">${cells}</div><div class="copy-ask" style="--c:${colorOf(k)}">${ask}<button type="button" class="spell-act" data-uncopy>Back</button></div>`;
+    const spells = v.known.filter((s) => this.carriers(s.key).length).map((s) => `<button type="button" class="worn-spell${s.key === k ? ' on' : ''}" data-copyspell="${s.key}" style="--c:${colorOf(s.key)}">${SPELLBOOK[s.key].icon} ${SPELLBOOK[s.key].name} <small>${s.level}</small></button>`).join('');
+    return `<div class="worn-spells"><b>1. The spell</b><div>${spells}</div></div><p class="spell-how"><b>2. The thing that holds it</b></p><div class="carriers">${cells}</div><div class="copy-ask" style="--c:${colorOf(k)}">${ask}<button type="button" class="spell-act" data-uncopy>Back</button></div>`;
   }
 
   /** The spells in what's worn: awake ones can be cast; a click wakes one or puts it to sleep. */
@@ -274,7 +298,7 @@ export class SpellPanel {
     // A spell the hero knows can always be raised here, for gold.
     const price = v.here && l && l < topLevel(v.hero, k) ? raisePrice(k, l) : 0;
     const raise = price ? `<button type="button" class="spell-act go" data-raise="${k}" ${v.gold < price ? 'disabled' : ''}>Raise to level ${l + 1} for ${price} gold</button>${v.gold < price ? `<p class="only">You have ${v.gold} gold.</p>` : ''}` : '';
-    const copy = v.here && l ? `<button type="button" class="spell-act" data-copy ${this.carriers(k).length ? '' : 'disabled'}>${this.carriers(k).length ? 'Copy into an artifact' : 'No artifact with room for it'}</button>` : '';
+    const copy = v.here && l ? `<button type="button" class="spell-act" data-copy ${this.carriers(k).length ? '' : 'disabled'}>${this.carriers(k).length ? 'Put into an artifact' : 'No artifact with room for it'}</button>` : '';
     return use + raise + buy + copy + (l || g ? '' : '<p class="only">Not learned yet: scrolls and books teach it. Monsters and chests drop them, and the god of magic gives them for gold.</p>');
   }
 

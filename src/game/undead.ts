@@ -50,6 +50,13 @@ export function skeleton(): Sculpt {
   belt(s, 0.77, 0.215, 0.085);
   s.bone('head', [0, 1.26, 0]);
   skull(s, [0, 1.56, 0.03], 0.32);
+  // A dented old helmet with one horn left, a plate on the sword arm, a torn scarf and an arrow nobody pulled out.
+  s.put('head', limb([[0, 1.72, 0.02, 0.345, 0.34], [0, 1.86, 0, 0.27, 0.27], [0, 1.94, -0.01, 0.08, 0.08]], { radial: 12, round: 0.1 }), (_, n) => (n.y > 0.75 ? STEEL : STEEL_DARK));
+  s.put('head', hoop([0, 1.71, 0.02], 0.345, 0.034), LEATHER);
+  s.put('head', limb([[0.3, 1.78, 0, 0.075], [0.5, 1.86, 0.02, 0.055], [0.56, 2.04, 0.05, 0.008]], { radial: 6 }), BONE).put('head', ball([-0.33, 1.78, 0], 0.07, [0, 0, 0], 6), SHADE);
+  s.put('arm_-1', ball([-0.33, 1.17, 0], [0.19, 0.15, 0.2], [0, 0, 0.4], 9), (_, n) => (n.y > 0.6 ? STEEL : STEEL_DARK)).put('arm_-1', spike([-0.38, 1.24, 0], [-0.52, 1.46, 0], 0.06, [0, 0, 0], 1, 4), STEEL);
+  s.put('body', skirt(1.28, 0.15, 1.08, 0.27, 6, 0.1), TEAL_DARK);
+  s.put('body', limb([[0.08, 1.02, -0.1, 0.014], [0.2, 1.2, -0.52, 0.014]], { radial: 4, steps: 1 }), WOOD).put('body', spike([0.18, 1.17, -0.44], [0.22, 1.23, -0.6], 0.05, [0, 0, 0], 0.3, 4), 0x3cc0c4);
   const [r, l]: V[] = [[-0.54, 0.68, 0.2], [0.54, 0.68, 0.18]];
   s.bone('tool', r, 'forearm_-1');
   sword(s, 'tool', r, 0.86, 0.085);
@@ -70,6 +77,9 @@ export function skelarcher(): Sculpt {
   hood(s, [0, 1.56, 0.0], 0.29, TEAL, TEAL_DARK, 0x2f8290);
   skull(s, [0, 1.52, 0.12], 0.25);
   quiver(s, [-0.16, 1.34, -0.24], 0.085, 0x3cc0c4);
+  cape(s, 1.22, -0.17, 0.24, 0.72, TEAL, TEAL_DARK);
+  s.put('body', limb([[-0.2, 1.2, 0.14, 0.03], [0, 1.0, 0.24, 0.034], [0.2, 0.82, 0.16, 0.03]], { radial: 5 }), LEATHER);
+  s.both((k) => s.put(`forearm_${k}`, limb([[k * 0.51, 0.86, 0.05, 0.085], [k * 0.53, 0.74, 0.13, 0.08]], { radial: 7, steps: 1 }), LEATHER_DARK));
   const l: V = [0.54, 0.66, 0.2];
   s.bone('off', l, 'forearm_1');
   bow(s, 'off', l, 0.62);
@@ -93,7 +103,18 @@ export function ghost(): Sculpt {
     s.put(`arm_${k}`, limb([[k * 0.3, 1.16, 0.04, 0.14], [k * 0.6, 1.16, 0.16, 0.12], [k * 0.76, 1.0, 0.3, 0.13]], { radial: 8 }), mist);
     for (const [x, z] of [[0.68, 0.4], [0.78, 0.46], [0.88, 0.36]]) s.put(`arm_${k}`, spike([k * (0.76 + (x - 0.76) * 0.6), 0.97, z * 0.86], [k * x, 0.74, z + 0.02], 0.065), light);
   });
-  s.patch('head', body, [0, 1.3, 0.06], [0, 0.1, 1], [0.07, 0.1], INK, { lift: 0.4 });
+  s.patch('head', body, [0, 1.3, 0.06], [0, 0.1, 1], [0.085, 0.14], INK, { lift: 0.4 });
+  // What it still drags about: a broken crown and its chains.
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.3;
+    if (i !== 4) s.put('head', spike([Math.sin(a) * 0.22, 1.86, Math.cos(a) * 0.2 + 0.02], [Math.sin(a) * 0.27, 2.06, Math.cos(a) * 0.25 + 0.02], 0.05, [0, 0, 0], 0.6, 4), 0xd8c46a);
+  }
+  s.put('head', hoop([0, 1.85, 0.02], 0.225, 0.034, { squash: 0.92 }), 0xb89c48);
+  s.both((k) => {
+    s.put(`arm_${k}`, hoop([k * 0.7, 1.06, 0.24], 0.13, 0.034, { turn: [0.7, 0, k * 0.5] }), 0x5a6470);
+    for (const i of [0, 1, 2]) s.put(`arm_${k}`, hoop([k * (0.7 + i * 0.01), 0.9 - i * 0.12, 0.2 - i * 0.02], 0.055, 0.018, { turn: [i % 2 ? 0 : Math.PI / 2, 0, Math.PI / 2], squash: 1.3 }), 0x6e7884);
+  });
+  s.put('body', limb([[-0.34, 1.12, 0.22, 0.03], [0, 0.98, 0.38, 0.034], [0.34, 1.12, 0.22, 0.03]], { radial: 5 }), 0x5a6470);
   return s;
 }
 
@@ -113,6 +134,13 @@ export function zombie(): Sculpt {
   });
   s.put('body', limb([[0, 0.78, 0, 0.36, 0.28], [0, 1.1, 0.02, 0.45, 0.35], [0, 1.45, 0, 0.5, 0.34], [0, 1.62, 0, 0.36, 0.27]], { radial: 14 }), (q, n) => (q.y < 0.86 ? shorts : n.z > 0.75 && q.y > 1.36 && Math.abs(q.x) < 0.16 ? skin : TEAL));
   s.put('body', skirt(1.0, 0.44, 0.72, 0.5, 8, 0.14, { squash: 0.76 }), TEAL_DARK).put('body', skirt(0.8, 0.35, 0.58, 0.42, 7, 0.09), shorts);
+  // Ribs through a tear in its shirt, a chain and shackle, a grave board on its back, one hand bandaged.
+  for (const y of [1.0, 1.12, 1.24]) s.put('body', limb([[0.1, y, 0.35, 0.026], [0.24, y + 0.03, 0.35, 0.034], [0.38, y + 0.05, 0.24, 0.024]], { radial: 5 }), BONE);
+  s.put('shin_-1', hoop([-0.36, 0.22, 0.03], 0.19, 0.045), STEEL_DARK);
+  for (const i of [0, 1, 2]) s.put('shin_-1', hoop([-0.56 - i * 0.12, 0.12 - i * 0.02, -0.06 - i * 0.05], 0.065, 0.022, { turn: [i % 2 ? Math.PI / 2 : 0, 0.4, 0], squash: 1.3 }), STEEL_DARK);
+  s.put('body', block([0.06, 1.42, -0.42], [0.5, 0.86, 0.09], [0.08, 0, 0.18]), (_, n) => (n.z < -0.4 ? 0x7a7f84 : 0x5c6166), { flat: true });
+  s.put('forearm_1', limb([[0.92, 0.94, 0.08, 0.255], [0.94, 0.8, 0.14, 0.26]], { radial: 9, steps: 1, round: 0.2 }), 0xcfc4a4);
+  s.both((k) => s.put(`forearm_${k}`, spike([k * 0.9, 0.52, 0.34], [k * 0.92, 0.36, 0.44], 0.07, [0, 0, 0.02], 1, 4), BONE));
   // A square, stitched, sleepy-eyed head.
   s.bone('head', [0, 1.62, 0.06]);
   const head = limb([[0, 1.68, 0.14, 0.31, 0.27], [0, 1.9, 0.12, 0.32, 0.28], [0, 2.16, 0.08, 0.35, 0.29], [0, 2.26, 0.07, 0.33, 0.27]], { radial: 8, steps: 2, round: 0.15 });
@@ -158,6 +186,16 @@ export function knight(): Sculpt {
   const r: V = [-0.72, 0.74, 0.22];
   s.bone('tool', r, 'forearm_-1');
   sword(s, 'tool', r, 1.25, 0.12);
+  // The shield that turns blows from the front, with its skull; spikes on his shoulders and a crest of cold fire.
+  const l: V = [0.72, 0.74, 0.2];
+  s.bone('off', l, 'forearm_1');
+  s.put('off', limb([[0.76, 1.28, 0.36, 0.4, 0.07], [0.76, 0.86, 0.42, 0.42, 0.08], [0.76, 0.42, 0.38, 0.24, 0.06], [0.76, 0.16, 0.34, 0.03, 0.03]], { radial: 12, round: 0.2 }), (q, n) => (n.z < 0.2 ? dark : Math.abs(q.x - 0.76) < 0.09 || Math.abs(q.y - 0.9) < 0.07 ? light : TEAL));
+  s.put('off', ball([0.76, 0.94, 0.52], [0.15, 0.14, 0.08], [0, 0, 0], 9), BONE).put('off', block([0.76, 0.79, 0.52], [0.15, 0.09, 0.08]), SHADE);
+  for (const x of [-0.055, 0.055]) s.put('off', ball([0.76 + x, 0.94, 0.59], [0.04, 0.045, 0.03], [0, 0, 0], 6), INK, { ink: false });
+  s.both((k) => {
+    for (const [x, y, z] of [[0.46, 1.66, 0.1], [0.62, 1.58, -0.06]]) s.put(`arm_${k}`, spike([k * x, y, z], [k * (x + 0.12), y + 0.24, z - 0.04], 0.075, [0, 0, 0], 1, 4), light);
+  });
+  for (const [z, h] of [[0.1, 0.26], [-0.06, 0.36], [-0.22, 0.28]]) s.put('head', spike([0, 1.98, z], [0, 2.0 + h, z - 0.18], 0.09, [0, 0.02, 0], 0.6, 5), 0x7fd8ff);
   return s;
 }
 
@@ -193,5 +231,22 @@ export function necromancer(): Sculpt {
   }
   s.put('tool', ball([r[0], 2.62, r[2]], 0.19, [0, 0, 0], 10), soul).put('tool', spike([r[0], 2.74, r[2]], [r[0] + 0.1, 3.12, r[2]], 0.12, [-0.12, 0, 0]), 0xb8ffdc);
   s.put('body', ball([0.34, 1.32, 0.2], [0.1, 0.12, 0.08], [0, 0, 0], 8), LEATHER);
+  // A collar of bone, skulls at his belt, a crown over the hood, and a book on a chain.
+  for (let i = 0; i < 9; i++) {
+    const a = Math.PI * (0.62 + (i / 8) * 0.76);
+    s.put('body', spike([Math.sin(a) * 0.4, 2.0, Math.cos(a) * 0.32], [Math.sin(a) * 0.72, 2.5 - Math.abs(i - 4) * 0.05, Math.cos(a) * 0.6], 0.08, [0, 0, 0], 0.7, 4), i % 2 ? SHADE : BONE);
+  }
+  s.both((k) => s.put(`arm_${k}`, ball([k * 0.44, 2.04, 0], [0.25, 0.17, 0.25], [0, 0, -k * 0.3], 10), trim).put(`arm_${k}`, spike([k * 0.5, 2.12, 0], [k * 0.78, 2.42, -0.06], 0.08, [0, 0.03, 0], 1, 5), BONE));
+  for (const x of [-0.22, -0.02]) s.put('body', ball([x, 1.24, 0.36], [0.085, 0.09, 0.08], [0, 0, 0], 8), BONE).put('body', ball([x - 0.03, 1.25, 0.43], 0.02, [0, 0, 0], 5), INK, { ink: false }).put('body', ball([x + 0.03, 1.25, 0.43], 0.02, [0, 0, 0], 5), INK, { ink: false });
+  for (const [x, h] of [[-0.3, 0.2], [-0.15, 0.3], [0, 0.4], [0.15, 0.3], [0.3, 0.2]]) s.put('head', spike([x, 2.82 - Math.abs(x) * 0.35, 0.3], [x * 1.15, 2.86 + h - Math.abs(x) * 0.3, 0.34], 0.055, [0, 0, 0], 0.6, 4), 0xb79a5a);
+  s.put('body', block([-0.42, 1.12, 0.3], [0.24, 0.3, 0.1], [0.1, -0.4, 0.1]), 0x5a2430, { flat: true }).put('body', block([-0.42, 1.12, 0.31], [0.2, 0.26, 0.115], [0.1, -0.4, 0.1]), 0xe8dcb4, { flat: true });
+  // Souls of the skeletons that shield him, going round and round.
+  s.bone('ward', [0, 1.5, 0]);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const [x, z] = [Math.sin(a) * 1.35, Math.cos(a) * 1.35];
+    s.put('ward', ball([x, 1.5 + (i % 2) * 0.3, z], 0.15, [0, 0, 0], 8), 0xb8ffdc);
+    s.put('ward', limb([[x, 1.5 + (i % 2) * 0.3, z, 0.11], [Math.sin(a - 0.25) * 1.38, 1.52 + (i % 2) * 0.3, Math.cos(a - 0.25) * 1.38, 0.07], [Math.sin(a - 0.5) * 1.4, 1.58 + (i % 2) * 0.3, Math.cos(a - 0.5) * 1.4, 0.008]], { radial: 6 }), soul);
+  }
   return s;
 }

@@ -48,6 +48,15 @@ export function fire(boss = false): Sculpt {
     s.put(`flame_${i}`, spike(a, b, r, bend, 0.8, 7), c);
   });
   if (boss) s.both((k) => s.put('head', limb([[k * 0.24, 1.6, 0.06, 0.09], [k * 0.5, 1.74, 0.08, 0.075], [k * 0.56, 2.04, 0.14, 0.008]], { radial: 7 }), coal));
+  // Cracks of light in its chest and shins, and sparks and coals that hang round it.
+  s.put('body', limb([[-0.12, 1.14, 0.24, 0.02], [0, 1.02, 0.26, 0.03], [0.05, 0.86, 0.22, 0.016]], { radial: 5 }), 0xffe28a, { ink: false }).put('body', limb([[0.02, 1.0, 0.255, 0.024], [0.16, 1.08, 0.22, 0.012]], { radial: 5, steps: 1 }), 0xffe28a, { ink: false });
+  s.both((k) => {
+    s.put(`shin_${k}`, limb([[k * 0.28, 0.36, 0.17, 0.018], [k * 0.31, 0.22, 0.16, 0.022], [k * 0.28, 0.1, 0.24, 0.014]], { radial: 5 }), gold, { ink: false });
+    s.put('body', spike([k * 0.12, 1.1, -0.2], [k * 0.3, 1.36, -0.44], 0.12, [0, -0.04, 0], 0.7, 5), deep).put(`forearm_${k}`, spike([k * 0.72, 0.8, 0.06], [k * 0.92, 0.98, 0.0], 0.075, [0, 0, 0], 1, 5), deep);
+  });
+  [[0.78, 1.5, 0.1, 0.06], [-0.74, 1.3, 0.2, 0.05], [0.5, 1.98, -0.24, 0.045], [-0.6, 1.9, -0.1, 0.055]].forEach(([x, y, z, r], i) => {
+    s.bone(`bob_${i}`, [x, y, z]).put(`bob_${i}`, i % 2 ? crystal([x, y - r, z], [x, y + r * 1.6, z], r) : spike([x, y - r, z], [x + 0.03, y + r * 3, z], r, [0, 0, 0], 1, 5), i % 2 ? coal : gold);
+  });
   return s;
 }
 
@@ -83,6 +92,11 @@ export function wind(): Sculpt {
     s.bone(`bob_${i}`, [x, y, z]);
     s.put(`bob_${i}`, limb([[x - 0.09, y - 0.1, z, 0.008], [x, y, z, 0.075, 0.014], [x + 0.08, y + 0.12, z, 0.006]], { radial: 6 }), 0x5a9a3c);
   });
+  // What it has picked up on its way: stones and a branch whirling with it; and a bolt of the storm on its brow.
+  for (const [i, a, y, d] of [[1, 0.4, 0.5, 0.34], [2, 2.6, 0.96, 0.44], [3, 4.4, 1.32, 0.56], [2, 5.2, 0.8, 0.42]]) s.put(`spin_${i}`, ball([Math.sin(a) * d, y, Math.cos(a) * d], [0.09, 0.07, 0.08], [a, a, 0], 5), 0x7a8496, { flat: true });
+  s.put('spin_3', limb([[0.4, 1.2, 0.36, 0.03], [0.6, 1.34, 0.1, 0.025], [0.62, 1.5, -0.2, 0.012]], { radial: 5 }), 0x6b4a2b).put('spin_3', spike([0.6, 1.36, 0.08], [0.8, 1.46, 0.12], 0.045, [0, 0, 0], 0.3, 4), 0x5a9a3c);
+  s.put('head', limb([[0.02, 2.04, 0.47, 0.03, 0.015], [-0.05, 1.95, 0.5, 0.035, 0.015], [0.04, 1.93, 0.5, 0.03, 0.015], [-0.02, 1.82, 0.5, 0.008]], { radial: 4, steps: 1 }), 0xffe26a, { ink: false });
+  s.both((k) => s.put('head', limb([[k * 0.4, 1.66, 0.16, 0.08], [k * 0.62, 1.58, 0, 0.07], [k * 0.72, 1.7, -0.16, 0.01]], { radial: 7 }), white));
   return s;
 }
 
@@ -107,6 +121,15 @@ export function water(): Sculpt {
   [[0.86, 1.8, 0.05, 0.08], [-0.92, 1.3, 0.1, 0.06], [0.62, 2.16, -0.1, 0.05]].forEach(([x, y, z, r], i) => {
     s.bone(`bob_${i}`, [x, y, z]).put(`bob_${i}`, limb([[x, y - r * 0.5, z, r], [x, y + r * 0.7, z, r * 0.7], [x, y + r * 2.4, z, 0.006]], { radial: 7 }), glint);
   });
+  // Out of the deep: a crown of coral, a necklace of shells, a starfish, weed trailing, and a fish swimming in its middle.
+  for (const [x, z, h, q] of [[-0.14, -0.16, 0.42, 0.07], [0.08, -0.22, 0.52, 0.08], [0.26, -0.12, 0.34, 0.06]]) s.put('head', limb([[x, 1.98, z, q], [x * 1.4, 2.1 + h * 0.5, z - 0.04, q * 0.8], [x * 1.7, 2.1 + h, z - 0.1, 0.02]], { radial: 6 }), 0xf07a6a).put('head', spike([x * 1.4, 2.1 + h * 0.45, z - 0.04], [x * 1.4 + 0.16, 2.2 + h * 0.6, z], q * 0.6, [0, 0, 0], 1, 5), 0xf07a6a);
+  for (let i = 0; i < 5; i++) s.put('body', ball([(i - 2) * 0.14, 1.12 + (i - 2) ** 2 * 0.035, 0.32 - Math.abs(i - 2) * 0.035], [0.05, 0.05, 0.03], [0, 0, 0], 6), i % 2 ? 0xf3d9b0 : 0xf7efe0);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    s.put('body', spike([0.1, 0.98, 0.29], [0.1 + Math.sin(a) * 0.13, 0.98 + Math.cos(a) * 0.13, 0.29], 0.045, [0, 0, 0.02], 0.7, 4), 0xffa84a, { ink: false });
+  }
+  s.put('body', limb([[-0.28, 0.82, 0.12, 0.1, 0.06], [-0.36, 0.66, 0.2, 0.06, 0.04]], { radial: 7, steps: 1 }), 0xff9a5a).put('body', spike([-0.36, 0.67, 0.2], [-0.46, 0.55, 0.24], 0.07, [0, 0, 0], 0.3, 4), 0xff9a5a);
+  s.both((k) => s.put(`arm_${k}`, limb([[k * 0.56, 1.26, 0.08, 0.05, 0.02], [k * 0.6, 0.96, 0.02, 0.06, 0.02], [k * 0.54, 0.7, -0.02, 0.01]], { radial: 5 }), 0x4d9a4a));
   return s;
 }
 
@@ -150,5 +173,14 @@ export function golem(): Sculpt {
   grow('arm_-1', -0.8, 2.12, 0.08, 0.17);
   grow('body', 0.24, 1.14, 0.24, 0.12);
   grow('head', 0.12, 2.52, 0.02, 0.1);
+  // The heart that shows once its shell has come off.
+  s.put('body', ball([0, 1.58, 0.42], [0.2, 0.22, 0.1], [0, 0, 0], 7), 0xffb52e, { flat: true });
+  for (const [x, y] of [[0.3, 1.8], [-0.32, 1.72], [0.26, 1.34], [-0.24, 1.36]]) s.put('body', limb([[x * 0.5, 1.58 + (y - 1.58) * 0.5, 0.46, 0.028], [x, y, 0.42, 0.012]], { radial: 5, steps: 1 }), 0xffb52e, { ink: false });
+  // The shell: slabs with old runes on its chest and back, crystals and slate on its shoulders.
+  s.bone('shell', [0, 1.6, 0]).bone('shell2', [0, 1.6, 0]);
+  s.put('shell', block([-0.21, 1.6, 0.5], [0.4, 0.62, 0.18], [-0.1, -0.18, 0.05]), facet, { flat: true }).put('shell', block([0.22, 1.58, 0.5], [0.38, 0.56, 0.18], [-0.1, 0.2, -0.07]), light, { flat: true });
+  s.put('shell', limb([[-0.28, 1.74, 0.6, 0.02], [-0.18, 1.6, 0.62, 0.02], [-0.3, 1.46, 0.58, 0.02]], { radial: 4, steps: 1 }), 0x7fd8ff, { ink: false }).put('shell', limb([[0.16, 1.72, 0.6, 0.02], [0.28, 1.58, 0.6, 0.02], [0.16, 1.46, 0.6, 0.02]], { radial: 4, steps: 1 }), 0x7fd8ff, { ink: false });
+  s.put('shell2', block([0, 1.66, -0.48], [0.8, 0.66, 0.22], [0.12, 0, 0]), facet, { flat: true });
+  for (const [x, y, z, h, q] of [[-0.22, 1.9, -0.52, 0.56, 0.13], [0.1, 1.94, -0.56, 0.72, 0.16], [0.36, 1.84, -0.5, 0.44, 0.11]]) s.put('shell2', crystal([x, y, z], [x * 1.3, y + h, z - 0.26], q), (_, n) => (n.y > 0.3 ? 0xbfeaff : 0x5cb0e0), { flat: true });
   return s;
 }

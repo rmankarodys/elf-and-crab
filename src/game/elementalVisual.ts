@@ -58,6 +58,7 @@ export class ElementalVisual {
   private readonly kind: ElementalKind;
   private readonly glow: THREE.Color | null;
   private readonly stride: number;
+  private readonly size: number;
   private phase = Math.random() * 10;
   /** Which way it falls when it dies. */
   private readonly seed = Math.random() * 10;
@@ -74,7 +75,8 @@ export class ElementalVisual {
     this.stride = Math.sqrt(2 / height);
     const m = elementalModel(look);
     this.group.add(this.body);
-    this.body.scale.setScalar(height / m.height);
+    this.size = height / m.height;
+    this.body.scale.setScalar(this.size);
     const { joints, material } = assemble(m.model, this.body);
     this.joints = joints;
     this.material = material;
@@ -151,10 +153,19 @@ export class ElementalVisual {
       this.root(w, hit, p.death);
       if (this.trait > 0.01) this.heal(this.trait, time);
     }
+    const t = this.trait;
+    if (kind === 'fire' && t > 0.01) {
+      // Put out, or burnt out: slumped over, hardly a flame left.
+      body.rotation.x += 0.3 * t;
+      this.turn('head', 0.45 * t, 0, idle * 0.1 * t);
+      for (const k of [-1, 1]) this.turn(`arm_${k}`, -0.35 * t, 0, k * 0.08);
+    } else if (kind === 'wind') body.scale.set(this.size * (1 + 0.22 * t), this.size, this.size * (1 + 0.22 * t));
+    const shell = this.joints.get('shell');
+    if (shell) shell.visible = this.joints.get('shell2')!.visible = trait < 0.5;
     // Whorls turn at different paces, and faster as it gathers itself.
-    for (const [i, o] of this.spins.entries()) o.rotation.y -= dt * (5 + i * 1.3 + p.speed + w * 14);
+    for (const [i, o] of this.spins.entries()) o.rotation.y -= dt * (5 + i * 1.3 + p.speed + w * 14 + t * 22);
     for (const [i, f] of this.flames.entries()) {
-      f.scale.set(1, 0.9 + Math.abs(Math.sin(time * 7 + i * 1.7 + seed)) * 0.3 + w * 0.35, 1);
+      f.scale.set(1, 0.9 + Math.abs(Math.sin(time * 7 + i * 1.7 + seed)) * 0.3 + w * 0.35, 1).multiplyScalar(kind === 'fire' ? 1 - 0.72 * t : 1);
       f.rotation.set(-0.3 * move + Math.sin(time * 6 + i) * 0.06, 0, Math.sin(time * 5 + i * 2.1) * 0.1);
     }
     for (const [i, o] of this.bobs.entries()) o.joint.position.y = o.y + Math.sin(time * 2.4 + i * 2 + seed) * 0.09;

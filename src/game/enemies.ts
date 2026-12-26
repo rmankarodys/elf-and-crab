@@ -1,3 +1,4 @@
+import { ANGRY, HABITS, PACK, SWARM } from './habits';
 import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
 import { clampToArena, pushOutOfCircles, walkMap, type Circle } from './combat';
@@ -55,7 +56,9 @@ export interface Strike {
   /** Poisons: hurts on for a while. */
   poison?: { seconds: number; dps: number };
   /** Leaves burning / poisonous ground behind. */
-  zone?: 'fire' | 'poison';
+  zone?: 'fire' | 'poison' | 'web';
+  /** Hurts other foes too, this much (something of theirs blowing up). */
+  both?: number;
   /** By a blind foe: it hits nobody. */
   wild?: boolean;
 }
@@ -64,6 +67,8 @@ export interface Strike {
 export interface Summon {
   kind: EnemyKind;
   count: number;
+  /** The small halves of a slime that split. */
+  small?: boolean;
 }
 
 /**
@@ -109,6 +114,12 @@ export interface Enemy {
   guard?(type: DamageType, amount: number): number | null;
   /** Its armour is gone: nothing is shrugged off any more. */
   readonly bare?: boolean;
+  /** Its touch chills: slows the hero. */
+  readonly chill?: { seconds: number; factor: number };
+  /** Something shields it from half of every blow (the Necromancer's skeletons). */
+  readonly warded?: boolean;
+  /** The hero, while it circles them with its pack: it can still throw things. */
+  prey?: THREE.Vector3 | null;
   /** Pricks whoever hits it up close. */
   readonly thorny?: boolean;
   /** Quicker for a while (a wolf's howl). */
@@ -160,10 +171,10 @@ export function enemyName(kind: EnemyKind): string {
 }
 
 /** Makes an enemy of any kind. */
-export function createEnemy(kind: EnemyKind, x: number, z: number): Enemy {
+export function createEnemy(kind: EnemyKind, x: number, z: number, small = false): Enemy {
   if ((BEAST_KIND_LIST as EnemyKind[]).includes(kind)) return new Beast(kind as BeastKind, x, z);
   if ((ELEMENTAL_KIND_LIST as EnemyKind[]).includes(kind)) return new Elemental(kind as ElementalKind, x, z);
-  return new Monster(kind as MonsterKind, x, z);
+  return new Monster(kind as MonsterKind, x, z, small);
 }
 
 /** How close (m) the hero must come, in plain sight, to wake a sleeping pack. */
@@ -182,6 +193,9 @@ const ROAM_RADIUS = 6;
 const ROAM_PACE = 0.35;
 /** Only packs this close (m) to the hero bother to stroll (the rest of the level holds still). */
 const ROAM_NEAR = 60;
+
+/** An angle, −π … π. */
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 interface Brain {
   pack: number;
@@ -202,6 +216,28 @@ interface Brain {
   round: number;
   side: number;
   tries: number;
+  /** It has a spot of its own (it was there before the hero came). */
+  settled: boolean;
+  /** Its health when it last settled down: any less, and somebody is hurting it. */
+  calmHp: number;
+  /** How many it set out with (its own kind, in its pack). */
+  mates: number;
+  /** Swarms: which side of the hero it goes in from (null: straight on), and how long it has tried to get there. */
+  slot: number | null;
+  slotTime: number;
+  /** The last wolf of a pack: seconds it still runs (it does so once). */
+  flee: number;
+  fled: boolean;
+  /** Health at the last look, and when it was last hurt. */
+  hp: number;
+  hurtAt: number;
+}
+
+/** A wolf pack on the hunt: since when, and whose turn it is to go in (until when). */
+interface Hunt {
+  since: number;
+  turns: Map<Enemy, number>;
+  last: Map<Enemy, number>;
 }
 
 /**
@@ -249,14 +285,14 @@ export class Enemies {
 
   /** Warning rings for every attack about to land. */
   get telegraphs(): Telegraph[] {
-    return this.all.filter((s) => s.alive && s.telegraph).map((s) => s.telegraph!);
+    return this.all.filter((s) => s.telegraph).map((s) => s.telegraph!);
   }
 
   /** Places the level's packs, asleep: members stand round the pack's spot. */
   spawnPacks(packs: readonly { x: number; z: number; kinds: readonly EnemyKind[]; boss: boolean; deep?: boolean }[], obstacles: readonly Circle[]): Enemy[] {
     return packs.flatMap((pack) => {
       const id = this.nextPack++;
-      return pack.kinds.map((kind, i) => {
+      const made = pack.kinds.map((kind, i) => {
         // The boss stands in the middle; the rest in a loose ring.
         const lead = pack.boss && i === 0;
         const a = (i / pack.kinds.length) * Math.PI * 2 + id;
@@ -270,6 +306,8 @@ export class Enemies {
         if (pack.deep) e.doze?.(true);
         return e;
       });
+      for (const e of made) this.brains.get(e)!.mates = made.filter((o) => o.kind === e.kind).length;
+      return made;
     });
   }
 
@@ -285,6 +323,7 @@ export class Enemies {
     this.brains.clear();
     this.weakened.clear();
     this.blinded.clear();
+    this.hunts.clear();
     this.field = null;
     this.fieldTile = -1;
     this.heroAt = null;
@@ -308,14 +347,20 @@ export class Enemies {
   wake(e: Enemy, spread = true): void {
     const b = this.brains.get(e);
     if (!b?.asleep) return;
-    for (const ob of this.brains.values()) if (ob.pack === b.pack) ob.asleep = false;
-    if (b.deep) e.doze?.(false);
-    if (!spread || !this.alarmRadius) return;
+    const up = [...this.brains].filter(([o, ob]) => ob.pack === b.pack && ob.asleep && o.alive);
+    for (const [, ob] of up) ob.asleep = false;
+    for (const [o, ob] of up) if (ob.deep) o.doze?.(false);
+    this.takeSides(up);
+    if (spread && this.alarmRadius) this.raiseAlarm(e, this.alarmRadius);
+  }
+
+  /** Wakes the sleeping packs within `radius` of `e`. */
+  private raiseAlarm(e: Enemy, radius: number): void {
     let raised = false;
     // The guardian's pack keeps to its hall: the alarm doesn't reach it.
     const guardianPacks = new Set([...this.brains].filter(([o]) => o.bossName).map(([, ob]) => ob.pack));
     for (const [o, ob] of this.brains) {
-      if (!ob.asleep || !o.alive || guardianPacks.has(ob.pack) || Math.hypot(o.x - e.x, o.z - e.z) > this.alarmRadius) continue;
+      if (!ob.asleep || !o.alive || guardianPacks.has(ob.pack) || Math.hypot(o.x - e.x, o.z - e.z) > radius) continue;
       this.wake(o, false); // one call each: the alarm doesn't run through the whole camp
       raised = true;
     }
@@ -323,6 +368,100 @@ export class Enemies {
       this.alarms++;
       this.lastAlarm = { x: e.x, z: e.z };
     }
+  }
+
+  /** Swarms: each takes its own side of the hero, whoever is furthest left going furthest round to the left. */
+  private takeSides(up: [Enemy, Brain][]): void {
+    const h = this.heroAt;
+    if (!h) return;
+    const swarm = up.filter(([o]) => HABITS[o.kind]?.tactic === 'swarm');
+    if (swarm.length < 3) return;
+    const bearing = (o: Enemy) => Math.atan2(o.x - h.x, o.z - h.z);
+    const mid = Math.atan2(swarm.reduce((n, [o]) => n + Math.sin(bearing(o)), 0), swarm.reduce((n, [o]) => n + Math.cos(bearing(o)), 0));
+    swarm.sort(([a], [c]) => wrap(bearing(a) - mid) - wrap(bearing(c) - mid));
+    swarm.forEach(([, ob], i) => {
+      ob.slot = mid + (i - (swarm.length - 1) / 2) * ((Math.PI * 2) / swarm.length);
+      ob.slotTime = 0;
+    });
+  }
+
+  private time = 0;
+  private readonly hunts = new Map<number, Hunt>();
+
+  /** Back to sleep on its spot: until it's hurt again, or the hero comes near. */
+  private settle(s: Enemy, b: Brain): void {
+    b.asleep = true;
+    b.calmHp = s.hp;
+    b.stroll = null;
+    b.slot = null;
+    this.hunts.delete(b.pack);
+    if (b.deep) s.doze?.(true);
+  }
+
+  /**
+   * What it does as one of its group instead of coming straight on: a point far off in the direction it
+   * should go (so nothing attacks thin air on the way), or null. Only in sight of the hero.
+   */
+  private groupMove(s: Enemy, b: Brain, hero: { x: number; z: number }): THREE.Vector3 | null {
+    const habit = HABITS[s.kind];
+    if (!habit || s.bossName || s.harmless) return null;
+    const [dx, dz] = [s.x - hero.x, s.z - hero.z];
+    const d = Math.hypot(dx, dz);
+    const bearing = Math.atan2(dx, dz);
+    /** Toward the point `r` m from the hero at `angle` round them. */
+    const toward = (angle: number, r: number) => {
+      const [gx, gz] = [hero.x + Math.sin(angle) * r - s.x, hero.z + Math.cos(angle) * r - s.z];
+      const len = Math.hypot(gx, gz) || 1;
+      return this.far.set(s.x + (gx / len) * 300, 0, s.z + (gz / len) * 300);
+    };
+    if (habit.tactic === 'swarm' && b.slot !== null) {
+      const off = wrap(b.slot - bearing);
+      if (Math.abs(off) < SWARM.near || b.slotTime > SWARM.tries || d > 24) b.slot = null;
+      else return toward(bearing + THREE.MathUtils.clamp(off, -0.7, 0.7), Math.max(5, d * 0.8));
+    }
+    if (habit.tactic === 'shield' && d > 5.5) {
+      // Between the hero and whoever it guards.
+      const ward = [...this.brains].find(([o, ob]) => ob.pack === b.pack && o.alive && o !== s && (o.kind === 'shaman' || o.kind === 'orcarcher'))?.[0];
+      if (ward) {
+        const [wx, wz] = [hero.x - ward.x, hero.z - ward.z];
+        const w = Math.hypot(wx, wz) || 1;
+        const [gx, gz] = [ward.x + (wx / w) * Math.min(3.5, w / 2) - s.x, ward.z + (wz / w) * Math.min(3.5, w / 2) - s.z];
+        const len = Math.hypot(gx, gz);
+        if (len > 1) return this.far.set(s.x + (gx / len) * 300, 0, s.z + (gz / len) * 300);
+        s.slow = Math.min(s.slow, 0.05); // (there: it stands, facing the hero)
+      }
+    }
+    if (habit.tactic === 'line' && d > 5) {
+      // Whoever is ahead waits for the rest.
+      let [sum, n] = [0, 0];
+      for (const [o, ob] of this.brains) {
+        if (ob.pack !== b.pack || !o.alive || o.harmless || HABITS[o.kind]?.tactic !== 'line') continue;
+        sum += Math.min(d + 8, Math.hypot(o.x - hero.x, o.z - hero.z));
+        n++;
+      }
+      if (d < sum / n - 1.2) s.slow = Math.min(s.slow, 0.5);
+    }
+    if (habit.tactic === 'pack' && b.mates > 1) {
+      const pack = [...this.brains].filter(([o, ob]) => ob.pack === b.pack && o.alive && o.kind === s.kind).map(([o]) => o);
+      if (pack.length === 1) {
+        if (!b.fled) [b.fled, b.flee] = [true, PACK.flee];
+        return b.flee > 0 ? toward(bearing, d + 50) : null;
+      }
+      let hunt = this.hunts.get(b.pack);
+      if (!hunt) this.hunts.set(b.pack, (hunt = { since: this.time, turns: new Map(), last: new Map() }));
+      if (this.time - hunt.since < PACK.greet) return null;
+      for (const [o, until] of hunt.turns) if (!o.alive || o.harmless || until < this.time) (hunt.turns.delete(o), hunt.last.set(o, this.time));
+      if (hunt.turns.size < (pack.length >= 4 ? 2 : 1)) {
+        // The one that has waited longest.
+        const waited = (o: Enemy) => hunt.last.get(o) ?? -1;
+        const next = pack.filter((o) => !hunt.turns.has(o) && !o.harmless).sort((p, q) => waited(p) - waited(q))[0];
+        if (next) hunt.turns.set(next, this.time + PACK.turn);
+      }
+      if (hunt.turns.has(s)) return null;
+      s.slow = Math.min(s.slow, 0.8);
+      return toward(bearing + (b.pack % 2 ? 0.5 : -0.5), PACK.ring);
+    }
+    return null;
   }
 
   /** New monsters, awake at once (the dead rising from a sarcophagus). */
@@ -379,7 +518,7 @@ export class Enemies {
     this.all.push(e);
     this.group.add(e.group);
     sleepHidden(e.group);
-    this.brains.set(e, { pack, asleep, deep, home: { x: e.x, z: e.z }, stroll: null, rest: Math.random() * 3, sees: false, waypoint: null, at: { x: e.x, z: e.z }, look: 0.5, round: 0, side: 1, tries: 0 });
+    this.brains.set(e, { pack, asleep, deep, home: { x: e.x, z: e.z }, stroll: null, rest: Math.random() * 3, sees: false, waypoint: null, settled: asleep, calmHp: e.hp, mates: 1, slot: null, slotTime: 0, flee: 0, fled: false, hp: e.hp, hurtAt: -99, at: { x: e.x, z: e.z }, look: 0.5, round: 0, side: 1, tries: 0 });
     return e;
   }
 
@@ -389,7 +528,7 @@ export class Enemies {
    * never mistakes the spot for a foe.
    */
   private roam(s: Enemy, b: Brain, dt: number, heroDist: number, obstacles: readonly Circle[]): void {
-    if (s.bossName || heroDist > ROAM_NEAR) return;
+    if (s.bossName || heroDist > ROAM_NEAR || HABITS[s.kind]?.still) return;
     if (!b.stroll) {
       b.rest -= dt;
       if (b.rest > 0) return;
@@ -419,10 +558,10 @@ export class Enemies {
   }
 
   /** Spawns reinforcements in a ring around (x, z) (a boss calling for help), awake. */
-  private summon(kind: EnemyKind, x: number, z: number, count: number, obstacles: readonly Circle[], pack: number): void {
+  private summon(kind: EnemyKind, x: number, z: number, count: number, obstacles: readonly Circle[], pack: number, small = false): void {
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + Math.random();
-      const e = createEnemy(kind, x + Math.cos(a) * 3.5, z + Math.sin(a) * 3.5);
+      const e = createEnemy(kind, x + Math.cos(a) * (small ? 0.9 : 3.5), z + Math.sin(a) * (small ? 0.9 : 3.5), small);
       const pos = { x: e.x, z: e.z };
       pushOutOfCircles(pos, e.radius, obstacles);
       clampToArena(pos, e.radius);
@@ -471,6 +610,7 @@ export class Enemies {
   update(dt: number, target: THREE.Vector3, obstacles: readonly Circle[], hero: THREE.Vector3 = target): { spits: Spit[]; strikes: Strike[] } {
     const map = walkMap();
     this.step++;
+    this.time += dt;
     this.heroAt = { x: hero.x, z: hero.z };
     // The way to the hero round the walls, redone when the hero moves to another tile.
     const tile = map.row(target.z) * map.cols + map.col(target.x);
@@ -486,7 +626,8 @@ export class Enemies {
       if (b.asleep) {
         if (!s.alive) continue;
         const d = Math.hypot(hero.x - s.x, hero.z - s.z);
-        if ((this.step + s.id) % THINK_EVERY === 0 && (s.hp < s.maxHp || (b.deep ? d < TIPTOE + s.radius : d < HEAR_RANGE || (d < WAKE_RANGE && map.lineOfSight(s, hero))))) {
+        const notice = HABITS[s.kind]?.wake ?? WAKE_RANGE;
+        if ((this.step + s.id) % THINK_EVERY === 0 && (s.hp < b.calmHp || (b.deep ? d < TIPTOE + s.radius : d < Math.min(HEAR_RANGE, notice) || (d < notice && map.lineOfSight(s, hero))))) {
           this.wake(s); // hurt, heard or seen
         } else {
           if (b.deep) continue;
@@ -498,9 +639,38 @@ export class Enemies {
         b.sees = map.raycast(s.x, s.z, target.x, target.z, Math.min(0.6, s.radius * 0.7)) === null;
         b.waypoint = b.sees ? null : map.nextWaypoint(this.field, s.x, s.z, s.radius);
       }
+      if (s.hp < b.hp) b.hurtAt = this.time;
+      b.hp = s.hp;
+      b.slotTime += dt;
+      // The last wolf has run far enough; a plant or a snake is back on its spot.
+      if (b.flee > 0 && s.alive && ((b.flee -= dt) <= 0 || Math.hypot(s.x - hero.x, s.z - hero.z) > PACK.away)) {
+        b.flee = 0;
+        b.home = { x: s.x, z: s.z };
+        const fetch = HABITS[s.kind]?.fetch;
+        if (fetch) this.raiseAlarm(s, fetch);
+        else if (Math.hypot(s.x - hero.x, s.z - hero.z) > WAKE_RANGE) {
+          this.settle(s, b);
+          continue;
+        }
+      }
+      const leash = HABITS[s.kind]?.leash;
+      const homeward = !!leash && b.settled && s.alive && !s.harmless && this.time - b.hurtAt > ANGRY && Math.hypot(hero.x - b.home.x, hero.z - b.home.z) > leash;
+      if (homeward && Math.hypot(s.x - b.home.x, s.z - b.home.z) < 1.5) {
+        this.settle(s, b);
+        continue;
+      }
       let goal = target;
+      let prey: THREE.Vector3 | null = null;
       const lure = s.alive && !s.bossName ? (this.lure?.(s) ?? null) : null;
       if (lure) goal = this.far.set(lure.x, 0, lure.z);
+      else if (homeward) {
+        const [hx, hz] = [b.home.x - s.x, b.home.z - s.z];
+        const len = Math.hypot(hx, hz) || 1;
+        goal = this.far.set(s.x + (hx / len) * 300, 0, s.z + (hz / len) * 300);
+      } else if (s.alive && b.sees && !s.blind) {
+        goal = this.groupMove(s, b, target) ?? target;
+        if (goal !== target && HABITS[s.kind]?.tactic === 'pack' && b.flee <= 0) prey = target;
+      }
       else if (s.alive && !b.sees && b.waypoint) {
         // Out of sight: head round the walls. The goal is set far along that way, so nothing
         // attacks thin air on the way.
@@ -525,11 +695,12 @@ export class Enemies {
         goal = this.far.set(s.x + Math.sin(blind.dir) * d, 0, s.z + Math.cos(blind.dir) * d);
         s.slow = Math.min(s.slow, 0.6);
       }
+      s.prey = prey;
       const power = this.power(s);
       for (const spit of s.update(dt, goal, this.all, obstacles)) spits.push(power < 1 || s.blind ? { ...spit, power, wild: s.blind } : spit);
       if (s.strike) strikes.push({ ...s.strike, wild: s.blind, damage: s.strike.damage * power, from: { x: s.x, z: s.z, r: s.radius } });
       if (s.summon) {
-        this.summon(s.summon.kind, s.x, s.z, s.summon.count, obstacles, b.pack);
+        this.summon(s.summon.kind, s.x, s.z, s.summon.count, obstacles, b.pack, s.summon.small);
         s.summon = null;
       }
     }

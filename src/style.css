@@ -595,6 +595,8 @@ kbd {
 .v-wave.back { fill: var(--lq1); opacity: 0.45; animation-duration: 3.4s; animation-direction: reverse; }
 .vessel.body .v-wave { --shift: 50px; }
 .vessel.brain .v-wave { --shift: 75px; }
+.vessel.brain.streaming svg { animation: v-stream 0.9s ease-in-out infinite alternate; }
+@keyframes v-stream { from { filter: drop-shadow(0 0 4px #bfa4ff) brightness(1.05); } to { filter: drop-shadow(0 0 16px #bfa4ff) brightness(1.35); } }
 @keyframes v-wave { to { transform: translateX(var(--shift)); } }
 .lq-top { stop-color: var(--lq1); }
 .lq-low { stop-color: var(--lq2); }
@@ -1304,6 +1306,8 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 .copy-ask .spell-act { padding: 8px 18px; }
 .worn-spells { margin-bottom: 12px; padding: 12px 14px; border-radius: 14px; background: #17121e; font-size: 14px; }
 .worn-spells small { opacity: 0.75; }
+.worn-spells.fill { box-shadow: inset 0 0 0 2px #ffc24a66; }
+.worn-spells.fill > b { display: block; margin-bottom: 4px; color: #ffd888; font-size: 16px; }
 .worn-spells > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .worn-spell { min-height: 34px; padding: 4px 10px; border-radius: 10px; border: 2px solid color-mix(in srgb, var(--c) 35%, transparent); background: transparent; color: inherit; font: 700 13px/1 system-ui, sans-serif; opacity: 0.55; cursor: pointer; }
 .worn-spell.on { opacity: 1; border-color: var(--c); background: color-mix(in srgb, var(--c) 22%, transparent); }

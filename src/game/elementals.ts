@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BOSS_DEATH_SECONDS, DEATH_SECONDS } from './reactions';
 import { scaledHp } from './difficulty';
-import { clampToArena, pushOutOfCircles, rangeIntent, type Circle } from './combat';
+import { clampToArena, insideArena, pushOutOfCircles, rangeIntent, type Circle } from './combat';
 import { steerMove } from './steer';
 import type { BeastPose } from './beastVisual';
 import { ElementalVisual } from './elementalVisual';
@@ -49,6 +49,18 @@ export const GOLEM = { range: 3.0, windup: 0.75, reach: 1.6, radius: 2.2, damage
 export const TREANT = { range: 14, windup: 1.2, radius: 2.2, damage: 16, knock: 6, slowSeconds: 1.5, slowFactor: 0.5, cooldown: 5 };
 // Hurt (below `under` of its health), it takes root and heals, twice at most. Fire stops that, and it won't try again for `scorched` s.
 export const ROOTED = { under: 0.5, seconds: 4, heal: 0.08, times: 2, every: 9, scorched: 8 };
+// Below half its health a golem throws off its shell: quicker, and no harder than any other rock. Its stomp shakes the ground all round.
+export const SHELL = { under: 0.5, speed: 1.7 };
+export const STOMP = { range: 5, windup: 1, radius: 4.6, damage: 20, knock: 14, slow: { seconds: 1, factor: 0.5 }, every: 8 };
+// Wind whirls itself up now and then: arrows and blades slide off (`shrugs`), until it's over or earth weighs it down.
+export const WHIRL = { seconds: 2.6, every: 8, shrugs: 0.8 };
+// Water melts away when somebody gets this close, and comes up again further off.
+export const DIVE = { near: 4.5, seconds: 1, away: 11, every: 8 };
+// Fire flares up where it dies (a ring shows it); cold puts it out for a moment.
+export const FLARE = { fuse: 0.7, radius: 1.9, damage: 10 };
+export const DOUSED = { seconds: 2 };
+/** What each can't stand: half as much damage again. */
+export const HATES: Partial<Record<ElementalKind, DamageType>> = { fire: 'ice', wind: 'earth', water: 'electric' };
 // Ranged elementals: distance band, time between shots, cast wind-up.
 export const CASTERS: Record<'wind' | 'water' | 'fire', { min: number; max: number; interval: number; windup: number; shot: ProjectileKind }> = {
   wind: { min: 10.5, max: 18, interval: 2.4, windup: 0.5, shot: 'gust' },
@@ -58,7 +70,7 @@ export const CASTERS: Record<'wind' | 'water' | 'fire', { min: number; max: numb
 
 let nextElementalId = 200000; // separate from beast ids
 
-type Mode = 'chase' | 'windup' | 'recover' | 'rooted';
+type Mode = 'chase' | 'windup' | 'recover' | 'rooted' | 'whirl' | 'dive';
 
 export class Elemental implements Enemy {
   readonly id = nextElementalId++;
@@ -91,6 +103,12 @@ export class Elemental implements Enemy {
   /** Treant: how often it may still take root, and how long until then. */
   private roots = ROOTED.times;
   private rootTimer = 0;
+  /** Golem: the blow being wound up is the stomp. Wind and water: until their next trick; fire: put out for this long. */
+  private stomping = false;
+  private trickTimer = 2 + Math.random() * 3;
+  private doused = 0;
+  private fuse = 0;
+  private moved = false;
   cry: { r: number; color: number } | null = null;
   private flash = 0;
   private stunTimer = 0;
@@ -106,6 +124,7 @@ export class Elemental implements Enemy {
 
   constructor(kind: ElementalKind, x: number, z: number) {
     this.kind = kind;
+    if (kind === 'water') this.trickTimer = 0;
     this.def = ELEMENTALS[kind];
     this.radius = this.def.radius;
     this.score = this.def.score;
@@ -137,8 +156,12 @@ export class Elemental implements Enemy {
   get calmed(): boolean {
     return this.calmTimer > 0;
   }
+  /** Water, melted away. */
+  get hidden(): boolean {
+    return this.mode === 'dive' && this.pose.y < -1;
+  }
   get harmless(): boolean {
-    return this.stunned || this.calmed || this.blind;
+    return this.mode === 'dive' || this.stunned || this.calmed || this.blind;
   }
   get touchDamage(): number {
     return this.def.touch;
@@ -153,22 +176,43 @@ export class Elemental implements Enemy {
     this.visual.apply(this.pose, 0, this.time);
   }
 
-  guard(type: DamageType): null {
+  /** The golem's shell has come off. */
+  get bare(): boolean {
+    return this.kind === 'golem' && this.hp < this.maxHp * SHELL.under;
+  }
+
+  guard(type: DamageType): number | null {
     if (this.kind === 'treant' && type === 'fire') {
       this.rootTimer = Math.max(this.rootTimer, ROOTED.scorched);
       if (this.mode === 'rooted') this.setMode('chase', 0);
+    }
+    if (type === 'physical' && this.mode === 'whirl') return WHIRL.shrugs;
+    if (type === 'physical' && this.bare) return 0;
+    if (type === HATES[this.kind]) {
+      if (this.kind === 'fire') {
+        this.doused = DOUSED.seconds;
+        this.cancel();
+      }
+      if (this.mode === 'whirl') this.setMode('chase', 0);
+      return -0.5;
     }
     return null;
   }
 
   hurt(amount: number, dirX: number, dirZ: number): boolean {
-    if (this.dying) return false;
+    if (this.dying || this.hidden) return false;
+    const shell = this.kind === 'golem' && !this.bare;
     this.hp -= amount;
+    if (shell && this.bare && this.hp > 0) this.cry = { r: 3.4, color: 0x9aa4b2 };
     this.flash = 1;
     this.knock.set(dirX * this.def.push, dirZ * this.def.push);
     if (this.hp <= 0) {
       this.dying = true;
       this.telegraph = null;
+      if (this.kind === 'fire' && this.doused === 0) {
+        this.fuse = FLARE.fuse;
+        this.telegraph = { x: this.x, z: this.z, r: FLARE.radius, p: 0 };
+      }
     }
     return this.dying;
   }
@@ -218,8 +262,10 @@ export class Elemental implements Enemy {
   }
 
   private cancel(): void {
+    if (this.mode === 'dive') return;
     this.telegraph = null;
-    if (this.mode === 'windup' || this.mode === 'rooted') this.setMode('chase', 0);
+    this.stomping = false;
+    if (this.mode === 'windup' || this.mode === 'rooted' || this.mode === 'whirl') this.setMode('chase', 0);
   }
 
   update(dt: number, target: THREE.Vector3, others: readonly Enemy[], obstacles: readonly Circle[]): Spit[] {
@@ -231,6 +277,14 @@ export class Elemental implements Enemy {
 
     if (this.dying) {
       this.deathTimer += dt;
+      if (this.fuse > 0) {
+        this.fuse -= dt;
+        if (this.telegraph) this.telegraph.p = 1 - Math.max(0, this.fuse) / FLARE.fuse;
+        if (this.fuse <= 0) {
+          this.strike = { x: p.x, z: p.z, r: FLARE.radius, damage: FLARE.damage, knock: 10, zone: 'fire' };
+          this.telegraph = null;
+        }
+      }
       p.death = Math.min(1, this.deathTimer / (this.bossName ? BOSS_DEATH_SECONDS : DEATH_SECONDS));
       p.speed = 0;
       p.y = Math.max(0, p.y - dt * 14); // (killed in the air, it falls)
@@ -247,6 +301,7 @@ export class Elemental implements Enemy {
       this.slow = Math.min(this.slow, this.soakFactor);
     }
 
+    this.doused = Math.max(0, this.doused - dt);
     let speed = 0;
     let spits: Spit[] = [];
     if (this.stunTimer > 0) {
@@ -269,7 +324,7 @@ export class Elemental implements Enemy {
     p.stun = this.stunTimer > 0 ? (this.stone ? 2 : 1) : 0;
     p.calm = this.blind ? 2 : this.calmTimer > 0 ? 1 : 0;
     p.mode = this.mode === 'windup' ? 1 : this.mode === 'recover' && p.act > 0 ? 2 : 0;
-    p.trait = this.mode === 'rooted' || (this.grabbing && this.mode !== 'chase') ? 1 : 0;
+    p.trait = this.mode === 'rooted' || this.mode === 'whirl' || this.doused > 0 || this.bare || (this.grabbing && this.mode !== 'chase') ? 1 : 0;
     this.visual.apply(p, dt, this.time);
     this.slow = 1;
     return spits;
@@ -285,7 +340,7 @@ export class Elemental implements Enemy {
       case 'vine':
         return this.grabbing ? GRAB.windup : VINE.windup;
       case 'golem':
-        return GOLEM.windup;
+        return this.stomping ? STOMP.windup : GOLEM.windup;
       case 'treant':
         return TREANT.windup;
       default:
@@ -299,6 +354,7 @@ export class Elemental implements Enemy {
     this.timer -= dt;
     this.grabTimer = Math.max(0, this.grabTimer - dt);
     this.rootTimer = Math.max(0, this.rootTimer - dt);
+    this.trickTimer = Math.max(0, this.trickTimer - dt);
     let tx = target.x - p.x;
     let tz = target.z - p.z;
     const dist = Math.hypot(tx, tz) || 1;
@@ -330,18 +386,56 @@ export class Elemental implements Enemy {
       return [0, []];
     }
 
+    if (this.mode === 'dive') {
+      // Down, off somewhere else, and up again.
+      const half = DIVE.seconds / 2;
+      if (!this.moved && this.timer <= half) {
+        this.moved = true;
+        for (let i = 0; i < 12; i++) {
+          const a = Math.atan2(-tx, -tz) + (Math.random() - 0.5) * (1 + i * 0.4);
+          const [x, z] = [target.x + Math.sin(a) * DIVE.away, target.z + Math.cos(a) * DIVE.away];
+          if (!insideArena(x, z, this.radius + 0.4) || obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.radius + this.radius + 0.2)) continue;
+          [p.x, p.z] = [x, z];
+          break;
+        }
+      }
+      p.y = -2.6 * (1 - Math.abs(this.timer - half) / half);
+      if (this.timer <= 0) {
+        p.y = 0;
+        this.setMode('chase', 0);
+      }
+      return [0, []];
+    }
+
     // Chase (melee) or hold a distance band and circle (ranged).
-    const speed = this.def.speed * this.slow;
+    const speed = this.def.speed * this.slow * (this.bare ? SHELL.speed : 1);
+    if (this.mode === 'whirl') {
+      // Whirling, it comes closer.
+      if (this.timer <= 0) this.setMode('chase', 0);
+      this.move(tx * (dist > 5 ? 1 : 0) + tz * this.side, tz * (dist > 5 ? 1 : 0) - tx * this.side, speed, dt, others, obstacles);
+      return [speed, []];
+    }
     face(tx, tz);
     p.act = 0;
     if (this.def.style === 'ranged') {
+      if (this.kind === 'wind' && this.trickTimer === 0 && dist < 20) {
+        this.trickTimer = WHIRL.every;
+        this.setMode('whirl', WHIRL.seconds);
+        return [0, []];
+      }
+      if (this.kind === 'water' && this.trickTimer === 0 && dist < DIVE.near) {
+        this.trickTimer = DIVE.every;
+        this.moved = false;
+        this.setMode('dive', DIVE.seconds);
+        return [0, []];
+      }
       const c = CASTERS[this.kind as 'wind' | 'water' | 'fire'];
       const intent = rangeIntent(dist, c.min, c.max);
       const mx = intent === 0 ? tz * this.side : tx * intent + tz * this.side * 0.3;
       const mz = intent === 0 ? -tx * this.side : tz * intent - tx * this.side * 0.3;
       const s = intent === 0 ? speed * 0.5 : speed;
       this.move(mx, mz, s, dt, others, obstacles);
-      if (this.cooldown === 0 && dist <= c.max + 2) this.setMode('windup', c.windup);
+      if (this.cooldown === 0 && this.doused === 0 && dist <= c.max + 2) this.setMode('windup', c.windup);
       return [s, []];
     }
     if (this.kind === 'treant' && this.roots > 0 && this.rootTimer === 0 && this.hp < this.maxHp * ROOTED.under && dist < 25) {
@@ -360,6 +454,13 @@ export class Elemental implements Enemy {
       // Roots will erupt where the hero stands now.
       this.telegraph = { x: target.x, z: target.z, r: TREANT.radius, p: 0 };
       this.setMode('windup', TREANT.windup);
+      return [0, []];
+    }
+    if (this.kind === 'golem' && this.trickTimer === 0 && dist < STOMP.range) {
+      this.trickTimer = STOMP.every;
+      this.stomping = true;
+      this.telegraph = { x: p.x, z: p.z, r: STOMP.radius, p: 0 };
+      this.setMode('windup', STOMP.windup);
       return [0, []];
     }
     const melee = this.kind === 'golem' ? GOLEM : this.kind === 'vine' ? VINE : null;
@@ -392,6 +493,13 @@ export class Elemental implements Enemy {
       this.grabTimer = GRAB.every;
       this.cooldown = 0.6;
       this.setMode('recover', 0.5);
+      return [];
+    }
+    if (this.stomping) {
+      this.stomping = false;
+      this.telegraph = null;
+      this.strike = { x: p.x, z: p.z, r: STOMP.radius, damage: STOMP.damage, knock: STOMP.knock, slow: STOMP.slow };
+      this.setMode('recover', 0.6);
       return [];
     }
     if (this.kind === 'golem' || this.kind === 'vine') {

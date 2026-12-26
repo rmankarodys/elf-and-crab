@@ -9,7 +9,8 @@ import type { HeroClass } from '../game/heroes';
 import { buildPortrait, type Mood } from './archerPortrait';
 import type { ElfMotion } from './elf';
 import { Smoke } from './smoke';
-import { MOVES, MOVE_DEFS, moveClip, type Move } from './moves';
+import { ELF_CHEER, ELF_FALL, FIDGETS, MOVES, MOVE_DEFS, keyClip, moveClip, type Move } from './moves';
+import { AIL, Alive } from './alive';
 import type { WeaponType } from '../game/items';
 import type { Worn } from './wornGear';
 
@@ -87,6 +88,12 @@ export class AnimatedHero {
   private pull: ((t: number | null) => void) | null = null;
   private shotReady = false;
   private sinceShot = 10;
+  /** How her body moves on top of the clips (so far only the Elf). */
+  private readonly alive: Alive | null = null;
+  /** What she's doing to pass the time, how long she has had nothing to do, and until when she'll stand it. */
+  private fidget: { name: string; action: THREE.AnimationAction; out: boolean } | null = null;
+  private bored = 0;
+  private patience = 5;
 
   /** The Knight's shield, whether it's carried now, and how far it's turned square to the front (0..1). */
   private readonly shield: THREE.Object3D | null = null;
@@ -159,6 +166,13 @@ export class AnimatedHero {
     for (const clip of clips) this.addClip(clip);
     const hips = model.getObjectByName('pelvis');
     if (hips) for (const m of MOVES) this.addClip(moveClip(m, hips.position, elven ? ELF_BUILD.tall : ((look && BUILDS[look]?.legs) ?? 1)));
+    if (this.archer && hips) {
+      const tall = ELF_BUILD.tall;
+      for (const [n, def] of Object.entries(FIDGETS)) this.actions.set(n, this.mixer.clipAction(keyClip(n, def, hips.position, tall)));
+      this.addClip(keyClip('Death', ELF_FALL, hips.position, tall));
+      this.addClip(keyClip('Victory', ELF_CHEER, hips.position, tall));
+      this.alive = new Alive(model);
+    }
     this.playLocomotion();
   }
 
@@ -196,6 +210,7 @@ export class AnimatedHero {
     if (this.pose === 'dead') return 'Exhausted';
     if (this.pose === 'victory') return 'Happy';
     if (this.winceT > 0) return 'Surprised';
+    if (this.ailing) return aiming ? 'Determined' : 'Exhausted';
     return aiming ? 'Focused' : 'Confident';
   }
 
@@ -204,7 +219,7 @@ export class AnimatedHero {
     this.faceT += dt;
     this.winceT = Math.max(0, this.winceT - dt);
     const b = Math.max(0, 1 - Math.abs((this.faceT % 3.7) - 3.5) / 0.09);
-    this.face?.(this.mood(aiming), this.pose === 'dead' ? 1 : Math.round(b * 2) / 2, 12);
+    this.face?.(this.mood(aiming), this.pose === 'dead' ? (this.poseT > 0.85 ? 1 : 0) : Math.round(b * 2) / 2, 12);
   }
 
   /** Locomotion plays as its two halves (legs, upper body), each weighted on its own. */
@@ -262,6 +277,7 @@ export class AnimatedHero {
 
   /** Moves the clips on, and the shield with the arm. */
   private animate(dt: number): void {
+    this.alive?.restore();
     this.mixer.update(dt);
     if (!this.shield) return;
     // Out for the skills that use it, even with both hands on the weapon.
@@ -281,6 +297,8 @@ export class AnimatedHero {
 
   /** The basic attack (also what the game calls a "shot"): the clip for the weapon in hand. */
   attack(weapon: WeaponType | 'none' = 'onehand'): void {
+    this.stopFidget();
+    if (weapon === 'bow') this.alive?.loose();
     // On the move: the upper body only, so the legs keep running.
     // (Feet planted for a volley: the arms only, too.)
     const planted = this.move?.name === 'Volley';
@@ -312,9 +330,50 @@ export class AnimatedHero {
     const key = legs ? name : `${name}:upper`;
     if (!this.actions.has(key)) return; // (nothing for the upper body in this one)
     this.stopMove();
+    this.stopFidget();
     for (const [n, a] of this.actions) if (n.startsWith('Attack') && a.isRunning()) a.fadeOut(0.05);
     this.one(key, undefined, 0.05);
     this.move = { name, action: this.actions.get(key)!, legs, out: false };
+  }
+
+  /** With nothing to do for a while she tries the string, counts her arrows or reads the ground; anything that happens ends it. */
+  private passTime(dt: number, m: ElfMotion): void {
+    if (!this.alive) return;
+    const f = this.fidget;
+    if (f && (!f.action.isRunning() || (f.out && f.action.getEffectiveWeight() < 0.01))) {
+      f.action.stop();
+      this.fidget = null;
+    }
+    if (m.speed > 0.3 || m.aiming || m.dashing || m.ail || this.move) {
+      this.bored = 0;
+      this.stopFidget();
+      return;
+    }
+    if (this.fidget) {
+      const { action } = this.fidget;
+      if (!this.fidget.out && action.time > action.getClip().duration - 0.3) this.stopFidget(0.3);
+      return;
+    }
+    this.bored += dt;
+    if (this.bored < this.patience) return;
+    this.bored = 0;
+    this.patience = 5 + Math.random() * 6;
+    // (Never the same twice running; the string only with a bow in hand.)
+    const names = Object.keys(FIDGETS).filter((n) => n !== this.lastFidget && (n === 'Track' || this.pull));
+    const name = names[Math.floor(Math.random() * names.length)];
+    if (!name) return;
+    this.lastFidget = name;
+    this.one(name, undefined, 0.3);
+    this.fidget = { name, action: this.actions.get(name)!, out: false };
+  }
+
+  private lastFidget = '';
+  private ailing = false;
+
+  private stopFidget(fade = 0.14): void {
+    if (!this.fidget || this.fidget.out) return;
+    this.fidget.out = true;
+    this.fidget.action.fadeOut(fade);
   }
 
   private stopMove(): void {
@@ -338,8 +397,11 @@ export class AnimatedHero {
     }
   }
 
-  flinch(): void {
+  /** A blow pushing toward (x, z), in the hero's own space. */
+  flinch(x = 0, z = -1): void {
     this.winceT = 0.35;
+    this.stopFidget();
+    this.alive?.hit(x, z);
     if (!this.one('Hit', 0.35, 0.04)) this.flinchT = 1;
   }
 
@@ -348,6 +410,9 @@ export class AnimatedHero {
     this.pose = pose;
     this.poseT = 0;
     this.stopMove();
+    this.stopFidget();
+    this.alive?.restore();
+    this.alive?.calm();
     this.group.rotation.set(0, 0, 0);
     this.group.position.set(0, 0, 0);
     if (pose === 'dead') {
@@ -391,7 +456,7 @@ export class AnimatedHero {
     const run = THREE.MathUtils.clamp((speed - 3.5) / 3, 0, 1);
     const move = THREE.MathUtils.clamp(speed / 1.6, 0, 1);
     const target = { Idle: 1 - move, Walk: move * (1 - run), Run: move * run };
-    const back = speed > 0.5 && Math.cos(m.moveYaw - m.facing) < -0.3 ? -1 : 1;
+    const back = (this.alive ? this.alive.back : speed > 0.5 && Math.cos(m.moveYaw - m.facing) < -0.3) ? -1 : 1;
     this.speed = speed;
     this.sinceShot += dt;
     // While attacking, the attack has the body — all of it standing (the legs keep a little of their
@@ -404,6 +469,8 @@ export class AnimatedHero {
       if (this.move.legs) busyLegs = rest;
       if (this.move.name !== 'Volley') busyUpper = rest;
     }
+    this.passTime(dt, m);
+    if (this.fidget) busyLegs = busyUpper = Math.max(0.01, 1 - this.fidget.action.getEffectiveWeight());
     for (const [n, a] of this.actions) {
       if (!n.startsWith('Attack') || !a.isRunning()) continue;
       if (n.endsWith(':upper')) busyUpper = Math.min(busyUpper, 0.02);
@@ -423,6 +490,9 @@ export class AnimatedHero {
       }
     }
     this.animate(dt);
+    this.ailing = !!m.ail && (m.ail & (AIL.weak | AIL.poisoned)) !== 0;
+    this.alive?.update(dt, m, Math.min(1, busyLegs * 1.25), busyUpper);
+    if (this.alive) this.face?.sway?.(this.alive.drift);
     this.syncBow();
     this.animateFace(dt, m.aiming);
     this.smoke?.update(dt);
@@ -440,7 +510,8 @@ export class AnimatedHero {
     this.flinchT = Math.max(0, this.flinchT - dt * 4);
     this.lean = damp(this.lean, m.dashing ? 1 : 0, 18, dt);
     const f = Math.sin(this.flinchT * Math.PI) * this.flinchT;
-    this.group.rotation.set(-0.3 * f + 0.3 * this.lean, 0, 0.1 * f);
+    const tilt = this.alive?.tilt ?? { x: 0, z: 0 };
+    this.group.rotation.set(-0.3 * f + 0.3 * this.lean + tilt.x, 0, 0.1 * f + tilt.z);
     this.group.position.set(0, 0, -0.2 * f);
   }
 }

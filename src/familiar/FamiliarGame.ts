@@ -334,6 +334,7 @@ export class FamiliarGame {
         case 'hurt':
           this.hud.popups.flashHurt();
           this.sfx.hurt();
+          if (ev.d) this.elf.flinch(...ev.d);
           break;
         case 'shield':
           this.effects.burst(ev.x, 1.2, ev.z, new THREE.Color(POWER_UPS.shield.color), 24, 6, 0.14);
@@ -742,11 +743,15 @@ export class FamiliarGame {
     this.onFrame?.();
   }
 
+  private heroPose: 'none' | 'dead' | 'victory' = 'none';
+
   private apply(s: Snapshot, dt: number): void {
     // The hero's look (which hero), and the Beast Master's animals.
     const hero = HERO_CLASSES[s.hero.c ?? 0] ?? 'elf';
     if (hero !== this.elf.hero) this.elf.setHeroClass(hero);
     this.elf.setWeapon(WEAPON_TYPES[s.hero.wt ?? -1] ?? null);
+    const pose = s.state === 'over' ? 'dead' : s.state === 'won' ? 'victory' : 'none';
+    if (pose !== this.heroPose) this.elf.setPose((this.heroPose = pose));
     if (!this.pack.group.parent) this.scene.add(this.pack.group, this.turrets.group);
     this.pack.show(s.pack ?? [], dt, this.time);
     if (this.turrets.show(s.tu ?? [], dt)) this.sfx.pop();
@@ -875,7 +880,7 @@ export class FamiliarGame {
       this.wardRing.position.set(h.x, 0, h.z);
       this.wardRing.rotation.y += dt * 0.6;
     }
-    this.elf.update(dt, { speed: h.s, moveYaw: h.m, facing: h.f, aiming: h.a === 1, dashing: h.d === 1 });
+    this.elf.update(dt, { speed: h.s, moveYaw: h.m, facing: h.f, aiming: h.a === 1, dashing: h.d === 1, ail: h.st });
     const shielded = s.powers.some(([code]) => POWER_CODES[code] === 'shield');
     this.shieldBubble.visible = shielded;
     if (shielded) this.shieldBubble.position.set(h.x, 1.05, h.z);

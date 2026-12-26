@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { inkMaterial, paintMaterial } from './toon';
+import { creatureMaterial, inkMaterial, paintMaterial } from './toon';
 import type { HeroClass } from '../game/heroes';
 
 /** The heroes' heads: a drawn face that changes expression, and the Elf Archer's sculpted hair, ears and circlet. */
@@ -239,6 +239,12 @@ export function buildPortrait(joint: T.Object3D, hero: HeroClass = 'elf') {
   // separately while leaving the expression surface independently updatable.
   const fill: T.BufferGeometry[] = [],
     edges: T.BufferGeometry[] = [];
+  // How loose each vertex of the hair is: down the ponytail and the locks.
+  const loose: { all: number[]; edge: number[] } = { all: [], edge: [] };
+  const slack = (name: string, g: T.BufferGeometry, into: number[]) => {
+    const p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) into.push(name.startsWith('Ponytail') ? T.MathUtils.clamp((150 - p.getY(i)) / 470, 0, 1) : /lock|bead/.test(name) ? -T.MathUtils.clamp((180 - p.getY(i)) / 400, 0, 1) : 0);
+  };
   for (const part of [...root.children] as T.Mesh<T.BufferGeometry, T.MeshToonMaterial>[]) {
     if (part.material.map) {
       // The drawn face is lit as one plane: light bands across it would cut through the features.
@@ -247,18 +253,43 @@ export function buildPortrait(joint: T.Object3D, hero: HeroClass = 'elf') {
       continue;
     }
     fill.push(part.geometry);
-    for (const edge of part.children) edges.push((edge as T.Mesh).geometry);
+    slack(part.name, part.geometry, loose.all);
+    for (const edge of part.children) {
+      edges.push((edge as T.Mesh).geometry);
+      slack(part.name, (edge as T.Mesh).geometry, loose.edge);
+    }
     root.remove(part);
     part.material.dispose();
   }
-  const hair = new T.Mesh(mergeGeometries(fill), paintMaterial());
+  const hair = new T.Mesh(mergeGeometries(fill), hero === 'elf' ? creatureMaterial() : paintMaterial());
   hair.name = 'Head';
   hair.castShadow = true;
   const strokes = new T.Mesh(mergeGeometries(edges), outline);
   strokes.userData.outline = true;
   root.add(hair, strokes);
   face.paint('Confident', 0, 12);
-  return face.paint;
+  return Object.assign(face.paint, hero === 'elf' ? { sway: hangHair([[hair, loose.all], [strokes, loose.edge]]) } : {}) as Portrait;
+}
+
+/** Draws the face; `sway` moves loose hair (Alive.drift). */
+export type Portrait = ReturnType<typeof expressionMap>['paint'] & { sway?: (drift: T.Vector3) => void };
+
+/** Lets hair hang: positive slack (the ponytail) swings freely, negative (the locks by the face) a little. */
+function hangHair(parts: [T.Mesh, number[]][]): (drift: T.Vector3) => void {
+  const hung = parts.map(([mesh, slack]) => {
+    const p = mesh.geometry.getAttribute('position');
+    mesh.frustumCulled = false;
+    return { p, moving: slack.flatMap((k, i) => (k ? [{ i, k: k * Math.abs(k), x: p.getX(i), y: p.getY(i), z: p.getZ(i) }] : [])) };
+  });
+  return (d) => {
+    for (const { p, moving } of hung) {
+      for (const { i, k, x, y, z } of moving) {
+        const swing = k > 0 ? k * 340 : -k * 105;
+        p.setXYZ(i, x + d.x * swing, y + d.y * swing * (k > 0 ? 0.75 : 0.3), z + (k > 0 ? d.z : Math.max(-0.75, d.z)) * swing);
+      }
+      p.needsUpdate = true;
+    }
+  };
 }
 
 type Loft = (name: string, rows: Row[], color: string, weight?: number, n?: number) => unknown;
@@ -308,6 +339,19 @@ function elfHead(loft: Loft): void {
     4,
     8,
   );
+  for (const [y, w, d, z, x] of [[92, 88, 82, -200, -8], [-150, 88, 56, -222, -45]])
+    loft(
+      'Ponytail tie',
+      [
+        [y - 15, 1, 1, z, x],
+        [y - 13, w, d, z, x],
+        [y + 13, w, d, z, x],
+        [y + 15, 1, 1, z, x],
+      ],
+      '#e8b83e',
+      3,
+      9,
+    );
   for (const s of [-1, 1]) {
     const side = (rows: Row[]): Row[] => rows.map(([y, w, d, z, x = 0]) => [y, w, d, z, s * x]);
     loft(
@@ -321,6 +365,31 @@ function elfHead(loft: Loft): void {
       '#ffcf95',
       4,
       8,
+    );
+    loft(
+      'Ear cuff',
+      side([
+        [150, 1, 1, 0, 196],
+        [153, 32, 15, 0, 199],
+        [166, 25, 13, -4, 212],
+        [169, 1, 1, -4, 214],
+      ]),
+      '#e8b83e',
+      2.5,
+      8,
+    );
+    // Gold beads where the locks are tied.
+    loft(
+      'Lock bead',
+      side([
+        [-172, 1, 1, 181, 124],
+        [-168, 27, 20, 181, 122],
+        [-146, 29, 21, 181, 112],
+        [-142, 1, 1, 181, 110],
+      ]),
+      '#e8b83e',
+      2.5,
+      7,
     );
     loft(
       'Inner ear',
