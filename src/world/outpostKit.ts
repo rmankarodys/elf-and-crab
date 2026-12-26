@@ -20,6 +20,10 @@ export interface OutpostWorks {
   fires: { x: number; y: number; z: number; size: number; intensity: number; reach: number; loud: number; color?: number }[];
   smoke: { x: number; y: number; z: number }[];
   folk: FolkPlan[];
+  /** Open water, level with the shore. */
+  water?: { x0: number; x1: number; z0: number; z1: number };
+  /** Ash falling all round. */
+  ash?: { x: number; z: number; r: number };
 }
 
 export const [BARK, BARK_DARK, LOG_END, PLANK, PLANK_DARK] = [0x7b5533, 0x5d3f26, 0xc79a62, 0x94683f, 0x6d4a2c];
@@ -151,4 +155,68 @@ export function guards({ works, person }: Yard, ...gates: [x: number, z: number,
     const at = works.folk[works.folk.length - 1];
     works.blocks.push({ x: at.x, z: at.z, radius: 0.4 });
   }
+}
+
+/** A round beam from `a` to `b`. */
+export function beam(k: Kit, a: readonly [number, number, number], b: readonly [number, number, number], r: number, color: number, end = r): void {
+  const [from, to] = [new THREE.Vector3(...a), new THREE.Vector3(...b)];
+  const way = to.clone().sub(from);
+  const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize()));
+  k.add(cyl(r, end, way.length(), 6), color, (from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2, e.x, e.y, e.z);
+}
+
+/** Slabs laid along the road (z from `from` down to `to`), `wide` m across. */
+export function paving(rng: () => number, from: number, to: number, wide: number, colors: readonly number[]): THREE.BufferGeometry {
+  const k = new Kit();
+  for (let z = from; z > to; z -= 0.95) {
+    const cut = (rng() - 0.5) * wide * 0.4;
+    for (const [a, b] of [[-wide / 2, cut], [cut, wide / 2]]) k.box(b - a - 0.08, 0.08, 0.87, colors[Math.floor(rng() * colors.length)], (a + b) / 2 + (rng() - 0.5) * 0.1, 0.035 + rng() * 0.02, z, 0, (rng() - 0.5) * 0.04);
+  }
+  return k.build();
+}
+
+/** A ring of slabs round the fire, for the road to come into. */
+export function pavedRing(rng: () => number, colors: readonly number[]): THREE.BufferGeometry {
+  const k = new Kit();
+  for (const r of [2.2, 5.1, 6.1]) for (let i = 0, n = Math.round(r * 5.2); i < n; i++) k.box(1.12, 0.08, 0.9, colors[Math.floor(rng() * colors.length)], Math.sin((i / n) * 6.283) * r, 0.03 + rng() * 0.025, Math.cos((i / n) * 6.283) * r, 0, (i / n) * 6.283 + (rng() - 0.5) * 0.06);
+  return k.build();
+}
+
+/** A tree with nothing on it, about `h` m high. */
+export function bareTree(rng: () => number, h: number, color: number): THREE.BufferGeometry {
+  const k = new Kit();
+  const grow = (x: number, y: number, z: number, long: number, r: number, lean: number, way: number, left: number) => {
+    const to = [x + Math.sin(way) * Math.sin(lean) * long, y + Math.cos(lean) * long, z + Math.cos(way) * Math.sin(lean) * long] as const;
+    beam(k, [x, y, z], to, r, color, r * 0.66);
+    if (left) for (let i = 0, n = left > 1 ? 3 : 2; i < n; i++) grow(...to, long * (0.58 + rng() * 0.16), r * 0.62, Math.min(1.35, lean + 0.35 + rng() * 0.4), way + (i / n) * 6.283 + rng(), left - 1);
+  };
+  grow(0, -0.1, 0, h * 0.4, h * 0.045, 0.08, rng() * 6, 3);
+  return k.build();
+}
+
+/** A pine, about `h` m high. */
+export function pine(rng: () => number, h: number): THREE.BufferGeometry {
+  const k = new Kit().add(cyl(h * 0.045, h * 0.03, h * 0.4, 6), BARK_DARK, 0, h * 0.18, 0);
+  for (let i = 0; i < 4; i++) k.add(new THREE.ConeGeometry(h * (0.25 - i * 0.047), h * 0.34, 7), [0x2f4a34, 0x365540, 0x3e6047, 0x48704f][i], 0, h * (0.36 + i * 0.18), 0, 0, rng() * 3);
+  return k.build();
+}
+
+/** A ridge tent of stitched hides or canvas, open to the south. */
+export function fieldTent(rng: () => number, w: number, d: number, h: number, cloth: readonly number[]): THREE.BufferGeometry {
+  const k = new Kit();
+  const slope = Math.atan2(h, w / 2);
+  const long = Math.hypot(h, w / 2) + 0.25;
+  for (const e of [-1, 1]) for (let i = 0; i < 5; i++) k.box(long, 0.06, d / 5 - 0.02, cloth[Math.floor(rng() * cloth.length)], e * w * 0.255, h * 0.49, -d / 2 + (i + 0.5) * (d / 5), 0, 0, -e * slope);
+  for (const z of [-1, 1]) for (const e of [-1, 1]) beam(k, [e * w * 0.52, 0, (z * d) / 2], [-e * 0.18, h + 0.4, (z * d) / 2], 0.07, BARK);
+  for (let i = 0; i < 6; i++) k.box(0.1, h * (0.95 - Math.abs(i - 2.5) * 0.3), 0.04, cloth[i % cloth.length], (i - 2.5) * w * 0.14, h * (0.95 - Math.abs(i - 2.5) * 0.3) * 0.5, -d / 2 + 0.1);
+  k.box(w * 0.8, h * 0.8, 0.05, 0x120e0c, 0, h * 0.38, -d / 2 + 0.2).box(w * 0.5, 0.18, d * 0.6, HIDE_DARK, 0, 0.1, 0).box(w * 0.42, 0.1, d * 0.5, cloth[0], 0, 0.22, 0);
+  return k.build();
+}
+
+/** Something standing on a grid of circles too big to walk through: `w` × `d` m, `r` each. */
+export function solidBox(w: number, d: number, r = 0.9): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  const [nx, nz] = [Math.max(1, Math.ceil((w - r) / (r * 1.5))), Math.max(1, Math.ceil((d - r) / (r * 1.5)))];
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) out.push([nx > 1 ? -w / 2 + r + (i * (w - 2 * r)) / (nx - 1) : 0, nz > 1 ? -d / 2 + r + (j * (d - 2 * r)) / (nz - 1) : 0, r]);
+  return out;
 }

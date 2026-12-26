@@ -124,6 +124,7 @@ export const ROOMS: RoomDef[] = [
     boss: 'necromancer',
     escort: { skeleton: 2, skelarcher: 1 },
     foes: 138,
+    outpost: 'chapel',
     size: [120, 236],
   },
   {
@@ -153,6 +154,7 @@ export const ROOMS: RoomDef[] = [
     boss: 'chieftain',
     escort: { orcwarrior: 2, orcarcher: 1 },
     foes: 144,
+    outpost: 'dock',
     size: [120, 236],
   },
   {
@@ -180,6 +182,7 @@ export const ROOMS: RoomDef[] = [
     boss: 'scrapboss',
     escort: { brawler: 2, riveter: 1, water: 1 },
     foes: 176,
+    outpost: 'forge',
     size: [120, 236],
   },
   {
@@ -207,6 +210,7 @@ export const ROOMS: RoomDef[] = [
     boss: 'inferno',
     escort: { fire: 2, wind: 1 },
     foes: 131,
+    outpost: 'watch',
     size: [120, 236],
   },
   {

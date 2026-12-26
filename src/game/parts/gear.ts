@@ -72,7 +72,7 @@ export class Gear {
     if (this.g.spellPanel.isOpen) this.g.spellPanel.update(this.g.magic.spellView());
   }
 
-  /** Before the statue: a known spell is copied onto an artifact, for good. (The statue stands in the outposts, and, until every road has one, by the exits.) */
+  /** Before the statue: a known spell is copied onto an artifact, for good. (The statue stands in the outposts.) */
   inscribe(id: number, k: SpellKey): void {
     const l = this.g.spellbook.level(k);
     if (this.g.state !== 'playing' || !this.atShrine || !l) return;

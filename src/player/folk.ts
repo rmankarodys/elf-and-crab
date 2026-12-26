@@ -4,7 +4,7 @@ import { solid } from '../world/hills';
 import { arm, bareArms, beard, belt, boots, furCuffs, hand, rig, shaded, sheet, strap, strappedBoots, suffix, thighs, tufts } from './heroLooks';
 
 /** The people of the outposts: ordinary folk, built like the heroes and going about their day. */
-export type FolkLook = 'miner' | 'hauler' | 'foreman' | 'soldier' | 'guard' | 'huntress' | 'elder' | 'cook' | 'woodcutter';
+export type FolkLook = 'miner' | 'hauler' | 'foreman' | 'soldier' | 'guard' | 'huntress' | 'elder' | 'cook' | 'woodcutter' | 'monk' | 'fisher' | 'smith' | 'captain';
 export type FolkTask = 'guard' | 'stand' | 'walk' | 'sit' | 'stir' | 'chop';
 
 const [SKIN, SKIN_DARK] = [0xe9b388, 0xc07f56];
@@ -236,7 +236,96 @@ const LOOKS: Record<FolkLook, () => Sculpt> = {
     s.put('wrR', block([x, y + 0.1, z + 0.68], [0.05, 0.05, 0.09]), 0x5d626e, { flat: true });
     return s;
   },
+  // Keeps the candles: a grey-blue habit to the ground, a rope round it, the hood up, a lantern on a staff.
+  monk: () => {
+    const s = rig(0.3);
+    const [light, dark] = [0x66758a, 0x47536a];
+    coat(s, 0.245, light, dark, 0.86, 0xd9c79a);
+    thighs(s, 0.1, dark);
+    boots(s, { shin: 0x4a3a30, foot: 0x38291f, wide: 0.076 });
+    sleeves(s, 0.3, 0.1, shaded(light, dark), dark);
+    face(s, 0x8a7a66);
+    beard(s, [0xb0a594, 0xcabfae, 0x8f8576], 0.07);
+    // The hood, open at the face, lying on the shoulders.
+    s.put('head', ball([0, 1.86, -0.045], [0.185, 0.165, 0.175], [-0.25, 0, 0], 16), shaded(light, dark));
+    s.both((k) => s.put('head', limb([[k * 0.05, 1.985, 0.06, 0.05], [k * 0.155, 1.88, 0.05, 0.05], [k * 0.16, 1.74, 0.03, 0.05], [k * 0.1, 1.62, 0.03, 0.045]], { radial: 8, steps: 3 }), light));
+    s.put('head', limb([[-0.06, 1.99, 0.05, 0.045], [0.06, 1.99, 0.05, 0.045]], { radial: 8 }), light);
+    s.put('chest', hoop([0, 1.55, -0.02], 0.19, 0.07, { turn: [0.2, 0, 0], squash: 0.88 }), dark);
+    // A gold ring on a cord: the chapel's sign.
+    s.put('chest', hoop([0, 1.3, 0.222], 0.055, 0.013, { turn: [Math.PI / 2, 0, 0] }), 0xe0b04a, { ink: false });
+    strap(s, [0.1, 1.54, 0.12], [0.05, 1.42, 0.205], [0.01, 1.34, 0.215]);
+    const top = pole(s, 0.02, 2.15, 0.018);
+    s.put('wrR', hoop([top[0], top[1] + 0.12, top[2]], 0.12, 0.016, { turn: [Math.PI / 2, 0, 0] }), 0xe0b04a);
+    s.put('wrR', drum([top[0], top[1] + 0.03, top[2]], [top[0], top[1] + 0.19, top[2]], 0.055, 0.045, 7), 0xffe08a, { ink: false });
+    return s;
+  },
+  // Works on the river: an oilskin coat, a striped jersey, a brimmed hat, a boat hook.
+  fisher: () => {
+    const s = rig(0.32);
+    coat(s, 0.255, 0xd0a03c, 0xa07626, 0.4, 0x8a6a40);
+    thighs(s, 0.106, 0x3f5468);
+    boots(s, { shin: 0x3a4650, foot: 0x2c363e, wide: 0.088 });
+    sleeves(s, 0.32, 0.09, shaded(0xd0a03c, 0xa07626), 0xe8e0cc);
+    [1.5, 1.42, 1.34, 1.26, 1.18].forEach((y, i) => s.put('chest', sheet([[y + 0.04, 0.085, 0.2], [y - 0.04, 0.09, 0.212]], { curve: 0.05, thick: 0.016 }), i % 2 ? 0x2f6a88 : 0xe8e0cc, { ink: false }));
+    face(s, 0x7c5a38);
+    beard(s, [0x9a6a3c, 0xb8824c, 0x74502c], 0.06);
+    s.put('head', ball([0, 1.88, -0.01], [0.165, 0.13, 0.17], [-0.06, 0, 0], 16), 0xd0a03c);
+    s.put('head', limb([[0, 1.868, -0.02, 0.168, 0.175], [0, 1.835, -0.035, 0.25, 0.28]], { radial: 16, steps: 1, round: 0.1 }), 0xa07626);
+    const top = pole(s, 0.0, 2.3, 0.018);
+    s.put('wrR', limb([[top[0], top[1] - 0.03, top[2], 0.018], [top[0], top[1] + 0.14, top[2], 0.016], [top[0] - 0.08, top[1] + 0.18, top[2], 0.015], [top[0] - 0.12, top[1] + 0.08, top[2], 0.006]], { radial: 6, steps: 3 }), STEEL);
+    return s;
+  },
+  // A dwarf of the forge: leather apron, bare arms, goggles pushed up, a beard to the belt, a hammer.
+  smith: () => {
+    const s = rig(0.36);
+    coat(s, 0.3, 0x6a4a3a, 0x4a3228, 0.2, 0xe0b04a);
+    thighs(s, 0.122, 0x4a4650);
+    boots(s, { shin: 0x55402f, foot: 0x38291f, wide: 0.1 });
+    s.both((k) => bareArms(s, 0.36, k, 0.115, flesh, 0x5a3a26, 0xe0b04a));
+    s.put('chest', sheet([[1.45, 0.14, 0.23], [1.28, 0.2, 0.245], [1.1, 0.22, 0.245]], { curve: 0.05, thick: 0.022 }), 0x8a5a34);
+    s.put('skirtF', sheet([[1.08, 0.21, 0.25], [0.84, 0.24, 0.28], [0.6, 0.25, 0.31]], { curve: 0.06, thick: 0.022 }), 0x7a4c2a);
+    face(s, 0x9a3f18);
+    beard(s, [0xb5501f, 0xd06a2c, 0x86380f], 0.3);
+    for (const y of [1.36, 1.24]) s.put('head', hoop([0, y, 0.2], 0.05, 0.016, { turn: [0.1, 0, 0] }), 0xe0b04a, { ink: false });
+    s.put('head', ball([0, 1.872, -0.02], [0.16, 0.115, 0.165], [-0.12, 0, 0], 14), 0xb5501f);
+    s.put('head', hoop([0, 1.885, -0.012], 0.158, 0.02, { turn: [-0.12, 0, 0], squash: 1.05 }), 0x3a2a20);
+    s.both((k) => s.put('head', drum([k * 0.062, 1.905, 0.13], [k * 0.066, 1.912, 0.185], 0.046, 0.05, 10), 0xc99a3e).put('head', ball([k * 0.066, 1.912, 0.185], [0.036, 0.036, 0.012], [0, 0, 0], 8), 0x7fe0e8, { ink: false }));
+    // (Along the arm's forward line, so it swings over the head.)
+    const [x, y, z] = arm(0.36, -1)[1];
+    s.put('wrR', drum([x, y - 0.03, z - 0.14], [x, y + 0.02, z + 0.5], 0.024, 0.022, 8), WOOD);
+    s.put('wrR', block([x, y + 0.01, z + 0.5], [0.075, 0.15, 0.085]), 0x747a88, { flat: true }).put('wrR', block([x, y - 0.13, z + 0.5], [0.085, 0.025, 0.095]), 0xe0b04a, { flat: true });
+    return s;
+  },
+  // Holds the last tower: scarred steel, a long red cloak, a circlet, grey at the temples, a tall banner.
+  captain: () => {
+    const s = rig(0.325);
+    const [steel, steelDark, red, redDark, gold] = [0x8a90a0, 0x5c6272, 0xa8301f, 0x741e14, 0xe0b04a];
+    coat(s, 0.258, steel, steelDark, 0.34, gold);
+    thighs(s, 0.106, 0x3a3440);
+    boots(s, { shin: STEEL, foot: 0x3a2c24, wide: 0.084 });
+    sleeves(s, 0.325, 0.09, shaded(steel, steelDark), gold);
+    s.both((k) => {
+      s.put(`sh${suffix(k)}`, ball([k * 0.335, 1.51, 0], [0.15, 0.105, 0.155], [0, 0, -k * 0.4], 12), (_, n) => (n.y > 0.35 ? 0xd6dcea : STEEL));
+      s.put(`sh${suffix(k)}`, hoop([k * 0.35, 1.455, 0], 0.13, 0.016, { turn: [0, 0, -k * 0.4] }), gold, { ink: false });
+    });
+    s.put('chest', sheet([[1.5, 0.14, 0.2], [1.34, 0.19, 0.225], [1.14, 0.17, 0.215]], { curve: 0.06, thick: 0.024 }), 0xb8bfd0);
+    s.put('chest', spike([0, 1.22, 0.24], [0, 1.44, 0.24], 0.07, [0, 0, 0], 0.2, 4), gold, { ink: false });
+    s.put('chest', sheet([[1.58, 0.22, 0.12], [1.35, 0.3, 0.2], [0.95, 0.34, 0.26], [0.35, 0.4, 0.36]], { yaw: Math.PI, curve: 0.09, thick: 0.024, hem: [-0.05, 0.05, 0, 0.06, -0.03] }), (_, n) => (n.z > 0.2 ? redDark : red));
+    s.put('chest', hoop([0, 1.555, -0.01], 0.175, 0.045, { turn: [0.16, 0, 0], squash: 0.86 }), red);
+    face(s, 0x5a4a44);
+    s.put('head', ball([0, 1.856, -0.03], [0.153, 0.125, 0.152], [-0.25, 0, 0], 14), (_, n) => (Math.abs(n.x) > 0.7 ? 0xb8b0a8 : 0x4a3c38));
+    s.put('head', limb([[0, 1.84, -0.12, 0.12, 0.05], [0, 1.68, -0.12, 0.11, 0.05]], { radial: 10 }), 0x4a3c38);
+    s.put('head', hoop([0, 1.875, -0.01], 0.156, 0.016, { turn: [-0.12, 0, 0], squash: 1.04 }), gold, { ink: false });
+    s.put('head', limb([[0.045, 1.86, 0.142, 0.005], [0.062, 1.78, 0.14, 0.008], [0.058, 1.73, 0.13, 0.004]], { radial: 5 }), 0xa8583c, { ink: false });
+    const top = pole(s, 0.02, 2.75, 0.02);
+    s.put('wrR', spike([top[0], top[1] - 0.02, top[2]], [top[0], top[1] + 0.26, top[2]], 0.05, [0, 0, 0], 0.3, 4), gold, { flat: true });
+    [0.62, 0.7, 0.58, 0.44].forEach((h, i) => s.put('wrR', block([top[0] - 0.07 - i * 0.13, top[1] - 0.1 - h / 2, top[2] + Math.sin(i) * 0.02], [0.068, h / 2, 0.012]), i % 2 ? redDark : red));
+    return s;
+  },
 };
+
+/** How big they are (the dwarves are short and broad). */
+const SIZES: Partial<Record<FolkLook, readonly [wide: number, high: number]>> = { smith: [0.98, 0.76] };
 
 /** What each joint hangs from. */
 const PARENT: Record<string, string> = { pelvis: 'body', spine: 'pelvis', chest: 'spine', neck: 'chest', head: 'chest', skirtF: 'pelvis', skirtB: 'pelvis', skirtL: 'pelvis', skirtR: 'pelvis' };
@@ -279,6 +368,8 @@ export class Folk {
     this.seed = Math.abs(plan.x * 1.7 + plan.z); // (never before the start of their round)
     this.group.position.set(plan.x, 0, plan.z);
     this.group.rotation.y = plan.turn;
+    const [wide, high] = SIZES[plan.look] ?? [1, 1];
+    this.group.scale.set(wide, high, wide);
     this.joints = assemble(model(plan.look), this.group).joints;
     this.update(0, 0, null);
   }

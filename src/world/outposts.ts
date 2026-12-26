@@ -7,12 +7,19 @@ import type { Level } from './levelgen';
  * it, beyond its exit gate: the party walks through without stopping. Its ground is solid until the
  * gate opens (nothing spawns, wanders or drops there), and once the party is in, the level behind is.
  */
-export type OutpostKind = 'hunters' | 'miners';
+export type OutpostKind = 'hunters' | 'miners' | 'chapel' | 'dock' | 'forge' | 'watch';
 
-export const OUTPOST_NAMES: Record<OutpostKind, string> = { hunters: 'The Hunters’ Camp', miners: 'The Miners’ Post' };
-export const OUTPOST_ICONS: Record<OutpostKind, string> = { hunters: '🏕️', miners: '⛏️' };
+export const OUTPOST_NAMES: Record<OutpostKind, string> = { hunters: 'The Hunters’ Camp', miners: 'The Miners’ Post', chapel: 'The Old Chapel', dock: 'The River Dock', forge: 'The Dwarf Forge', watch: 'The Last Watch' };
+export const OUTPOST_ICONS: Record<OutpostKind, string> = { hunters: '🏕️', miners: '⛏️', chapel: '⛪', dock: '⚓', forge: '⚒️', watch: '🏰' };
 /** Told as its gate opens. */
-export const OUTPOST_CALLS: Record<OutpostKind, string> = { hunters: 'there’s a camp up the road', miners: 'there are lanterns further down the tunnel' };
+export const OUTPOST_CALLS: Record<OutpostKind, string> = {
+  hunters: 'there’s a camp up the road',
+  miners: 'there are lanterns further down the tunnel',
+  chapel: 'stairs lead up to the open air, and a bell is ringing',
+  dock: 'you can smell the river',
+  forge: 'you can hear hammers ahead',
+  watch: 'a beacon burns through the ash',
+};
 
 interface Spot {
   x: number;
@@ -32,6 +39,14 @@ export interface Outpost {
   /** The tiles of its floor (indices in the map), and those of the way in, which shuts behind the party. */
   floor: number[];
   passage: number[];
+}
+
+/** The river at the dock: how far east of the fire its shore is, and how far north and south it runs (m). */
+export const SHORE = { x: 18, z: 26 };
+
+/** Is (x, z) in an outpost's open water? */
+export function inWater(o: Outpost | undefined, x: number, z: number): boolean {
+  return o?.kind === 'dock' && x > o.x + SHORE.x && x < o.x + SHORE.x + 44 && Math.abs(z - o.z) < SHORE.z;
 }
 
 const RADIUS = 27;
@@ -60,6 +75,7 @@ export function withOutpost(level: Level, kind: OutpostKind): Level {
   for (let r = 0; r < map.rows; r++)
     for (let c = 0; c < map.cols; c++) {
       const p = map.centre(c, r);
+      if (kind === 'dock' && p.x > x + SHORE.x) continue; // (the river)
       const t = Math.atan2(p.z - z, p.x - x);
       if (Math.hypot(p.x - x, p.z - z) < RADIUS * (1 + 0.035 * Math.sin(3 * t + a) + 0.025 * Math.sin(7 * t + b))) add(c, r, floor);
     }

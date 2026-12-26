@@ -10,11 +10,15 @@ import { MerchantTent, TENT_RADIUS } from './merchant';
 import { LOOKS } from './merchantLooks';
 import { huntersCamp } from './huntersCamp';
 import { minersPost } from './minersPost';
+import { oldChapel } from './oldChapel';
+import { riverDock } from './riverDock';
+import { dwarfForge } from './dwarfForge';
+import { lastWatch } from './lastWatch';
 import { ANNEX_LOOKS, annexWorks } from './annexWorks';
 import { annexAt, type Annex, type AnnexKind } from './annexes';
 import { ForestLife } from './forestLife';
 import type { OutpostWorks } from './outpostKit';
-import { setFloor, type Outpost, type OutpostKind } from './outposts';
+import { inWater, setFloor, type Outpost, type OutpostKind } from './outposts';
 import { Folk } from '../player/folk';
 import { freeze, refreeze } from '../util/matrices';
 import { SHRINE_RADIUS, Shrine } from './shrine';
@@ -25,7 +29,22 @@ import { basaltMaterial, clearTo, fallingLeaves, groundMaterial, keepFoot, lavaF
 export const GATE_HALF_WIDTH = 2.2;
 const GATE_HEIGHT = 4;
 /** What stands in each outpost. */
-const OUTPOST_WORKS: Record<OutpostKind, (o: Outpost, seed: number) => OutpostWorks> = { hunters: huntersCamp, miners: minersPost };
+const OUTPOST_WORKS: Record<OutpostKind, (o: Outpost, seed: number) => OutpostWorks> = {
+  hunters: huntersCamp, miners: minersPost, chapel: oldChapel, dock: riverDock, forge: dwarfForge, watch: lastWatch,
+};
+
+interface Air { fog: number; near: number; far: number; sun: number; sunColor: number; sky: number }
+/** The later outposts have ground, walls and air of their own (the first two are of a piece with their levels). */
+const OUTPOST_LAND: Partial<Record<OutpostKind, {
+  ground?: { of: 'grass' | 'earth' | 'flagstone'; h: number; s: number; l: number; beyond: number };
+  walls?: { style: 'rock' | 'brick' | 'basalt'; h: number; s: number; l: number; high: number };
+  air: Air;
+}>> = {
+  chapel: { ground: { of: 'grass', h: 0.25, s: 0.14, l: 0.25, beyond: 0x1e2836 }, walls: { style: 'rock', h: 0.24, s: 0.07, l: 0.32, high: 3.6 }, air: { fog: 0x33435a, near: 34, far: 98, sun: 2.3, sunColor: 0xc4d6ff, sky: 2.1 } },
+  dock: { ground: { of: 'earth', h: 0.09, s: 0.24, l: 0.34, beyond: 0x3f4a50 }, walls: { style: 'rock', h: 0.1, s: 0.1, l: 0.34, high: 4.4 }, air: { fog: 0x5f6678, near: 36, far: 104, sun: 2.4, sunColor: 0xffc9a0, sky: 1.9 } },
+  forge: { ground: { of: 'flagstone', h: 0.07, s: 0.12, l: 0.32, beyond: 0x16100e }, walls: { style: 'brick', h: 0.07, s: 0.12, l: 0.34, high: 6 }, air: { fog: 0x2a1c18, near: 30, far: 84, sun: 1.9, sunColor: 0xffc890, sky: 1.7 } },
+  watch: { air: { fog: 0x4a2a24, near: 30, far: 92, sun: 1.8, sunColor: 0xffb48a, sky: 1.9 } },
+};
 
 /** How deep the gate home lies buried until the Ash King falls (m). */
 const GATE_BURIED = 9;
@@ -229,7 +248,10 @@ export class Dungeon {
   private readonly sarcophagi = new Map<number, THREE.Object3D>();
   private readonly chestLids: { lid: THREE.Object3D; open: number; target: number; glow: THREE.Sprite }[] = [];
   private readonly fireflies: { sprite: THREE.Sprite; base: THREE.Vector3; seed: number }[] = [];
-  private readonly embers: { sprite: THREE.Sprite; x: number; z: number; speed: number; seed: number }[] = [];
+  /** (`falls`: ash, coming down instead of going up.) */
+  private readonly embers: { sprite: THREE.Sprite; x: number; z: number; speed: number; seed: number; falls?: true }[] = [];
+  /** How far the air has turned from the level's to its outpost's (0 … 1). */
+  private turned = 0;
   private waterSheet: THREE.Mesh | null = null;
   private life: ForestLife | null = null;
   private readonly ripples: { mesh: THREE.Mesh; age: number; life: number }[] = [];
@@ -265,6 +287,8 @@ export class Dungeon {
     const start = level.annexes?.length ? this.map.row(level.annexes[0].box.z0) * this.map.cols : Infinity;
     const caves: number[] = [];
     this.map.tiles.forEach((t, i) => { if (t && i >= start) caves.push(i); });
+    // (Nor, with torches, falls and all, in an outpost that has a land of its own.)
+    if (level.outpost && OUTPOST_LAND[level.outpost.kind]) caves.push(...level.outpost.floor);
     this.enter(scene);
     const rng = mulberry32(level.seed ^ 0x5eed);
     this.entry.set(level.start.x, 0, level.start.z);
@@ -334,6 +358,23 @@ export class Dungeon {
     this.moon.intensity = look ? look.sun : room.moonIntensity;
     this.sky.intensity = look ? look.sky : room.outdoor ? 1.25 : 1.5;
     for (const o of this.outdoors) o.visible = !look;
+    if (this.turned) this.turnAir();
+  }
+
+  /** The air of the outpost, as much of it as has blown in. */
+  private turnAir(): void {
+    const { room, scene, turned: k } = this;
+    const air = this.level.outpost && OUTPOST_LAND[this.level.outpost.kind]?.air;
+    if (!air || !scene) return;
+    const mix = THREE.MathUtils.lerp;
+    const fog = scene.fog as THREE.Fog;
+    fog.color.setHex(room.fog).lerp(new THREE.Color(air.fog), k);
+    fog.near = mix(28, air.near, k);
+    fog.far = mix(78, air.far, k);
+    (scene.background as THREE.Color).copy(fog.color);
+    this.moon.color.setHex(room.moon).lerp(new THREE.Color(air.sunColor), k);
+    this.moon.intensity = mix(room.moonIntensity, air.sun, k);
+    this.sky.intensity = mix(1.5, air.sky, k);
   }
 
   /** Built ahead of time: kept aside until the party gets here. */
@@ -496,6 +537,10 @@ export class Dungeon {
       this.air();
       this.lightTimer = this.cullTimer = 0;
     }
+    if (this.inOutpost && this.turned < 1) {
+      this.turned = Math.min(1, this.turned + dt / 2.5);
+      this.turnAir();
+    }
     for (const f of this.flames) {
       f.flicker = 0.82 + Math.sin(time * 11 + f.seed) * 0.08 + Math.sin(time * 23.7 + f.seed * 3) * 0.06 + Math.sin(time * 5.3 + f.seed * 7) * 0.06;
       f.sprite.scale.setScalar(f.sprite.userData.size * (0.9 + f.flicker * 0.15));
@@ -584,7 +629,8 @@ export class Dungeon {
       (r.mesh.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - k) * Math.min(1, k * 6);
     }
     for (const e of this.embers) {
-      const y = (time * e.speed + e.seed * 7) % 16;
+      const up = (time * e.speed + e.seed * 7) % 16;
+      const y = e.falls ? 16 - up : up;
       e.sprite.position.set(e.x + Math.sin(time * 0.8 + e.seed) * 0.8, y, e.z + Math.cos(time * 0.6 + e.seed) * 0.8);
       e.sprite.material.opacity = Math.min(1, y / 2) * Math.max(0, 1 - y / 16);
     }
@@ -710,6 +756,19 @@ export class Dungeon {
     sheet.position.set(m.originX + (m.cols * TILE) / 2, 0, m.originZ + (m.rows * TILE) / 2);
     sheet.receiveShadow = true;
     this.group.add(sheet);
+    // An outpost's own ground lies over it, and under the road to it.
+    const o = this.level.outpost;
+    const own = o && OUTPOST_LAND[o.kind]?.ground;
+    if (!own) return;
+    const mat = groundMaterial(own.of, hsl(own.h, own.s, own.l), new THREE.Color(own.beyond), this.surface);
+    const south = o.z + 30; // (where the level begins)
+    for (const [x0, x1, z0, z1] of [[o.x - 48, o.x + 48, o.gate.z - 8, south], [o.x - 3, o.x + 3, south, this.level.exit!.z - 0.4]]) {
+      if (z1 <= z0) continue;
+      const own = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.round((x1 - x0) / TILE), Math.max(1, Math.round((z1 - z0) / TILE))).rotateX(-Math.PI / 2), mat);
+      own.position.set((x0 + x1) / 2, 0.025, (z0 + z1) / 2);
+      own.receiveShadow = true;
+      this.group.add(own);
+    }
   }
 
   /**
@@ -718,12 +777,13 @@ export class Dungeon {
    */
   private buildWalls(rng: () => number): void {
     const m = this.map;
-    const { wall } = this.room;
+    const { wall: levelWall } = this.room;
     const outdoor = !!this.room.outdoor;
     // How the walls are made: the forest's edge, rough cave rock, pale cut stone, a palisade, columns of cooled lava, or brick.
-    const style = outdoor ? 'forest' : this.room.feature === 'crystals' ? 'rock' : this.room.feature === 'throne' ? 'palisade' : this.room.feature === 'lava' || this.room.feature === 'dragonlair' ? 'basalt' : 'brick';
+    const levelStyle = outdoor ? 'forest' : this.room.feature === 'crystals' ? 'rock' : this.room.feature === 'throne' ? 'palisade' : this.room.feature === 'lava' || this.room.feature === 'dragonlair' ? 'basalt' : 'brick';
     const crisp = this.room.feature === 'brazier'; // the crypt: even, pale cut stone
-    const H = this.wallHeight;
+    const outpost = this.level.outpost;
+    const land = outpost && OUTPOST_LAND[outpost.kind]?.walls;
     const rockGeo = new THREE.IcosahedronGeometry(1, 0);
     const stakeGeo = new THREE.CylinderGeometry(0.3, 0.34, 1, 6).translate(0, 0.5, 0);
     const tipGeo = new THREE.ConeGeometry(0.32, 0.9, 6).translate(0, 0.45, 0);
@@ -764,7 +824,10 @@ export class Dungeon {
             if (annexAt(this.level, p.x, p.z)) continue; // (buildAnnexes)
             const d = this.depth(col, r);
             // (The way on, at an outpost's far end, brings its own rock.)
-            const o = this.level.outpost;
+            const o = outpost;
+            if (inWater(o, p.x, p.z)) continue;
+            const own = land && o && p.z < o.z + o.r + 1 && Math.abs(p.x - o.x) < o.r + 12 ? land : null;
+            const [wall, style, H] = own ? [own, own.style, own.high] : [levelWall, levelStyle, this.wallHeight];
             if (o && ((Math.abs(p.x - o.gate.x) < 13 && p.z < o.gate.z + 5) || (Math.abs(p.x - o.gate.x) < 7 && p.z < o.gate.z + 11))) continue;
             if (style === 'forest') {
               if (d <= 4) forestTile(rng, d, p.x, p.z, forest);
@@ -837,6 +900,7 @@ export class Dungeon {
           chunk.add(mesh);
           mats.push(material);
         };
+        const wall = levelWall;
         const capColor = c.setHSL(wall.h, wall.s * 0.8, wall.l * 0.75).clone();
         add(blockGeo, blocks, this.masonry(), blockColors);
         add(capGeo, caps, this.masonry(), caps.map(() => capColor));
@@ -965,6 +1029,27 @@ export class Dungeon {
       mesh.position.y = s.y;
       mesh.castShadow = true;
       this.wheels.push({ obj: mesh, speed: s.speed, ...(s.mill ? { mill: true } : {}) });
+    }
+    if (w.water) {
+      const { x0, x1, z0, z1 } = w.water;
+      const river = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2), waterMaterial(this.surface));
+      river.position.set((x0 + x1) / 2, landAt((x0 + x1) / 2, (z0 + z1) / 2) + 0.07, (z0 + z1) / 2);
+      river.receiveShadow = true;
+      river.renderOrder = 1;
+      this.group.add(river);
+      this.nearOnly.push([river, 95]);
+    }
+    if (w.ash) {
+      const flake = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xf0e4dc, depthWrite: false, transparent: true });
+      const dice = mulberry32(this.level.seed ^ 0xa54);
+      for (let i = 0; i < (this.light ? 60 : 160); i++) {
+        const sprite = new THREE.Sprite(flake.clone());
+        sprite.scale.setScalar(0.2 + dice() * 0.24);
+        const [a, d] = [dice() * 6.283, Math.sqrt(dice()) * w.ash.r];
+        this.embers.push({ sprite, x: w.ash.x + Math.sin(a) * d, z: w.ash.z + Math.cos(a) * d, speed: 0.5 + dice() * 0.7, seed: dice() * 10, falls: true });
+        this.group.add(sprite);
+        this.nearOnly.push([sprite, 36]);
+      }
     }
     for (const s of w.smoke)
       for (let i = 0; i < 3; i++) {

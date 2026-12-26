@@ -127,7 +127,7 @@ function headframe(): { body: THREE.BufferGeometry; ore: THREE.BufferGeometry } 
   return { body: k.build(), ore: ore.build() };
 }
 
-function wheel(): THREE.BufferGeometry {
+export function wheel(): THREE.BufferGeometry {
   const k = new Kit().add(new THREE.TorusGeometry(0.95, 0.09, 6, 20), IRON).add(cyl(0.16, 0.16, 0.5, 8), RUST, 0, 0, 0, Math.PI / 2);
   for (let i = 0; i < 4; i++) k.box(0.08, 1.85, 0.08, RUST, 0, 0, 0, 0, 0, (i / 4) * Math.PI);
   return k.build();
@@ -147,7 +147,7 @@ function tunnel(rng: () => number): THREE.BufferGeometry {
 }
 
 /** Rails on their sleepers along `path` (bends eased by its many points). */
-function rails(rng: () => number, path: THREE.Vector3[]): THREE.BufferGeometry {
+export function rails(rng: () => number, path: THREE.Vector3[]): THREE.BufferGeometry {
   const k = new Kit();
   const curve = new THREE.CatmullRomCurve3(path);
   const n = Math.round(curve.getLength() / 0.8);
@@ -193,7 +193,7 @@ function vein(rng: () => number): { body: THREE.BufferGeometry; ore: THREE.Buffe
 }
 
 /** An iron stove with a pot on it and its pipe going up. */
-function stove(): { body: THREE.BufferGeometry; lit: THREE.BufferGeometry } {
+export function stove(): { body: THREE.BufferGeometry; lit: THREE.BufferGeometry } {
   const k = new Kit().box(1.2, 0.72, 0.85, IRON, 0, 0.52, 0).box(1.32, 0.09, 0.96, 0x2a292e, 0, 0.92, 0);
   for (const x of [-0.5, 0.5]) for (const z of [-0.33, 0.33]) k.box(0.1, 0.2, 0.1, 0x2a292e, x, 0.1, z);
   k.add(cyl(0.12, 0.12, 2.6, 8), IRON, 0.36, 2.2, -0.26).add(new THREE.ConeGeometry(0.24, 0.2, 8), RUST, 0.36, 3.6, -0.26).add(cyl(0.16, 0.16, 0.08, 8), RUST, 0.36, 2.0, -0.26);
@@ -203,7 +203,7 @@ function stove(): { body: THREE.BufferGeometry; lit: THREE.BufferGeometry } {
 }
 
 /** A long table with benches, mugs and bread. */
-function table(): THREE.BufferGeometry {
+export function table(): THREE.BufferGeometry {
   const k = new Kit().box(2.6, 0.1, 0.95, PLANK, 0, 0.84, 0);
   for (const x of [-1, 1]) k.box(0.12, 0.8, 0.8, PLANK_DARK, x, 0.4, 0);
   for (const e of [-1, 1]) {
@@ -236,7 +236,7 @@ function sorting(rng: () => number): { body: THREE.BufferGeometry; ore: [THREE.B
 }
 
 /** Crates, sacks and barrels; spare tools leaning on them. */
-function stores(rng: () => number): THREE.BufferGeometry {
+export function stores(rng: () => number): THREE.BufferGeometry {
   const k = new Kit();
   for (const [x, y, z, s, t] of [[-0.9, 0, 0, 0.9, 0.2], [-0.85, 0.9, 0, 0.7, -0.25], [0.15, 0, -0.25, 0.8, -0.1]]) {
     k.box(s, s, s, PLANK, x, y + s / 2, z, 0, t);
@@ -265,14 +265,14 @@ function gateway(): THREE.BufferGeometry {
 }
 
 /** A low wall of rough stones along x, to either side of the gate. */
-function drystone(rng: () => number, n: number): THREE.BufferGeometry {
+export function drystone(rng: () => number, n: number): THREE.BufferGeometry {
   const k = new Kit();
   for (let row = 0; row < 3; row++) for (let i = 0; i < n - row; i++) k.add(new THREE.DodecahedronGeometry(0.42, 0).scale(1.1, 0.72, 0.9), [ROCK, ROCK_DARK, 0x6e6a7c, 0x5a5670][Math.floor(rng() * 4)], (i - (n - row - 1) / 2) * 0.72 + (rng() - 0.5) * 0.1, 0.26 + row * 0.5, (rng() - 0.5) * 0.12, rng() * 0.4, rng() * 3, rng() * 0.4);
   return k.build();
 }
 
 /** Boards laid along the road: a walk through the mud and stones. */
-function boardwalk(rng: () => number, from: number, to: number): THREE.BufferGeometry {
+export function boardwalk(rng: () => number, from: number, to: number): THREE.BufferGeometry {
   const k = new Kit();
   for (let z = from; z > to; z -= 0.42) k.box(2.5 + rng() * 0.35, 0.06, 0.37, [PLANK, PLANK_DARK, 0x84613f, 0x77573a][Math.floor(rng() * 4)], (rng() - 0.5) * 0.2, 0.035 + rng() * 0.012, z, 0, (rng() - 0.5) * 0.05);
   return k.build();

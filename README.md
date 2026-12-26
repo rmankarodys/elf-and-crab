@@ -235,10 +235,12 @@ Beyond the Woodland's exit gate lies the **Hunters' Camp**, a safe place in the 
 behind the party (nothing follows, and there's no going back), the great **fire heals** whoever stands by it, soldiers
 guard both ends, a glimpse of the next level shows through the way on, and the
 **merchant** and the **god of magic** wait there. The next level is built meanwhile, so walking into the cave takes a moment.
-Beyond the Crystal Cave's gate lies the **Miners' Post**, made the same way, at a breach in the Crypt's wall.
-(`src/world/outposts.ts`: the ground plan; `huntersCamp.ts`, `minersPost.ts`: what stands there, made
-with `outpostKit.ts`; `src/player/folk.ts`: its people;
-`ahead.ts`: the next level made ready. For trying it out in development: `/?camp` starts at the open gate, `/?camp=2` at the second level's.)
+The others are made the same way: the **Miners' Post** (Cave → Crypt), the **Old Chapel** (→ Throne Room), the **River Dock**
+(→ Flooded Hall), the **Dwarf Forge** (→ Lava Chamber) and the **Last Watch** (→ the Ash King).
+(`src/world/outposts.ts`: the ground plan; `huntersCamp.ts`, `minersPost.ts`, `oldChapel.ts`, `riverDock.ts`, `dwarfForge.ts`,
+`lastWatch.ts`: what stands there, made with `outpostKit.ts`; `outpostGates.ts`: the later ways on; `OUTPOST_LAND` in
+`dungeon.ts`: their own ground, walls and air; `src/player/folk.ts`: its people;
+`ahead.ts`: the next level made ready. For trying it out in development: `/?camp` starts at the open gate, `/?camp=2` … `/?camp=6` at the later levels'.)
 
 ### Gear, the bag and the merchant
 
@@ -256,7 +258,7 @@ bag, onto the merchant to sell, onto the bin to drop. **Q** / **E** drink a heal
 Bows, armor, helmets, capes, belts, gloves, boots, rings and amulets have painted icons (`public/art/items/`, cut from the art sheets by
 `python3 scripts/make-item-icons.py`); plainer designs come as commons, gilded and steel ones as epics.
 
-When a guardian falls, the **merchant** pitches his tent near the exit door (a golden dot on the map; the tent and his clothes suit each level). Walk up and press
+The **merchant** waits in every outpost (a golden dot on the map; the tent and his clothes suit each level). Walk up and press
 **F** (or tap the prompt) to trade, as often as you like before you leave: four pieces of gear, two potions for sale,
 and anything in the bag sells for 30% of its worth. Both players can buy from the shared purse. The bag pauses a solo game; with a familiar along, the game keeps going.
 

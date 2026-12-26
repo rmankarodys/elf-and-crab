@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { dwarfForge } from './dwarfForge';
 import { huntersCamp } from './huntersCamp';
+import { lastWatch } from './lastWatch';
 import { generateLevel } from './levelgen';
 import { minersPost } from './minersPost';
+import { oldChapel } from './oldChapel';
 import { setFloor } from './outposts';
+import { riverDock } from './riverDock';
 import { ROOMS, runLabel } from './rooms';
 
-const OUTPOSTS = [[ROOMS[0], huntersCamp], [ROOMS[1], minersPost]] as const;
+const OUTPOSTS = [[ROOMS[0], huntersCamp], [ROOMS[1], minersPost], [ROOMS[2], oldChapel], [ROOMS[3], riverDock], [ROOMS[4], dwarfForge], [ROOMS[5], lastWatch]] as const;
 const SEEDS = [1, 2, 3, 77, 1234, 99991];
 
 describe('the outpost beyond the exit gate', () => {
@@ -48,10 +52,14 @@ describe('the outpost beyond the exit gate', () => {
     }
   });
 
+  it('lies on every road to a next level', () => {
+    for (const r of ROOMS) expect(!!r.outpost).toBe(r.hasExit);
+  });
+
   it('is told of at the top of the screen', () => {
     expect(runLabel(0, 0, 'cleared', null)).toContain('gate north is open');
     expect(runLabel(0, 0, 'cleared', null, true)).toContain('Hunters’ Camp');
     expect(runLabel(1, 0, 'cleared', null, true)).toContain('Miners’ Post');
-    expect(runLabel(2, 0, 'cleared', null)).toContain('exit door is open');
+    expect(runLabel(5, 0, 'cleared', null, true)).toContain('Last Watch');
   });
 });

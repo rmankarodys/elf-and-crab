@@ -462,9 +462,14 @@ through the way out. The gate closes behind you, so there's no going back.
   mouth of the cave.
 - ⛏️ **The Miners' Post**, between the Crystal Cave and the Crypt: lodgings, a shaft and rails in a great cavern. Its miners dug
   for crystals and broke through into the Crypt's old wall.
-
-After the later levels, the merchant and the god of magic appear by the exit door, and walking through it heals the hero
-fully.
+- ⛪ **The Old Chapel**, between the Crypt and the Throne Room: the Crypt's stairs come out under a night sky. Monks keep the
+  graves and the last candles, and people driven from their homes sleep in tents. The orcs' stockade stands to the north.
+- ⚓ **The River Dock**, between the Throne Room and the Flooded Hall: boathouses, a barge at the quay, a river light, and the old
+  sluice the water runs into.
+- ⚒️ **The Dwarf Forge**, between the Flooded Hall and the Lava Chamber: a dry hall of the old dwarves, with a great furnace, a
+  trip hammer, and two stone kings before the deep door.
+- 🏰 **The Last Watch**, between the Lava Chamber and the Ash King's Lair: a battered tower with its beacon still burning, in
+  falling ash. A captain and the last soldiers hold it. The way on is a dragon's jaws.
 
 ## Quests
 
