@@ -3,14 +3,15 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { heroOutline, paintMaterial, toonify } from './toon';
 import { damp } from './gait';
-import { bindBowstring, bowShot, dressArcher, fingertips, makeCloak, stance, stringRest } from './archer';
-import { BOILER_TOP, BUILDS, ELF_BUILD, elfin, CLOAKS, HERO_SCALE, SHIELD_RAISED, SHIELD_REST, SHIELD_YAW, STANCES, dressHero } from './heroLooks';
+import { bindBowstring, bowShot, dressArcher, fingertips, makeCloak, stance, stringRest, type Wardrobe } from './archer';
+import { BOILER_TOP, BUILDS, ELF_BUILD, elfin, elfinPart, CLOAKS, HERO_SCALE, SHIELD_RAISED, SHIELD_REST, SHIELD_YAW, STANCES, dressHero } from './heroLooks';
 import type { HeroClass } from '../game/heroes';
 import { buildPortrait, type Mood } from './archerPortrait';
 import type { ElfMotion } from './elf';
 import { Smoke } from './smoke';
 import { MOVES, MOVE_DEFS, moveClip, type Move } from './moves';
 import type { WeaponType } from '../game/items';
+import type { Worn } from './wornGear';
 
 /** The attack clip for each weapon type ('Attack' when the model doesn't have that one). */
 const ATTACK_CLIPS: Record<WeaponType | 'none', string> = { onehand: 'Attack1H', twohand: 'Attack2H', bow: 'AttackBow', staff: 'AttackStaff', none: 'Attack1H' };
@@ -73,6 +74,8 @@ export class AnimatedHero {
   /** The hero's drawn face (null: a face modelled into the head). */
   readonly face: ReturnType<typeof buildPortrait> | null = null;
   private readonly cloak: ((time: number, move: number) => void) | null = null;
+  /** The Elf's clothes, which change with her gear. */
+  private readonly wardrobe: Wardrobe | null = null;
   /** The Mechanic's boiler smokes. */
   private readonly smoke: Smoke | null = null;
   private faceT = 0;
@@ -126,7 +129,9 @@ export class AnimatedHero {
       if (BUILDS[look]) clips = clips.map((c) => shortLegs(c, BUILDS[look]!.legs));
       clips = clips.map((c) => (c.name === 'Idle' ? stance(c, STANCES[look], 0.012) : c));
     } else if (look) {
-      this.cloak = dressArcher(model);
+      const wardrobe = dressArcher(model);
+      this.wardrobe = wardrobe;
+      this.cloak = (time, move) => wardrobe.sway(time, move);
       this.face = buildPortrait(model.getObjectByName('head')!);
       clips = clips.map((c) => (c.name === 'Idle' ? stance(c) : c));
     }
@@ -243,6 +248,11 @@ export class AnimatedHero {
     this.wrist.add(weapon);
     const string = this.archer && weapon.children.find((o) => o.name.endsWith('_bowstring'));
     if (string) this.takeBow(string as THREE.Mesh);
+  }
+
+  /** Dresses the hero in the gear worn (only the Elf so far). */
+  wear(gear: Worn): void {
+    this.wardrobe?.wear(gear, elfinPart);
   }
 
   /** Shows the shield (put away for weapons that take both hands). */

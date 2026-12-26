@@ -19,6 +19,10 @@ export interface SlotDef {
 
 /** An active spell as the bar shows it. */
 export interface SpellTile {
+  /** Only in an artifact that's worn: no letters. */
+  worn?: boolean;
+  /** In an artifact: the key that touches it. */
+  touch?: string;
   key: SpellKey;
   level: number;
   /** Not enough mana for it. */
@@ -207,17 +211,17 @@ export class ActionBar {
 
   /** The active spells, after the skills; `free`: places for more. `letters`: what's typed (the spells it can't become dim). */
   setSpells(spells: readonly SpellTile[], free: number, letters: string): void {
-    const key = `${spells.map((s) => `${s.key}${s.level}${s.poor ? 'p' : ''}${s.on ? 'o' : ''}`).join()}:${free}:${letters}`;
+    const key = `${spells.map((s) => `${s.key}${s.level}${s.poor ? 'p' : ''}${s.on ? 'o' : ''}${s.worn ? 'w' : ''}${s.touch ?? ''}`).join()}:${free}:${letters}`;
     if (key === this.spellKey) return;
     this.spellKey = key;
     const el = this.bar.querySelector<HTMLElement>('.spell-tiles')!;
     el.classList.toggle('many', spells.length > 6); // (trying things out)
     el.innerHTML = spells
-      .map(({ key: k, level, poor, on }) => {
+      .map(({ key: k, level, poor, on, worn, touch }) => {
         const d = SPELLBOOK[k];
-        const state = `${poor ? ' poor' : ''}${on ? ' on' : ''}${!letters ? '' : d.letters === letters ? ' typed' : d.letters.startsWith(letters) ? '' : ' off'}`;
+        const state = `${poor ? ' poor' : ''}${on ? ' on' : ''}${worn ? ' worn' : ''}${touch ? ' touch' : ''}${!letters ? '' : worn ? ' off' : d.letters === letters ? ' typed' : d.letters.startsWith(letters) ? '' : ' off'}`;
         const color = `#${LETTER_COLOR[d.letters[0] as Letter].toString(16).padStart(6, '0')}`;
-        return `<button type="button" class="spell-tile${state}" data-spell="${k}" style="--c:${color}" title="${d.name} — ${d.describe(level)}"><span class="st-icon">${d.icon}</span><span class="st-letters">${d.letters}</span></button>`;
+        return `<button type="button" class="spell-tile${state}" data-spell="${k}" style="--c:${color}" title="${d.name}${worn ? ' (in an artifact: no letters)' : ''} — ${d.describe(level)}"><span class="st-icon">${d.icon}</span>${touch ? `<span class="st-key">${touch}</span>` : ''}${worn ? '' : `<span class="st-letters">${d.letters}</span>`}</button>`;
       })
       .join('') + '<button type="button" class="spell-tile free" data-spell="" title="Room for a spell"></button>'.repeat(free);
   }

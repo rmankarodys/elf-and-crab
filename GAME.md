@@ -14,7 +14,7 @@ This file describes how the game plays. [README.md](README.md) covers the same g
 - [Gear, gold and potions](#gear-gold-and-potions)
 - [The familiar](#the-familiar)
 - [The seven levels and their monsters](#the-seven-levels-and-their-monsters)
-- [The Hunters' Camp](#the-hunters-camp)
+- [Outposts](#outposts)
 - [Quests](#quests)
 - [Difficulty and progress](#difficulty-and-progress)
 
@@ -50,6 +50,7 @@ If the hero's health runs out, the run is over. Hero level, skills, spells and g
 | 1–4 | Skills (Space is always the first one) |
 | Z X C V B N | Type a spell's letters |
 | Right click or left Shift | Cast the typed spell |
+| 5, 6, … | Cast the spell in an artifact you wear |
 | Q / E | Drink a health / mana potion |
 | F | Talk, trade, open |
 | I / T / R | Bag / skills / spells |
@@ -180,6 +181,19 @@ Numbers below run from skill level 1 to 4. "Passive" skills always work and cost
 **Casting:** type the spell's letters, then right click or press left Shift. You can cast while moving. Letters that make no
 spell fizzle.
 
+**Charging:** spells of one or two letters go off at once. The big, four-letter ones charge first: a magic circle fills up around the
+hero while the mana flows in. You can walk, dash and blink meanwhile, but not attack or cast another spell. Ordinary hits don't
+break a charge. A heavy blow (a charging boar, a golem's punch, most guardians' attacks) or running out of mana does, and
+the mana already spent is gone. If there's no monster left to cast it on, the mana comes back.
+
+| Spell | Charges, spell level 1 to 5 |
+| --- | --- |
+| 🌋 Meteor | 1 / 0.9 / 0.8 / 0.7 / 0.6 s |
+| 🌪️ Sky Drop, 🗿 Petrify | 1.2 / 1.1 / 1 / 0.9 / 0.8 s |
+| ⛈️ Storm | 1.5 s at every level |
+| 🌩️ Thunderbolt | 1.6 / 1.45 / 1.3 / 1.15 / 1 s |
+| 🕊️ Second Chance | 2 / 1.8 / 1.6 / 1.4 / 1.2 s |
+
 | Letter | School |
 | --- | --- |
 | Z | 🔥 Fire |
@@ -202,6 +216,14 @@ raises spells and offers two new ones, for gold.
 | Gnome Warrior | Earth, fire | 2 |
 | Gnome Mechanic | Fire, lightning | 2 |
 | Barbarian | Fire, air, lightning | 1 |
+
+**Spells in artifacts:** at the god of magic's statue you can copy a spell you know into something you own.
+
+- One object of one material holds one spell. Gloves and boots come in pairs, so they hold two. That's 13 on a fully dressed hero.
+- It's for good: a filled slot can't be changed or emptied. The spell keeps the level it had when it was copied, and you keep it in your spellbook too.
+- You have to touch it, so only what you wear counts. One key (5, 6, …) or a tap casts it, with no letters. Mana, aiming and charging stay the same.
+- A spell from a scroll or book always needs its letters.
+- A hero has only so many spells ready, wherever they come from: 5 for the Mage, 1 for the Barbarian. Artifact spells use the places your active ones leave, and you choose which are awake.
 
 **The spells** (ranges run from spell level 1 to 5)
 
@@ -239,6 +261,8 @@ stronger gear, and chests far off the path hold more. Guardians always drop a ra
 - **Bonuses:** damage, attack speed, critical hits, health, armour, speed, mana, stamina, and the familiar's strength.
 - **The bag** holds 16 things and is shared by both players.
 - **Potions:** health gives back 40, mana 50.
+
+**What the Elf wears is seen on her**, on both screens: helmet, armour, cape, belt, gloves, boots, amulet, rings, off-hand and weapon each look like their picture. In an empty slot she wears her own forest clothes. The other heroes change only their weapon so far.
 
 **The merchant** appears after each guardian but the last. He sells four pieces of gear and two potions, buys anything for 30% of its worth, and resets skills.
 
@@ -415,11 +439,16 @@ A volcanic dragon, and the end of the run. He slams his wings, swoops across the
 brings down four meteors in a row that leave the ground burning. Calls 3 fire elementals at two thirds and at one third of his health. *At half health*
 he gets faster, swoops several times in a row and adds rings of fire.
 
-## The Hunters' Camp
+## Outposts
 
-Between the Woodland and the Crystal Cave lies a safe camp, reached on foot without a loading screen. The great fire heals
-whoever stands near it, the merchant and the god of magic wait there, and soldiers guard both gates. A glimpse of the Crystal
-Cave shows through the way out. The gate closes behind you, so there's no going back.
+Safe places on the road between levels, reached on foot without a loading screen. In each, a great fire heals whoever
+stands near it, the merchant and the god of magic wait, and soldiers guard both gates. The next level shows
+through the way out. The gate closes behind you, so there's no going back.
+
+- 🏕️ **The Hunters' Camp**, between the Woodland and the Crystal Cave: log cabins and hide tents in a forest clearing, at the
+  mouth of the cave.
+- ⛏️ **The Miners' Post**, between the Crystal Cave and the Crypt: lodgings, a shaft and rails in a great cavern. Its miners dug
+  for crystals and broke through into the Crypt's old wall.
 
 After the later levels, the merchant and the god of magic appear by the exit door, and walking through it heals the hero
 fully.

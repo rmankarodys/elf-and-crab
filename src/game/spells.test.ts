@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Burns, HERO_MAGIC, MAX_LETTERS, MAX_SPELL_LEVEL, SPELLBOOK, SPELL_KEYS, SPELL_VALUES, Spellbook, manaCost, liftHeight, topLevel, wallRocks, wetFactor, raisePrice, rollSpell } from './spells';
+import { Burns, Charge, chargeTime, HERO_MAGIC, MAX_LETTERS, MAX_SPELL_LEVEL, SPELLBOOK, SPELL_KEYS, SPELL_VALUES, Spellbook, manaCost, liftHeight, topLevel, wallRocks, wetFactor, raisePrice, rollSpell } from './spells';
 import { HERO_CLASSES } from './heroes';
 import { mulberry32 } from '../util/rng';
 
@@ -33,6 +33,60 @@ describe('spells', () => {
     expect(MAX_LETTERS).toBe(4);
     expect(Spellbook.type('ZZZ', 'Z')).toBe('ZZZZ');
     expect(Spellbook.type('ZZZZ', 'X')).toBe('X'); // a fifth starts over
+  });
+
+  it('only the four-letter spells charge, and never slower for being raised', () => {
+    for (const k of SPELL_KEYS) for (let l = 1; l <= MAX_SPELL_LEVEL; l++) {
+      expect(chargeTime(k, l) > 0, k).toBe(SPELLBOOK[k].letters.length === 4);
+      if (l > 1) expect(chargeTime(k, l), k).toBeLessThanOrEqual(chargeTime(k, l - 1));
+    }
+  });
+
+  it('a charge takes exactly its cost, evenly, and is ready once; without mana it breaks', () => {
+    for (const k of SPELL_KEYS.filter((k) => chargeTime(k, 1))) for (const l of [1, 5]) {
+      let mana = 100;
+      const c = new Charge(k, l);
+      const spend = (m: number) => (m > mana ? false : ((mana -= m), true));
+      let [t, state] = [0, 'charging'];
+      while (state === 'charging' && t < 5) {
+        state = c.step(1 / 60, spend);
+        t += 1 / 60;
+        if (state === 'charging') expect(100 - mana).toBeCloseTo((manaCost(k, l) * t) / chargeTime(k, l), 5);
+      }
+      expect(state).toBe('ready');
+      expect(Math.abs(t - chargeTime(k, l))).toBeLessThan(0.02);
+      expect(mana).toBeCloseTo(100 - manaCost(k, l), 6);
+    }
+    let left = 10;
+    const c = new Charge('storm', 1);
+    const states = Array.from({ length: 60 }, () => c.step(1 / 60, (m) => (m > left ? false : ((left -= m), true))));
+    expect(states).toContain('dry');
+  });
+
+  it('artifact spells use the places the active ones leave, at the level they were copied', () => {
+    const b = book('knight'); // two places
+    b.learn('stoneSkin');
+    b.learn('stoneSkin');
+    b.setWorn([{ k: 'gust', l: 3 }, { k: 'haste', l: 1 }, { k: 'gust', l: 2 }]);
+    expect(b.castable).toEqual(['stoneSkin', 'gust']);
+    expect([b.power('stoneSkin'), b.power('gust'), b.match('V'), b.match('C')]).toEqual([2, 3, 'stoneSkin', null]); // (an artifact's spell has no use for letters)
+    expect([b.touchable, b.ahead('C')]).toEqual([['gust'], []]);
+    expect(b.toggleAwake('haste')).toBe(true); // no room: the one awake makes way
+    expect(b.castable).toEqual(['stoneSkin', 'haste']);
+    b.learn('flash'); // a lit spell comes first
+    expect(b.castable).toEqual(['stoneSkin', 'flash']);
+    expect(b.toggleAwake('gust')).toBe(false);
+    b.toggleActive('stoneSkin');
+    b.toggleActive('flash');
+    expect(b.castable.length).toBeLessThanOrEqual(2);
+    b.setWorn([]);
+    expect(b.castable).toEqual([]);
+    // One that's active anyway takes no second place.
+    b.toggleActive('stoneSkin');
+    b.setWorn([{ k: 'stoneSkin', l: 1 }, { k: 'gust', l: 1 }]);
+    expect(b.castable).toEqual(['stoneSkin', 'gust']);
+    expect(b.power('stoneSkin')).toBe(2);
+    expect([b.touchable, b.match('V')]).toEqual([['stoneSkin', 'gust'], 'stoneSkin']);
   });
 
   it('wet foes take more from lightning, less from fire', () => {

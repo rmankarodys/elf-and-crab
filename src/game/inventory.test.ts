@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BAG_SIZE, Inventory, makeGifts, makeStock } from './inventory';
-import { ITEM_SLOTS, itemScore, RARITY_INFO, SLOT_INFO, STAT_INFO, makeItem, makePotion, rollRarity, sellPrice, statLines, totalStats, type StatKey } from './items';
+import { HERO_SLOTS, ITEM_SLOTS, SPELL_ROOM, kindFor, itemScore, RARITY_INFO, SLOT_INFO, STAT_INFO, makeItem, makePotion, rollRarity, sellPrice, statLines, totalStats, type StatKey } from './items';
 import { mulberry32 } from '../util/rng';
 
 describe('items', () => {
@@ -200,5 +200,30 @@ describe('inventory', () => {
     inv.addGold(5);
     expect(inv.version).toBeGreaterThan(v);
     expect(inv.encode().g).toBe(5);
+  });
+});
+
+describe('spells in artifacts', () => {
+  const rng = mulberry32(8);
+
+  it('one spell for each object of one material: 13 on a fully dressed hero, none on the familiar', () => {
+    expect(HERO_SLOTS.reduce((n, s) => n + SPELL_ROOM[kindFor(s)], 0)).toBe(13);
+    expect([SPELL_ROOM.gloves, SPELL_ROOM.boots, SPELL_ROOM.offhand, SPELL_ROOM.collar, SPELL_ROOM.charm]).toEqual([2, 2, 1, 0, 0]);
+  });
+
+  it('a slot is filled once, for good, and never with the same spell twice on one thing', () => {
+    const inv = new Inventory();
+    const [ring, gloves, collar] = (['ring', 'gloves', 'collar'] as const).map((s) => makeItem(rng, 'common', 1, s));
+    for (const it of [ring, gloves, collar]) inv.add(it);
+    expect(inv.inscribe(ring.id, 'fireball', 2)).toBe(true);
+    expect(inv.inscribe(ring.id, 'gust', 1)).toBe(false);
+    expect(ring.spells).toEqual([{ k: 'fireball', l: 2 }]);
+    expect([inv.inscribe(gloves.id, 'gust', 1), inv.inscribe(gloves.id, 'gust', 1), inv.inscribe(gloves.id, 'storm', 1), inv.inscribe(gloves.id, 'haste', 1)]).toEqual([true, false, true, false]);
+    expect(inv.inscribe(collar.id, 'gust', 1)).toBe(false);
+    // Only what's worn counts (it has to be touched).
+    expect(inv.wornSpells).toEqual([]);
+    inv.apply({ op: 'equip', i: 1 }, null);
+    expect(inv.wornSpells.map((s) => s.k)).toEqual(['gust', 'storm']);
+    expect(inv.encode().gear.gloves?.spells).toHaveLength(2); // (the tablet sees them too)
   });
 });

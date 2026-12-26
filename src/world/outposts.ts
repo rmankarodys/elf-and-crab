@@ -7,9 +7,12 @@ import type { Level } from './levelgen';
  * it, beyond its exit gate: the party walks through without stopping. Its ground is solid until the
  * gate opens (nothing spawns, wanders or drops there), and once the party is in, the level behind is.
  */
-export type OutpostKind = 'hunters';
+export type OutpostKind = 'hunters' | 'miners';
 
-export const OUTPOST_NAMES: Record<OutpostKind, string> = { hunters: 'The Hunters’ Camp' };
+export const OUTPOST_NAMES: Record<OutpostKind, string> = { hunters: 'The Hunters’ Camp', miners: 'The Miners’ Post' };
+export const OUTPOST_ICONS: Record<OutpostKind, string> = { hunters: '🏕️', miners: '⛏️' };
+/** Told as its gate opens. */
+export const OUTPOST_CALLS: Record<OutpostKind, string> = { hunters: 'there’s a camp up the road', miners: 'there are lanterns further down the tunnel' };
 
 interface Spot {
   x: number;

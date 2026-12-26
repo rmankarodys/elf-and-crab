@@ -1,7 +1,9 @@
 import { menuIcon } from './menuIcons';
 import { HEROES, type HeroClass } from '../game/heroes';
-import type { StockEntry } from '../game/inventory';
-import { ELEMENT_COLOR, HERO_MAGIC, MAX_SPELL_LEVEL, SCHOOLS, SPELLBOOK, SPELL_KEYS, raisePrice, topLevel, type Element, type School, type SpellKey } from '../game/spells';
+import { canCarry, type StockEntry } from '../game/inventory';
+import { RARITY_INFO, type Item } from '../game/items';
+import { iconOf, runesHtml } from './inventory';
+import { ELEMENT_COLOR, HERO_MAGIC, MAX_SPELL_LEVEL, SCHOOLS, SPELLBOOK, SPELL_KEYS, chargeTime, raisePrice, topLevel, type Element, type School, type SpellKey } from '../game/spells';
 import { lettersHtml } from './castbar';
 
 /** What the panel shows (the hero's browser fills it from the run's Spellbook). */
@@ -17,6 +19,11 @@ export interface SpellView {
   /** …and these learned for gold. */
   gifts: StockEntry[] | null;
   gold: number;
+  /** What can carry spells, worn and in the bag. */
+  artifacts: { item: Item; worn: boolean }[];
+  /** The spells in what's worn, and the places the lit ones leave for them. */
+  worn: { key: SpellKey; level: number; awake: boolean; active: boolean }[];
+  artifactRoom: number;
 }
 
 /** The wheel, clockwise from the top: each school's part has room for this many spells. */
@@ -50,6 +57,10 @@ export class SpellPanel {
   onOffer?: (i: number) => void;
   /** Gold to raise a known spell. */
   onRaise?: (k: SpellKey) => void;
+  /** Copies spell `k` onto item `id`, for good. */
+  onInscribe?: (id: number, k: SpellKey) => void;
+  /** Wakes an artifact's spell, or puts it to sleep. */
+  onWake?: (k: SpellKey) => void;
   onClose?: () => void;
   private readonly el: HTMLElement;
   private view: SpellView | null = null;
@@ -58,6 +69,9 @@ export class SpellPanel {
   private sel: SpellKey = 'fireEnchant';
   /** Waiting for the active spell it should replace. */
   private arm: SpellKey | null = null;
+  /** The spell being copied onto an artifact, and which one is picked for it. */
+  private copying: SpellKey | null = null;
+  private onto: number | null = null;
 
   constructor(root: HTMLElement) {
     root.insertAdjacentHTML('beforeend', '<div class="tree-panel spell-panel" hidden></div>');
@@ -74,7 +88,18 @@ export class SpellPanel {
         this.onClose?.();
       } else if (d.pick) this.onPick?.(d.pick as SpellKey);
       else if (d.gift) this.onOffer?.(Number(d.gift));
-      else if (d.raise) this.onRaise?.(d.raise as SpellKey);
+      else if (d.wake) this.onWake?.(d.wake as SpellKey);
+      else if ('copy' in d) this.copy(this.sel);
+      else if (d.onto) {
+        this.onto = Number(d.onto);
+        this.render(false);
+      } else if ('uncopy' in d) this.copy(null);
+      else if ('inscribe' in d && this.copying && this.onto !== null) {
+        const [id, k] = [this.onto, this.copying];
+        this.copying = this.onto = null;
+        this.onInscribe?.(id, k);
+        this.render(false);
+      } else if (d.raise) this.onRaise?.(d.raise as SpellKey);
       else if (d.spell) this.choose(d.spell as SpellKey);
       else if ('use' in d) this.choose(this.sel);
     });
@@ -86,7 +111,8 @@ export class SpellPanel {
 
   open(view: SpellView): void {
     this.view = view;
-    this.arm = null;
+    this.arm = this.copying = null;
+    this.onto = null;
     this.sel = view.known.find((k) => k.active)?.key ?? view.known[0]?.key ?? this.sel;
     this.el.hidden = false;
     this.render(true);
@@ -102,6 +128,17 @@ export class SpellPanel {
     if (news) this.sel = news.key;
     this.view = view;
     if (this.isOpen) this.render(false);
+  }
+
+  private copy(k: SpellKey | null): void {
+    this.copying = k;
+    this.onto = null;
+    this.render(false);
+  }
+
+  /** What could still take spell `k`. */
+  private carriers(k: SpellKey): { item: Item; worn: boolean }[] {
+    return this.view!.artifacts.filter((a) => canCarry(a.item, k));
   }
 
   private isActive(k: SpellKey): boolean {
@@ -132,7 +169,7 @@ export class SpellPanel {
 
   private render(force: boolean): void {
     const v = this.view!;
-    const key = JSON.stringify([v.hero, v.known, v.offer, v.here, v.gifts, v.gold, this.sel, this.arm]);
+    const key = JSON.stringify([v.hero, v.known, v.offer, v.here, v.gifts, v.gold, this.sel, this.arm, this.copying, this.onto, v.worn, v.artifacts.map((a) => [a.item.id, a.worn, a.item.spells])]);
     if (!force && key === this.key) return;
     this.key = key;
     const hero = HEROES[v.hero];
@@ -149,6 +186,10 @@ export class SpellPanel {
       this.el.innerHTML = `${head}<div class="spell-offer">${v.offer.map((k) => this.details(k, `<button type="button" class="spell-act go" data-pick="${k}">${v.level(k) ? `Raise to level ${v.level(k) + 1}` : 'Learn'}</button>`)).join('')}</div>`;
       return;
     }
+    if (this.copying && v.here) {
+      this.el.innerHTML = head + this.copyHtml(this.copying);
+      return;
+    }
     const how = this.arm
       ? `No room for ${SPELLBOOK[this.arm].name}: click the lit spell it should replace.`
       : v.here
@@ -156,7 +197,32 @@ export class SpellPanel {
         : 'Lit spells are the ones you can cast. Change them at the god of magic’s statue, near each exit.';
     const book = v.gifts?.findIndex((g) => g.what.kind === 'book') ?? -1;
     const bookBtn = book >= 0 ? `<button type="button" class="spell-book" data-gift="${book}" ${v.gifts![book].sold || v.gold < v.gifts![book].price ? 'disabled' : ''}><span>📖 Spell book: pick one of three</span><span class="price">${v.gifts![book].sold ? 'given' : `${v.gifts![book].price} gold`}</span></button>` : '';
-    this.el.innerHTML = `${head}<p class="spell-how${this.arm ? ' ask' : ''}">${how}</p><div class="spell-cols">${this.wheel(mine)}<div>${this.details(this.sel, this.actions(this.sel))}${bookBtn}</div></div>`;
+    this.el.innerHTML = `${head}<p class="spell-how${this.arm ? ' ask' : ''}">${how}</p><div class="spell-cols">${this.wheel(mine)}<div>${this.wornHtml()}${this.details(this.sel, this.actions(this.sel))}${bookBtn}</div></div>`;
+  }
+
+  /** Which artifact should carry `k`? Picked, it's asked once more: it can't be undone. */
+  private copyHtml(k: SpellKey): string {
+    const v = this.view!;
+    const d = SPELLBOOK[k];
+    const to = this.carriers(k);
+    const picked = to.find((a) => a.item.id === this.onto);
+    const cells = to
+      .map(({ item, worn }) => `<button type="button" class="carrier${item.id === this.onto ? ' on' : ''}" data-onto="${item.id}" style="--rc:${RARITY_INFO[item.rarity].color}"><span class="cr-icon">${iconOf(item)}${runesHtml(item)}</span><span>${item.name}<small>${worn ? 'worn' : 'in the bag'}</small></span></button>`)
+      .join('');
+    const ask = picked
+      ? `<p>Put <b>${d.icon} ${d.name}</b>, level ${v.level(k)}, into <b>${picked.item.name}</b>? It stays there for good: it can’t be changed or taken out.</p><button type="button" class="spell-act go" data-inscribe>Put it in</button>`
+      : `<p>Which one should carry <b>${d.icon} ${d.name}</b>, level ${v.level(k)}? Wear it, and one key casts the spell, with no letters. You keep the spell too.</p>`;
+    return `<div class="carriers">${cells}</div><div class="copy-ask" style="--c:${colorOf(k)}">${ask}<button type="button" class="spell-act" data-uncopy>Back</button></div>`;
+  }
+
+  /** The spells in what's worn: awake ones can be cast; a click wakes one or puts it to sleep. */
+  private wornHtml(): string {
+    const v = this.view!;
+    if (!v.worn.length) return '';
+    const chips = v.worn
+      .map(({ key: k, level, awake, active }) => `<button type="button" class="worn-spell${awake || active ? ' on' : ''}" data-wake="${k}" style="--c:${colorOf(k)}" ${active ? 'disabled' : ''} title="${active ? 'Among your lit spells already' : awake ? 'Awake: click to put it to sleep' : 'Asleep: click to wake it'}">${SPELLBOOK[k].icon} ${SPELLBOOK[k].name} <small>${active ? 'lit' : level}</small></button>`)
+      .join('');
+    return `<div class="worn-spells"><b>In your artifacts</b> <small>${v.worn.filter((s) => s.awake).length} awake, room for ${v.artifactRoom} · one key casts them, no letters</small><div>${chips}</div></div>`;
   }
 
   private wheel(mine: readonly School[]): string {
@@ -185,7 +251,7 @@ export class SpellPanel {
       const cls = `${v.level(k) ? '' : ' no'}${on ? ' on' : ''}${this.sel === k ? ' sel' : ''}${this.arm === k ? ' arm' : ''}${this.arm && on ? ' swap' : ''}`;
       return `<button type="button" class="wheel-spell${cls}" data-spell="${k}" style="--c:${colorOf(k)};${place}" aria-label="${d.name}" aria-pressed="${on}"><span class="ic">${d.icon}</span><span class="nm">${d.name}</span>${this.levels(k)}${gift ? `<span class="price">${gift.price} gold</span>` : ''}</button>`;
     }).join('');
-    return `<div class="wheel"><svg viewBox="0 0 100 100" aria-hidden="true">${schools}${beams}</svg><div class="wheel-god"><b>${this.active} of ${v.limit}</b></div>${spells}</div>`;
+    return `<div class="wheel"><svg viewBox="0 0 100 100" aria-hidden="true">${schools}${beams}</svg><div class="wheel-god"><b>${this.active + v.worn.filter((s) => s.awake).length} of ${v.limit}</b></div>${spells}</div>`;
   }
 
   /** The scroll of `k` still to be had here. */
@@ -208,7 +274,8 @@ export class SpellPanel {
     // A spell the hero knows can always be raised here, for gold.
     const price = v.here && l && l < topLevel(v.hero, k) ? raisePrice(k, l) : 0;
     const raise = price ? `<button type="button" class="spell-act go" data-raise="${k}" ${v.gold < price ? 'disabled' : ''}>Raise to level ${l + 1} for ${price} gold</button>${v.gold < price ? `<p class="only">You have ${v.gold} gold.</p>` : ''}` : '';
-    return use + raise + buy + (l || g ? '' : '<p class="only">Not learned yet: scrolls and books teach it. Monsters and chests drop them, and the god of magic gives them for gold.</p>');
+    const copy = v.here && l ? `<button type="button" class="spell-act" data-copy ${this.carriers(k).length ? '' : 'disabled'}>${this.carriers(k).length ? 'Copy into an artifact' : 'No artifact with room for it'}</button>` : '';
+    return use + raise + buy + copy + (l || g ? '' : '<p class="only">Not learned yet: scrolls and books teach it. Monsters and chests drop them, and the god of magic gives them for gold.</p>');
   }
 
   private details(k: SpellKey, actions: string): string {
@@ -216,7 +283,7 @@ export class SpellPanel {
     const d = SPELLBOOK[k];
     const l = v.level(k);
     const top = topLevel(v.hero, k);
-    const lines = Array.from({ length: top }, (_, i) => `<li class="${i + 1 === l ? 'have' : ''}">${top > 1 ? `Level ${i + 1}: ` : ''}${d.describe(i + 1)}</li>`).join('');
+    const lines = Array.from({ length: top }, (_, i) => `<li class="${i + 1 === l ? 'have' : ''}">${top > 1 ? `Level ${i + 1}: ` : ''}${d.describe(i + 1)}${chargeTime(k, i + 1) ? ` · charges ${chargeTime(k, i + 1)} s` : ''}</li>`).join('');
     return `<aside class="spell-info" style="--c:${colorOf(k)}">
         <h3>${d.icon} ${d.name}</h3>${lettersHtml(d.letters)}
         <p>${d.description}${d.mana && !d.manaGrows ? ` ${d.mana} mana.` : ''}</p>

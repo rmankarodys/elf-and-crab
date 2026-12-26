@@ -680,13 +680,16 @@ export function elfin(model: T.Object3D): void {
   const build = new T.Vector3(slim, tall, slim);
   for (const j of joints) {
     j.position.multiply(build);
-    if (KEEPS_SIZE.test(j.name)) continue;
-    for (const part of j.children) {
-      if (JOINT.test(part.name)) continue;
-      part.position.multiply(build);
-      part.scale.multiply(build);
-    }
+    for (const part of j.children) if (!JOINT.test(part.name)) elfinPart(j, part);
   }
+}
+
+/** The same for one new part on a joint. */
+export function elfinPart(joint: T.Object3D, part: T.Object3D): void {
+  if (KEEPS_SIZE.test(joint.name)) return;
+  const build = new T.Vector3(ELF_BUILD.slim, ELF_BUILD.tall, ELF_BUILD.slim);
+  part.position.multiply(build);
+  part.scale.multiply(build);
 }
 
 /** Which way the shield faces on a lowered arm (its yaw). */

@@ -3,8 +3,8 @@
  * shared by both, and the gold purse. Plus the merchant's stock between levels. Pure rules, unit
  * tested; the hero's game owns the one true inventory and the familiar's tablet sends requests.
  */
-import { rollSpell, type SpellKey } from './spells';
-import { FAM_SLOTS, HERO_SLOTS, ITEM_SLOTS, RARITIES, fits, itemScore, makeItem, makePotion, rollRarity, sellPrice, totalStats, type BagEntry, type GearSlot, type Item, type Stats } from './items';
+import { rollSpell, type Inscribed, type SpellKey } from './spells';
+import { FAM_SLOTS, HERO_SLOTS, ITEM_SLOTS, RARITIES, SPELL_ROOM, fits, itemScore, makeItem, makePotion, rollRarity, sellPrice, totalStats, type BagEntry, type GearSlot, type Item, type Stats } from './items';
 
 export const BAG_SIZE = 16;
 
@@ -24,6 +24,9 @@ export const isMagic = (e: BagEntry | Magic): e is Magic => e.kind === 'book' ||
 
 /** What's for sale: gear and potions at the merchant's, spell scrolls and books at the god of magic's statue. */
 export type StockEntry = { what: BagEntry | Magic; price: number; sold: boolean };
+
+/** Has it room for `k`? (Never the same spell twice.) */
+export const canCarry = (it: Item, k: SpellKey): boolean => (it.spells?.length ?? 0) < SPELL_ROOM[it.slot] && !it.spells?.some((s) => s.k === k);
 
 export class Inventory {
   readonly gear: Record<GearSlot, Item | null> = Object.fromEntries([...HERO_SLOTS, ...FAM_SLOTS].map((s) => [s, null])) as Record<GearSlot, Item | null>;
@@ -60,6 +63,27 @@ export class Inventory {
   /** The elf's totals from gear. */
   heroStats(): Required<Stats> {
     return totalStats(HERO_SLOTS.map((s) => this.gear[s]));
+  }
+
+  /** Everything that can carry spells, what's worn first. */
+  get artifacts(): { item: Item; worn: boolean }[] {
+    const worn = HERO_SLOTS.map((s) => this.gear[s]).filter((it): it is Item => !!it);
+    const kept = this.bag.filter((e): e is Item => e?.kind === 'item' && SPELL_ROOM[e.slot] > 0);
+    return [...worn.map((item) => ({ item, worn: true })), ...kept.map((item) => ({ item, worn: false }))];
+  }
+
+  /** The spells in what the hero wears. */
+  get wornSpells(): Inscribed[] {
+    return HERO_SLOTS.flatMap((s) => this.gear[s]?.spells ?? []);
+  }
+
+  /** Copies spell `k` (at level `l`) onto item `id`, for good. False if it has no room, or has that spell already. */
+  inscribe(id: number, k: SpellKey, l: number): boolean {
+    const it = this.artifacts.find((a) => a.item.id === id)?.item;
+    if (!it || !canCarry(it, k)) return false;
+    it.spells = [...(it.spells ?? []), { k, l }];
+    this.version++;
+    return true;
   }
 
   /** The familiar's totals from gear. */

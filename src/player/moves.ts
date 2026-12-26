@@ -30,7 +30,7 @@ interface MoveDef {
   keys: Key[];
 }
 
-export const MOVES = ['Roll', 'Nock', 'Volley', 'Sweep', 'Spin', 'Bash', 'Block', 'Charge', 'Slam', 'Leap', 'Roar', 'Quake', 'Build', 'Vent'] as const; // index = wire code: append only
+export const MOVES = ['Roll', 'Nock', 'Volley', 'Sweep', 'Spin', 'Bash', 'Block', 'Charge', 'Slam', 'Leap', 'Roar', 'Quake', 'Build', 'Vent', 'Gather', 'Cast', 'Falter'] as const; // index = wire code: append only
 export type Move = (typeof MOVES)[number];
 
 const LUNGE = { hipL: [-42], kneeL: [48], ankleL: [-6], hipR: [24], kneeR: [22], ankleR: [-40] } satisfies Record<string, Turn>;
@@ -187,6 +187,37 @@ export const MOVE_DEFS: Record<Move, MoveDef> = {
       { at: 0.32, pose: { spine: [14, -14], shL: [-88, 6, -6], elL: [-8], wrL: [94] } },
       { at: 0.46, hips: -0.16, pose: { spine: [10, -12] } },
       { at: 0.75, hips: 0, pose: { spine: [2, 0], chest: [0, 0], head: [0, 0], shL: [-6, 0, 10], elL: [-40], wrL: [46], shR: [-14, 0, -8], elR: [-30], wrR: [85], ...STAND } },
+    ],
+  },
+  // Charging a big spell: both hands rise, and hold it overhead, trembling.
+  Gather: {
+    time: 2.3, body: 'upper', free: 2.3,
+    keys: [
+      { at: 0, pose: { spine: [4], chest: [2, 0], head: [0, 0], shL: [-30, 0, 16], elL: [-50], shR: [-30, 0, -16], elR: [-50], wrR: [60] } },
+      { at: 0.3, pose: { spine: [-6], chest: [-6], head: [-10], shL: [-138, 0, 22], elL: [-34], shR: [-138, 0, -22], elR: [-34], wrR: [30] } },
+      { at: 0.75, pose: { shL: [-146, 0, 26], elL: [-28], shR: [-146, 0, -26], elR: [-28] } },
+      { at: 1.2, pose: { shL: [-140, 0, 20], elL: [-34], shR: [-140, 0, -20], elR: [-34] } },
+      { at: 1.65, pose: { shL: [-148, 0, 26], elL: [-26], shR: [-148, 0, -26], elR: [-26] } },
+      { at: 2.3, pose: { shL: [-142, 0, 22], elL: [-32], shR: [-142, 0, -22], elR: [-32] } },
+    ],
+  },
+  // … and it's let go: both hands thrown forward.
+  Cast: {
+    time: 0.5, body: 'upper', free: 0.3,
+    keys: [
+      { at: 0, pose: { spine: [-10], chest: [-8, 0], head: [-6, 0], shL: [-150, 0, 20], elL: [-40], shR: [-150, 0, -20], elR: [-40], wrR: [30] } },
+      { at: 0.12, pose: { spine: [16], chest: [10], head: [-12], shL: [-84, 0, 6], elL: [-6], shR: [-84, 0, -6], elR: [-6], wrR: [70] } },
+      { at: 0.28, pose: { spine: [14], shL: [-80, 0, 8], elL: [-10], shR: [-80, 0, -8], elR: [-10] } },
+      { at: 0.5, pose: { spine: [2], chest: [0], head: [0], shL: [-14, 0, 8], elL: [-34], shR: [-14, 0, -8], elR: [-30], wrR: [80] } },
+    ],
+  },
+  // … or it's knocked out of them: thrown back, arms falling.
+  Falter: {
+    time: 0.45, body: 'upper', free: 0.25,
+    keys: [
+      { at: 0, pose: { spine: [-8], chest: [-6, 0], head: [-8, 0], shL: [-120, 0, 30], elL: [-40], shR: [-120, 0, -30], elR: [-40], wrR: [40] } },
+      { at: 0.12, pose: { spine: [-20], chest: [-12, 14], head: [-18, -10], shL: [-46, 0, 62], elL: [-30], shR: [-46, 0, -62], elR: [-30] } },
+      { at: 0.45, pose: { spine: [2], chest: [0, 0], head: [0, 0], shL: [-8, 0, 10], elL: [-24], shR: [-8, 0, -10], elR: [-26], wrR: [80] } },
     ],
   },
   // Battle Roar: a breath in, arms flung wide, chest and voice out.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KEYS, RESOURCES, Resources, bindKey, keyLabel, loadKeys, saveKeys } from './abilities';
+import { DEFAULT_KEYS, RESOURCES, Resources, artifactKeys, bindKey, keyLabel, loadKeys, saveKeys } from './abilities';
 
 describe('elf resources', () => {
   it('starts full: 100 mana, 4 stamina', () => {
@@ -96,5 +96,10 @@ describe('key bindings', () => {
     expect(loadKeys(storage)).toEqual(['KeyG', 'Digit2', 'Digit3', 'Digit4']);
     store.set('elf-and-crab:keys', '"nonsense"');
     expect(loadKeys(storage)).toEqual(DEFAULT_KEYS);
+  });
+
+  it('artifacts take the number keys no skill has', () => {
+    expect(artifactKeys(DEFAULT_KEYS).slice(0, 2)).toEqual(['Digit5', 'Digit6']);
+    expect(artifactKeys(['Digit1', 'Digit6', 'KeyG', 'Digit4'])).toEqual(['Digit5', 'Digit7', 'Digit8', 'Digit9', 'Digit0']);
   });
 });

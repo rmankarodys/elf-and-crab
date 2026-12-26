@@ -4,7 +4,7 @@ import { Dungeon } from '../world/dungeon';
 import { generateLevel, mapTint, type Level } from '../world/levelgen';
 import { TRADE_REACH, tentSpot } from '../world/merchant';
 import { Ahead } from '../world/ahead';
-import { FIRE_HEAL, FIRE_REACH, OUTPOST_NAMES } from '../world/outposts';
+import { FIRE_HEAL, FIRE_REACH, OUTPOST_CALLS, OUTPOST_ICONS, OUTPOST_NAMES } from '../world/outposts';
 import { PRAY_REACH } from '../world/shrine';
 import { ROOMS, runLabel, type RunPhase } from '../world/rooms';
 import { TelegraphRings } from './telegraph';
@@ -23,7 +23,7 @@ import { ELEMENTAL_ATTACKS, HEALING, HERO, MONSTER_SHOTS, POISON, VICTORY_SCORE_
 import { BUBBLE_HITS, TONGUE_BOSS_FLINCH, WARD, FAMILIARS, FAMILIAR_KINDS, HOWL_BOSS_FLINCH, HOWL_RAPID_SECONDS, JET, POUNCE_DAMAGE, inJet, SPELLS, SPELL_IDS, SPRING_SLOW, type FamiliarKind, type SpellId } from './familiars';
 import { SpringPools, ZONE_FIRE, ZONE_LIGHT, ZONE_POISON, ZONE_SPRING, type ZoneTuple } from './zones';
 import { Monster } from './monsters';
-import { RESOURCES, Resources, SLOT_COUNT, keyLabel } from './abilities';
+import { RESOURCES, Resources, SLOT_COUNT, artifactKeys, keyLabel } from './abilities';
 import { DIFFICULTIES, difficulty, scaledDamage } from './difficulty';
 import { DamageNumbers, NUMBER_CODES, RESISTED } from './numbers';
 import { AutoQuality } from '../ui/quality';
@@ -43,7 +43,7 @@ import { ActivePowers, POWER_UPS, pickPowerUp, randomSpawnPoint, spreadDirection
 import { Pickups, scrollSpell, type Collected } from './pickups';
 import { resist, resistText } from './resists';
 import type { HeldMana } from '../ui/vitals';
-import { Burns, ELEMENT_COLOR, ENCHANT_BLOCK, ENCHANT_KEYS, LETTERS, MAX_ENCHANT_LEVELS, MAX_SPELL_LEVEL, SPELLBOOK, SPELL_VALUES, liftHeight, wallRocks, Spellbook, WET, isArea, isEnchant, manaCost, wetFactor, type AreaKey, type DamageType, type EnchantKey, type Letter, type SpellKey, raisePrice, rollSpell } from './spells';
+import { Burns, Charge, ELEMENT_COLOR, HEAVY_BLOW, SPELL_KEYS, chargeTime, ENCHANT_BLOCK, ENCHANT_KEYS, LETTERS, MAX_ENCHANT_LEVELS, MAX_SPELL_LEVEL, SPELLBOOK, SPELL_VALUES, liftHeight, wallRocks, Spellbook, WET, isArea, isEnchant, manaCost, wetFactor, type AreaKey, type DamageType, type EnchantKey, type Letter, type SpellKey, raisePrice, rollSpell } from './spells';
 import { SpellFx } from './spellfx';
 import { SpellPanel, type SpellView } from '../ui/spellpanel';
 import { chestLoot, rollLoot, tierOf, type Drop } from './loot';
@@ -342,6 +342,8 @@ export class Game {
   private offer: SpellKey[] | null = null;
   /** The spell letters typed so far. */
   private letters = '';
+  /** The big spell being charged. */
+  private charging: Charge | null = null;
   /** The enchantments on the weapon (they stay on until they're put out), in the order they were lit. */
   private readonly enchants = new Set<EnchantKey>();
   /** Meteors on their way down, and foes on fire. */
@@ -365,6 +367,8 @@ export class Game {
   /** Spell in Reserve: what's kept (first in, first out), and is its aiming circle up? */
   private stored: SpellKey[] = [];
   private aimingStored = false;
+  /** The artifact's spell being aimed or charging: cast by touch, without letters. */
+  private touched: SpellKey | null = null;
   /** Second Chance: seconds left, and the level it was cast at; and seconds nothing can hurt the hero, just back from the dead. */
   private chanceLeft = 0;
   private chanceLevel = 1;
@@ -481,6 +485,15 @@ export class Game {
     this.hud.actionBar.onSpells = () => this.toggleSpells();
     this.hud.actionBar.onSpell = (k) => this.tapSpell(k);
     this.spellPanel.onOffer = (i) => this.makeOffering(i);
+    this.spellPanel.onInscribe = (id, k) => this.inscribe(id, k);
+    this.spellPanel.onWake = (k) => {
+      if (!this.spellbook.toggleAwake(k)) {
+        this.hud.toast('No place for it: put out a lit spell at the god of magic’s statue first', 0xc79bff);
+        return;
+      }
+      this.sfx.coin();
+      this.checkMagic();
+    };
     this.spellPanel.onRaise = (k) => this.raiseSpell(k);
     this.hud.castBar.onLetter = (l) => this.typeLetter(l);
     this.hud.castBar.onCast = () => this.cast();
@@ -493,7 +506,7 @@ export class Game {
     this.minimap.setLevel(this.level.map, mapTint(this.level));
     if (mode === 'touch') this.touch = new TouchControls(root, this.player);
     this.player.onActiveChange = (active) => {
-      if (!active) this.clearLetters();
+      if (!active && !this.charging) this.clearLetters(); // (a charge waits while the game does)
       if (!active && this.panelOpen) return; // the bag, the tree or the merchant took the mouse
       this.hud.setPaused(!active, this.state === 'playing');
       this.touch?.setVisible(active);
@@ -537,6 +550,10 @@ export class Game {
         // (Until the first skill is picked, its key alone picks it.)
         if (slot >= 0 && (e.shiftKey || (this.offerSkill && this.leveling.canLearn(this.heroClass) && this.player.isActive && !this.panelOpen))) this.learnSlot(slot);
         else if (slot >= 0) this.useSlot(slot);
+        else if (!e.repeat && !this.hud.actionBar.rebinding) {
+          const k = this.spellbook.touchable[artifactKeys(this.hud.actionBar.keys).indexOf(e.code)];
+          if (k) this.touchArtifact(k);
+        }
       }
     });
     addEventListener('pointerdown', () => (this.cardSkip = true));
@@ -613,7 +630,8 @@ export class Game {
 
   /** Starts a run in room `start` (0: the Woodland; later rooms once reached — "continue"). */
   private newGame(start = 0): void {
-    const room = Math.max(0, Math.min(ROOMS.length - 1, start));
+    const trial = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('camp')) : 0; // (/?camp=2: the one after level 2)
+    const room = Math.max(0, Math.min(ROOMS.length - 1, trial ? trial - 1 : start));
     this.campHooked = false; // the merchant hasn't told this run's party anything yet
     this.meter.reset();
     this.famStats = emptyStats();
@@ -636,9 +654,15 @@ export class Game {
     this.inv.version++;
     this.setHero(this.hud.hero);
     this.spellbook.reset(this.heroClass);
+    this.wornKey = '';
     // For trying things out (development only): /?spells starts with every spell, /?spells=5 at that level.
     const trying = import.meta.env.DEV ? new URLSearchParams(location.search).get('spells') : null;
     if (trying !== null) this.spellbook.learnAll(Math.max(1, Math.min(MAX_SPELL_LEVEL, Number(trying) || 1)));
+    // /?artifacts: every spell known (as many active as usual), and a bag of things to put them in.
+    if (import.meta.env.DEV && new URLSearchParams(location.search).has('artifacts')) {
+      this.spellbook.learnAll(3, false);
+      for (const slot of ['ring', 'ring', 'amulet', 'gloves', 'boots', 'helmet', 'offhand', 'cape'] as const) this.inv.add(makeItem(Math.random, 'rare', 1, slot));
+    }
     if (trying !== null) this.learnForTrying(Number(trying) || 1);
     this.setBooks(0);
     this.offer = null;
@@ -668,7 +692,7 @@ export class Game {
     this.hud.setScore(this.score);
   }
 
-  /** For trying things out (development only): /?camp starts at the open gate, its guardian beaten. */
+  /** For trying things out (development only): /?camp starts at the open gate, its guardian beaten (/?camp=2: the second level's). */
   private skipToGate(): void {
     const e = this.level.exit;
     if (!e) return;
@@ -739,7 +763,7 @@ export class Game {
     this.hud.setProgress(reachRoom(this.room + 1));
     this.aheadRoom = this.room + 1;
     this.ahead = new Ahead(ROOMS[this.aheadRoom], this.makeLevel(this.aheadRoom), this.shadowSize);
-    this.banner(`🏕️ ${OUTPOST_NAMES[o.kind]}`);
+    this.banner(`${OUTPOST_ICONS[o.kind]} ${OUTPOST_NAMES[o.kind]}`);
     this.hud.toast('You’re safe here. Rest by the fire, trade, choose your spells', 0xffd9a0);
     this.sfx.door();
   }
@@ -1403,7 +1427,7 @@ export class Game {
     this.hud.castBar.setPad(running && !panel && !this.headless, this.spellbook.active);
     this.setBagButton(this.state === 'playing' && !this.headless && !this.practice);
     this.minimap.setVisible(running && !this.headless && !this.practice);
-    this.skillPick.show(this.offerSkill && running && !panel && !this.headless && !this.letters ? this.firstSkills() : null);
+    this.skillPick.show(this.offerSkill && running && !panel && !this.headless && !this.letters && !this.touched ? this.firstSkills() : null);
     if (running) this.updateMinimap(dt);
     if (!running) {
       // Paused / title / game over: keep the scene alive but frozen.
@@ -1485,7 +1509,7 @@ export class Game {
   private shoot(dt: number): void {
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
     if (this.phase === 'ready' && !this.practice) return; // nothing to shoot at until the hero starts
-    if (!this.player.trigger || this.fireCooldown > 0 || this.player.dashing || this.burst) return;
+    if (!this.player.trigger || this.fireCooldown > 0 || this.player.dashing || this.burst || this.charging) return;
     const bear = this.bearLeft > 0;
     const attack = this.attack();
     const robot = this.robotLeft > 0;
@@ -2107,7 +2131,7 @@ export class Game {
       t: q(this.time),
       state,
       ...(this.practice ? { practice: 1 } : {}),
-      hero: { c: HERO_CLASSES.indexOf(this.heroClass), wt: WEAPON_TYPES.indexOf(this.weaponType() ?? ('' as WeaponType)), x: q(p.x), z: q(p.z), f: q(m.facing), s: q(m.speed), m: q(m.moveYaw), a: m.aiming ? 1 : 0, d: m.dashing ? 1 : 0, v: this.elf.group.visible ? 1 : 0, ...(this.player.hop > 0.02 ? { y: q(this.player.hop) } : {}), ...(this.auraColor ? { u: this.auraColor } : {}), ...(this.enchants.size ? { en: this.enchantBits } : {}), ...(this.ward > 0 ? { w: 1 } : {}), ...(this.plates ? { sk: this.plates } : {}), ...(this.chanceLeft > 0 ? { ch: 1 as const } : {}), ...(this.bearLeft > 0 ? { wb: 1 as const } : {}), ...(this.kingLeft > 0 ? { mk: 1 as const } : {}), ...(this.robotLeft > 0 ? { rb: q(this.robotHealth / SKILL_VALUES.steamrobot.health) } : {}), ...(this.stored.length ? { rs: this.storedColors } : {}) },
+      hero: { c: HERO_CLASSES.indexOf(this.heroClass), wt: WEAPON_TYPES.indexOf(this.weaponType() ?? ('' as WeaponType)), x: q(p.x), z: q(p.z), f: q(m.facing), s: q(m.speed), m: q(m.moveYaw), a: m.aiming ? 1 : 0, d: m.dashing ? 1 : 0, v: this.elf.group.visible ? 1 : 0, ...(this.player.hop > 0.02 ? { y: q(this.player.hop) } : {}), ...(this.auraColor ? { u: this.auraColor } : {}), ...(this.enchants.size ? { en: this.enchantBits } : {}), ...(this.ward > 0 ? { w: 1 } : {}), ...(this.plates ? { sk: this.plates } : {}), ...(this.charging ? { cg: [SPELL_KEYS.indexOf(this.charging.key), q(this.charging.share)] as [number, number] } : {}), ...(this.chanceLeft > 0 ? { ch: 1 as const } : {}), ...(this.bearLeft > 0 ? { wb: 1 as const } : {}), ...(this.kingLeft > 0 ? { mk: 1 as const } : {}), ...(this.robotLeft > 0 ? { rb: q(this.robotHealth / SKILL_VALUES.steamrobot.health) } : {}), ...(this.stored.length ? { rs: this.storedColors } : {}) },
       fam: c.kind
         ? { k: FAMILIAR_KINDS.indexOf(c.kind), x: q(c.position.x), z: q(c.position.z), h: q(c.facing), s: q(c.speed), y: q(c.height), hp: Math.ceil(c.life.health), mx: c.life.max, m: FAMILIAR_MODES.indexOf(c.life.mode), ...(c.life.up ? {} : { d: q(c.life.waking) }) }
         : null,
@@ -2502,6 +2526,7 @@ export class Game {
     if (taken >= 20) this.hitStop = Math.max(this.hitStop, 0.07);
     this.invulnerable = HERO.hurtInvulnerable;
     this.player.knockback(dirX, dirZ, knock);
+    if (knock >= HEAVY_BLOW) this.breakCharge('Your spell was broken!');
     this.hud.setHealth(Math.max(0, this.health));
     this.hud.flashHurt();
     this.sfx.hurt();
@@ -2551,6 +2576,11 @@ export class Game {
     if (def.kind === 'passive') return;
     if (!rank) {
       this.hud.toast(`${def.icon} ${def.name} isn’t learned yet`, grey);
+      return;
+    }
+    if (this.charging && id !== 'roll' && id !== 'blink') {
+      if (this.castHint <= 0) this.hud.toast('✦ Hands full of magic', grey); // (getting out of the way is fine)
+      this.castHint = 1.5;
       return;
     }
     if (id === 'reserve') {
@@ -2834,7 +2864,7 @@ export class Game {
       this.hud.toast('⚡ Not enough stamina', grey);
       return;
     }
-    if (!this.resources.spendMana(Math.round(manaCost(k, this.spellbook.level(k)) * (1 - V.saves[r])))) {
+    if (!this.resources.spendMana(Math.round(manaCost(k, this.spellbook.power(k)) * (1 - V.saves[r])))) {
       this.hud.toast('✦ Not enough mana', 0x8fd0ff);
       return;
     }
@@ -2856,6 +2886,7 @@ export class Game {
     if (isArea(k) && this.player.reach === null) {
       this.aimSpell(k);
       this.aimingStored = true;
+      this.touched = null;
       return;
     }
     if (!this.letGo(k, true)) return;
@@ -3585,6 +3616,8 @@ export class Game {
     this.heroGear = this.inv.heroStats();
     this.famGear = this.inv.familiarStats();
     this.player.speedScale = 1 + this.heroGear.moveSpeed;
+    this.wearSpells();
+    this.elf.setGear(this.inv.gear);
     this.elf.setWeapon(this.weaponType());
     this.resources.manaBonus = this.heroGear.manaRegen + HEROES[this.heroClass].mana;
     this.resources.poolBonus = this.heroGear.maxMana;
@@ -3594,6 +3627,43 @@ export class Game {
     this.hud.setHealth(this.health);
     this.hud.setGold(this.inv.gold);
     this.bagPanel?.update(this.inv.encode(), this.shop, this.gearSummary());
+  }
+
+  private wornKey = '';
+
+  /** The spells in what the hero wears now: letting go of an artifact lets go of its magic. */
+  private wearSpells(): void {
+    const worn = this.inv.wornSpells;
+    const key = JSON.stringify(worn);
+    if (key === this.wornKey) return;
+    this.wornKey = key;
+    this.spellbook.setWorn(worn);
+    this.checkMagic();
+  }
+
+  /** What can't be cast any more goes out, or breaks. */
+  private checkMagic(): void {
+    const can = this.spellbook.castable;
+    for (const k of [...this.enchants]) if (!can.includes(k)) this.enchants.delete(k);
+    this.enchantsChanged();
+    if (this.charging && !can.includes(this.charging.key)) this.breakCharge('You let go of the artifact');
+    else if (this.touched && !can.includes(this.touched)) this.clearLetters();
+    if (this.spellPanel.isOpen) this.spellPanel.update(this.spellView());
+  }
+
+  /** Before the statue: a known spell is copied onto an artifact, for good. (The statue stands in the outposts, and, until every road has one, by the exits.) */
+  private inscribe(id: number, k: SpellKey): void {
+    const l = this.spellbook.level(k);
+    if (this.state !== 'playing' || !this.atShrine || !l) return;
+    const name = this.inv.artifacts.find((a) => a.item.id === id)?.item.name;
+    if (!this.inv.inscribe(id, k, l)) return;
+    const p = this.player.position;
+    const d = SPELLBOOK[k];
+    this.spellFx(p.x, p.z, ELEMENT_COLOR[d.element], 2, 30);
+    this.hud.toast(`${d.icon} ${d.name} is in the ${name}`, ELEMENT_COLOR[d.element]);
+    this.sfx.book();
+    this.refreshGear();
+    this.spellPanel.update(this.spellView());
   }
 
   /** A line of what the elf's gear adds up to (for the bag). */
@@ -3958,7 +4028,7 @@ export class Game {
 
   private spellView(): SpellView {
     const b = this.spellbook;
-    return { hero: this.heroClass, known: b.known.map((key) => ({ key, level: b.level(key), active: b.isActive(key) })), limit: b.limit, offer: this.offer, level: (k) => b.level(k), here: this.atShrine, gifts: this.atShrine ? (this.gifts ??= makeGifts(this.room + 1, Math.random, b.learnable.filter((k) => !b.level(k)), b.learnable.length > 0)) : null, gold: this.inv.gold };
+    return { hero: this.heroClass, known: b.known.map((key) => ({ key, level: b.level(key), active: b.isActive(key) })), limit: b.limit, offer: this.offer, level: (k) => b.level(k), here: this.atShrine, gifts: this.atShrine ? (this.gifts ??= makeGifts(this.room + 1, Math.random, b.learnable.filter((k) => !b.level(k)), b.learnable.length > 0)) : null, gold: this.inv.gold, artifacts: this.inv.artifacts, worn: b.wornSpells, artifactRoom: b.artifactRoom };
   }
 
   /** Opens / closes the spells; a waiting book opens with them. */
@@ -4023,37 +4093,56 @@ export class Game {
     this.spellPanel.update(this.spellView());
   }
 
-  /** A tap on an active spell in the bar: types its letters; tapped again, casts it. */
+  /** A tap on a spell in the bar: an artifact's is cast; the others have to be typed. */
   private tapSpell(k: SpellKey): void {
-    const { letters } = SPELLBOOK[k];
-    if (this.letters === letters) {
-      this.cast();
-      return;
+    const { icon, name, letters, element } = SPELLBOOK[k];
+    if (this.spellbook.touchable.includes(k)) this.touchArtifact(k);
+    else if (this.castHint <= 0) {
+      this.hud.toast(`${icon} ${name}: type ${letters}`, ELEMENT_COLOR[element]);
+      this.castHint = 1.5;
     }
-    this.letters = '';
-    for (const l of letters) this.typeLetter(l as Letter);
+  }
+
+  /** Touching a worn artifact casts its spell: no letters. (A spell for an area is aimed first, and sent with a second touch.) */
+  private touchArtifact(k: SpellKey): void {
+    if (this.charging || !this.canType()) return;
+    if (this.touched !== k) {
+      this.clearLetters();
+      this.touched = k;
+    }
+    this.cast();
+    if (!this.charging && this.player.reach === null) this.touched = null; // cast, or it couldn't be
+  }
+
+  /** Whether the hero's hands are free for magic (says why not). */
+  private canType(): boolean {
+    if (this.state !== 'playing' || !this.player.isActive || this.panelOpen || this.phase === 'transition' || this.phase === 'shop') return false;
+    if (this.bearLeft <= 0 && this.robotLeft <= 0) return true;
+    if (this.castHint <= 0) this.hud.toast(this.robotLeft > 0 ? '🤖 Hands on the levers: no spells' : '🐾 Paws can’t cast spells', 0x9a9a9a);
+    this.castHint = 1.5;
+    return false;
   }
 
   /** The active spells on the action bar. */
   private showSpells(): void {
     const b = this.spellbook;
-    const tiles = b.active.map((key) => ({ key, level: b.level(key), poor: !isEnchant(key) && this.resources.mana < manaCost(key, b.level(key)), on: isEnchant(key) && this.enchants.has(key) }));
+    const keys = artifactKeys(this.hud.actionBar.keys);
+    const touch = b.touchable;
+    const tiles = b.castable.map((key) => ({ touch: touch.includes(key) ? keyLabel(keys[touch.indexOf(key)] ?? 'Unbound') : undefined, key, level: b.power(key), poor: !isEnchant(key) && this.resources.mana < manaCost(key, b.power(key)), on: isEnchant(key) && this.enchants.has(key), worn: !b.isActive(key) }));
     this.hud.actionBar.setSpells(tiles, Math.max(0, b.limit - tiles.length), this.letters);
   }
 
   /** A spell letter (Z X C V B N, or its button). */
   private typeLetter(l: Letter): void {
-    if (this.state !== 'playing' || !this.player.isActive || this.panelOpen || this.phase === 'transition' || this.phase === 'shop') return;
-    if (this.bearLeft > 0 || this.robotLeft > 0) {
-      if (this.castHint <= 0) this.hud.toast(this.robotLeft > 0 ? '🤖 Hands on the levers: no spells' : '🐾 Paws can’t cast spells', 0x9a9a9a);
-      this.castHint = 1.5;
-      return;
-    }
+    if (this.charging) return; // one spell at a time
+    if (!this.canType()) return;
     if (!this.spellbook.active.length) {
-      if (this.castHint <= 0) this.hud.toast('✨ No spells yet', 0x9a9a9a);
+      const own = this.spellbook.touchable.length;
+      if (this.castHint <= 0) this.hud.toast(own ? `✨ Artifact spells need no letters${this.touch ? ': tap one' : `: press ${keyLabel(artifactKeys(this.hud.actionBar.keys)[0])}`}` : '✨ No spells yet', 0x9a9a9a);
       this.castHint = 1.5;
       return;
     }
+    this.touched = null;
     this.letters = Spellbook.type(this.letters, l);
     this.player.reach = null; // (typing on puts an aiming circle away)
     this.aimingStored = false;
@@ -4072,6 +4161,9 @@ export class Game {
 
   private clearLetters(): void {
     this.letters = '';
+    this.touched = null;
+    this.charging = null;
+    this.magic.setCharge(null);
     this.player.reach = null;
     this.aimingStored = false;
     this.magic.setAim(null);
@@ -4080,12 +4172,12 @@ export class Game {
 
   /** The right button (or Cast): casts what's typed; an area spell takes a second one, at the spot. */
   private cast(): void {
-    if (this.state !== 'playing' || !this.player.isActive || this.panelOpen) return;
-    if (!this.letters) {
+    if (this.state !== 'playing' || !this.player.isActive || this.panelOpen || this.charging) return;
+    if (!this.letters && !this.touched) {
       if (this.aimingStored) this.release();
       return;
     }
-    const k = this.spellbook.match(this.letters);
+    const k = this.touched ?? this.spellbook.match(this.letters);
     if (!k) {
       const p = this.player.position;
       this.effects.burst(p.x, 1.4, p.z, new THREE.Color(0x8a8a94), 10, 2, 0.1);
@@ -4096,33 +4188,89 @@ export class Game {
       return;
     }
     if (this.phase === 'ready' && !this.practice && !isEnchant(k)) return; // nothing to aim at until the hero starts
-    const cost = manaCost(k, this.spellbook.level(k));
+    const cost = manaCost(k, this.spellbook.power(k));
     if (isArea(k) && this.player.reach === null && this.resources.mana >= cost) {
       this.aimSpell(k);
       return;
     }
-    this.letGo(k, false);
+    if (!chargeTime(k, this.spellbook.power(k))) this.letGo(k, false);
+    else if (this.canCast(k, false)) {
+      this.charging = new Charge(k, this.spellbook.power(k));
+      this.act('Gather');
+      this.sfx.letter(1);
+    }
+  }
+
+  /** A big spell charges: its mana flows in, the circle fills, and then it goes off. */
+  private updateCharging(dt: number): void {
+    const c = this.charging;
+    if (!c) return;
+    const p = this.player.position;
+    const quarter = Math.floor(c.share * 4);
+    const state = c.step(dt, (mana) => this.resources.spendMana(mana));
+    if (state === 'dry') {
+      this.breakCharge('Out of mana: your spell broke');
+      return;
+    }
+    const color = ELEMENT_COLOR[SPELLBOOK[c.key].element];
+    this.magic.setCharge({ x: p.x, z: p.z, share: c.share, color });
+    if (this.steps % 5 === 0) {
+      const a = Math.random() * Math.PI * 2;
+      this.effects.burst(p.x + Math.cos(a) * 1.4, 0.3, p.z + Math.sin(a) * 1.4, new THREE.Color(color), 2, 1.6, 0.1);
+    }
+    if (state === 'charging') {
+      if (Math.floor(c.share * 4) > quarter) this.sfx.letter(quarter + 2);
+      return;
+    }
+    if (this.letGo(c.key, true)) {
+      this.act('Cast');
+      this.spellFx(p.x, p.z, color, 2.2, 14);
+    } else {
+      // Nobody left to cast it on: that's no fault of the hero's.
+      this.resources.addMana(c.paid);
+      this.clearLetters();
+      this.act('Falter');
+    }
+  }
+
+  /** The charge is broken, and the mana that went into it is gone. */
+  private breakCharge(why: string): void {
+    if (!this.charging) return;
+    const p = this.player.position;
+    this.clearLetters();
+    this.act('Falter');
+    this.spellFx(p.x, p.z, 0x8a8a94, 0, 18);
+    this.sfx.fizzle();
+    this.hud.toast(`✦ ${why}`, 0xff9a8a);
+  }
+
+  /** Whether `k` can be cast now (says why not): somebody to cast it on, and the mana (unless it's `paid`). */
+  private canCast(k: SpellKey, paid: boolean): boolean {
+    const d = SPELLBOOK[k];
+    if (k === 'thunderbolt' && !this.strongestFoe()) {
+      this.hud.toast('🌩️ No monster in sight', 0xfff06a); // (nothing is spent, and the letters stay)
+      return false;
+    }
+    if ((k === 'skyDrop' || k === 'petrify' || k === 'flash') && !this.foesAround(SPELL_VALUES[k].radius[this.spellbook.power(k) - 1]).length) {
+      this.hud.toast(`${d.icon} No monster close enough`, ELEMENT_COLOR[d.element]); // (likewise)
+      return false;
+    }
+    if (!paid && this.resources.mana < manaCost(k, this.spellbook.power(k))) {
+      this.hud.toast('✦ Not enough mana', 0x8fd0ff); // (the letters stay)
+      return false;
+    }
+    return true;
   }
 
   /** Spell `k` goes off (`paid`: it was kept, so it costs no more). False if it can't now: nothing is spent. */
   private letGo(k: SpellKey, paid: boolean): boolean {
+    if (!this.canCast(k, paid)) return false;
     const d = SPELLBOOK[k];
     const target = k === 'thunderbolt' ? this.strongestFoe() : null;
-    if (k === 'thunderbolt' && !target) {
-      this.hud.toast('🌩️ No monster in sight', 0xfff06a); // (nothing is spent, and the letters stay)
-      return false;
-    }
-    const around = k === 'skyDrop' || k === 'petrify' || k === 'flash' ? this.foesAround(SPELL_VALUES[k].radius[this.spellbook.level(k) - 1]) : null;
-    if (around && !around.length) {
-      this.hud.toast(`${d.icon} No monster close enough`, ELEMENT_COLOR[d.element]); // (likewise)
-      return false;
-    }
-    if (!paid && !this.resources.spendMana(manaCost(k, this.spellbook.level(k)))) {
-      this.hud.toast('✦ Not enough mana', 0x8fd0ff); // (the letters stay)
-      return false;
-    }
+    const around = k === 'skyDrop' || k === 'petrify' || k === 'flash' ? this.foesAround(SPELL_VALUES[k].radius[this.spellbook.power(k) - 1]) : null;
+    if (!paid) this.resources.spendMana(manaCost(k, this.spellbook.power(k)));
     const p = this.player.position;
-    const level = this.spellbook.level(k);
+    const level = this.spellbook.power(k);
     if (isEnchant(k)) {
       const on = !this.enchants.has(k);
       if (on && this.enchantLevels + level > MAX_ENCHANT_LEVELS) {
@@ -4202,11 +4350,12 @@ export class Game {
   private updateMagic(dt: number): void {
     this.castHint = Math.max(0, this.castHint - dt);
     this.magic.update(dt, this.camera.position);
-    if (this.letters) {
-      const match = this.spellbook.match(this.letters);
-      this.hud.castBar.show({ letters: this.letters, match, cost: match ? manaCost(match, this.spellbook.level(match)) : 0, affordable: !match || this.resources.mana >= manaCost(match, this.spellbook.level(match)), on: !!match && isEnchant(match) && this.enchants.has(match), aiming: this.player.reach !== null, ahead: this.spellbook.ahead(this.letters), keep: match && !isEnchant(match) ? this.keepKey : null });
-      this.magic.setAim(isArea(match) && this.player.reach !== null ? { ...this.aimSpot(), r: SPELL_VALUES[match].radius[this.spellbook.level(match) - 1], color: match === 'meteor' ? 0xff7a2a : 0x7fd0ff } : null);
-    } else if (this.aimingStored && isArea(this.stored[0])) this.magic.setAim({ ...this.aimSpot(), r: SPELL_VALUES[this.stored[0]].radius[this.spellbook.level(this.stored[0]) - 1], color: 0xff7a2a });
+    this.updateCharging(dt);
+    if (this.letters || this.touched) {
+      const match = this.touched ?? this.spellbook.match(this.letters);
+      this.hud.castBar.show({ letters: this.letters, match, cost: match ? manaCost(match, this.spellbook.power(match)) : 0, charging: !!this.charging, affordable: !match || !!this.charging || this.resources.mana >= manaCost(match, this.spellbook.power(match)), on: !!match && isEnchant(match) && this.enchants.has(match), aiming: this.player.reach !== null, ahead: this.touched ? [] : this.spellbook.ahead(this.letters), touch: this.touched ? keyLabel(artifactKeys(this.hud.actionBar.keys)[this.spellbook.touchable.indexOf(this.touched)] ?? 'Unbound') : null, keep: match && !this.touched && !this.charging && !isEnchant(match) ? this.keepKey : null });
+      this.magic.setAim(isArea(match) && this.player.reach !== null ? { ...this.aimSpot(), r: SPELL_VALUES[match].radius[this.spellbook.power(match) - 1], color: match === 'meteor' ? 0xff7a2a : 0x7fd0ff } : null);
+    } else if (this.aimingStored && isArea(this.stored[0])) this.magic.setAim({ ...this.aimSpot(), r: SPELL_VALUES[this.stored[0]].radius[this.spellbook.power(this.stored[0]) - 1], color: 0xff7a2a });
     for (const m of [...this.meteors]) {
       m.t -= dt;
       if (m.t > 0) continue;
@@ -4738,7 +4887,7 @@ export class Game {
 
   private ignite(s: Enemy, amount: number): void {
     const V = SPELL_VALUES.fireEnchant;
-    if (s.alive && !s.inert && s.kind !== 'runestone') this.burns.light(s, V.seconds[this.spellbook.level('fireEnchant') - 1], amount * V.share);
+    if (s.alive && !s.inert && s.kind !== 'runestone') this.burns.light(s, V.seconds[this.spellbook.power('fireEnchant') - 1], amount * V.share);
   }
 
   /** Puts a spell's enchantment out, if it's on. */
@@ -4748,7 +4897,7 @@ export class Game {
 
   private get enchantLevels(): number {
     let n = 0;
-    for (const k of this.enchants) n += this.spellbook.level(k);
+    for (const k of this.enchants) n += this.spellbook.power(k);
     return n;
   }
 
@@ -4756,7 +4905,7 @@ export class Game {
   private enchantsChanged(grown?: EnchantKey): void {
     // One that grew may need the room of the one lit longest ago.
     for (const k of this.enchants) if (this.enchantLevels > MAX_ENCHANT_LEVELS && k !== grown) this.enchants.delete(k);
-    this.held = [...this.enchants].map((k) => ({ share: this.spellbook.level(k) * ENCHANT_BLOCK, color: ELEMENT_COLOR[SPELLBOOK[k].element] }));
+    this.held = [...this.enchants].map((k) => ({ share: this.spellbook.power(k) * ENCHANT_BLOCK, color: ELEMENT_COLOR[SPELLBOOK[k].element] }));
     this.resources.block(this.enchantLevels * ENCHANT_BLOCK);
     this.elf.setEnchant(this.enchantBits);
     this.showMana();
@@ -4781,14 +4930,14 @@ export class Game {
     if (bits & ENCHANT_FIRE) this.ignite(t, base);
     if (bits & ENCHANT_FROST && t.alive) {
       const V = SPELL_VALUES.iceEnchant;
-      const l = Math.max(1, this.spellbook.level('iceEnchant')) - 1;
+      const l = Math.max(1, this.spellbook.power('iceEnchant')) - 1;
       this.damage(t, dirX, dirZ, base * V.damage[l], false, 'ice');
       if (t.alive) t.soak(V.seconds, 1 - V.slow[l] * (1 - resist(t.kind, 'ice')));
       this.spellFx(t.x, t.z, ELEMENT_COLOR.ice, 0, 8);
     }
     if (bits & ENCHANT_CHAIN) {
       const V = SPELL_VALUES.electricEnchant;
-      const l = Math.max(1, this.spellbook.level('electricEnchant')) - 1;
+      const l = Math.max(1, this.spellbook.power('electricEnchant')) - 1;
       const next = this.enemies.all
         .filter((s) => s !== t && s.alive && !s.hidden && !s.inert && s.kind !== 'runestone' && Math.hypot(s.x - t.x, s.z - t.z) <= V.reach + s.radius)
         .sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))
@@ -4831,7 +4980,7 @@ export class Game {
     this.dungeon.beaconToExit();
     this.banner('The way is open!');
     if (this.level.outpost) this.minimap.forget(this.level.outpost.floor);
-    this.hud.toast(this.level.outpost ? '↑ The gate is open: there’s a camp up the road' : '↑ The exit door is open, north of the guardian’s hall', 0xffe0a0);
+    this.hud.toast(this.level.outpost ? `↑ The gate is open: ${OUTPOST_CALLS[this.level.outpost.kind]}` : '↑ The exit door is open, north of the guardian’s hall', 0xffe0a0);
     this.sfx.door();
     this.events.push({ e: 'door' });
   }

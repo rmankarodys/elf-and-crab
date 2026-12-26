@@ -3,6 +3,8 @@
  * the totals the elf and the familiar get from what they wear. Pure rules, unit tested.
  */
 
+import type { Inscribed } from './spells';
+
 /** What a piece of gear is (where it can be worn). */
 export type ItemSlot = 'weapon' | 'offhand' | 'helmet' | 'armor' | 'cape' | 'belt' | 'gloves' | 'boots' | 'amulet' | 'ring' | 'collar' | 'charm';
 /** Places to wear gear: one per kind, except two rings. */
@@ -29,6 +31,12 @@ export const WEAPON_INFO: Record<WeaponType, { label: string; icon: string; noun
   bow: { label: 'Bow', icon: '🏹', nouns: ['Elmwood Bow', 'Yew Longbow', 'Moonwood Bow', 'Hunter’s Recurve'] },
   staff: { label: 'Staff', icon: '🔮', nouns: ['Oak Staff', 'Crystal Staff', 'Rune Staff', 'Gnarled Staff', 'Star Rod', 'Ember Wand'] },
 };
+
+/**
+ * How many spells a piece can carry: one for each object of one material (gloves and boots are two). The
+ * hero has to be touching it, so only what's worn counts; the familiar's things carry none.
+ */
+export const SPELL_ROOM: Record<ItemSlot, number> = { weapon: 1, offhand: 1, helmet: 1, armor: 1, cape: 1, belt: 1, gloves: 2, boots: 2, amulet: 1, ring: 1, collar: 0, charm: 0 };
 
 /** Can gear of kind `item` be worn in place `place`? (A ring fits either ring finger.) */
 export function fits(item: ItemSlot, place: GearSlot): boolean {
@@ -70,6 +78,8 @@ export interface Item {
   stats: Stats;
   /** Painted icon (1–10, public/art/items/<slot>-<art>.webp) for kinds that have them. */
   art?: number;
+  /** The spells copied onto it, for good (at most SPELL_ROOM). */
+  spells?: Inscribed[];
   /** Gold it's worth (the merchant's price; sells for a share of it). */
   value: number;
 }

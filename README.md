@@ -115,7 +115,8 @@ Death / Victory): see [`docs/hero-model-spec.md`](docs/hero-model-spec.md).
 A hero has **stamina** (4 charges, 5 for humans; one back every 4 s) for skills and **mana** (a 100-point pool, refilling 1
 per second; gear can add to both) for spells. Health is the body in the bottom left corner, mana the brain in the bottom right. Skills sit on keys
 **1–4** (rebind them under **⚙️ Keys** on the title / pause screen; saved in your browser), or tap them. **Space** always
-uses slot 1. Next to them are the active spells with their letters: a tap types a spell, a second tap casts it.
+uses slot 1. Next to them are the active spells with their letters: they have to be typed.
+Those in artifacts have a gold diamond and a key (**5**, **6**, …): the key or a tap casts them, without letters.
 The skills (**T**), magic (**R**) and bag (**I**) buttons are over the brain.
 
 ### Levels and skills
@@ -176,6 +177,15 @@ letter starts over. A spell for an area (Meteor) takes two clicks: the first bri
 sends it there. Left click always attacks, also with letters typed. You can cast on the move, if your
 fingers manage. Letters that make no spell fizzle. On touch screens there are buttons for them. Every spell has 5 levels.
 
+**Artifacts** carry spells too: at the god of magic's statue a known spell can be copied into a piece of gear, for good, at the
+level it has (`SPELL_ROOM` in `src/game/items.ts`: one each, gloves and boots two). What's worn is cast from with one key, no letters (`touchArtifact` in `src/game/Game.ts`), in the
+places the active spells leave: the hero's limit covers both (`Spellbook.setWorn`). In development `/?camp&artifacts` starts with every spell known
+and a bag of empty artifacts.
+
+The four-letter spells **charge** first (0.6–2 s; `chargeTime` in `src/game/spells.ts`): a circle fills up around the hero while the
+mana flows in. Walking, Dash and Blink are fine meanwhile; attacks, other skills and other spells wait. A blow of `HEAVY_BLOW` or
+more, or no mana left, breaks it, and what went in is lost. The Mage's spells in reserve are paid already, so they go off at once.
+
 | Spell | School | Letters | Mana | Levels 1–5 |
 | --- | --- | --- | --- | --- |
 | 🔥 Fire Enchant | fire | Z | blocks 10–50% | hits (and fire spells) burn for 1–5 s, 30% of the hit a second; doesn't add up |
@@ -225,8 +235,10 @@ Beyond the Woodland's exit gate lies the **Hunters' Camp**, a safe place in the 
 behind the party (nothing follows, and there's no going back), the great **fire heals** whoever stands by it, soldiers
 guard both ends, a glimpse of the next level shows through the way on, and the
 **merchant** and the **god of magic** wait there. The next level is built meanwhile, so walking into the cave takes a moment.
-(`src/world/outposts.ts`: the ground plan; `huntersCamp.ts`: what stands there; `src/player/folk.ts`: its people;
-`ahead.ts`: the next level made ready. For trying it out in development: `/?camp` starts at the open gate.)
+Beyond the Crystal Cave's gate lies the **Miners' Post**, made the same way, at a breach in the Crypt's wall.
+(`src/world/outposts.ts`: the ground plan; `huntersCamp.ts`, `minersPost.ts`: what stands there, made
+with `outpostKit.ts`; `src/player/folk.ts`: its people;
+`ahead.ts`: the next level made ready. For trying it out in development: `/?camp` starts at the open gate, `/?camp=2` at the second level's.)
 
 ### Gear, the bag and the merchant
 

@@ -38,6 +38,7 @@ const KEYBOARD: [string, string][] = [
   [key('Click'), 'Attack (hold it down)'],
   [key('1', '2', '3', '4'), 'Skills · <kbd>Space</kbd> is the first one'],
   [`${key('Z', 'X', 'C', 'V', 'B', 'N')}`, 'Type a spell, then <kbd>Left Shift</kbd> or right click casts it'],
+  [key('5', '6', '…'), 'Cast the spell in an artifact you wear: no letters'],
   [key('Q', 'E'), 'Drink a health / mana potion'],
   [key('F'), 'Talk, trade, open'],
   [key('I', 'T', 'R'), 'Bag, skills, spells'],
@@ -51,6 +52,7 @@ const THUMBS: [string, string][] = [
   ['Weapon button', 'Attack (hold it down)'],
   ['Round buttons', 'Skills · tap <b>+</b> on one to raise it after a level-up'],
   ['Letters, then Cast', 'Cast a spell'],
+  ['Spells with a gold diamond', 'Tap to cast: they are in your artifacts'],
   ['Star, book, bag', 'Skills, spells, bag'],
 ];
 const RULES = [

@@ -59,6 +59,8 @@ export interface HeroState {
   sk?: number;
   /** Spells the Mage keeps in reserve: their colours. */
   rs?: number[];
+  /** The spell being charged (SPELL_KEYS), and how far along (0 … 1). */
+  cg?: [number, number];
   /** Second Chance is on: 1. */
   ch?: 1;
   /** The hero is a werebear: 1. */

@@ -9,6 +9,7 @@ import { glowTexture } from '../util/glow';
 const FIRE = 0xff6a2a;
 /** Where a meteor comes in from, relative to where it lands. */
 const FROM = new THREE.Vector3(-15, 11.5, -9);
+const ARC = 72; // pieces the charging circle fills up in
 const SCORCH = 2.5; // seconds the burnt patch stays
 
 interface Fall {
@@ -45,6 +46,11 @@ export class SpellFx {
   readonly group = new THREE.Group();
   private readonly aim = new THREE.Group();
   private readonly marks: THREE.Mesh;
+  /** The magic circle filling up around the hero while a big spell is charged. */
+  private readonly circle = new THREE.Group();
+  private readonly sigil: THREE.Mesh;
+  private readonly arc: THREE.Mesh;
+  private readonly circleMats: { mat: THREE.MeshBasicMaterial; opacity: number }[] = [];
   private readonly m = new THREE.Matrix4();
   private readonly aimMats: THREE.MeshBasicMaterial[] = [];
   private readonly waves: TidalWave[] = [];
@@ -87,6 +93,28 @@ export class SpellFx {
     this.aim.visible = false;
     this.group.add(this.aim);
 
+    // The magic circle: two thin rings, a seven-pointed star turning in between, and the bright band that fills up.
+    const drawn = (geo: THREE.BufferGeometry, opacity: number) => {
+      const mat = this.paint(FIRE, opacity);
+      this.circleMats.push({ mat, opacity });
+      return new THREE.Mesh(geo, mat);
+    };
+    const star: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 7; i++) {
+      const [a, b] = [i, i + 3].map((k) => new THREE.Vector2(Math.cos((k / 7) * Math.PI * 2), Math.sin((k / 7) * Math.PI * 2)).multiplyScalar(1.24));
+      const long = a.distanceTo(b);
+      star.push(new THREE.PlaneGeometry(long, 0.045, 10, 1).rotateX(-Math.PI / 2).rotateY(-Math.atan2(b.y - a.y, b.x - a.x)).translate((a.x + b.x) / 2, 0, (a.y + b.y) / 2));
+      const c = ((i + 0.5) / 7) * Math.PI * 2;
+      star.push(new THREE.CircleGeometry(0.085, 4).rotateX(-Math.PI / 2).translate(Math.cos(c) * 1.06, 0, Math.sin(c) * 1.06));
+    }
+    this.sigil = drawn(mergeGeometries(star.map((g) => g.toNonIndexed())), 0.85);
+    this.arc = drawn(new THREE.RingGeometry(1.3, 1.56, ARC, 1, Math.PI / 2, Math.PI * 2).rotateX(-Math.PI / 2), 0.95);
+    const ground = new THREE.Mesh(patchGeometry(1.63), this.paint(0x0c0a16, 0.5)); // dark, so the lines show on bright grass
+    this.circle.add(ground, drawn(new THREE.RingGeometry(1.24, 1.28, 64).rotateX(-Math.PI / 2), 0.9), drawn(new THREE.RingGeometry(1.58, 1.63, 64).rotateX(-Math.PI / 2), 0.9), this.sigil, this.arc);
+    this.circle.children.forEach((m, i) => (m.position.y = i * 0.006)); // (never two in one plane)
+    this.circle.visible = false;
+    this.group.add(this.circle);
+
     // A lumpy rock.
     this.rockGeo = new THREE.IcosahedronGeometry(1, 1);
     const p = this.rockGeo.getAttribute('position');
@@ -122,6 +150,21 @@ export class SpellFx {
     for (const m of this.aimMats) m.color.setHex(at.color);
     this.aim.position.set(at.x, 0.07, at.z);
     this.aim.scale.set(at.r, 1, at.r);
+  }
+
+  /** The circle under a hero charging a spell, filled up to `share` (null: puts it away). */
+  setCharge(at: { x: number; z: number; share: number; color: number } | null): void {
+    this.circle.visible = !!at;
+    if (!at) return;
+    const grown = Math.min(1, at.share * 6);
+    this.circle.position.set(at.x, 0.08, at.z);
+    this.circle.scale.set(0.8 + 0.45 * grown, 1, 0.8 + 0.45 * grown);
+    this.sigil.rotation.y = at.share * 2.4;
+    this.arc.geometry.setDrawRange(0, Math.round(ARC * at.share) * 6);
+    for (const { mat, opacity } of this.circleMats) {
+      mat.color.setHex(at.color);
+      mat.opacity = opacity * grown;
+    }
   }
 
   /** A meteor on its way down to (x, z): there in `time` seconds. */
@@ -859,6 +902,7 @@ export class SpellFx {
     while (this.storms.length) this.endStorm(0);
     for (const f of this.ices.splice(0)) this.group.remove(f.mesh);
     this.setAim(null);
+    this.setCharge(null);
     while (this.falls.length) this.drop(0);
   }
 

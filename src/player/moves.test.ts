@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { SKILL_VALUES } from '../game/skills';
+import { SPELL_KEYS, chargeTime } from '../game/spells';
 import { MOVES, MOVE_DEFS, moveClip } from './moves';
 
 describe('skill animations', () => {
@@ -28,6 +29,7 @@ describe('skill animations', () => {
 
   it('fits the skills: the axe is down as the leap lands, the charge outlasts the run', () => {
     expect(MOVE_DEFS.Leap.keys.some((k) => Math.abs(k.at - SKILL_VALUES.leap.time) < 0.02)).toBe(true);
+    expect(MOVE_DEFS.Gather.time).toBeGreaterThan(Math.max(...SPELL_KEYS.map((k) => chargeTime(k, 1))));
     expect(MOVE_DEFS.Charge.time).toBeGreaterThan(SKILL_VALUES.shieldcharge.time);
   });
 });

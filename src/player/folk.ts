@@ -4,7 +4,7 @@ import { solid } from '../world/hills';
 import { arm, bareArms, beard, belt, boots, furCuffs, hand, rig, shaded, sheet, strap, strappedBoots, suffix, thighs, tufts } from './heroLooks';
 
 /** The people of the outposts: ordinary folk, built like the heroes and going about their day. */
-export type FolkLook = 'soldier' | 'guard' | 'huntress' | 'elder' | 'cook' | 'woodcutter';
+export type FolkLook = 'miner' | 'hauler' | 'foreman' | 'soldier' | 'guard' | 'huntress' | 'elder' | 'cook' | 'woodcutter';
 export type FolkTask = 'guard' | 'stand' | 'walk' | 'sit' | 'stir' | 'chop';
 
 const [SKIN, SKIN_DARK] = [0xe9b388, 0xc07f56];
@@ -57,7 +57,60 @@ const pole = (s: Sculpt, low: number, high: number, r = 0.017): V => {
   return [x, high, z + 0.03];
 };
 
+/** A miner: a leather helmet with a candle lamp, braces over a work shirt, dust to the knees. `pick`: with a pickaxe, else a sack on the back. */
+function miner(pick: boolean): Sculpt {
+  const s = rig(0.33);
+  const [light, dark] = pick ? [0x4f7d86, 0x385b63] : [0xb08a4a, 0x866632];
+  coat(s, 0.262, light, dark, 0.18, 0xc99a3e);
+  thighs(s, 0.108, 0x5a4a3e);
+  boots(s, { shin: 0x4a3a30, foot: 0x38291f, wide: 0.086 });
+  s.both((k) => bareArms(s, 0.33, k, 0.094, flesh, SKIN, dark));
+  s.both((k) => s.put('chest', limb([[k * 0.13, 1.545, 0.09, 0.026, 0.012], [k * 0.14, 1.4, 0.19, 0.026, 0.012], [k * 0.12, 1.2, 0.165, 0.026, 0.012]], { radial: 6, steps: 3, round: 0.3 }), 0x5b3d28));
+  s.put('chest', hoop([0, 1.555, 0], 0.15, 0.045, { turn: [0.16, 0, 0], squash: 0.88 }), 0xb6362b);
+  face(s, pick ? 0x3b251a : 0x7c4a20);
+  if (pick) beard(s, [0x4a3022, 0x614030, 0x33201a], 0.07);
+  else s.both((k) => s.put('head', limb([[k * 0.008, 1.738, 0.156, 0.016], [k * 0.055, 1.728, 0.148, 0.02], [k * 0.1, 1.745, 0.115, 0.006]], { radial: 6, steps: 3 }), 0x8a5426));
+  // The helmet, with a lamp on its brow.
+  s.put('head', ball([0, 1.875, -0.01], [0.168, 0.14, 0.175], [-0.08, 0, 0], 16), (_, n) => (n.y > 0.55 ? 0xc78f4c : 0x9a6a36));
+  s.put('head', limb([[0, 1.862, 0, 0.175, 0.185], [0, 1.85, 0.012, 0.205, 0.222]], { radial: 16, steps: 1, round: 0.1 }), 0x7d5229);
+  s.put('head', drum([0, 1.925, 0.15], [0, 1.935, 0.215], 0.05, 0.058, 10), 0xc99a3e).put('head', ball([0, 1.936, 0.215], [0.044, 0.044, 0.02], [0, 0, 0], 10), 0xfff2b0, { ink: false });
+  const [x, y, z] = arm(0.33, -1)[1];
+  if (pick) {
+    // (Along the arm's forward line, so it swings over the head.)
+    s.put('wrR', drum([x, y - 0.03, z - 0.2], [x, y + 0.02, z + 0.74], 0.021, 0.019, 8), WOOD);
+    s.put('wrR', limb([[x, y + 0.36, z + 0.6, 0.008], [x, y + 0.18, z + 0.69, 0.026], [x, y + 0.02, z + 0.71, 0.034], [x, y - 0.16, z + 0.69, 0.026], [x, y - 0.36, z + 0.58, 0.008]], { radial: 6, steps: 3 }), (q) => (Math.abs(q.y - y) > 0.2 ? 0xd8dde6 : 0x6a707e), { flat: true });
+  } else {
+    s.put('chest', ball([-0.04, 1.42, -0.29], [0.25, 0.29, 0.19], [0.2, 0, 0.15], 12), shaded(0xcbb58a, 0x9c8659)).put('chest', ball([-0.09, 1.7, -0.24], [0.08, 0.07, 0.07], [0, 0, 0], 8), 0xb59f74);
+    strap(s, [0.2, 1.52, 0.1], [0, 1.36, 0.2], [-0.17, 1.22, 0.15]);
+  }
+  return s;
+}
+
 const LOOKS: Record<FolkLook, () => Sculpt> = {
+  miner: () => miner(true),
+  hauler: () => miner(false),
+  // Runs the post: a long ochre coat, grey whiskers, a brass-buckled hat, a lantern on a staff.
+  foreman: () => {
+    const s = rig(0.32);
+    coat(s, 0.262, 0x8a5f2c, 0x65441e, 0.44, 0xe0b04a);
+    thighs(s, 0.106, 0x3f4350);
+    boots(s, { shin: 0x55402f, foot: 0x38291f, wide: 0.084 });
+    sleeves(s, 0.32, 0.09, shaded(0x8a5f2c, 0x65441e), 0x1f6f78);
+    s.put('chest', sheet([[1.5, 0.08, 0.2], [1.32, 0.12, 0.215], [1.12, 0.12, 0.205]], { curve: 0.05, thick: 0.02 }), 0x1f6f78);
+    for (const y of [1.44, 1.32, 1.2]) s.put('chest', ball([0, y, 0.24], 0.016, [0, 0, 0], 7), 0xe0b04a, { ink: false });
+    face(s, 0x9a958c);
+    s.both((k) => {
+      s.put('head', limb([[k * 0.006, 1.738, 0.158, 0.018], [k * 0.065, 1.73, 0.15, 0.026], [k * 0.13, 1.765, 0.11, 0.006]], { radial: 6, steps: 3 }), 0xcfc8bd);
+      s.put('head', limb([[k * 0.135, 1.84, 0.02, 0.026, 0.045], [k * 0.13, 1.74, 0.045, 0.03, 0.04], [k * 0.1, 1.68, 0.07, 0.012, 0.02]], { radial: 7, steps: 3 }), 0xb9b2a6);
+    });
+    s.put('head', limb([[0, 1.86, 0, 0.165, 0.17], [0, 2.02, -0.02, 0.14, 0.145]], { radial: 14, steps: 1, round: 0.25 }), 0x4b3a2c);
+    s.put('head', limb([[0, 1.866, 0, 0.17, 0.175], [0, 1.852, 0.005, 0.26, 0.275]], { radial: 16, steps: 1, round: 0.1 }), 0x3a2c21);
+    s.put('head', hoop([0, 1.895, -0.004], 0.158, 0.024, { squash: 1.04 }), 0x1f6f78).put('head', block([0, 1.898, 0.166], [0.05, 0.045, 0.02]), 0xe0b04a, { ink: false });
+    const top = pole(s, 0.02, 2.25, 0.02);
+    s.put('wrR', drum([top[0], top[1] - 0.05, top[2]], [top[0] - 0.2, top[1] - 0.03, top[2]], 0.012, 0.012, 6), 0x3b3a40);
+    s.put('wrR', drum([top[0] - 0.19, top[1] - 0.36, top[2]], [top[0] - 0.19, top[1] - 0.16, top[2]], 0.065, 0.055, 7), 0xffe08a, { ink: false }).put('wrR', spike([top[0] - 0.19, top[1] - 0.17, top[2]], [top[0] - 0.19, top[1] - 0.05, top[2]], 0.08, [0, 0, 0], 1, 7), 0x3b3a40).put('wrR', drum([top[0] - 0.19, top[1] - 0.39, top[2]], [top[0] - 0.19, top[1] - 0.36, top[2]], 0.075, 0.075, 7), 0x3b3a40);
+    return s;
+  },
   // Stands guard at the gates: mail and a red tabard, a kettle helm, a spear and a tall shield.
   soldier: () => {
     const s = rig(0.33);
@@ -223,7 +276,7 @@ export class Folk {
 
   constructor(plan: FolkPlan) {
     this.plan = plan;
-    this.seed = plan.x * 1.7 + plan.z;
+    this.seed = Math.abs(plan.x * 1.7 + plan.z); // (never before the start of their round)
     this.group.position.set(plan.x, 0, plan.z);
     this.group.rotation.y = plan.turn;
     this.joints = assemble(model(plan.look), this.group).joints;

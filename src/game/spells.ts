@@ -341,6 +341,51 @@ export function manaCost(k: SpellKey, l: number): number {
   return SPELLBOOK[k].mana + (SPELLBOOK[k].manaGrows ?? 0) * (l - 1);
 }
 
+/** The big spells take this long to charge, per level (seconds); the others go off at once. Their mana flows in meanwhile. */
+const CHARGE: Partial<Record<SpellKey, number[]>> = {
+  meteor: [1, 0.9, 0.8, 0.7, 0.6],
+  skyDrop: [1.2, 1.1, 1, 0.9, 0.8],
+  petrify: [1.2, 1.1, 1, 0.9, 0.8],
+  storm: [1.5, 1.5, 1.5, 1.5, 1.5], // (it grows in size and cost instead)
+  thunderbolt: [1.6, 1.45, 1.3, 1.15, 1],
+  secondChance: [2, 1.8, 1.6, 1.4, 1.2],
+};
+export const chargeTime = (k: SpellKey, l: number): number => CHARGE[k]?.[l - 1] ?? 0;
+
+/** A blow that throws the hero back this hard breaks a charge (golems, charging beasts, most of the bosses' blows); lighter ones don't. */
+export const HEAVY_BLOW = 20;
+
+/** A spell being charged: its mana flows in evenly, and it's released once, when all of it is there. */
+export class Charge {
+  readonly key: SpellKey;
+  readonly cost: number;
+  readonly time: number;
+  /** Mana delivered so far. */
+  paid = 0;
+  private t = 0;
+
+  constructor(key: SpellKey, level: number) {
+    this.key = key;
+    this.cost = manaCost(key, level);
+    this.time = chargeTime(key, level);
+  }
+
+  /** 0 … 1 */
+  get share(): number {
+    return Math.min(1, this.t / this.time);
+  }
+
+  /** `dt` seconds on; `spend` takes mana from the hero, if it's there. */
+  step(dt: number, spend: (mana: number) => boolean): 'charging' | 'ready' | 'dry' {
+    this.t = Math.min(this.time, this.t + dt);
+    const done = this.t >= this.time - 1e-6;
+    const due = (done ? this.cost : this.cost * this.share) - this.paid;
+    if (!spend(due)) return 'dry';
+    this.paid += due;
+    return done ? 'ready' : 'charging';
+  }
+}
+
 /** The most letters any spell takes. */
 export const MAX_LETTERS = Math.max(...SPELL_KEYS.map((k) => SPELLBOOK[k].letters.length));
 
@@ -358,12 +403,22 @@ export function raisePrice(k: SpellKey, l: number): number {
   return Math.round((50 * (l + 1) * (1 + 0.2 * (SPELLBOOK[k].letters.length - 1))) / 10) * 10;
 }
 
+/** A spell copied onto something, at the level it had then. */
+export interface Inscribed {
+  k: SpellKey;
+  l: number;
+}
+
 export type LearnResult = 'learned' | 'raised' | 'mastered';
 
 /** The spells a run has taught the hero: their levels, and which are active. */
 export class Spellbook {
   private readonly levels = new Map<SpellKey, number>();
   private actives: SpellKey[] = [];
+  /** Spells in the artifacts worn (the best copy of each), which of them are awake, and which were put to sleep. */
+  private worn = new Map<SpellKey, number>();
+  private woken: SpellKey[] = [];
+  private readonly asleep = new Set<SpellKey>();
   hero: HeroClass = 'elf';
 
   /** A new run (or another hero): only what the hero starts with. */
@@ -372,6 +427,9 @@ export class Spellbook {
     this.all = false;
     this.levels.clear();
     this.actives = [];
+    this.worn.clear();
+    this.woken = [];
+    this.asleep.clear();
     for (const k of HERO_MAGIC[hero].start) this.learn(k);
   }
 
@@ -388,14 +446,69 @@ export class Spellbook {
     return this.actives;
   }
 
-  /** (Trying things out: every spell known, and active.) */
+  /** (Trying things out: every spell known, and with `active` all of them active too.) */
   private all = false;
-  learnAll(level: number): void {
-    this.all = true;
+  learnAll(level: number, active = true): void {
+    this.all = active;
     for (const k of SPELL_KEYS) {
       if (!this.level(k)) this.learn(k);
-      this.levels.set(k, level);
+      this.levels.set(k, active ? level : Math.min(level, topLevel(this.hero, k)));
     }
+  }
+
+  // Artifacts: worn (touching them), the spells they carry can be cast too, in the places the active ones leave.
+
+  /** Places left for artifact spells: a hero has only so many spells ready, wherever they come from. */
+  get artifactRoom(): number {
+    return Math.max(0, this.limit - this.actives.length);
+  }
+
+  /** The spells in what's worn now. New ones wake up while there's room. */
+  setWorn(spells: readonly Inscribed[]): void {
+    this.worn = new Map();
+    for (const { k, l } of spells) this.worn.set(k, Math.max(l, this.worn.get(k) ?? 0));
+    for (const k of this.asleep) if (!this.worn.has(k)) this.asleep.delete(k);
+    this.settle();
+  }
+
+  private settle(): void {
+    this.woken = this.woken.filter((k) => this.worn.has(k) && !this.isActive(k));
+    this.woken.splice(0, this.woken.length - this.artifactRoom); // (a spell just lit takes the place of the one longest awake)
+    for (const k of this.worn.keys()) if (this.woken.length < this.artifactRoom && !this.isActive(k) && !this.woken.includes(k) && !this.asleep.has(k)) this.woken.push(k);
+  }
+
+  /** What the artifacts worn hold. (One that's among the active spells anyway takes no room.) */
+  get wornSpells(): { key: SpellKey; level: number; awake: boolean; active: boolean }[] {
+    return [...this.worn].map(([key, level]) => ({ key, level, awake: this.woken.includes(key), active: this.isActive(key) }));
+  }
+
+  get awake(): readonly SpellKey[] {
+    return this.woken;
+  }
+
+  /** Wakes an artifact's spell (with no room left, the one longest awake makes way), or puts it to sleep. False if the active spells take every place. */
+  toggleAwake(k: SpellKey): boolean {
+    if (!this.worn.has(k) || this.isActive(k)) return false;
+    if (this.woken.includes(k)) {
+      this.woken = this.woken.filter((o) => o !== k);
+      this.asleep.add(k);
+      return true;
+    }
+    if (!this.artifactRoom) return false;
+    if (this.woken.length >= this.artifactRoom) this.asleep.add(this.woken.shift()!);
+    this.asleep.delete(k);
+    this.woken.push(k);
+    return true;
+  }
+
+  /** Everything that can be cast now. */
+  get castable(): SpellKey[] {
+    return [...this.actives, ...this.woken];
+  }
+
+  /** The level `k` is cast at: the hero's own, or its artifact's. */
+  power(k: SpellKey): number {
+    return this.isActive(k) ? this.level(k) : (this.worn.get(k) ?? this.level(k));
   }
 
   get limit(): number {
@@ -418,6 +531,7 @@ export class Spellbook {
     this.levels.set(k, l + 1);
     if (l) return 'raised';
     if (this.actives.length < this.limit) this.actives.push(k);
+    this.settle();
     return 'learned';
   }
 
@@ -427,6 +541,7 @@ export class Spellbook {
     if (this.isActive(k)) this.actives = this.actives.filter((a) => a !== k);
     else if (this.actives.length < this.limit) this.actives.push(k);
     else return false;
+    this.settle();
     return true;
   }
 
@@ -434,6 +549,7 @@ export class Spellbook {
   swap(out: SpellKey, k: SpellKey): boolean {
     if (!this.isActive(out) || this.isActive(k) || !this.level(k)) return false;
     this.actives = this.actives.map((a) => (a === out ? k : a));
+    this.settle();
     return true;
   }
 
@@ -445,7 +561,12 @@ export class Spellbook {
     return out;
   }
 
-  /** The active spell these letters cast. */
+  /** Those cast by touching the artifact they're in (one that's lit too can be cast either way). */
+  get touchable(): SpellKey[] {
+    return this.castable.filter((k) => this.worn.has(k));
+  }
+
+  /** The lit spell these letters cast. (An artifact's own needs none: it's touched.) */
   match(letters: string): SpellKey | null {
     return this.actives.find((k) => SPELLBOOK[k].letters === letters) ?? null;
   }
@@ -455,7 +576,7 @@ export class Spellbook {
     return letters.length >= MAX_LETTERS ? l : letters + l;
   }
 
-  /** Active spells these letters could still become. */
+  /** Spells these letters could still become. */
   ahead(letters: string): SpellKey[] {
     return this.actives.filter((k) => SPELLBOOK[k].letters !== letters && SPELLBOOK[k].letters.startsWith(letters));
   }

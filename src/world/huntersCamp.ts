@@ -1,35 +1,11 @@
 import * as THREE from 'three';
-import type { Circle } from '../game/combat';
-import type { FolkPlan } from '../player/folk';
 import { mulberry32 } from '../util/rng';
+import {
+  BARK, BARK_DARK, BONE, HIDE, HIDE_DARK, HIDE_LIGHT, IRON, LOG_END, MOSS, PLANK, PLANK_DARK, RED, ROCK, ROCK_DARK,
+  barrel, boulder, cyl, greatFire, guards, lanterns, log, lump, plot, shadeInside, yard, type OutpostWorks,
+} from './outpostKit';
 import type { Outpost } from './outposts';
 import { Kit } from './works';
-
-/** What stands in an outpost, for the level to put up (dungeon.ts). */
-export interface OutpostWorks {
-  /** Built things, each one shape; `wide`: how far from its middle (m) it can hide someone (0: too low to). */
-  still: { geo: THREE.BufferGeometry; x: number; z: number; turn: number; wide: number }[];
-  /** Things that glow, in the same place as their building. */
-  lit: { geo: THREE.BufferGeometry; x: number; z: number; turn: number; color: number }[];
-  blocks: Circle[];
-  fires: { x: number; y: number; z: number; size: number; intensity: number; reach: number; loud: number }[];
-  smoke: { x: number; y: number; z: number }[];
-  folk: FolkPlan[];
-}
-
-const [BARK, BARK_DARK, LOG_END, PLANK, PLANK_DARK] = [0x7b5533, 0x5d3f26, 0xc79a62, 0x94683f, 0x6d4a2c];
-const [HIDE, HIDE_LIGHT, HIDE_DARK] = [0xb98d5d, 0xd9b684, 0x8a6440];
-const [ROCK, ROCK_DARK, MOSS] = [0x827d74, 0x5f5b56, 0x6c8a3a];
-const [IRON, BONE, RED] = [0x3b3a40, 0xe6dcc2, 0xa8382e];
-
-const cyl = (r1: number, r2: number, h: number, n = 7) => new THREE.CylinderGeometry(r2, r1, h, n);
-const lump = (r: number) => new THREE.IcosahedronGeometry(r, 0);
-
-/** A log along x with pale sawn ends. */
-function log(k: Kit, long: number, r: number, color: number, x: number, y: number, z: number, ry = 0): void {
-  k.add(cyl(r, r, long, 8), color, x, y, z, 0, ry, Math.PI / 2);
-  for (const e of [-1, 1]) k.add(cyl(r * 0.84, r * 0.84, 0.02, 8), LOG_END, x + Math.cos(ry) * e * (long / 2 + 0.005), y, z - Math.sin(ry) * e * (long / 2 + 0.005), 0, ry, Math.PI / 2);
-}
 
 function antlers(k: Kit, x: number, y: number, z: number, s = 1): void {
   k.add(lump(0.16 * s), BONE, x, y, z);
@@ -191,12 +167,6 @@ function cart(): THREE.BufferGeometry {
   return k.build();
 }
 
-function barrel(k: Kit, x: number, y: number, z: number, s = 1): void {
-  k.add(cyl(0.3 * s, 0.37 * s, 0.42 * s, 10), PLANK, x, y + 0.21 * s, z).add(cyl(0.37 * s, 0.3 * s, 0.42 * s, 10), PLANK, x, y + 0.63 * s, z);
-  for (const h of [0.16, 0.68]) k.add(cyl(0.355 * s, 0.355 * s, 0.06, 10), IRON, x, y + h * s, z);
-  k.add(cyl(0.27 * s, 0.27 * s, 0.02, 10), PLANK_DARK, x, y + 0.85 * s, z);
-}
-
 function woodpile(rng: () => number): THREE.BufferGeometry {
   const k = new Kit();
   for (let row = 0; row < 4; row++) for (let i = 0; i < 7 - row; i++) log(k, 1.3 + rng() * 0.15, 0.19, rng() < 0.5 ? BARK : BARK_DARK, (rng() - 0.5) * 0.12, 0.2 + row * 0.32, -1.15 + row * 0.19 + i * 0.38);
@@ -209,23 +179,6 @@ function block(rng: () => number): THREE.BufferGeometry {
   k.add(cyl(0.46, 0.42, 0.55, 10), BARK, 0, 0.27, 0).add(cyl(0.39, 0.39, 0.02, 10), LOG_END, 0, 0.56, 0);
   k.add(cyl(0.15, 0.15, 0.4, 8), BARK_DARK, 0, 0.77, 0).add(cyl(0.125, 0.125, 0.02, 8), LOG_END, 0, 0.98, 0);
   for (let i = 0; i < 16; i++) k.box(0.2, 0.04, 0.08, LOG_END, (rng() - 0.5) * 2.4, 0.03, (rng() - 0.5) * 2.2, 0, rng() * 3);
-  return k.build();
-}
-
-/** A plot marked out for something to come: pegs, a rope, and timber laid ready. */
-function plot(rng: () => number, w: number, d: number): THREE.BufferGeometry {
-  const k = new Kit();
-  const corners = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, z]) => [x / 2, z / 2]);
-  corners.forEach(([x, z], i) => {
-    const [x2, z2] = corners[(i + 1) % 4];
-    k.add(cyl(0.07, 0.06, 0.95, 5), BARK, x, 0.42, z, (rng() - 0.5) * 0.2, 0, (rng() - 0.5) * 0.2).box(0.24, 0.16, 0.02, RED, x + 0.12, 0.8, z);
-    if (i === 2) return; // (open to the south)
-    const along = Math.atan2(z2 - z, x2 - x);
-    const long = Math.hypot(x2 - x, z2 - z);
-    for (const e of [0.25, 0.75]) k.add(cyl(0.018, 0.018, long / 2, 4), BONE, x + (x2 - x) * e, 0.64, z + (z2 - z) * e, 0, -along, Math.PI / 2 + (e < 0.5 ? -0.05 : 0.05));
-  });
-  for (let i = 0; i < 5; i++) log(k, w * 0.62, 0.17, i % 2 ? BARK : BARK_DARK, (rng() - 0.5) * 0.3, i < 3 ? 0.17 : 0.46, -d * 0.24 + (i < 3 ? i * 0.36 : 0.18 + (i - 3) * 0.36));
-  for (let i = 0; i < 4; i++) k.box(w * 0.5, 0.07, 0.3, i % 2 ? PLANK : PLANK_DARK, w * 0.05, 0.05 + i * 0.075, d * 0.24, 0, (rng() - 0.5) * 0.12);
   return k.build();
 }
 
@@ -253,9 +206,6 @@ function arch(): THREE.BufferGeometry {
   antlers(k, 0, 5.0, 0.15, 2.3);
   return k.build();
 }
-
-const lamppost = (): THREE.BufferGeometry => new Kit().add(cyl(0.09, 0.07, 2.7, 6), BARK, 0, 1.35, 0).add(cyl(0.05, 0.05, 0.8, 5), BARK_DARK, 0.3, 2.55, 0, 0, 0, Math.PI / 2).add(new THREE.ConeGeometry(0.2, 0.16, 6), IRON, 0.6, 2.4, 0).add(cyl(0.12, 0.12, 0.04, 6), IRON, 0.6, 2.02, 0).build();
-const lamp = (): THREE.BufferGeometry => new Kit().add(cyl(0.1, 0.13, 0.32, 6), 0xffffff, 0.6, 2.2, 0).build();
 
 /**
  * The first few metres of the Crystal Cave, as seen through its mouth: purple rock, light running in the
@@ -301,17 +251,7 @@ function crystalView(k: Kit, rng: () => number): void {
 function cave(rng: () => number): { rock: THREE.BufferGeometry; dark: THREE.BufferGeometry; glow: THREE.BufferGeometry } {
   const [k, dark, glow] = [new Kit(), new Kit(), new Kit()];
   const tint = () => [0xa39c90, 0x8d877d, 0x979084, 0x857f76][Math.floor(rng() * 4)];
-  const stone = (x: number, y: number, z: number, r: number, tall = 1) => {
-    const g = new THREE.IcosahedronGeometry(1, 1);
-    const p = g.getAttribute('position');
-    const [a, b] = [rng() * 6, rng() * 6];
-    for (let i = 0; i < p.count; i++) {
-      const [px, py, pz] = [p.getX(i), p.getY(i), p.getZ(i)];
-      const n = r * (1 + 0.16 * Math.sin(px * 4 + a) + 0.16 * Math.sin(py * 5 + pz * 3 + b));
-      p.setXYZ(i, px * n, py * n * tall, pz * n);
-    }
-    k.add(g, tint(), x, y, z, (rng() - 0.5) * 0.5, rng() * 3, (rng() - 0.5) * 0.5);
-  };
+  const stone = (x: number, y: number, z: number, r: number, tall = 1) => boulder(k, rng, tint(), x, y, z, r, tall);
   // Shoulders either side of the mouth, a brow over it, and the crag rising behind.
   for (const e of [-1, 1]) {
     for (const [x, y, z, r, t] of [[5.7, 1.2, 0.6, 1.9, 1.2], [5.5, 3.9, -0.4, 1.7, 1.1], [7.0, 1.6, 0.2, 2.6, 1.25], [10.2, 1.2, 0.4, 2.7, 1], [13.4, 0.8, 0.8, 2.5, 0.9], [7.2, 5.2, -2.0, 2.9, 1], [11.4, 4.2, -2.6, 3.4, 1]]) stone(e * (x + rng() * 0.4), y, z, r, t);
@@ -323,51 +263,16 @@ function cave(rng: () => number): { rock: THREE.BufferGeometry; dark: THREE.Buff
   for (const [x, l] of [[-1.7, 0.9], [-0.9, 0.5], [0.3, 0.7], [1.5, 1.0], [0.9, 0.4]]) k.add(new THREE.ConeGeometry(0.2, l, 5).rotateX(Math.PI), ROCK_DARK, x * 1.5, 5.5 - l / 2, 0.5);
   crystalView(dark, rng);
   for (const [x, z, h, t] of [[-4.2, 0.6, 1.7, 0.25], [-3.8, 1.3, 0.9, 0.5], [4.2, 0.7, 1.4, -0.3], [3.9, 1.4, 0.7, -0.55], [-4.7, 1.4, 1.1, 0.05]]) glow.add(new THREE.OctahedronGeometry(0.3, 0).scale(1, h * 2, 1), 0xffffff, x, h * 0.45, z, 0, 0, t);
-  // Nothing lights what's inside, so its faces are shaded here: bright toward the camp, dark away from it.
-  const inside = dark.build();
-  const [p, tone] = [inside.getAttribute('position'), inside.getAttribute('color')];
-  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  const from = new THREE.Vector3(-0.55, 0.62, 0.56);
-  for (let i = 0; i < p.count; i += 3) {
-    a.fromBufferAttribute(p, i);
-    const n = b.fromBufferAttribute(p, i + 1).sub(a).cross(c.fromBufferAttribute(p, i + 2).sub(a)).normalize();
-    const f = 0.74 + 0.36 * n.dot(from);
-    for (let j = i; j < i + 3; j++) tone.setXYZ(j, tone.getX(j) * f, tone.getY(j) * f, tone.getZ(j) * f);
-  }
-  return { rock: k.build(), dark: inside, glow: glow.build() };
+  return { rock: k.build(), dark: shadeInside(dark.build()), glow: glow.build() };
 }
 
 /** The Hunters' Camp, between the Woodland and the Crystal Cave: log cabins and hide tents round a great fire, at the foot of the mountain. */
-export function huntersCamp(o: Outpost, seed: number): OutpostWorks & { dark: { geo: THREE.BufferGeometry; x: number; z: number } } {
+export function huntersCamp(o: Outpost, seed: number): OutpostWorks {
   const rng = mulberry32(seed ^ 0xca3b);
-  const w: OutpostWorks = { still: [], lit: [], blocks: [], fires: [], smoke: [], folk: [] };
-  const put = (geo: THREE.BufferGeometry, x: number, z: number, turn = 0, wide = 0, ...blocks: [x: number, z: number, r: number][]) => {
-    w.still.push({ geo, x: o.x + x, z: o.z + z, turn, wide });
-    // (Blocks are given in the thing's own directions.)
-    for (const [bx, bz, r] of blocks) w.blocks.push({ x: o.x + x + bx * Math.cos(turn) + bz * Math.sin(turn), z: o.z + z - bx * Math.sin(turn) + bz * Math.cos(turn), radius: r });
-  };
-  const light = (geo: THREE.BufferGeometry, x: number, z: number, turn: number, color: number) => w.lit.push({ geo, x: o.x + x, z: o.z + z, turn, color });
-  const fire = (x: number, y: number, z: number, size: number, intensity: number, reach: number, loud: number) => w.fires.push({ x: o.x + x, y, z: o.z + z, size, intensity, reach, loud });
-  const person = (look: FolkPlan['look'], task: FolkPlan['task'], x: number, z: number, turn: number, to?: [number, number]) => w.folk.push({ look, task, x: o.x + x, z: o.z + z, turn, ...(to ? { to: { x: o.x + to[0], z: o.z + to[1] } } : {}) });
+  const y = yard(o);
+  const { works: w, put, light, fire, person } = y;
 
-  // The great fire, ringed with stones, and logs to sit on.
-  const hearth = new Kit();
-  for (let i = 0; i < 12; i++) hearth.add(lump(0.3 + rng() * 0.1), i % 2 ? ROCK : ROCK_DARK, Math.sin((i / 12) * 6.283) * 1.25, 0.12, Math.cos((i / 12) * 6.283) * 1.25, rng(), rng(), rng());
-  for (let i = 0; i < 6; i++) hearth.add(cyl(0.13, 0.1, 1.7, 6), i % 2 ? BARK_DARK : 0x3a2a1e, Math.sin(i * 1.047) * 0.42, 0.62, Math.cos(i * 1.047) * 0.42, -Math.cos(i * 1.047) * 0.62, 0, Math.sin(i * 1.047) * 0.62);
-  put(hearth.build(), 0, 0, 0, 0, [0, 0, 1.5]);
-  const flame = (n: number, r: number, h: number, wide: number) => {
-    const k = new Kit();
-    for (let i = 0; i < n; i++) k.add(new THREE.ConeGeometry(wide, h * (0.75 + rng() * 0.4), 5), 0xffffff, Math.sin((i / n) * 6.283) * r, 0.25 + h * 0.45, Math.cos((i / n) * 6.283) * r, (rng() - 0.5) * 0.3, rng() * 3, (rng() - 0.5) * 0.3);
-    return k.build();
-  };
-  light(flame(6, 0.38, 1.25, 0.3), 0, 0, 0, 0xff6a1c);
-  light(flame(3, 0.14, 1.75, 0.24), 0, 0, 0, 0xffc040);
-  fire(0, 1.15, 0, 3.4, 34, 26, 1);
-  for (const a of [0.85, 2.3, 3.98, 5.43]) {
-    const seat = new Kit();
-    log(seat, 2.1, 0.27, BARK, 0, 0.27, 0);
-    put(seat.build(), Math.sin(a) * 3.9, Math.cos(a) * 3.9, a, 0, [-0.6, 0, 0.35], [0, 0, 0.35], [0.6, 0, 0.35]);
-  }
+  greatFire(y, rng, BARK);
 
   // Two cabins.
   for (const [x, z, turn, W, D, H] of [[-15.5, 10.5, 1.05, 6.6, 4.8, 2.5], [15.8, 9.5, -1.1, 5.6, 4.4, 2.35]]) {
@@ -413,32 +318,22 @@ export function huntersCamp(o: Outpost, seed: number): OutpostWorks & { dark: { 
   put(plot(rng, 5, 3.8), 18.6, -14.5, -0.75, 0, [0, -0.7, 1.0]);
   put(plot(rng, 4.6, 3.6), -14.2, 20, 0.5, 0, [0, -0.7, 0.9]);
 
-  // Lanterns along the road.
-  for (const [x, z] of [[-3, 14.5], [3, 9.6], [-3, -10], [3, -15.5], [-3, -21.5]]) {
-    const turn = x < 0 ? 0 : Math.PI;
-    put(lamppost(), x, z, turn, 0, [0, 0, 0.2]);
-    light(lamp(), x, z, turn, 0xffc460);
-    fire(x + (x < 0 ? 0.6 : -0.6), 2.2, z, 0.9, 11, 11, 0);
-  }
+  lanterns(y, [[-3, 14.5], [3, 9.6], [-3, -10], [3, -15.5], [-3, -21.5]]);
 
   // The cave, and the way on through it.
   const mouth = cave(rng);
   const gz = o.gate.z - o.z;
   put(mouth.rock, 0, gz - 0.2, 0, 0);
   light(mouth.glow, 0, gz - 0.2, 0, 0xb98aff);
-  fire(0, 1.8, gz + 0.6, 0, 30, 17, 0);
-  w.fires[w.fires.length - 1].size = 0;
+  fire(0, 1.8, gz + 0.6, 0, 30, 17, 0, 0xb98aff);
 
   person('guard', 'stand', 8.8, 20.2, -0.35);
   w.folk[w.folk.length - 1].up = 5.25;
-  // A pair of soldiers at the way in, and one at the way on.
-  for (const [x, z, turn] of [[2.3, o.r - 1.9, 0.12], [3.9, gz + 3.6, 0.3]]) for (const e of [-1, 1]) {
-    person('soldier', 'guard', e * x, z, -e * turn);
-    w.blocks.push({ x: o.x + e * x, z: o.z + z, radius: 0.4 });
-  }
-  person('huntress', 'walk', 17.2, -0.5, 0, [8.2, -11.5]);
+  guards(y, [2.3, o.r - 1.9, 0.12], [3.9, gz + 3.6, 0.3]);
+  person('huntress', 'walk', 9, 5, 0, [8, -11]);
   person('elder', 'sit', Math.sin(3.98) * 3.85, Math.cos(3.98) * 3.85, 3.98 - Math.PI);
   person('cook', 'stir', -7.7, 13.9, -2.25);
   person('woodcutter', 'chop', 12.6 - 0.95 * Math.sin(-0.6), 14.8 - 0.95 * Math.cos(-0.6), -0.6);
-  return { ...w, dark: { geo: mouth.dark, x: o.x, z: o.gate.z - 0.2 } };
+  w.dark = { geo: mouth.dark, x: o.x, z: o.gate.z - 0.2 };
+  return w;
 }

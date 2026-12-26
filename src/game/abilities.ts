@@ -97,6 +97,11 @@ export const DEFAULT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
 /** Keys that are already taken by movement, the spell letters and the menus. */
 export const RESERVED_KEYS = new Set(['Space', 'ShiftLeft', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape', 'KeyM', 'KeyN', 'KeyU', 'Enter', 'NumpadEnter', 'KeyI', 'KeyB', 'KeyQ', 'KeyE', 'KeyT', 'KeyF', 'KeyR', 'KeyZ', 'KeyX', 'KeyC', 'KeyV']);
 
+/** The keys that touch the artifacts worn, in order: the number keys after the skills', but those a skill took. */
+export function artifactKeys(skills: readonly string[]): string[] {
+  return ['Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'].filter((k) => !skills.includes(k));
+}
+
 /** "Digit1" → "1", "KeyQ" → "Q", "Minus" → "-", "Space" → "Space". */
 export function keyLabel(code: string): string {
   if (code.startsWith('Unbound')) return '–';

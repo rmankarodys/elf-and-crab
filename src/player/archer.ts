@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { inkMaterial, paintMaterial } from './toon';
+import { paintMaterial } from './toon';
+import { BOOT_CUTS, CAPE_CUTS, CUIRASSES, GLOVE_CUTS } from '../game/gearModels';
+import { cuffs, footwear, hangGear, lookFor, plateBody, plateShoulder, shoulderCape, cloakLayers, materials, type Mats, type Worn } from './wornGear';
 
 /**
  * The Elf Archer's look, cut in code after the concept art and hung on the delivered model's joints
@@ -9,19 +11,20 @@ import { inkMaterial, paintMaterial } from './toon';
 
 // Cut each piece in the rest coordinates of its joint, in millimetres.
 // Sections run bottom to top; the last entry raises the outer corners of a hem.
-type Section = [y: number, rx: number, rz: number, z?: number, x?: number, flare?: number];
-type Point = [number, number, number];
-const pine = 0x26593b,
+export type Section = [y: number, rx: number, rz: number, z?: number, x?: number, flare?: number];
+export type Point = [number, number, number];
+const PINE = 0x26593b,
   leaf = 0x357449,
   forest = 0x193f2c,
   cream = 0xffedcb,
   hide = 0x70421f,
   dark = 0x40251b,
   skin = 0xffd6a4,
-  hose = 0x474d29,
+  HOSE = 0x474d29,
   silver = 0xd9d4bd;
 
-function tailor(parent: T.Object3D, fill: T.Material, ink: T.Material) {
+export type Tailor = ReturnType<typeof tailor>;
+export function tailor(parent: T.Object3D, fill: T.Material, ink: T.Material) {
   const cloth: T.BufferGeometry[] = [],
     outlines: T.BufferGeometry[] = [];
   function add(g: T.BufferGeometry, color: number, line: number) {
@@ -216,18 +219,58 @@ export function makeCloak(parent: T.Object3D, fill: T.Material, ink: T.Material,
   };
 }
 
-/** Dresses the model; returns the cloak's movement, to call every frame. */
-export function dressArcher(model: T.Object3D): (time: number, move: number) => void {
-  const bone = (name: string) => model.getObjectByName(name)!;
+export interface Wardrobe {
+  /** The cloak's movement, to call every frame. */
+  sway(time: number, move: number): void;
+  /** Changes her clothes to the gear she wears (what she has none of: her own). `fit` sizes each new part for its joint. */
+  wear(gear: Worn, fit: (joint: T.Object3D, part: T.Object3D) => void): void;
+}
+
+/** Dresses the model in her own clothes. */
+export function dressArcher(model: T.Object3D): Wardrobe {
   // One set of materials per hero, so fading one (Wind Walk) leaves any other alone.
-  const fill = paintMaterial();
-  const ink = inkMaterial();
+  const mats = materials();
   // The delivered model's own parts come off; its joints (the animation targets) stay.
   const old: T.Object3D[] = [];
   model.traverse((o) => {
     if (o instanceof T.Mesh) old.push(o);
   });
   for (const o of old) o.removeFromParent();
+  let parts: T.Object3D[] = [];
+  let cloaks: ((time: number, move: number) => void)[] = [];
+  const dress = (gear: Worn) => {
+    for (const o of parts) {
+      o.removeFromParent();
+      o.traverse((m) => m instanceof T.Mesh && m.geometry.dispose());
+    }
+    const had = new Set<T.Object3D>();
+    model.traverse((o) => void had.add(o));
+    cloaks = clothe(model, mats, gear);
+    parts = [];
+    model.traverse((o) => {
+      if (!had.has(o) && had.has(o.parent!)) parts.push(o);
+    });
+  };
+  dress({});
+  return {
+    sway: (time, move) => cloaks.forEach((sway) => sway(time, move)),
+    wear(gear, fit) {
+      dress(gear);
+      for (const o of parts) fit(o.parent!, o);
+    },
+  };
+}
+
+/** Cuts her clothes and hangs them on the joints; returns how the cloak moves. */
+function clothe(model: T.Object3D, mats: Mats, gear: Worn): ((time: number, move: number) => void)[] {
+  const bone = (name: string) => model.getObjectByName(name)!;
+  const { fill, ink } = mats;
+  const plate = lookFor(gear.armor, CUIRASSES);
+  const glove = lookFor(gear.gloves, GLOVE_CUTS);
+  const boot = lookFor(gear.boots, BOOT_CUTS);
+  const cape = lookFor(gear.cape, CAPE_CUTS);
+  const pine = plate?.cloth ?? PINE;
+  const hose = plate?.hose ?? HOSE;
   const neck = tailor(bone('neck'), fill, ink);
   neck.shape(skin, [
     [-98, 104, 84, 2],
@@ -237,6 +280,8 @@ export function dressArcher(model: T.Object3D): (time: number, move: number) => 
   ]);
   neck.finish('Neck');
   const vest = tailor(bone('chest'), fill, ink);
+  if (plate) plateBody(vest, tailor(bone('spine'), fill, ink), tailor(bone('chest'), mats.shine, ink), plate);
+  else {
   vest.shape(pine, [
     [-221, 151, 118],
     [-105, 172, 126],
@@ -369,21 +414,26 @@ export function dressArcher(model: T.Object3D): (time: number, move: number) => 
       3,
     );
   }
+  }
+  if (cape) shoulderCape(vest, cape);
   vest.finish('Hunter vest');
-  const waist = tailor(bone('spine'), fill, ink);
-  waist.shape(pine, [
-    [-162, 187, 141],
-    [-68, 149, 113],
-    [61, 157, 121],
-    [142, 170, 119],
-  ]);
-  waist.finish('Waist');
+  if (!plate) {
+    const waist = tailor(bone('spine'), fill, ink);
+    waist.shape(pine, [
+      [-162, 187, 141],
+      [-68, 149, 113],
+      [61, 157, 121],
+      [142, 170, 119],
+    ]);
+    waist.finish('Waist');
+  }
   const belt = tailor(bone('pelvis'), fill, ink);
   belt.shape(hose, [
     [-93, 189, 119],
     [14, 189, 126],
     [79, 154, 118],
   ]);
+  if (!gear.belt) {
   belt.shape(hide, [
     [36, 196, 155],
     [97, 180, 145],
@@ -424,6 +474,7 @@ export function dressArcher(model: T.Object3D): (time: number, move: number) => 
     [127, 36, 122],
     [191, 36, 48],
   ]);
+  }
   belt.finish('Belt');
   const skirt = tailor(bone('skirtF'), fill, ink);
   skirt.panel(
@@ -471,7 +522,8 @@ export function dressArcher(model: T.Object3D): (time: number, move: number) => 
     flap.finish('Split side hem');
   }
   skirt.finish('Doublet tails');
-  const cloak = makeCloak(bone('cape'), fill, ink);
+  const cloaks = (cape ? cloakLayers(cape) : [FOREST]).map((look) => makeCloak(bone('cape'), fill, ink, look));
+  if (gear.offhand?.n !== 3) {
   const quiver = tailor(bone('chest'), fill, ink);
   quiver.shape(
     dark,
@@ -517,6 +569,7 @@ export function dressArcher(model: T.Object3D): (time: number, move: number) => 
     );
   }
   quiver.finish('quiver_studio');
+  }
   for (const s of [-1, 1]) {
     const side = s < 0 ? 'R' : 'L';
     const sleeve = tailor(bone('sh' + side), fill, ink);
@@ -528,6 +581,8 @@ export function dressArcher(model: T.Object3D): (time: number, move: number) => 
       [-12, 90, 82],
       [52, 41, 40],
     ]);
+    if (plate) plateShoulder(sleeve, plate, s);
+    else
     sleeve.shape(
       pine,
       [
@@ -550,6 +605,8 @@ export function dressArcher(model: T.Object3D): (time: number, move: number) => 
       [14, 80, 80],
       [55, 36, 43, -8],
     ]);
+    if (glove) cuffs(arm, glove, y, z, x);
+    else {
     arm.shape(
       hide,
       [
@@ -569,11 +626,14 @@ export function dressArcher(model: T.Object3D): (time: number, move: number) => 
       3,
       9,
     );
+    }
     arm.finish('Leather bracer');
     const hand = tailor(bone('wr' + side), fill, ink);
+    const palm = glove?.main ?? skin;
+    const finger = glove?.short ? skin : (glove?.plates ?? palm);
     if (s < 0) {
       hand.shape(
-        skin,
+        palm,
         [
           [-57, 44, 44],
           [-31, 59, 52],
@@ -585,7 +645,7 @@ export function dressArcher(model: T.Object3D): (time: number, move: number) => 
       );
       for (let i = 0; i < 4; i++)
         hand.shape(
-          skin,
+          finger,
           [
             [-53 + i * 25, 35, 19, 43, 8],
             [-32 + i * 25, 39, 20, 43, 8],
@@ -595,7 +655,7 @@ export function dressArcher(model: T.Object3D): (time: number, move: number) => 
         );
     } else {
       hand.shape(
-        skin,
+        palm,
         [
           [-118, 19, 20, 34, 12],
           [-85, 29, 35, 12, 7],
@@ -606,7 +666,7 @@ export function dressArcher(model: T.Object3D): (time: number, move: number) => 
         7,
       );
       hand.shape(
-        skin,
+        finger,
         [
           [-71, 13, 13, 55, -23],
           [-26, 20, 22, 30, -16],
@@ -640,6 +700,8 @@ export function dressArcher(model: T.Object3D): (time: number, move: number) => 
       ],
       4,
     );
+    if (boot) footwear(shin, null, boot, hose, s);
+    else {
     shin.shape(
       0x6f3f20,
       [
@@ -676,8 +738,11 @@ export function dressArcher(model: T.Object3D): (time: number, move: number) => 
       ],
       3,
     );
+    }
     shin.finish('V-cut boot cuff');
     const foot = tailor(bone('ankle' + side), fill, ink);
+    if (boot) footwear(null, foot, boot, hose, s);
+    else {
     foot.shape(
       hide,
       [
@@ -698,9 +763,11 @@ export function dressArcher(model: T.Object3D): (time: number, move: number) => 
       3,
       8,
     );
+    }
     foot.finish('Boot and sole');
   }
-  return cloak;
+  hangGear(bone, mats, gear);
+  return cloaks;
 }
 
 const ARCHER_STANCE: Record<string, Point> = {

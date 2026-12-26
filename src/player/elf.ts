@@ -4,7 +4,7 @@ import { attachAtPivot, loadParts } from './rig';
 import { toonifyMeshes } from './toon';
 import { Spring, angleDelta, cadence, damp, legPose, splitBody } from './gait';
 import { HEROES, HERO_CLASSES, type HeroClass } from '../game/heroes';
-import type { WeaponType } from '../game/items';
+import type { GearSlot, Item, WeaponType } from '../game/items';
 import { AnimatedHero } from './animatedHero';
 import { Aura } from './aura';
 import { Halo } from './halo';
@@ -15,6 +15,8 @@ import { SteamRobot } from './steamRobot';
 import { SKILL_VALUES } from '../game/skills';
 import { WeaponGlow } from './weaponGlow';
 import type { Move } from './moves';
+import { gearCode, lookOf } from '../game/gearModels';
+import { heldWeapon, type Worn } from './wornGear';
 import { SKELETON, forge, weaponShape } from './heroLooks';
 
 const MODEL_SCALE = 0.42; // model is ~4.8 units tall → ~2 m
@@ -395,6 +397,22 @@ export class Elf {
     this.applyWeapon();
   }
 
+  /** What the hero wears, as it looks. */
+  private worn: Worn = {};
+  private wornKey = '';
+
+  /** Shows the gear worn on the hero (so far only the Elf has it cut to fit). */
+  setGear(gear: Partial<Record<GearSlot, Item | null>>): void {
+    const worn: Worn = {};
+    for (const [slot, it] of Object.entries(gear) as [GearSlot, Item | null][]) if (it && slot !== 'collar' && slot !== 'charm') worn[slot] = { ...lookOf(it), rarity: it.rarity };
+    const key = Object.entries(worn).map(([slot, l]) => `${slot}${gearCode(l)}${l.rarity}`).sort().join();
+    if (key === this.wornKey) return;
+    this.wornKey = key;
+    this.worn = worn;
+    this.animated.get('elf')?.wear(worn);
+    if (this.heroClass === 'elf') this.applyWeapon();
+  }
+
   /** Puts a weapon of this type in the hero's hand (null: empty-handed). */
   setWeapon(type: WeaponType | null): void {
     const look = type ?? 'none';
@@ -430,6 +448,11 @@ export class Elf {
   /** The weapon by type (grip at the origin, pointing up). */
   private buildWeapons(look: WeaponType | 'none'): void {
     if (look === 'none') return;
+    const held = this.worn.weapon;
+    if (this.active && this.heroClass === 'elf' && held?.key === look) {
+      this.weapons.add(...heldWeapon(held, MODEL_SCALE).children); // (the string is looked for right under the weapon)
+      return;
+    }
     if (look === 'bow') {
       for (const m of this.bowParts) this.weapons.add(m);
       return;

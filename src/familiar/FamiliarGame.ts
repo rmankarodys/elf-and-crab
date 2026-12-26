@@ -14,6 +14,7 @@ import { Turrets } from '../game/turrets';
 import { SKILL_VALUES } from '../game/skills';
 import { ALLY_KINDS, Ally, type AllyKind } from '../game/ally';
 import { MOVES } from '../player/moves';
+import { ELEMENT_COLOR, SPELLBOOK, SPELL_KEYS } from '../game/spells';
 import { MAX_LEVEL, levelFor, levelProgress } from '../game/progression';
 import { CAGE_STATES, CAMP_STATUSES, FOX_STATES, KNIGHT_STATES, campTrackerLine, foxTrackerLine, knightTrackerLine, placeCampQuest, placeFoxQuest, placeKnightQuest, type CageState, type CampPlan, type FoxPlan, type KnightPlan } from '../game/quests';
 import { KnightSite } from '../game/knight';
@@ -746,7 +747,10 @@ export class FamiliarGame {
     const xp = s.lv?.[0] ?? 0;
     this.hud.setXp(levelFor(xp), levelProgress(xp), MAX_LEVEL);
     // The shared bag and the merchant (opens by itself while the hero trades).
-    if (s.inv) this.invState = s.inv;
+    if (s.inv) {
+      this.invState = s.inv;
+      this.elf.setGear(s.inv.gear);
+    }
     if (s.shop) this.shopStock = s.shop;
     if (s.phase !== 'shop') this.shopStock = null;
     if (s.phase !== this.lastPhase) {
@@ -798,6 +802,8 @@ export class FamiliarGame {
     this.elf.setEnchant(h.en ?? 0);
     this.elf.setPlates(h.sk ?? 0);
     this.elf.setHalo(h.ch === 1);
+    const charged = h.cg && SPELL_KEYS[h.cg[0]];
+    this.magic.setCharge(charged ? { x: h.x, z: h.z, share: h.cg![1], color: ELEMENT_COLOR[SPELLBOOK[charged].element] } : null);
     this.elf.setKept(h.rs ?? []);
     this.wardRing.visible = h.w === 1;
     if (h.w === 1) {

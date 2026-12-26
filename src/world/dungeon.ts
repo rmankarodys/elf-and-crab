@@ -9,7 +9,9 @@ import type { Hall, Level, Prop } from './levelgen';
 import { MerchantTent, TENT_RADIUS } from './merchant';
 import { LOOKS } from './merchantLooks';
 import { huntersCamp } from './huntersCamp';
-import { setFloor } from './outposts';
+import { minersPost } from './minersPost';
+import type { OutpostWorks } from './outpostKit';
+import { setFloor, type Outpost, type OutpostKind } from './outposts';
 import { Folk } from '../player/folk';
 import { freeze, refreeze } from '../util/matrices';
 import { SHRINE_RADIUS, Shrine } from './shrine';
@@ -19,6 +21,9 @@ import { basaltMaterial, clearTo, fallingLeaves, groundMaterial, keepFoot, lavaF
 
 export const GATE_HALF_WIDTH = 2.2;
 const GATE_HEIGHT = 4;
+/** What stands in each outpost. */
+const OUTPOST_WORKS: Record<OutpostKind, (o: Outpost, seed: number) => OutpostWorks> = { hunters: huntersCamp, miners: minersPost };
+
 /** How deep the gate home lies buried until the Ash King falls (m). */
 const GATE_BURIED = 9;
 const PILLAR_RADIUS = 1.3;
@@ -675,10 +680,10 @@ export class Dungeon {
             if (m.isFloor(col, r)) continue;
             const d = this.depth(col, r);
             const p = m.centre(col, r);
+            // (The way on, at an outpost's far end, brings its own rock.)
+            const o = this.level.outpost;
+            if (o && ((Math.abs(p.x - o.gate.x) < 13 && p.z < o.gate.z + 5) || (Math.abs(p.x - o.gate.x) < 7 && p.z < o.gate.z + 11))) continue;
             if (style === 'forest') {
-              // (The cave at the outpost's far end is in bare rock.)
-              const o = this.level.outpost;
-              if (o && ((Math.abs(p.x - o.gate.x) < 13 && p.z < o.gate.z + 5) || (Math.abs(p.x - o.gate.x) < 7 && p.z < o.gate.z + 11))) continue;
               if (d <= 4) forestTile(rng, d, p.x, p.z, forest);
               continue;
             }
@@ -774,7 +779,7 @@ export class Dungeon {
   private buildOutpost(): void {
     const o = this.level.outpost;
     if (!o) return;
-    const w = huntersCamp(o, this.level.seed);
+    const w = OUTPOST_WORKS[o.kind](o, this.level.seed);
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, side: THREE.DoubleSide });
     const place = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, z: number, turn: number, far = 80) => {
       const mesh = new THREE.Mesh(geo, m);
@@ -792,9 +797,15 @@ export class Dungeon {
       this.occluders.push(mesh);
     }
     for (const s of w.lit) place(s.geo, this.glow(s.color, s.color, 0.9), s.x, s.z, s.turn);
-    place(w.dark.geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), w.dark.x, w.dark.z, 0);
+    if (w.dark) place(w.dark.geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), w.dark.x, w.dark.z, 0);
     this.obstacles.push(...w.blocks);
-    for (const f of w.fires) this.flame(f.x, f.y, f.z, f.size, f.intensity, f.reach, f.size ? 0xffa048 : 0xb98aff, 0xffa040, f.loud);
+    for (const f of w.fires) this.flame(f.x, f.y, f.z, f.size, f.intensity, f.reach, f.color ?? 0xffa048, 0xffa040, f.loud);
+    for (const s of w.wheels) {
+      const mesh = place(s.geo, mat, s.x, s.z, s.turn);
+      mesh.position.y = s.y;
+      mesh.castShadow = true;
+      this.wheels.push({ obj: mesh, speed: s.speed });
+    }
     for (const s of w.smoke)
       for (let i = 0; i < 3; i++) {
         const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xd8d4cc, transparent: true, opacity: 0, depthWrite: false }));

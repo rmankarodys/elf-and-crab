@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { huntersCamp } from './huntersCamp';
 import { generateLevel } from './levelgen';
+import { minersPost } from './minersPost';
 import { setFloor } from './outposts';
 import { ROOMS, runLabel } from './rooms';
 
-const room = ROOMS[0];
+const OUTPOSTS = [[ROOMS[0], huntersCamp], [ROOMS[1], minersPost]] as const;
 const SEEDS = [1, 2, 3, 77, 1234, 99991];
 
 describe('the outpost beyond the exit gate', () => {
   it('is solid ground until the gate opens, and leaves the level itself as it was', () => {
-    for (const seed of SEEDS) {
+    for (const [room] of OUTPOSTS) for (const seed of SEEDS) {
       const [l, plain] = [generateLevel(room, seed), generateLevel({ ...room, outpost: undefined }, seed)];
       const o = l.outpost!;
       expect(l.map.floorAt(o.x, o.z)).toBe(false);
@@ -19,12 +20,12 @@ describe('the outpost beyond the exit gate', () => {
   });
 
   it('can be walked through, past everything that stands in it, from the gate to the fire, the stalls and the way on', () => {
-    for (const seed of SEEDS) {
+    for (const [room, works] of OUTPOSTS) for (const seed of SEEDS) {
       const l = generateLevel(room, seed);
       const o = l.outpost!;
       setFloor(l.map, o.floor, true);
       // What blocks the way counts as wall, with room for the hero's shoulders.
-      const { blocks } = huntersCamp(o, seed);
+      const { blocks } = works(o, seed);
       for (const b of [...blocks, { ...o.merchant, radius: 2.1 }, { ...o.shrine, radius: 1.9 }])
         for (let r = 0; r < l.map.rows; r++) for (let c = 0; c < l.map.cols; c++) {
           const p = l.map.centre(c, r);
@@ -36,9 +37,21 @@ describe('the outpost beyond the exit gate', () => {
     }
   });
 
+  it('has people whose rounds lead past everything, not through it', () => {
+    for (const [room, works] of OUTPOSTS) for (const seed of SEEDS) {
+      const o = generateLevel(room, seed).outpost!;
+      const { blocks, folk } = works(o, seed);
+      for (const f of folk) if (f.to) for (let k = 0; k <= 1; k += 0.02) {
+        const [x, z] = [f.x + (f.to.x - f.x) * k, f.z + (f.to.z - f.z) * k];
+        for (const b of [...blocks, { ...o.merchant, radius: 2.1 }, { ...o.shrine, radius: 1.9 }]) expect(Math.hypot(x - b.x, z - b.z)).toBeGreaterThan(b.radius + 0.3);
+      }
+    }
+  });
+
   it('is told of at the top of the screen', () => {
     expect(runLabel(0, 0, 'cleared', null)).toContain('gate north is open');
     expect(runLabel(0, 0, 'cleared', null, true)).toContain('Hunters’ Camp');
-    expect(runLabel(1, 0, 'cleared', null)).toContain('exit door is open');
+    expect(runLabel(1, 0, 'cleared', null, true)).toContain('Miners’ Post');
+    expect(runLabel(2, 0, 'cleared', null)).toContain('exit door is open');
   });
 });

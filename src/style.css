@@ -1010,8 +1010,8 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 .bag-head .bag-close { margin-left: auto; }
 .bag-head:not(:has(.bag-close)) .bag-sort { margin-left: auto; }
 .bag-cell { position: relative; }
-.bag-cell .up-mark { position: absolute; right: 2px; top: 1px; font-size: 11px; color: #5dff7a; text-shadow: 0 0 4px #000, 0 0 2px #000; }
-.bag-cell.new::after { content: ''; position: absolute; left: 4px; top: 4px; width: 7px; height: 7px; border-radius: 50%; background: #ffd24a; box-shadow: 0 0 6px #ffd24a; }
+.bag-cell .up-mark { position: absolute; right: 2px; bottom: 1px; font-size: 11px; color: #5dff7a; text-shadow: 0 0 4px #000, 0 0 2px #000; }
+.bag-cell.new::after { content: ''; position: absolute; left: 4px; bottom: 4px; width: 7px; height: 7px; border-radius: 50%; background: #ffd24a; box-shadow: 0 0 6px #ffd24a; }
 
 /* Party level and experience (under the health bar; on the tablet too). */
 .xp { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
@@ -1276,3 +1276,35 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 38px; }
 .fam-little .fl-face { font-size: 60px; }
 .fam-little .seal-riddle { font-size: clamp(90px, 18vw, 140px); }
 .fam-little .rune { width: clamp(100px, 24vw, 150px); height: clamp(100px, 24vw, 150px); font-size: clamp(56px, 13vw, 84px); }
+
+/* Artifacts: the slots for spells along the top of a thing's picture, and copying one in at the statue. */
+.runes { position: absolute; z-index: 1; left: 0; right: 0; top: 2px; display: flex; justify-content: center; gap: 3px; pointer-events: none; }
+.rune { display: grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 35%, #100c17); box-shadow: 0 0 7px color-mix(in srgb, var(--c) 70%, transparent); font: normal 10px/1 system-ui, sans-serif; pointer-events: auto; }
+.rune.empty { width: 13px; height: 13px; border: 2px dashed rgba(255, 255, 255, 0.6); background: #100c17; box-shadow: none; }
+.doll-slot, .sr-icon, .cr-icon { position: relative; }
+.bd-spell { margin: 6px 0; padding: 6px 9px; border-left: 3px solid var(--c); border-radius: 6px; background: color-mix(in srgb, var(--c) 12%, transparent); font-size: 13px; }
+.bd-spell small { display: block; margin-top: 3px; opacity: 0.75; }
+.bd-spell p { margin: 3px 0 0; }
+.bd-spell .letters { gap: 2px; margin-left: 4px; vertical-align: middle; }
+.bd-spell .letters i { width: 18px; height: 18px; border-radius: 5px; border-width: 1px; font-size: 11px; }
+.bd-room { margin: 4px 0; font-size: 12px; opacity: 0.75; }
+.st-key { position: absolute; left: 3px; bottom: 3px; min-width: 15px; padding: 2px 3px; border-radius: 4px; background: #ffd24a; color: #2a1c08; font: 900 12px/1 system-ui, sans-serif; text-align: center; }
+.spell-tile.worn .st-key { left: 50%; transform: translateX(-50%); }
+.spell-tile.touch:not(.worn) .st-letters { left: 18px; letter-spacing: 0; }
+.touch-bar .st-key { display: none; }
+.spell-tile.touch::before { content: ''; position: absolute; left: 50%; top: -6px; width: 8px; height: 8px; margin-left: -5px; transform: rotate(45deg); background: #ffd24a; border: 1px solid #2a1c08; }
+.carriers { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 10px; padding-top: 8px; }
+.carrier { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 12px; border: 2px solid color-mix(in srgb, var(--rc) 55%, transparent); background: #17121e; color: inherit; font: 700 14px/1.25 system-ui, sans-serif; text-align: left; cursor: pointer; }
+.carrier.on { border-color: #ffd24a; box-shadow: 0 0 14px rgba(255, 210, 74, 0.45); }
+.carrier small { display: block; margin-top: 2px; font-weight: 500; opacity: 0.65; }
+.cr-icon { display: grid; place-items: center; flex: 0 0 52px; height: 52px; border-radius: 10px; background: #0f0b15; font-size: 26px; }
+.cr-icon .item-art { width: 44px; height: 44px; }
+.copy-ask { position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 12px 16px; border-radius: 12px; border-left: 4px solid var(--c); background: #221a2c; }
+.copy-ask p { flex: 1; margin: 0; font-size: 15px; }
+.copy-ask .spell-act { padding: 8px 18px; }
+.worn-spells { margin-bottom: 12px; padding: 12px 14px; border-radius: 14px; background: #17121e; font-size: 14px; }
+.worn-spells small { opacity: 0.75; }
+.worn-spells > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.worn-spell { min-height: 34px; padding: 4px 10px; border-radius: 10px; border: 2px solid color-mix(in srgb, var(--c) 35%, transparent); background: transparent; color: inherit; font: 700 13px/1 system-ui, sans-serif; opacity: 0.55; cursor: pointer; }
+.worn-spell.on { opacity: 1; border-color: var(--c); background: color-mix(in srgb, var(--c) 22%, transparent); }
+.worn-spell:disabled { cursor: default; }

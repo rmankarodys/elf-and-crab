@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ITEM_ART, SLOT_INFO, WEAPON_INFO, artKey, type Item, type ItemSlot, type PotionKind, type Rarity, type WeaponType } from './items';
 import { Sculpt, ball, block, crystal, drum, hoop, limb, spike, type LimbPoint, type Paint, type V } from './sculpt';
 import { heroOutline, paintMaterial } from '../player/toon';
@@ -116,12 +117,21 @@ function blade(points: readonly (readonly [y: number, left: number, right: numbe
 /** Ground steel: one side of the ridge bright, the other in shadow. */
 const ground = (c: number): Paint => (_, n) => (n.x * n.z < 0 || (Math.abs(n.z) < 0.1 && n.x < 0) ? tint(c, 0.4) : shade(c, 0.62));
 
+/** Pushes the front of a closed helmet or hood back behind the face, below the brow. */
+function openFace(geo: THREE.BufferGeometry): void {
+  const p = geo.getAttribute('position');
+  for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.24 && p.getZ(i) > 0.1) p.setXYZ(i, p.getX(i) * 1.04, p.getY(i), 0.1);
+}
+
 /** One model in the making: shapes go in turned and moved by `at`, faceted unless told otherwise. */
 class Kit {
   readonly s = new Sculpt();
   private at = new THREE.Matrix4();
+  /** Worn, not lying about: the dark insides are full of hero, and what's in front of the face is open. */
+  readonly worn: boolean;
 
-  constructor() {
+  constructor(worn = false) {
+    this.worn = worn;
     this.s.bone('glow', [0, 0, 0]);
   }
 
@@ -131,7 +141,9 @@ class Kit {
     return this;
   }
 
-  put(geo: THREE.BufferGeometry, paint: Paint, { ink = true, flat = true, glow = false }: { ink?: boolean; flat?: boolean; glow?: boolean } = {}): this {
+  put(geo: THREE.BufferGeometry, paint: Paint, { ink = true, flat = true, glow = false, face = false }: { ink?: boolean; flat?: boolean; glow?: boolean; face?: boolean } = {}): this {
+    if (this.worn && paint === INSIDE) return this;
+    if (this.worn && face) openFace(geo);
     this.s.put(glow ? 'glow' : 'body', geo.applyMatrix4(this.at), typeof paint === 'number' && flat && !glow ? cut(paint) : paint, { ink, flat });
     return this;
   }
@@ -161,14 +173,17 @@ type Build = (k: Kit, tier: Rarity) => void;
 
 // ── Bows: upright, bending to −x ────────────────────────────────────────────────────────────────
 
-const bow = (wood: number, grip: number, tip: number, shape: 'long' | 'recurve' | 'angular', { blades = 0, gem = 0 } = {}): Build => (k) => {
-  const half: Record<typeof shape, LimbPoint[]> = {
-    long: [[0, 0, 0, 0.05], [-0.03, 0.35, 0, 0.045], [-0.15, 0.68, 0, 0.036], [-0.36, 0.95, 0, 0.022]],
-    recurve: [[-0.06, 0, 0, 0.05], [0.05, 0.24, 0, 0.055], [-0.02, 0.56, 0, 0.045], [-0.3, 0.84, 0, 0.034], [-0.32, 1.0, 0, 0.026], [-0.22, 1.08, 0, 0.014]],
-    angular: [[-0.03, 0, 0, 0.055], [0.07, 0.3, 0, 0.07], [0.0, 0.62, 0, 0.062], [-0.3, 0.9, 0, 0.04], [-0.32, 1.02, 0, 0.02]],
-  };
-  const pts = half[shape];
-  const [end] = pts.slice(shape === 'long' ? -1 : -2);
+const LIMBS: Record<BowShape, LimbPoint[]> = {
+  long: [[0, 0, 0, 0.05], [-0.03, 0.35, 0, 0.045], [-0.15, 0.68, 0, 0.036], [-0.36, 0.95, 0, 0.022]],
+  recurve: [[-0.06, 0, 0, 0.05], [0.05, 0.24, 0, 0.055], [-0.02, 0.56, 0, 0.045], [-0.3, 0.84, 0, 0.034], [-0.32, 1.0, 0, 0.026], [-0.22, 1.08, 0, 0.014]],
+  angular: [[-0.03, 0, 0, 0.055], [0.07, 0.3, 0, 0.07], [0.0, 0.62, 0, 0.062], [-0.3, 0.9, 0, 0.04], [-0.32, 1.02, 0, 0.02]],
+};
+type BowShape = 'long' | 'recurve' | 'angular';
+/** Where the string is tied. */
+const nock = (shape: BowShape) => LIMBS[shape].slice(shape === 'long' ? -1 : -2)[0];
+const bow = (wood: number, grip: number, tip: number, shape: BowShape, { blades = 0, gem = 0 } = {}): Build => (k) => {
+  const pts = LIMBS[shape];
+  const end = nock(shape);
   for (const side of [1, -1]) {
     const p = pts.map(([x, y, z, r]) => [x, y * side, z, r, r * 0.75] as LimbPoint);
     k.put(limb(p, { radial: 6, steps: shape === 'angular' ? 1 : 3, round: 0.6 }), wood);
@@ -176,7 +191,7 @@ const bow = (wood: number, grip: number, tip: number, shape: 'long' | 'recurve' 
     if (blades) k.put(spike([0.05, 0.3 * side, 0], [0.2, 0.52 * side, 0], 0.05, [0.03, 0, 0], 0.4), blades).put(limb([[-0.13, 0.7 * side, 0, 0.055], [-0.26, 0.81 * side, 0, 0.05]], { radial: 6 }), blades);
   }
   k.put(limb([[pts[0][0], -0.15, 0, 0.066], [pts[0][0] - 0.01, 0.15, 0, 0.066]], { radial: 8, round: 0.3 }), (p) => (Math.floor(p.y * 22 + 50) % 2 ? grip : shade(grip, 0.8)));
-  k.put(drum([end[0], -end[1], 0], [end[0], end[1], 0], 0.011, 0.011, 4), 0xefe8da, { ink: false });
+  if (!k.worn) k.put(drum([end[0], -end[1], 0], [end[0], end[1], 0], 0.011, 0.011, 4), 0xefe8da, { ink: false });
   if (gem) k.gem([pts[0][0], 0, 0.065], [0.05, 0.08, 0.035], gem);
 };
 
@@ -185,7 +200,7 @@ const bow = (wood: number, grip: number, tip: number, shape: 'long' | 'recurve' 
 const dome = (r: number, squash = 1, y = 0) => new THREE.SphereGeometry(r, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, squash, 1.08).translate(0, y, 0);
 const hood = (cloth: number, trim: number, clasp: number): Build => (k) => {
   k.put(drape(-0.12, 0.3, -0.46, 0.5, { gap: 0.02, folds: 6, jag: 0.07, squash: 0.85 }), cloth).put(drape(-0.12, 0.3, -0.46, 0.5, { gap: 0.02, folds: 6, jag: 0.07, squash: 0.85, lining: true }), shade(cloth, 0.5), { ink: false });
-  k.put(limb([[0, -0.2, 0.0, 0.34, 0.32], [0, 0.08, -0.02, 0.37, 0.38], [0, 0.32, -0.06, 0.25, 0.28], [0, 0.5, -0.18, 0.07, 0.08]], { radial: 10 }), cloth);
+  k.put(limb([[0, -0.2, 0.0, 0.34, 0.32], [0, 0.08, -0.02, 0.37, 0.38], [0, 0.32, -0.06, 0.25, 0.28], [0, 0.5, -0.18, 0.07, 0.08]], { radial: 10 }), cloth, { face: true });
   k.put(ball([0, 0.05, 0.2], [0.24, 0.3, 0.2], [-0.12, 0, 0], 12), INSIDE, { ink: false, flat: false });
   k.put(new THREE.TorusGeometry(0.27, 0.045, 5, 14).scale(0.96, 1.2, 1.3).rotateX(-0.16).translate(0, 0.05, 0.27), trim);
   k.put(ball([0, -0.29, 0.36], 0.055, [0, 0, 0], 8), clasp);
@@ -219,9 +234,9 @@ const HELMETS: Build[] = [
   },
   hood(PLUM, CREAM, GOLD),
   (k) => {
-    k.put(limb([[0, -0.3, -0.04, 0.33, 0.3], [0, 0, 0, 0.38, 0.39], [0, 0.24, 0, 0.3, 0.32]], { radial: 10 }), STEEL).put(ball([0, -0.1, 0.2], [0.23, 0.24, 0.22], [0, 0, 0], 10), INSIDE, { ink: false, flat: false });
+    k.put(limb([[0, -0.3, -0.04, 0.33, 0.3], [0, 0, 0, 0.38, 0.39], [0, 0.24, 0, 0.3, 0.32]], { radial: 10 }), STEEL, { face: true }).put(ball([0, -0.1, 0.2], [0.23, 0.24, 0.22], [0, 0, 0], 10), INSIDE, { ink: false, flat: false });
     k.put(new THREE.TorusGeometry(0.4, 0.055, 4, 14, Math.PI * 0.95).rotateY(Math.PI / 2).scale(1.1, 1.06, 1.02), BLUE).put(block([0, 0.13, 0.36], [0.5, 0.07, 0.07]), WHITE);
-    for (const x of [-1, 1]) k.put(plate([[0, 0.1], [0.16, 0.06], [0.12, -0.32], [0.02, -0.4], [-0.05, -0.2]], 0.04).rotateY(-x * 0.7 + (x < 0 ? Math.PI : 0)).translate(x * 0.24, 0, 0.27), STEEL).studs([[x * 0.4, 0.04, 0.02]], 0.05, GOLD);
+    if (!k.worn) for (const x of [-1, 1]) k.put(plate([[0, 0.1], [0.16, 0.06], [0.12, -0.32], [0.02, -0.4], [-0.05, -0.2]], 0.04).rotateY(-x * 0.7 + (x < 0 ? Math.PI : 0)).translate(x * 0.24, 0, 0.27), STEEL).studs([[x * 0.4, 0.04, 0.02]], 0.05, GOLD);
     for (const y of [-0.34, -0.42]) k.put(strap(0.33 + (-0.3 - y) * 0.6, y - 0.06, y + 0.05, 0.03, 0.95, 0.31), IRON);
   },
   (k) => {
@@ -230,11 +245,11 @@ const HELMETS: Build[] = [
     k.put(plate([[0, -0.16], [0.14, 0.06], [0, 0.4], [-0.14, 0.06]], 0.05, 0.39, 0.015), GOLD).gem([0, 0.07, 0.43], [0.075, 0.15, 0.05], BLUE_GEM);
   },
   (k) => {
-    k.put(limb([[0, -0.3, 0, 0.3, 0.3], [0, 0, 0, 0.37, 0.39], [0, 0.26, 0, 0.27, 0.3]], { radial: 10 }), BLACK).put(plate([[-0.3, 0.1], [0, 0.02], [0.3, 0.1], [0.27, 0], [0, -0.07], [-0.27, 0]], 0.08, 0.37), INSIDE, { ink: false });
+    k.put(limb([[0, -0.3, 0, 0.3, 0.3], [0, 0, 0, 0.37, 0.39], [0, 0.26, 0, 0.27, 0.3]], { radial: 10 }), BLACK, { face: true }).put(plate([[-0.3, 0.1], [0, 0.02], [0.3, 0.1], [0.27, 0], [0, -0.07], [-0.27, 0]], 0.08, 0.37), INSIDE, { ink: false });
     k.put(limb([[0, 0.55, -0.2, 0.03, 0.05], [0, 0.5, 0.16, 0.03, 0.06], [0, 0.2, 0.41, 0.03, 0.05], [0, -0.3, 0.36, 0.025, 0.04]], { radial: 5 }), GOLD).put(plate([[-0.33, 0.17], [0, 0.09], [0.33, 0.17], [0.33, 0.1], [0, 0.02], [-0.33, 0.1]], 0.06, 0.37), GOLD);
     for (const x of [-1, 1]) {
       k.put(drum([x * 0.34, 0.06, 0], [x * 0.42, 0.06, 0], 0.09, 0.07, 8), GOLD).put(spike([x * 0.38, 0.1, 0], [x * 0.52, 0.48, -0.1], 0.06, [x * 0.06, 0, 0], 0.5), GOLD);
-      for (const y of [-0.16, -0.24]) k.put(block([x * 0.14, y, 0.32], [0.11, 0.025, 0.04], [0, x * 0.35, 0]), GOLD, { ink: false });
+      if (!k.worn) for (const y of [-0.16, -0.24]) k.put(block([x * 0.14, y, 0.32], [0.11, 0.025, 0.04], [0, x * 0.35, 0]), GOLD, { ink: false });
     }
     for (const [y, c] of [[-0.36, GOLD], [-0.44, BLACK]] as const) k.put(strap(0.32 + (-0.3 - y) * 0.7, y - 0.05, y + 0.05, 0.03, 0.98, 0.31), c);
   },
@@ -242,8 +257,13 @@ const HELMETS: Build[] = [
 
 // ── Armor ───────────────────────────────────────────────────────────────────────────────────────
 
-interface Cuirass {
-  main: Paint;
+export interface Cuirass {
+  main: number;
+  /** Bands across it: their colour, and how tall each is. */
+  bands?: [color: number, size: number];
+  /** The cloth worn under it, and the leggings. */
+  cloth: number;
+  hose: number;
   trim: number;
   collar?: number;
   /** Shoulder plates: how many over each other, and their colour. */
@@ -257,8 +277,9 @@ interface Cuirass {
   gem?: number;
   sleeves?: number;
 }
-const armor = ({ main, trim, collar, pauldrons, tassets, belt, straps, stripe, gem, sleeves }: Cuirass): Build => (k) => {
-  k.put(limb([[0, -0.42, 0, 0.3, 0.2], [0, -0.14, 0.01, 0.27, 0.19], [0, 0.14, 0.03, 0.37, 0.25], [0, 0.34, 0, 0.34, 0.22], [0, 0.44, -0.01, 0.2, 0.16]], { radial: 10, round: 0.12 }), main);
+const bands = (a: number, b: number, size: number): Paint => (p, n) => (cut(Math.floor((p.y + 1) / size) % 2 ? a : b) as (p: THREE.Vector3, n: THREE.Vector3) => number)(p, n);
+const armor = ({ main, bands: banded, trim, collar, pauldrons, tassets, belt, straps, stripe, gem, sleeves }: Cuirass): Build => (k) => {
+  k.put(limb([[0, -0.42, 0, 0.3, 0.2], [0, -0.14, 0.01, 0.27, 0.19], [0, 0.14, 0.03, 0.37, 0.25], [0, 0.34, 0, 0.34, 0.22], [0, 0.44, -0.01, 0.2, 0.16]], { radial: 10, round: 0.12 }), banded ? bands(main, ...banded) : main);
   k.put(drum([0, 0.42, -0.01], [0, 0.475, -0.01], 0.15, 0.15, 10), INSIDE, { ink: false }).put(strap(0.15, 0.4, collar ? 0.54 : 0.47, 0.035, 0.9), collar ?? trim);
   k.put(strap(0.29, -0.46, -0.4, 0.03, 0.68), trim);
   for (const x of [-1, 1]) {
@@ -277,23 +298,24 @@ const armor = ({ main, trim, collar, pauldrons, tassets, belt, straps, stripe, g
   if (stripe) k.put(limb([[0, 0.36, 0.2, 0.05, 0.02], [0, 0.14, 0.275, 0.07, 0.02], [0, -0.14, 0.2, 0.05, 0.02], [0, -0.38, 0.21, 0.06, 0.02]], { radial: 5 }), stripe);
   if (gem) k.gem([0, 0.2, 0.29], [0.06, 0.1, 0.04], gem);
 };
-const bands = (a: number, b: number, size: number): Paint => (p, n) => (cut(Math.floor((p.y + 1) / size) % 2 ? a : b) as (p: THREE.Vector3, n: THREE.Vector3) => number)(p, n);
-const ARMOR: Build[] = [
-  armor({ main: STEEL, trim: IRON, straps: BROWN }),
-  armor({ main: BRONZE, trim: 0x8f5a22, belt: [BROWN, STEEL] }),
-  armor({ main: 0x5a5f6c, trim: CRIMSON, collar: CRIMSON, sleeves: CRIMSON, belt: [BROWN, GOLD] }),
-  armor({ main: CREAM, trim: GOLD, collar: CREAM, stripe: GOLD, gem: AMBER }),
-  armor({ main: bands(NAVY, STEEL, 0.12), trim: STEEL, pauldrons: [2, STEEL], stripe: 0 }),
-  armor({ main: bands(COPPER, 0xb85c2a, 0.1), trim: 0x8f4420, pauldrons: [3, COPPER], tassets: COPPER, belt: [BROWN, GOLD], stripe: 0 }),
-  armor({ main: bands(GREEN, 0x2c6238, 0.11), trim: BROWN, straps: BROWN, tassets: GREEN, belt: [BROWN, GOLD], stripe: 0 }),
-  armor({ main: STEEL, trim: PLUM, collar: PLUM, pauldrons: [2, PLUM], tassets: PLUM, stripe: PLUM }),
-  armor({ main: STEEL, trim: BLUE, collar: STEEL, pauldrons: [3, STEEL], tassets: STEEL, belt: [BROWN, GOLD], stripe: BLUE, gem: BLUE_GEM }),
-  armor({ main: bands(BLACK, 0x4a4654, 0.1), trim: GOLD, collar: BLACK, pauldrons: [3, BLACK], tassets: BLACK, belt: [GOLD, GOLD], stripe: GOLD, gem: AMBER }),
+/** Also how each looks worn (player/archer.ts). */
+export const CUIRASSES: Cuirass[] = [
+  { cloth: 0x26593b, hose: 0x474d29, main: STEEL, trim: IRON, straps: BROWN },
+  { cloth: 0x6b3f26, hose: 0x4a3524, main: BRONZE, trim: 0x8f5a22, belt: [BROWN, STEEL] },
+  { cloth: CRIMSON, hose: 0x3a2a30, main: 0x5a5f6c, trim: CRIMSON, collar: CRIMSON, sleeves: CRIMSON, belt: [BROWN, GOLD] },
+  { cloth: 0xc9b98f, hose: 0x7a6a4c, main: CREAM, trim: GOLD, collar: CREAM, stripe: GOLD, gem: AMBER },
+  { cloth: 0x27407c, hose: 0x2a3350, main: NAVY, bands: [STEEL, 0.12], trim: STEEL, pauldrons: [2, STEEL], stripe: 0 },
+  { cloth: 0x7a3a1c, hose: 0x5a3322, main: COPPER, bands: [0xb85c2a, 0.1], trim: 0x8f4420, pauldrons: [3, COPPER], tassets: COPPER, belt: [BROWN, GOLD], stripe: 0 },
+  { cloth: 0x2c6238, hose: 0x474d29, main: GREEN, bands: [0x2c6238, 0.11], trim: BROWN, straps: BROWN, tassets: GREEN, belt: [BROWN, GOLD], stripe: 0 },
+  { cloth: PLUM, hose: 0x3d2436, main: STEEL, trim: PLUM, collar: PLUM, pauldrons: [2, PLUM], tassets: PLUM, stripe: PLUM },
+  { cloth: BLUE, hose: 0x2a3a66, main: STEEL, trim: BLUE, collar: STEEL, pauldrons: [3, STEEL], tassets: STEEL, belt: [BROWN, GOLD], stripe: BLUE, gem: BLUE_GEM },
+  { cloth: 0x2a2731, hose: 0x26232c, main: BLACK, bands: [0x4a4654, 0.1], trim: GOLD, collar: BLACK, pauldrons: [3, BLACK], tassets: BLACK, belt: [GOLD, GOLD], stripe: GOLD, gem: AMBER },
 ];
+const ARMOR: Build[] = CUIRASSES.map(armor);
 
 // ── Capes ───────────────────────────────────────────────────────────────────────────────────────
 
-interface Cape {
+export interface Cape {
   cloth: number;
   lining: number;
   length?: number;
@@ -316,18 +338,20 @@ const cape = ({ cloth, lining, length = 1.05, wide = 0.5, jag = 0, slant = 0, ma
   else k.put(strap(0.15, 0.48, 0.6, 0.04, 0.75, 0.17), trim ?? shade(cloth, 0.8));
   k.put(ball([0, 0.48, 0.17], [0.05, 0.05, 0.035], [0, 0, 0], 8), clasp);
 };
-const CAPES: Build[] = [
-  cape({ cloth: BROWN, lining: DARK_BROWN, length: 0.62, wide: 0.56, clasp: TAN }),
-  cape({ cloth: TAN, lining: 0x7a5530, clasp: GOLD }),
-  cape({ cloth: CRIMSON, lining: 0x5a1220, slant: 0.22, jag: 0.12, length: 0.95 }),
-  cape({ cloth: CREAM, lining: 0x9aa6c8, trim: GOLD }),
-  cape({ cloth: GREEN, lining: 0x6d6a34, hood: true, mantle: [GREEN, 0.34, 0.06], jag: 0.1 }),
-  cape({ cloth: 0x4f79d8, lining: 0x28407c, length: 0.78, wide: 0.6, mantle: [NAVY, 0.5, 0], clasp: STEEL }),
-  cape({ cloth: PLUM, lining: 0x4a1a34, mantle: [CREAM, 0.26, 0.08], jag: 0.12 }),
-  cape({ cloth: ORANGE, lining: 0x7a2f12, mantle: [TAN, 0.32, 0], clasp: BROWN }),
-  cape({ cloth: SKY, lining: BLUE, mantle: [0xd4e2ff, 0.5, 0.1], jag: 0.16, clasp: STEEL }),
-  cape({ cloth: BLACK, lining: 0xd9861e, trim: GOLD, mantle: [BLACK, 0.3, 0.07], jag: 0.1, gap: 0.6 }),
+/** Also how each looks worn (player/archer.ts). */
+export const CAPE_CUTS: Cape[] = [
+  { cloth: BROWN, lining: DARK_BROWN, length: 0.62, wide: 0.56, clasp: TAN },
+  { cloth: TAN, lining: 0x7a5530, clasp: GOLD },
+  { cloth: CRIMSON, lining: 0x5a1220, slant: 0.22, jag: 0.12, length: 0.95 },
+  { cloth: CREAM, lining: 0x9aa6c8, trim: GOLD },
+  { cloth: GREEN, lining: 0x6d6a34, hood: true, mantle: [GREEN, 0.34, 0.06], jag: 0.1 },
+  { cloth: 0x4f79d8, lining: 0x28407c, length: 0.78, wide: 0.6, mantle: [NAVY, 0.5, 0], clasp: STEEL },
+  { cloth: PLUM, lining: 0x4a1a34, mantle: [CREAM, 0.26, 0.08], jag: 0.12 },
+  { cloth: ORANGE, lining: 0x7a2f12, mantle: [TAN, 0.32, 0], clasp: BROWN },
+  { cloth: SKY, lining: BLUE, mantle: [0xd4e2ff, 0.5, 0.1], jag: 0.16, clasp: STEEL },
+  { cloth: BLACK, lining: 0xd9861e, trim: GOLD, mantle: [BLACK, 0.3, 0.07], jag: 0.1, gap: 0.6 },
 ];
+const CAPES: Build[] = CAPE_CUTS.map(cape);
 
 // ── Belts ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -387,7 +411,7 @@ const BELTS: Build[] = [
 
 // ── Gloves and boots: a pair ────────────────────────────────────────────────────────────────────
 
-interface Glove {
+export interface Glove {
   main: number;
   cuff: number;
   flare?: number;
@@ -418,20 +442,22 @@ const gloves = ({ main, cuff, flare = 0.03, short, plates, straps, wraps, long =
   }
   k.place();
 };
-const GLOVES: Build[] = [
-  gloves({ main: BROWN, cuff: 0x9c6038, long: 0.2 }),
-  gloves({ main: CREAM, cuff: WHITE, long: 0.2 }),
-  gloves({ main: CRIMSON, cuff: shade(CRIMSON, 0.8), short: true, long: 0.16, straps: [BROWN, STEEL] }),
-  gloves({ main: TAN, cuff: BROWN, flare: 0.05, long: 0.24 }),
-  gloves({ main: GREEN, cuff: shade(GREEN, 0.75), flare: 0.05, long: 0.34, straps: [BROWN, GOLD] }),
-  gloves({ main: NAVY, cuff: NAVY, long: 0.32, plates: 0x5b7fd6, straps: [DARK_BROWN, STEEL] }),
-  gloves({ main: PLUM, cuff: PLUM, flare: 0.05, long: 0.32, wraps: CREAM }),
-  gloves({ main: 0x9a4a22, cuff: COPPER, flare: 0.07, long: 0.32, plates: COPPER }),
-  gloves({ main: BLUE, cuff: STEEL, flare: 0.08, long: 0.34, plates: STEEL }),
-  gloves({ main: BLACK, cuff: GOLD, flare: 0.07, long: 0.34, plates: 0x5a5566, straps: [GOLD, GOLD] }),
+/** Also how each looks worn (player/archer.ts). */
+export const GLOVE_CUTS: Glove[] = [
+  { main: BROWN, cuff: 0x9c6038, long: 0.2 },
+  { main: CREAM, cuff: WHITE, long: 0.2 },
+  { main: CRIMSON, cuff: shade(CRIMSON, 0.8), short: true, long: 0.16, straps: [BROWN, STEEL] },
+  { main: TAN, cuff: BROWN, flare: 0.05, long: 0.24 },
+  { main: GREEN, cuff: shade(GREEN, 0.75), flare: 0.05, long: 0.34, straps: [BROWN, GOLD] },
+  { main: NAVY, cuff: NAVY, long: 0.32, plates: 0x5b7fd6, straps: [DARK_BROWN, STEEL] },
+  { main: PLUM, cuff: PLUM, flare: 0.05, long: 0.32, wraps: CREAM },
+  { main: 0x9a4a22, cuff: COPPER, flare: 0.07, long: 0.32, plates: COPPER },
+  { main: BLUE, cuff: STEEL, flare: 0.08, long: 0.34, plates: STEEL },
+  { main: BLACK, cuff: GOLD, flare: 0.07, long: 0.34, plates: 0x5a5566, straps: [GOLD, GOLD] },
 ];
+const GLOVES: Build[] = GLOVE_CUTS.map(gloves);
 
-interface Boot {
+export interface Boot {
   main: number;
   sole: number;
   tall?: number;
@@ -467,18 +493,20 @@ const boots = ({ main, sole, tall = 0.45, cuff, curl, toe, straps, laces, wraps,
   }
   k.place();
 };
-const BOOTS: Build[] = [
-  boots({ main: BROWN, sole: DARK_BROWN, tall: 0.32, cuff: 0x9c6038 }),
-  boots({ main: TAN, sole: BROWN, tall: 0.44, cuff: CREAM }),
-  boots({ main: CRIMSON, sole: DARK_BROWN, tall: 0.68, straps: [1, DARK_BROWN, GOLD] }),
-  boots({ main: 0x6d4427, sole: 0x2c221c, tall: 0.42, cuff: BLACK, laces: CREAM }),
-  boots({ main: GREEN, sole: BROWN, tall: 0.46, cuff: 0x4c9a5c, curl: true, straps: [1, BROWN, GOLD] }),
-  boots({ main: NAVY, sole: 0x2c221c, tall: 0.52, toe: STEEL, straps: [3, DARK_BROWN, STEEL], cuff: STEEL }),
-  boots({ main: PLUM, sole: DARK_BROWN, tall: 0.5, cuff: 0x93406c, wraps: CREAM }),
-  boots({ main: 0x9a4a22, sole: DARK_BROWN, tall: 0.6, plates: [COPPER, 0xf0a060] }),
-  boots({ main: BLUE, sole: IRON, tall: 0.6, plates: [STEEL, 0x5c8cf0] }),
-  boots({ main: BLACK, sole: INSIDE, tall: 0.6, plates: [0x4a4654, GOLD], straps: [2, GOLD, GOLD] }),
+/** Also how each looks worn (player/archer.ts). */
+export const BOOT_CUTS: Boot[] = [
+  { main: BROWN, sole: DARK_BROWN, tall: 0.32, cuff: 0x9c6038 },
+  { main: TAN, sole: BROWN, tall: 0.44, cuff: CREAM },
+  { main: CRIMSON, sole: DARK_BROWN, tall: 0.68, straps: [1, DARK_BROWN, GOLD] },
+  { main: 0x6d4427, sole: 0x2c221c, tall: 0.42, cuff: BLACK, laces: CREAM },
+  { main: GREEN, sole: BROWN, tall: 0.46, cuff: 0x4c9a5c, curl: true, straps: [1, BROWN, GOLD] },
+  { main: NAVY, sole: 0x2c221c, tall: 0.52, toe: STEEL, straps: [3, DARK_BROWN, STEEL], cuff: STEEL },
+  { main: PLUM, sole: DARK_BROWN, tall: 0.5, cuff: 0x93406c, wraps: CREAM },
+  { main: 0x9a4a22, sole: DARK_BROWN, tall: 0.6, plates: [COPPER, 0xf0a060] },
+  { main: BLUE, sole: IRON, tall: 0.6, plates: [STEEL, 0x5c8cf0] },
+  { main: BLACK, sole: INSIDE, tall: 0.6, plates: [0x4a4654, GOLD], straps: [2, GOLD, GOLD] },
 ];
+const BOOTS: Build[] = BOOT_CUTS.map(boots);
 
 // ── Amulets and rings ───────────────────────────────────────────────────────────────────────────
 
@@ -681,6 +709,13 @@ const BOWS: Build[] = [
   bow(BLACK, BLACK, GOLD, 'recurve', { blades: GOLD, gem: AMBER }),
 ];
 
+const BOW_SHAPES: BowShape[] = ['long', 'recurve', 'angular', 'recurve', 'recurve', 'angular', 'recurve', 'angular', 'recurve', 'recurve'];
+/** Where bow `n`'s string is tied (its upper end). */
+export function bowTip(n: number): { x: number; y: number } {
+  const [x, y] = nock(BOW_SHAPES[n - 1] ?? 'long');
+  return { x, y };
+}
+
 const BUILD: Record<GearKey, Build[]> = { bow: BOWS, helmet: HELMETS, armor: ARMOR, cape: CAPES, belt: BELTS, gloves: GLOVES, boots: BOOTS, amulet: AMULETS, ring: RINGS, offhand: OFFHAND, collar: COLLARS, charm: CHARMS, onehand: ONEHAND, twohand: TWOHAND, staff: STAVES };
 /** How long (m) its longest side is on the ground: small things are shown big, or nobody would find them. */
 const SIZE: Record<GearKey, number> = { bow: 1.9, helmet: 1.25, armor: 1.45, cape: 1.55, belt: 1.25, gloves: 1.3, boots: 1.3, amulet: 1.3, ring: 1.05, offhand: 1.35, collar: 1.15, charm: 1.1, onehand: 1.7, twohand: 2.1, staff: 2 };
@@ -751,4 +786,19 @@ export function gearModel(look: GearLook, rarity: Rarity): THREE.Group {
     made.set(id, model);
   }
   return model.clone();
+}
+
+/** A piece's shapes as they're worn: the kit's own measures (see each kind), to be placed on the hero. */
+export interface WornShapes {
+  paint: THREE.BufferGeometry | null;
+  glow: THREE.BufferGeometry | null;
+  ink: THREE.BufferGeometry | null;
+}
+/** Made anew each time: the shapes are the caller's. */
+export function wornShapes(look: GearLook, rarity: Rarity): WornShapes {
+  const k = new Kit(true);
+  (BUILD[look.key][look.n - 1] ?? BUILD[look.key][0])(k, rarity);
+  const parts = k.s.build();
+  const inks = parts.flatMap((b) => (b.ink ? [b.ink] : []));
+  return { paint: parts.find((b) => b.name === 'body')?.paint ?? null, glow: parts.find((b) => b.name === 'glow')?.paint ?? null, ink: inks.length ? mergeGeometries(inks) : null };
 }

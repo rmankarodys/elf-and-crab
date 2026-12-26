@@ -1,7 +1,7 @@
 import { menuIcon } from './menuIcons';
-import { HERO_SLOTS, POTIONS, artKey, kindInfo, RARITY_INFO, SLOT_INFO, STAT_INFO, fits, itemScore, sellPrice, statLines, type BagEntry, type GearSlot, type Item, type StatKey, type PotionKind } from '../game/items';
+import { HERO_SLOTS, POTIONS, artKey, kindInfo, RARITY_INFO, SLOT_INFO, SPELL_ROOM, STAT_INFO, fits, itemScore, sellPrice, statLines, type BagEntry, type GearSlot, type Item, type StatKey, type PotionKind } from '../game/items';
 import { isMagic, type InvOp, type InvState, type Magic, type StockEntry } from '../game/inventory';
-import { ELEMENT_COLOR, SPELLBOOK } from '../game/spells';
+import { ELEMENT_COLOR, SPELLBOOK, chargeTime, manaCost, isEnchant, type Inscribed, type SpellKey } from '../game/spells';
 import { lettersHtml } from './castbar';
 
 type Selection = { from: 'bag'; i: number } | { from: 'gear'; slot: GearSlot } | { from: 'shop'; i: number } | null;
@@ -24,7 +24,7 @@ function flask(potion: PotionKind): string {
 }
 
 /** An item's icon: its painted picture where it has one (bows, armor), otherwise an emoji. */
-function iconOf(e: Thing): string {
+export function iconOf(e: Thing): string {
   if (e.kind === 'book') return '📖';
   if (e.kind === 'scroll') return '📜';
   if (e.kind === 'potion') return flask(e.potion);
@@ -33,6 +33,23 @@ function iconOf(e: Thing): string {
   // Kinds still waiting for their art: a plain placeholder picture.
   if (PLACEHOLDER.has(key)) return `<img class="item-art" src="${BASE}art/items/${key}-0.svg" alt="" draggable="false" />`;
   return kindInfo(e).icon;
+}
+
+const spellColor = (k: SpellKey) => `#${ELEMENT_COLOR[SPELLBOOK[k].element].toString(16).padStart(6, '0')}`;
+
+/** The slots for spells along the top of a thing's picture: filled ones show their spell. */
+export function runesHtml(e: Thing): string {
+  if (e.kind !== 'item' || !SPELL_ROOM[e.slot]) return '';
+  const has = e.spells ?? [];
+  return `<span class="runes">${Array.from({ length: SPELL_ROOM[e.slot] }, (_, i) => (has[i] ? `<i class="rune" data-rune="${i}" style="--c:${spellColor(has[i].k)}">${SPELLBOOK[has[i].k].icon}</i>` : '<i class="rune empty"></i>')).join('')}</span>`;
+}
+
+/** A spell in an artifact, in a few lines. */
+function inscribedHtml({ k, l }: Inscribed, full: boolean): string {
+  const d = SPELLBOOK[k];
+  const charge = chargeTime(k, l);
+  const mana = isEnchant(k) ? '' : ` · ${manaCost(k, l)} mana`;
+  return `<div class="bd-spell" style="--c:${spellColor(k)}"><b>${d.icon} ${d.name}</b><small>one key, no letters · level ${l}${mana}${charge ? ` · charges ${charge} s` : ''}</small><p>${d.describe(l)}</p>${full ? `<p>${d.description}</p>` : ''}</div>`;
 }
 
 function nameOf(e: Thing): string {
@@ -185,11 +202,14 @@ export class InventoryPanel {
       this.tip.hidden = true;
       return;
     }
-    const key = JSON.stringify(src) + (this.state?.v ?? 0);
+    // Over one of its spells: that spell's card.
+    const rune = (e.target as HTMLElement).closest<HTMLElement>('[data-rune]');
+    const spell = rune && thing.kind === 'item' ? thing.spells?.[Number(rune.dataset.rune)] : undefined;
+    const key = `${JSON.stringify(src)}${this.state?.v ?? 0}${spell ? spell.k : ''}`;
     if (this.tip.dataset.key !== key) {
       this.tip.dataset.key = key;
-      this.tip.innerHTML = this.cardHtml(thing, src, true);
-      this.tip.style.setProperty('--rc', colorOf(thing));
+      this.tip.innerHTML = spell ? inscribedHtml(spell, true) : this.cardHtml(thing, src, true);
+      this.tip.style.setProperty('--rc', spell ? spellColor(spell.k) : colorOf(thing));
       if (!isMagic(thing)) {
         this.seen.add(thing.id); // looked at: no longer new
         (e.target as HTMLElement).closest('[data-bag]')?.classList.remove('new');
@@ -395,14 +415,14 @@ export class InventoryPanel {
       const on = this.sel?.from === 'gear' && this.sel.slot === slot;
       const d = DOLL[slot];
       return `<button type="button" class="doll-slot ${d.size}${it ? ' full' : ''}${on ? ' on' : ''}" data-gear="${slot}" style="grid-area:${d.area};${it ? `--rc:${colorOf(it)}` : ''}" title="${esc(it ? it.name : SLOT_INFO[slot].label)}">
-        <span class="ds-icon">${it ? iconOf(it) : SLOT_INFO[slot].icon}</span>${it ? '' : `<span class="ds-label">${SLOT_INFO[slot].label}</span>`}</button>`;
+        <span class="ds-icon">${it ? iconOf(it) : SLOT_INFO[slot].icon}</span>${it ? '' : `<span class="ds-label">${SLOT_INFO[slot].label}</span>`}${it ? runesHtml(it) : ''}</button>`;
     };
     const bag = st.bag
       .map((e, i) => {
         const on = this.sel?.from === 'bag' && this.sel.i === i;
         const fresh = e && !this.seen.has(e.id) ? ' new' : '';
         const better = e?.kind === 'item' && this.isUpgrade(e) ? '<span class="up-mark" title="Better than what’s worn">▲</span>' : '';
-        return `<button type="button" class="bag-cell${e ? '' : ' empty'}${on ? ' on' : ''}${fresh}" data-bag="${i}" style="${e ? `--rc:${colorOf(e)}` : ''}">${e ? iconOf(e) : ''}${better}</button>`;
+        return `<button type="button" class="bag-cell${e ? '' : ' empty'}${on ? ' on' : ''}${fresh}" data-bag="${i}" style="${e ? `--rc:${colorOf(e)}` : ''}">${e ? iconOf(e) + runesHtml(e) : ''}${better}</button>`;
       })
       .join('');
     const shopHtml = this.shop
@@ -411,7 +431,7 @@ export class InventoryPanel {
             const on = this.sel?.from === 'shop' && this.sel.i === i;
             const poor = st.g < s.price;
             return `<button type="button" class="shop-row${s.sold ? ' sold' : ''}${on ? ' on' : ''}${poor && !s.sold ? ' poor' : ''}" data-shop="${i}" style="--rc:${colorOf(s.what)}" ${s.sold ? 'disabled' : ''}>
-              <span class="sr-icon">${iconOf(s.what)}</span><span class="sr-name">${esc(nameOf(s.what))}</span><span class="sr-price">${s.sold ? 'sold' : `🪙 ${s.price}`}</span></button>`;
+              <span class="sr-icon">${iconOf(s.what)}${runesHtml(s.what)}</span><span class="sr-name">${esc(nameOf(s.what))}</span><span class="sr-price">${s.sold ? 'sold' : `🪙 ${s.price}`}</span></button>`;
           })
           .join('')}</div>
           ${this.role === 'hero' ? '<button type="button" class="shop-go" data-act="continue">Done trading</button>' : '<p class="shop-wait">The hero is trading.</p>'}</section>`
@@ -449,9 +469,12 @@ export class InventoryPanel {
   private cardHtml(e: Thing, s: NonNullable<Selection>, hint: boolean): string {
     let lines: string[] = [];
     let sub = '';
+    let magic = '';
     if (e.kind === 'item') {
       sub = `${RARITY_INFO[e.rarity].label} ${kindInfo(e).label.toLowerCase()}${e.slot === 'weapon' ? ' weapon' : ''}${SLOT_INFO[e.slot].familiar ? ' · for the familiar' : ''}`;
       lines = statLines(e.stats);
+      const free = SPELL_ROOM[e.slot] - (e.spells?.length ?? 0);
+      magic = (e.spells ?? []).map((s) => inscribedHtml(s, false)).join('') + (free ? `<p class="bd-room">◌ Room for ${free > 1 ? `${free} spells` : 'a spell'}: at the god of magic’s statue</p>` : '');
       const g = this.state!.gear;
       const worn = e.slot === 'ring' ? (g.ring && g.ring2 ? g.ring : null) : g[e.slot];
       if (s.from !== 'gear' && worn) lines.push(...compare(e, worn));
@@ -471,7 +494,7 @@ export class InventoryPanel {
       s.from === 'shop' ? 'Double-click or right-click to buy' : s.from === 'gear' ? 'Double-click to take off' : e.kind === 'potion' ? 'Double-click to drink' : `Double-click to equip${this.shop ? ' · Shift-click to sell' : ''}`;
     return `<div class="bd-title" style="--rc:${colorOf(e)}"><span>${iconOf(e)}</span><b>${esc(nameOf(e))}</b></div>
       <p class="bd-sub">${sub}</p>
-      <ul>${lines.map((l) => `<li class="${l.startsWith('▲') ? 'up' : l.startsWith('▼') ? 'down' : ''}">${esc(l)}</li>`).join('')}</ul>
+      <ul>${lines.map((l) => `<li class="${l.startsWith('▲') ? 'up' : l.startsWith('▼') ? 'down' : ''}">${esc(l)}</li>`).join('')}</ul>${magic}
       ${worth ? `<p class="bd-worth">${worth}</p>` : ''}${hint ? `<p class="bd-how">${how}</p>` : ''}`;
   }
 

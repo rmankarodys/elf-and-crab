@@ -16,10 +16,14 @@ export interface CastView {
   affordable: boolean;
   /** An enchantment that's on already (casting it again puts it out). */
   on: boolean;
-  /** Activated, its circle up: the next click sends it. */
   /** The key that keeps it for later (Spell in Reserve), if it can be. */
   keep: string | null;
+  /** Activated, its circle up: the next click sends it. */
   aiming: boolean;
+  /** An artifact's spell: the key that touches it (no letters). */
+  touch: string | null;
+  /** On its way: its mana is flowing in. */
+  charging: boolean;
   /** Spells they could still become. */
   ahead: SpellKey[];
 }
@@ -73,11 +77,11 @@ export class CastBar {
     const d = v.match ? SPELLBOOK[v.match] : null;
     this.el.classList.toggle('ready', !!d && v.affordable);
     name.innerHTML = d
-      ? `${d.icon} ${v.on ? `Put out ${d.name}` : d.name}${v.affordable ? `<small>${v.aiming ? (this.touch ? 'aim, tap Cast' : 'aim, Shift or right click') : this.touch ? 'tap Cast' : 'Shift or right click'}${v.keep && !this.touch ? ` · ${v.keep}: keep for later` : ''}</small>` : `<small class="poor">needs ${v.cost} mana</small>`}`
+      ? `${d.icon} ${v.on ? `Put out ${d.name}` : d.name}${v.charging ? '<small>charging…</small>' : v.affordable ? `<small>${v.aiming ? (this.touch ? (v.touch ? 'aim, tap it again' : 'aim, tap Cast') : `aim, ${v.touch ? `${v.touch}, ` : ''}Shift or right click`) : this.touch ? 'tap Cast' : 'Shift or right click'}${v.keep && !this.touch ? ` · ${v.keep}: keep for later` : ''}</small>` : `<small class="poor">needs ${v.cost} mana</small>`}`
       : v.ahead.length
         ? '…'
         : '<span class="poor">no such spell</span>';
-    ahead.innerHTML = (v.aiming ? [] : v.ahead).map((k) => `<span>${lettersHtml(SPELLBOOK[k].letters)} ${SPELLBOOK[k].name}</span>`).join('');
+    ahead.innerHTML = (v.aiming || v.charging ? [] : v.ahead).map((k) => `<span>${lettersHtml(SPELLBOOK[k].letters)} ${SPELLBOOK[k].name}</span>`).join('');
   }
 
   /** The letters made nothing: they shake and go out. */
