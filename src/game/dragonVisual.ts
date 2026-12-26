@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { solid } from '../world/hills';
 import { applyReaction } from './reactions';
-import { assemble, moodTint, type Bone } from './sculpt';
+import { assemble, crumble, moodTint, type Bone } from './sculpt';
 import { ashking } from './dragon';
 import { glowTexture } from '../util/glow';
 import type { BeastPose } from './beastVisual';
@@ -116,7 +116,7 @@ export class DragonVisual {
     g.position.set(p.x, p.y, p.z);
     g.rotation.y = p.yaw;
     // Hit flinch (slight: he is huge) and death.
-    applyReaction(g, p.flash * 0.15, p.death, 'topple', time, this.seed);
+    applyReaction(g, p.flash * 0.15, p.death, 'topple', time, this.seed, 1.6);
 
     const move = Math.min(1, p.speed / 4);
     const stunned = p.stun > 0.5 && p.death === 0;
@@ -173,6 +173,10 @@ export class DragonVisual {
     });
 
     moodTint(this.material, stunned, false, p.flash, null, stone);
+    if (p.death > 0) {
+      crumble(this.material, p.death);
+      this.fire.visible = p.death < 0.72;
+    }
     this.stars.visible = (stunned || p.calm > 1.5) && !stone && p.death === 0;
     this.stars.scale.setScalar(p.calm > 1.5 ? 1.7 : 1); // (blind: they swim before its eyes)
     if (this.stars.visible) this.stars.rotation.y = time * 4;

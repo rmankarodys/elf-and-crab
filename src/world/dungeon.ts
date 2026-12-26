@@ -4,6 +4,7 @@ import { setWalkMap, type Circle } from '../game/combat';
 import { TILE, type WalkMap } from '../game/walkmap';
 import { glowTexture } from '../util/glow';
 import { mulberry32 } from '../util/rng';
+import { grown } from './natural';
 import { Forest, fernGeometry, fernMaterial, someTree, type Tree } from './forest';
 import type { Hall, Level, Prop } from './levelgen';
 import { MerchantTent, TENT_RADIUS } from './merchant';
@@ -57,6 +58,10 @@ const LIGHT_POOL = 8;
 const LIGHT_POOL_LIGHT = 4;
 /** The sun / moon's shadow covers this far around the focus (m). */
 const SHADOW_REACH = 34;
+/** Where the light comes from, seen from the focus. */
+const SUN_FROM = new THREE.Vector3(-24, 31, 14);
+const MOON_FROM = new THREE.Vector3(12, 40, 18);
+const [sunSide, sunUp, sunAt] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 /** Height of the orc chieftain's stone hall (m). */
 const KEEP_HEIGHT = 6;
 
@@ -320,7 +325,7 @@ export class Dungeon {
     this.buildRubble(rng);
     setFloor(this.map, caves, true);
     if (this.trees.length) {
-      this.forest = new Forest(this.trees);
+      this.forest = new Forest(this.trees, this.surface);
       this.group.add(this.forest.group);
     }
     this.moon = this.buildLights(shadowMapSize, rng);
@@ -587,11 +592,17 @@ export class Dungeon {
         obj.visible = Math.abs(c.x - focus.x) < range && Math.abs(c.z - focus.z) < range;
       }
     }
-    // The shadow-casting sun / moon keeps the focus in the middle of its shadow.
+    // The shadow-casting sun / moon keeps the focus in the middle of its shadow, moving a whole
+    // shadow pixel at a time (else every edge crawls as you walk).
     // (Low and golden in the Woodland, so the trees throw long shadows.)
-    if (this.room.outdoor) this.moon.position.set(focus.x - 24, 31, focus.z + 14);
-    else this.moon.position.set(focus.x + 12, 40, focus.z + 18);
-    this.moon.target.position.set(focus.x, 0, focus.z);
+    const from = this.room.outdoor ? SUN_FROM : MOON_FROM;
+    sunSide.set(from.z, 0, -from.x).normalize();
+    sunUp.crossVectors(from, sunSide).normalize();
+    const pixel = (2 * SHADOW_REACH) / this.moon.shadow.mapSize.x;
+    sunAt.set(focus.x, landAt(focus.x, focus.z), focus.z);
+    const [u, v] = [sunAt.dot(sunSide), sunAt.dot(sunUp)];
+    this.moon.target.position.set(focus.x, 0, focus.z).addScaledVector(sunSide, Math.round(u / pixel) * pixel - u).addScaledVector(sunUp, Math.round(v / pixel) * pixel - v);
+    this.moon.position.copy(this.moon.target.position).add(from);
 
     for (const [i, m] of this.glowing.entries()) m.emissiveIntensity = (m.userData.base as number) * (0.85 + Math.sin(time * 1.7 + i) * 0.15);
     for (const f of this.fireflies) {
@@ -754,6 +765,7 @@ export class Dungeon {
     const beyond = outdoor ? new THREE.Color(0x1c2f12) : new THREE.Color(0x0e0c10);
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, d, w / TILE, d / TILE).rotateX(-Math.PI / 2), groundMaterial(ground, hsl(floor.h, floor.s, floor.l), beyond, this.surface));
     sheet.position.set(m.originX + (m.cols * TILE) / 2, 0, m.originZ + (m.rows * TILE) / 2);
+    sheet.renderOrder = 1; // (painted last of the solid things: what they hide needn't be worked out)
     sheet.receiveShadow = true;
     this.group.add(sheet);
     // An outpost's own ground lies over it, and under the road to it.
@@ -905,9 +917,9 @@ export class Dungeon {
         add(blockGeo, blocks, this.masonry(), blockColors);
         add(capGeo, caps, this.masonry(), caps.map(() => capColor));
         add(trunkGeo, trunks, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), trunkColors);
-        add(bushGeo, bushes, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), bushColors);
+        add(bushGeo, bushes, grown(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), 'leaf'), bushColors);
         add(flowerGeo, flowers, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, flatShading: true }), flowerColors);
-        add(rockGeo, rocks, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), rockColors);
+        add(rockGeo, rocks, outdoor ? grown(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), 'mossy') : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), rockColors);
         add(columnGeo, columns, basaltMaterial(this.room.feature === 'dragonlair' ? 1 : 0.8, this.surface), columnColors);
         add(stakeGeo, stakes, new THREE.MeshStandardMaterial({ color: c.setHSL(wall.h, wall.s, wall.l).getHex(), roughness: 0.9, flatShading: true }));
         add(tipGeo, tips, new THREE.MeshStandardMaterial({ color: c.setHSL(wall.h, wall.s * 0.8, wall.l * 1.3).getHex(), roughness: 0.9, flatShading: true }));
@@ -1190,9 +1202,9 @@ export class Dungeon {
     switch (room.feature) {
       case 'woodland': {
         // A giant oak in autumn colours, standing out from the green woods.
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.2, 11, 9).translate(0, 5.5, 0), mat(0x6a3e1e));
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.2, 11, 9).translate(0, 5.5, 0), grown(mat(0x6a3e1e), 'bark'));
         obj.add(trunk);
-        const leaves = [0xe0702a, 0xd9a03a, 0xc04a2a].map((c) => mat(c));
+        const leaves = [0xe0702a, 0xd9a03a, 0xc04a2a].map((c) => grown(mat(c), 'leaf'));
         for (let i = 0; i < 6; i++) {
           const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), leaves[i % 3]);
           blob.scale.setScalar(3.4 + rng() * 1.6);
@@ -1360,8 +1372,8 @@ export class Dungeon {
         return;
       case 'boulder': {
         // A mossy boulder with a smaller one leaning on it.
-        const stone = this.once('boulder', () => new THREE.MeshStandardMaterial({ color: 0x77786e, roughness: 1, flatShading: true }));
-        const moss = this.once('moss', () => new THREE.MeshStandardMaterial({ color: 0x5c7a2c, roughness: 1, flatShading: true }));
+        const stone = this.once('boulder', () => grown(new THREE.MeshStandardMaterial({ color: 0x77786e, roughness: 1, flatShading: true }), 'stone'));
+        const moss = this.once('moss', () => grown(new THREE.MeshStandardMaterial({ color: 0x5c7a2c, roughness: 1, flatShading: true }), 'leaf'));
         const rock = this.once('rock', () => new THREE.DodecahedronGeometry(1, 0));
         const k = 1.05 + rng() * 0.25;
         for (const [x, y, z, w, h, m] of [[0, 0.45, 0, 1, 0.85, stone], [0.05, 0.75, 0, 0.86, 0.62, moss], [0.95, 0.2, 0.35, 0.5, 0.45, stone]] as const) {
@@ -1778,7 +1790,7 @@ export class Dungeon {
         squares.set(key, [...(squares.get(key) ?? []), m]);
       }
     }
-    const [geo, mat] = [fernGeometry(), fernMaterial()];
+    const [geo, mat] = [fernGeometry(), fernMaterial(this.surface)];
     for (const list of squares.values()) {
       const mesh = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach((m, i) => {
@@ -2083,6 +2095,9 @@ function ownMaterials(obj: THREE.Object3D): THREE.Material[] {
       let c = clones.get(m);
       if (!c) {
         c = m.clone();
+        // (A copy leaves out what's drawn on it.)
+        c.onBeforeCompile = m.onBeforeCompile;
+        c.customProgramCacheKey = m.customProgramCacheKey;
         clones.set(m, c);
         mats.push(c);
       }

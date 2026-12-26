@@ -58,6 +58,43 @@ export function paintMaterial(map: THREE.Texture | null = null): THREE.MeshToonM
   return new THREE.MeshToonMaterial({ vertexColors: true, map, gradientMap: sharedGradient });
 }
 
+/** The rim's colour: daylight catching a creature's upper edges, so it stands out from the ground. */
+const RIM = new THREE.Color(0.5, 0.52, 0.42);
+
+/**
+ * A sculpted monster's own material: toon shading, a rim of light along its upper edges, and `userData.gone`
+ * (0 … 1), how much of it has crumbled away, with embers of `userData.ember` along the edge.
+ */
+export function creatureMaterial(): THREE.MeshToonMaterial {
+  const mat = paintMaterial();
+  const gone = { value: 0 };
+  const ember = { value: new THREE.Color(1.2, 0.75, 0.3) };
+  Object.assign(mat.userData, { gone, ember });
+  mat.customProgramCacheKey = () => 'creature';
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { uGone: gone, uEmber: ember, uRim: { value: RIM } });
+    shader.vertexShader = 'varying vec3 vSpot;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position;');
+    shader.fragmentShader =
+      `varying vec3 vSpot; uniform float uGone; uniform vec3 uEmber, uRim;
+      float speck(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float lumps(vec3 p) {
+        vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        vec2 o = vec2(0.0, 1.0);
+        return mix(mix(mix(speck(i), speck(i + o.yxx), f.x), mix(speck(i + o.xyx), speck(i + o.yyx), f.x), f.y),
+          mix(mix(speck(i + o.xxy), speck(i + o.yxy), f.x), mix(speck(i + o.xyy), speck(i + o.yyy), f.x), f.y), f.z);
+      }\n` +
+      shader.fragmentShader
+        .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        float left = 1.0;
+        if (uGone > 0.0) { left = lumps(vSpot * 7.0) * 0.75 + lumps(vSpot * 19.0) * 0.25 - uGone; if (left < 0.0) discard; }`)
+        .replace('#include <opaque_fragment>', `float rim = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+        outgoingLight += (diffuseColor.rgb + 0.05) * uRim * smoothstep(0.6, 0.72, rim) * smoothstep(-0.1, 0.5, normal.y);
+        if (uGone > 0.0) outgoingLight = mix(uEmber, outgoingLight, smoothstep(0.02, 0.1, left));
+        #include <opaque_fragment>`);
+  };
+  return mat;
+}
+
 let sharedOutline: THREE.ShaderMaterial | null = null;
 
 /** The outline every sculpted monster shares. */

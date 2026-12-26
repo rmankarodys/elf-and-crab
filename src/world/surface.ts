@@ -28,7 +28,7 @@ const NOISE = 256;
 let noise: THREE.DataTexture | null = null;
 
 /** Repeating noise. R: soft clouds, G: distance to the nearest crack of a stone pattern, B: a shade per stone, A: fine grain. */
-function noiseTexture(): THREE.DataTexture {
+export function noiseTexture(): THREE.DataTexture {
   if (noise) return noise;
   const rng = mulberry32(77);
   const lattice = Float32Array.from({ length: 64 * 64 }, () => rng());
@@ -192,6 +192,9 @@ const PAINT: Record<Ground, string> = {
       vec3 deep = mix(vec3(0.085, 0.2, 0.17), vec3(0.03, 0.12, 0.13), 1.0 - smoothstep(0.3, 1.7, w));
       float light = 1.0 - smoothstep(0.0, 0.1, texture2D(uNoise, p * vec2(0.6, 1.2) / 10.0 + run * 1.3 + (ra - 0.5) * 0.2).g);
       deep = mix(deep, vec3(0.22, 0.4, 0.38), light * smoothstep(0.35, 0.65, ra) * 0.6);
+      /* the sun, glinting on the ripples */
+      float spark = step(0.8, texture2D(uNoise, p / 5.3 + run * 1.6).a) * smoothstep(0.55, 0.8, texture2D(uNoise, p.yx / 4.1 - run * 2.3).a);
+      glow += vec3(1.0, 0.93, 0.7) * spark * (1.0 - smoothstep(1.3, 1.9, w)) * smoothstep(0.45, 0.65, ra) * 0.9;
       float foam = (1.0 - smoothstep(0.0, 0.3, abs(w - 1.95 - 0.15 * sin(uTime + p.x)))) * smoothstep(0.4, 0.55, ra);
       deep = mix(deep, vec3(0.6, 0.75, 0.75), foam * 0.7);
       col = mix(col, deep, 1.0 - smoothstep(2.0, 2.35, w));

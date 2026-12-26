@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { monsterOutline, paintMaterial } from '../player/toon';
+import { creatureMaterial, monsterOutline } from '../player/toon';
 
 /**
  * Sculpting monsters in code: soft limbs, balls and spikes, each painted and hung on a bone. All the
@@ -274,7 +274,9 @@ export class Sculpt {
 
 /** Puts a sculpted monster together under `root` (sharing its shapes) and returns its joints and its own material. */
 export function assemble(model: readonly Bone[], root: THREE.Object3D): { joints: Map<string, THREE.Group>; material: THREE.MeshToonMaterial } {
-  const material = paintMaterial();
+  const material = creatureMaterial();
+  const [skins, lines]: THREE.Mesh[][] = [[], []];
+  Object.assign(material.userData, { skins, lines });
   const joints = new Map<string, THREE.Group>();
   const at = new Map(model.map((b) => [b.name, b.at]));
   for (const b of model) {
@@ -286,12 +288,14 @@ export function assemble(model: readonly Bone[], root: THREE.Object3D): { joints
     if (b.paint) {
       const mesh = new THREE.Mesh(b.paint, material);
       mesh.castShadow = true;
+      skins.push(mesh);
       joint.add(mesh);
     }
     if (b.ink) {
       const hull = new THREE.Mesh(b.ink, monsterOutline());
       hull.userData.outline = true;
       hull.raycast = () => {};
+      lines.push(hull);
       joint.add(hull);
     }
   }
@@ -301,7 +305,22 @@ export function assemble(model: readonly Bone[], root: THREE.Object3D): { joints
 const WHITE = new THREE.Color(0xffffff);
 const CALM_TINT = new THREE.Color(0xf0a8ff);
 const STUN_TINT = new THREE.Color(0xb0d4ff);
-const FLASH = new THREE.Color(0xff2020);
+const FLASH = new THREE.Color(0xff3a26);
+const POP = new THREE.Color(0xfff1dc);
+
+/** From here on in a death (of 1), the body crumbles away. */
+const CRUMBLES = 0.62;
+
+/** How far through its death it is (0 … 1): it lies there a moment, then crumbles away. */
+export function crumble(m: THREE.Material, death: number): void {
+  const { gone, skins, lines } = m.userData as { gone: { value: number }; skins: THREE.Mesh[]; lines: THREE.Mesh[] };
+  const k = Math.max(0, (death - CRUMBLES) / (1 - CRUMBLES));
+  if (k === gone.value) return;
+  gone.value = k;
+  // (All monsters share one outline, which can't crumble; and shadows don't either.)
+  for (const l of lines) l.visible = k === 0;
+  for (const s of skins) s.castShadow = k < 0.5;
+}
 
 /** A sculpted monster's hit flash, and its tint while stunned or calmed. */
 export function moodTint(m: THREE.MeshToonMaterial, stunned: boolean, calm: boolean, flash: number, glow: THREE.Color | null = null, stone = false): void {
@@ -316,8 +335,9 @@ export function moodTint(m: THREE.MeshToonMaterial, stunned: boolean, calm: bool
   m.color.copy(WHITE);
   if (tint) m.color.lerp(tint, 0.5);
   if (flash > 0) {
-    m.emissive.copy(FLASH);
-    m.emissiveIntensity = flash * 1.2;
+    // A blink of white, then a blush that fades.
+    m.emissive.copy(flash > 0.75 ? POP : FLASH);
+    m.emissiveIntensity = flash > 0.75 ? 0.55 : flash * 0.7;
   } else {
     m.emissive.copy(tint ?? glow ?? WHITE);
     m.emissiveIntensity = tint ? 0.22 : glow ? 1 : 0;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { solid } from '../world/hills';
-import { applyReaction } from './reactions';
-import { assemble, moodTint, type Bone } from './sculpt';
+import { applyReaction, Heft, type DeathStyle } from './reactions';
+import { assemble, crumble, moodTint, type Bone } from './sculpt';
 import { fire, golem, water, wind } from './elements';
 import { woodlandModel } from './woodland';
 import { glowTexture } from '../util/glow';
@@ -98,6 +98,8 @@ export class ElementalVisual {
     this.joints.get(name)?.rotation.set(x, y, z);
   }
 
+  private readonly heft = new Heft();
+
   /** Turned to stone: the moment it stands still in. */
   private still: number | null = null;
 
@@ -110,14 +112,17 @@ export class ElementalVisual {
     const { group: g, body, kind, seed } = this;
     const floats = kind === 'wind' || kind === 'water';
     g.position.set(p.x, p.y + (ELEMENTAL_MODELS[kind].hover ? 0.25 + Math.sin(time * 2.2 + seed) * 0.12 : 0), p.z);
-    g.rotation.y = p.yaw;
+    if (!stone && p.death === 0) this.heft.step(p.yaw, p.speed, dt, kind === 'treant' || kind === 'golem' ? 7 : 12);
+    const pace = p.death > 0 ? 0 : this.heft.speed;
+    g.rotation.y = this.heft.yaw;
     // Hit flinch and death (shared by every monster).
-    applyReaction(g, p.flash, p.death, 'crumble', time, seed);
+    const dies: DeathStyle = kind === 'treant' ? 'timber' : kind === 'vine' ? 'wilt' : 'crumble';
+    applyReaction(g, p.flash, p.death, dies, time, seed, 0.45);
 
-    const move = Math.min(1, p.speed / 3.5);
+    const move = Math.min(1, pace / 3.5);
     const stunned = p.stun > 0.5 && p.death === 0;
     const calm = !stunned && p.calm > 0.5 && p.calm < 1.5 && p.death === 0;
-    if (!stunned) this.phase += dt * (1.5 + Math.min(p.speed, 9) * 2.1 * this.stride);
+    if (!stunned) this.phase += dt * (1.5 + Math.min(pace, 9) * 2.1 * this.stride);
     const up = p.mode === 1 ? p.act : 0;
     this.wind = up > this.wind ? up : THREE.MathUtils.damp(this.wind, up, 18, dt);
     this.hit = THREE.MathUtils.damp(this.hit, p.mode === 2 ? 1 : 0, p.mode === 2 ? 28 : 8, dt);
@@ -137,6 +142,8 @@ export class ElementalVisual {
     body.rotation.x = 0.08 * move - 0.14 * w + 0.24 * hit;
     body.rotation.z = stunned ? Math.sin(time * 9) * 0.1 : floats ? idle * 0.06 : s * 0.04 * move;
 
+    if (kind === 'vine') this.lash(w, hit, p.death);
+    else if (kind === 'treant') this.root(w, hit, p.death);
     // Whorls turn at different paces, and faster as it gathers itself.
     for (const [i, o] of this.spins.entries()) o.rotation.y -= dt * (5 + i * 1.3 + p.speed + w * 14);
     for (const [i, f] of this.flames.entries()) {
@@ -146,8 +153,53 @@ export class ElementalVisual {
     for (const [i, o] of this.bobs.entries()) o.joint.position.y = o.y + Math.sin(time * 2.4 + i * 2 + seed) * 0.09;
 
     moodTint(this.material, stunned, calm, p.flash, this.glow, stone);
+    crumble(this.material, p.death);
     this.stars.visible = (stunned || p.calm > 1.5) && !stone && p.death === 0;
     this.stars.scale.setScalar(p.calm > 1.5 ? 1.7 : 1); // (blind: they swim before its eyes)
     if (this.stars.visible) this.stars.rotation.y = time * 4;
+  }
+
+  /** The thorn vine: twists back with one long arm trailing, then whips it round across the front. */
+  private lash(w: number, hit: number, death: number): void {
+    const { body } = this;
+    const limp = THREE.MathUtils.smoothstep(death, 0, 0.45);
+    const arm = this.joints.get('arm_-1');
+    const other = this.joints.get('arm_1');
+    if (w > 0.01 || hit > 0.01) {
+      arm?.rotation.set(-1.25 * w - 1.45 * hit, -0.4 * w + 0.5 * hit, -1.1 * w - 0.1 * hit);
+      this.turn('forearm_-1', -0.9 * w + 0.15 * hit);
+      other?.rotation.set(0.45 * w - 0.35 * hit, 0, 0.35 * w + 0.5 * hit);
+      body.rotation.y = -0.75 * w + 0.85 * hit;
+      body.rotation.x = -0.12 * w + 0.32 * hit;
+    } else body.rotation.y = 0;
+    if (!limp) return;
+    // Its flower droops, its arms hang.
+    this.turn('head', 0.95 * limp, 0.2 * limp, 0.25 * limp);
+    for (const k of [-1, 1]) {
+      this.turn(`arm_${k}`, -0.5 * limp, 0, 0.12 * k * limp);
+      this.turn(`leg_${k}`, -0.55 * limp, 0, 0.2 * k * limp);
+      this.turn(`shin_${k}`, 1.1 * limp);
+    }
+    body.rotation.x = 0.3 * limp;
+  }
+
+  /** The treant: draws itself up with its arms wide, then drives both fists into the ground to send its roots out. */
+  private root(w: number, hit: number, death: number): void {
+    const { body } = this;
+    if (w > 0.01 || hit > 0.01) {
+      for (const k of [-1, 1]) {
+        this.turn(`arm_${k}`, -1.5 * w - 0.75 * hit, 0, k * (0.95 * w - 0.12 * hit));
+        this.turn(`forearm_${k}`, -0.7 * w - 0.1 * hit);
+        this.turn(`leg_${k}`, -0.5 * hit);
+        this.turn(`shin_${k}`, 0.95 * hit);
+      }
+      body.rotation.x = -0.2 * w + 0.55 * hit;
+      body.position.y -= 0.1 * hit * body.scale.y;
+      this.turn('head', -0.2 * w - 0.25 * hit);
+    }
+    if (!death) return;
+    // It goes down stiff as a trunk, arms flung out.
+    const out = THREE.MathUtils.smoothstep(death, 0.1, 0.4);
+    for (const k of [-1, 1]) this.turn(`arm_${k}`, -0.6 * out, 0, k * 1.0 * out);
   }
 }

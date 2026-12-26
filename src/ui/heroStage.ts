@@ -43,6 +43,8 @@ export class HeroStage {
 
   private readonly base: string;
 
+  private readonly wind = { uTime: { value: 0 } };
+
   constructor(base: string, chosen: HeroClass) {
     this.chosen = chosen;
     this.base = base;
@@ -115,7 +117,7 @@ export class HeroStage {
 
   update(dt: number): void {
     this.time += dt;
-    const t = this.time;
+    const t = (this.wind.uTime.value = this.time);
     for (const [h, w] of this.heroes) {
       const at = w.elf.group.position;
       const goal = h === this.chosen ? FRONT : w.spot;
@@ -186,7 +188,7 @@ export class HeroStage {
       trees.push(someTree(rng, x, z));
     }
     trees.push(someTree(rng, -9.5, -11, true));
-    this.world.add(new Forest(trees).group);
+    this.world.add(new Forest(trees, this.wind).group);
 
     const m = new THREE.Object3D();
     const scatter = (geo: THREE.BufferGeometry, mat: THREE.Material, n: number, from: number, to: number, size: () => number) => {
@@ -208,8 +210,8 @@ export class HeroStage {
       this.world.add(mesh);
       return mesh;
     };
-    scatter(fernGeometry(), fernMaterial(), 46, 6.6, 15, () => 0.8 + rng() * 0.7);
-    scatter(tuft(), fernMaterial(), 1500, 4.4, 15, () => 0.7 + rng() * 0.8);
+    scatter(fernGeometry(), fernMaterial(this.wind), 46, 6.6, 15, () => 0.8 + rng() * 0.7);
+    scatter(tuft(), fernMaterial(this.wind), 1500, 4.4, 15, () => 0.7 + rng() * 0.8);
     const stone = new THREE.MeshStandardMaterial({ color: 0x6d6a70, roughness: 0.95, flatShading: true });
     scatter(new THREE.DodecahedronGeometry(0.32, 0).scale(1.2, 0.7, 1), stone, 16, 5.6, 12, () => 0.6 + rng() * 1.6).castShadow = true;
 

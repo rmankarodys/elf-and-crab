@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GRAIN, GRAIN_VERTEX, grainAt, grainUniforms, swayStem, swayTree, treeShadow, type Wind } from './natural';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../util/rng';
 
@@ -155,21 +156,30 @@ const TRUNK: Record<TreeKind, number> = { oak: 0.45, oak2: 0.45, pine: 0.4, birc
  * Leaves take the tree's own colour; crown and trunk thin out by `aClear` (x: crown, y: trunk),
  * in a fine speckle, so nothing needs sorting or turns to glass.
  */
-function treeMaterial(): THREE.MeshStandardMaterial {
+function treeMaterial(wind: Wind): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
   mat.customProgramCacheKey = () => 'forest-tree';
   mat.onBeforeCompile = (shader) => {
+    swayTree(shader, wind);
+    Object.assign(shader.uniforms, grainUniforms());
     shader.vertexShader =
+      GRAIN_VERTEX +
       'attribute float aLeaf; attribute vec2 aClear; varying vec4 vClear;\n' +
       shader.vertexShader.replace(
         '#include <color_vertex>',
         `#include <color_vertex>
         vColor.rgb = color * mix(vec3(1.0), instanceColor, aLeaf);
+        ${grainAt(true)}
         vClear = vec4(aClear, aLeaf, position.y * length(instanceMatrix[1].xyz));`,
       );
     shader.fragmentShader =
+      GRAIN +
       'varying vec4 vClear;\n' +
-      shader.fragmentShader.replace(
+      shader.fragmentShader
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vClear.z > 0.5 ? leafy(diffuseColor.rgb) : barky(diffuseColor.rgb, 0.5);')
+        // Sunlight comes through leaves: their shaded sides glow a little instead of going black.
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += step(0.5, vClear.z) * diffuseColor.rgb * vec3(0.3, 0.34, 0.12);')
+        .replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
         {
@@ -192,9 +202,11 @@ interface Stand {
 export class Forest {
   readonly group = new THREE.Group();
   private readonly stands: Stand[] = [];
-  private readonly material = treeMaterial();
+  private readonly material: THREE.MeshStandardMaterial;
 
-  constructor(trees: readonly Tree[]) {
+  constructor(trees: readonly Tree[], wind: Wind = { uTime: { value: 0 } }) {
+    this.material = treeMaterial(wind);
+    const shadow = treeShadow(wind);
     const by = new Map<string, Tree[]>();
     for (const t of trees) {
       const k = `${t.kind}:${Math.floor(t.x / SQUARE)}:${Math.floor(t.z / SQUARE)}`;
@@ -223,6 +235,7 @@ export class Forest {
         sz += t.z;
       });
       mesh.castShadow = mesh.receiveShadow = true;
+      mesh.customDepthMaterial = shadow;
       mesh.computeBoundingSphere();
       this.group.add(mesh);
       this.stands.push({ mesh, clear, trees: list, x: sx / list.length, z: sz / list.length });
@@ -280,10 +293,11 @@ export function someTree(rng: () => number, x: number, z: number, ancient = fals
 }
 
 /** Lit from above on both faces (a frond's underside would turn black). */
-export function fernMaterial(): THREE.MeshStandardMaterial {
+export function fernMaterial(wind: Wind): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
   mat.customProgramCacheKey = () => 'forest-fern';
   mat.onBeforeCompile = (shader) => {
+    swayStem(shader, wind);
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
   };
   return mat;

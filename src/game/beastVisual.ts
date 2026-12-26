@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { solid } from '../world/hills';
-import { applyReaction } from './reactions';
-import { assemble, moodTint } from './sculpt';
+import { applyReaction, Heft, type DeathStyle } from './reactions';
+import { assemble, crumble, moodTint } from './sculpt';
 import { woodlandModel, type Coat } from './woodland';
 import { glowTexture } from '../util/glow';
 import type { BeastKind } from './enemies';
@@ -15,6 +15,17 @@ export const BEAST_MODELS: Record<BeastKind, { height: number }> = {
   bear: { height: 3.6 },
   beetlequeen: { height: 2.9 },
 };
+
+/** How each goes down, and how far its side (or its back) is from its middle, in metres. */
+const DEATHS: Record<BeastKind, [DeathStyle, number]> = {
+  beetle: ['flip', 0.95],
+  beetlequeen: ['flip', 2.2],
+  snake: ['slump', 0],
+  direwolf: ['topple', 0.3],
+  boar: ['topple', 0.45],
+  bear: ['topple', 0.85],
+};
+const ease = (t: number) => { const k = THREE.MathUtils.clamp(t, 0, 1); return k * k * (3 - 2 * k); };
 
 let zed: THREE.Texture | null = null;
 function zTexture(): THREE.Texture {
@@ -114,6 +125,8 @@ export class BeastVisual {
     this.group.add(this.stars);
   }
 
+  private readonly heft = new Heft();
+
   /** Turned to stone: the moment it stands still in. */
   private still: number | null = null;
 
@@ -126,26 +139,32 @@ export class BeastVisual {
     const { kind, body } = this;
     const g = this.group;
     g.position.set(p.x, p.y, p.z);
-    g.rotation.y = p.yaw;
+    if (!stone && p.death === 0) this.heft.step(p.yaw, p.speed, dt, p.mode ? 22 : 13);
+    const pace = p.death > 0 ? 0 : this.heft.speed;
+    g.rotation.y = this.heft.yaw;
     // Hit flinch and death (shared by every monster).
-    applyReaction(g, p.flash, p.death, 'topple', time, this.seed);
+    applyReaction(g, p.flash, p.death, DEATHS[kind][0], time, this.seed, DEATHS[kind][1] * (this.ours ? this.size : 1));
 
-    const move = Math.min(1, p.speed / 4);
+    const move = Math.min(1, pace / 4);
     const stunned = p.stun > 0.5 && p.death === 0;
     const calm = !stunned && p.calm > 0.5 && p.calm < 1.5 && p.death === 0;
     // Only a beast that hit a wall is dazed; the wolf's "mode 3" is a quick step back.
     const dazed = stunned || (p.mode === 3 && kind !== 'direwolf');
-    if (!stunned) this.phase += dt * (1.5 + p.speed * (kind === 'beetle' ? 3.4 : kind === 'beetlequeen' ? 1.3 : kind === 'bear' ? 1.5 : 1.9));
+    if (!stunned) this.phase += dt * (1.5 + pace * (kind === 'beetle' ? 3.4 : kind === 'beetlequeen' ? 1.3 : kind === 'bear' ? 1.5 : 1.9));
     // Rises with the wind-up, comes down fast.
     const wind = p.mode === 1 ? p.act : 0;
     this.wind = wind > this.wind ? wind : THREE.MathUtils.damp(this.wind, wind, 16, dt);
     this.hit = THREE.MathUtils.damp(this.hit, p.mode === 2 ? 1 : 0, p.mode === 2 ? 26 : 9, dt);
     const { phase, hit } = this;
     const w = this.wind;
-    const breath = Math.sin(time * 2.1 + this.seed) * (1 - move);
+    // Just after the blow: its head is flung up, and comes back down.
+    const toss = p.mode === 2 ? 0 : hit * (1 - hit) * 4;
+    // Dying: its legs go first, then the rest of it.
+    const [weak, limp] = [ease(p.death / 0.22), ease((p.death - 0.12) / 0.3)];
+    const breath = p.death > 0 ? 0 : Math.sin(time * 2.1 + this.seed) * (1 - move);
 
     body.position.set(0, 0, 0);
-    body.rotation.set(0, 0, dazed ? Math.sin(time * 9) * 0.1 : 0);
+    body.rotation.set(0, 0, (dazed ? Math.sin(time * 9) * 0.1 : 0) - this.heft.lean * 0.16 * move);
     body.scale.set(1 - breath * 0.006, 1 + breath * 0.014, 1).multiplyScalar(this.size);
     const head = this.joint('head')!;
     const jaw = this.joint('jaw');
@@ -157,15 +176,23 @@ export class BeastVisual {
       body.position.x = Math.sin(phase * 1.1) * 0.07 * move;
       const neck = this.joint('neck')!;
       // Draws back, then whips forward and down; the head stays level.
-      neck.rotation.set(-w * 0.45 + hit * 0.8, sway * 0.12 * (1 - w), sway * 0.09 * (1 - w) + Math.sin(phase * 1.1) * 0.1 * move);
+      neck.rotation.set(-w * 0.45 + hit * 0.8, sway * 0.12 * (1 - w) * (1 - limp), sway * 0.09 * (1 - w) + Math.sin(phase * 1.1) * 0.1 * move);
       head.rotation.set(w * 0.35 - hit * 0.65, sway * 0.16 * (1 - w), 0);
       jaw!.rotation.x = 0.12 + w * 0.45 + hit * 0.75;
+      body.position.z = -w * 0.12 + hit * 0.3;
       if (p.calm > 2.5) {
         // Fast asleep: its head down on its coils, breathing.
         neck.rotation.set(1.05 + Math.sin(time * 1.3 + this.seed) * 0.03, 0.5, 0);
         neck.position.y = 0.22;
         head.rotation.set(-0.55, 0.3, 0);
         jaw!.rotation.x = 0;
+      } else if (p.death > 0) {
+        // It sways, then its head comes down on the ground beside it.
+        const reel = Math.sin(p.death * 26) * 0.3 * weak * (1 - limp);
+        neck.rotation.set(1.25 * limp - 0.25 * weak * (1 - limp), 0.5 * limp, reel);
+        neck.position.y = 0.32 - 0.1 * limp;
+        head.rotation.set(-0.85 * limp, 0.3 * limp, 0.5 * limp);
+        jaw!.rotation.x = 0.55;
       } else neck.position.y = 0.32;
       tail!.rotation.y = Math.sin(time * (w > 0.05 ? 26 : 3) + this.seed) * 0.12;
     } else if (kind === 'beetle' || kind === 'beetlequeen') {
@@ -173,17 +200,24 @@ export class BeastVisual {
         // Alternating tripods.
         const a = phase + (leg.i + (leg.side > 0 ? 0 : 1)) * Math.PI;
         leg.hip.rotation.set(0, Math.sin(a) * 0.38 * move, Math.max(0, Math.cos(a)) * 0.3 * move * leg.side);
+        // On its back its legs kick, then curl up.
+        if (p.death > 0) leg.hip.rotation.set(0, Math.sin(p.death * 60 + leg.i * 2 + leg.side) * 0.4 * (1 - limp), -leg.side * (1.15 * limp + 0.3 * weak));
       }
       body.position.y = Math.abs(Math.sin(phase)) * 0.035 * move;
       body.rotation.z += Math.sin(phase) * 0.04 * move;
       // (The queen throws her horn up before she strikes.)
-      const toss = kind === 'beetlequeen' ? hit * 0.35 - w * 0.55 : 0;
-      head.rotation.set(Math.sin(time * 1.7 + this.seed) * 0.05 - move * 0.06 + toss, Math.sin(time * 0.9 + this.seed) * 0.12 * (1 - move), 0);
+      // (The small ones get their horn under you and toss it up.)
+      const horn = kind === 'beetlequeen' ? hit * 0.35 - w * 0.55 : w * 0.3 - hit * 0.55 - toss * 0.25;
+      if (kind === 'beetle') {
+        body.position.z = -w * 0.1 + hit * 0.28;
+        body.rotation.x = w * 0.1 - hit * 0.22;
+      }
+      head.rotation.set(Math.sin(time * 1.7 + this.seed) * 0.05 - move * 0.06 + horn, Math.sin(time * 0.9 + this.seed) * 0.12 * (1 - move), 0);
       // The wing cases rattle as it hurries.
       const open = 0.05 + move * (0.1 + Math.abs(Math.sin(time * 21 + this.seed)) * 0.09) + (kind === 'beetlequeen' ? w * 0.5 : 0);
       for (const k of [-1, 1]) this.joint(`wing_${k}`)!.rotation.set(open * 0.5, k * -open, k * open);
     } else {
-      const gallop = kind === 'direwolf' ? THREE.MathUtils.smoothstep(p.speed, 4, 7) : p.mode === 2 ? 1 : 0;
+      const gallop = kind === 'direwolf' ? THREE.MathUtils.smoothstep(pace, 4, 7) : p.mode === 2 ? 1 : 0;
       const stride = (kind === 'bear' ? 0.42 : 0.55) * move * (1 + gallop * 0.35);
       for (const leg of this.legs) {
         const front = leg.i === 1;
@@ -203,11 +237,21 @@ export class BeastVisual {
       let gape = 0.04 + move * 0.06;
       if (kind === 'direwolf') {
         // Head low as it hunts, jaws open on the run and at the leap.
-        nod += 0.1 * move - hit * 0.2;
-        gape += gallop * (0.16 + Math.sin(time * 7) * 0.08) + hit * 0.45;
+        nod += 0.1 * move + w * 0.16 - hit * 0.3 + toss * 0.3;
+        gape += gallop * (0.16 + Math.sin(time * 7) * 0.08) + w * 0.35 + hit * 0.5;
+        // It crouches as it closes in, then springs with its forepaws out.
+        body.position.y += -w * 0.14 + hit * 0.3;
+        body.position.z += -w * 0.12 + hit * 0.42;
+        body.rotation.x += w * 0.1 - hit * 0.42;
+        for (const leg of this.legs) {
+          leg.hip.rotation.x += leg.i === 1 ? -hit * 1.05 - w * 0.25 : hit * 0.75 + w * 0.2;
+          leg.shin!.rotation.x += (leg.i === 1 ? 0.55 : 0.1) * hit + w * 0.35;
+        }
       } else if (kind === 'boar') {
         // Head down, pawing the ground, then the charge.
-        nod += w * 0.38 + hit * 0.3;
+        nod += w * 0.38 + hit * 0.3 - toss * 0.75; // (and tosses its tusks up at the end)
+        body.rotation.x -= toss * 0.12;
+        body.position.y += Math.abs(Math.sin(phase)) * 0.09 * hit;
         body.rotation.x += w * 0.06 + hit * 0.05;
         const paw = this.legs.find((l) => l.i === 1 && l.side === 1)!;
         const scrape = Math.max(0, Math.sin(time * 15)) * Math.min(1, w * 4);
@@ -227,11 +271,23 @@ export class BeastVisual {
         gape += w * 0.5 + hit * 0.3;
       }
       head.rotation.set(nod + (dazed ? 0.2 : 0), Math.sin(time * 0.8 + this.seed) * 0.13 * (1 - move) * (1 - w), 0);
-      jaw!.rotation.x = gape;
-      tail!.rotation.set(-0.35 * gallop * move, Math.sin(time * (2.5 + p.speed) + this.seed) * (0.14 + 0.16 * move), 0);
+      jaw!.rotation.x = gape + limp * 0.35;
+      if (p.death > 0) {
+        // Its forelegs fold, its head goes down; on its side its legs lie straight.
+        for (const leg of this.legs) {
+          const kneel = weak * (1 - limp) * (leg.i === 1 ? 1 : 0.35);
+          leg.hip.rotation.x = -0.55 * kneel + limp * (leg.i === 1 ? -0.35 : 0.3);
+          leg.shin!.rotation.x = 1.25 * kneel + 0.2 * limp;
+        }
+        body.rotation.x += 0.22 * weak * (1 - limp);
+        body.position.y -= 0.12 * weak * (1 - limp) * this.size;
+        head.rotation.set(0.45 * weak * (1 - limp) + 0.1 * limp, 0.25 * limp, 0.12 * limp);
+      }
+      tail!.rotation.set(-0.35 * gallop * move, Math.sin(time * (2.5 + pace) * (1 - limp) + this.seed) * (0.14 + 0.16 * move), 0);
     }
 
     moodTint(this.material, stunned, calm, this.ours ? 0 : p.flash, null, stone); // (the hero's own animals only flinch: red is for foes)
+    crumble(this.material, p.death);
     this.stars.visible = (stunned || (p.calm > 1.5 && p.calm < 2.5)) && !stone && p.death === 0;
     this.stars.scale.setScalar(p.calm > 1.5 ? 1.7 : 1); // (blind: they swim before its eyes)
     if (this.stars.visible) this.stars.rotation.y = time * 4;

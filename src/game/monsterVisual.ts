@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { solid } from '../world/hills';
-import { applyReaction } from './reactions';
-import { assemble, moodTint, type Bone, type Sculpt } from './sculpt';
+import { applyReaction, Heft } from './reactions';
+import { assemble, crumble, moodTint, type Bone, type Sculpt } from './sculpt';
 import * as goblins from './goblins';
 import * as orcs from './orcs';
 import * as undead from './undead';
@@ -104,6 +104,9 @@ export class MonsterVisual {
     const { model, height } = monsterModel(kind);
     this.scale = def.height / height;
     this.stride = Math.sqrt(2 / def.height);
+    const trunk = model.find((b) => b.paint && b.name === 'body');
+    trunk?.paint!.computeBoundingBox();
+    this.half = trunk ? Math.min(trunk.paint!.boundingBox!.max.x, -trunk.paint!.boundingBox!.min.x) * this.scale * 0.8 : 0.3;
     this.group.add(this.body);
     const { joints, material } = assemble(model, this.body);
     this.joints = joints;
@@ -130,6 +133,10 @@ export class MonsterVisual {
     this.joints.get(name)?.rotation.set(x, y, z);
   }
 
+  private readonly heft = new Heft();
+  /** From its middle to its side (m): how it lies when it's down. */
+  private readonly half: number;
+
   /** Turned to stone: the moment it stands still in. */
   private still: number | null = null;
 
@@ -143,14 +150,16 @@ export class MonsterVisual {
     const { rig, body: b, seed } = this;
     const hover = this.hover ? 0.3 + Math.sin(time * 2.4 + seed) * 0.12 : 0;
     g.position.set(p.x, p.y + hover, p.z);
-    g.rotation.y = p.yaw;
+    if (!stone && p.death === 0) this.heft.step(p.yaw, p.speed, dt, this.stride < 0.82 ? 9 : 14);
+    const pace = p.death > 0 ? 0 : this.heft.speed;
+    g.rotation.y = this.heft.yaw;
     // Hit flinch and death (shared by every monster).
-    applyReaction(g, p.flash, p.death, rig === 'ghost' ? 'float' : rig === 'blob' ? 'splat' : rig === 'worm' ? 'burrow' : 'topple', time, seed);
+    applyReaction(g, p.flash, p.death, rig === 'ghost' ? 'float' : rig === 'blob' ? 'splat' : rig === 'worm' ? 'burrow' : 'topple', time, seed, this.half);
 
-    const move = Math.min(1, p.speed / 3.5);
+    const move = Math.min(1, pace / 3.5);
     const stunned = p.stun > 0.5 && p.death === 0;
     const calm = !stunned && p.calm > 0.5 && p.calm < 1.5 && p.death === 0;
-    if (!stunned) this.phase += dt * (1.5 + Math.min(p.speed, 9) * 2.1 * this.stride);
+    if (!stunned) this.phase += dt * (1.5 + Math.min(pace, 9) * 2.1 * this.stride);
     const wind = p.mode === 1 ? p.act : 0;
     this.wind = wind > this.wind ? wind : THREE.MathUtils.damp(this.wind, wind, 18, dt);
     this.hit = THREE.MathUtils.damp(this.hit, p.mode === 2 ? 1 : 0, p.mode === 2 ? 28 : 8, dt);
@@ -201,6 +210,7 @@ export class MonsterVisual {
     for (const [i, o] of this.bobs.entries()) o.joint.position.y = o.y + Math.sin(time * 2.5 + i * 2 + seed) * 0.07;
 
     moodTint(this.material, stunned, calm, p.flash, rig === 'ghost' ? GHOST_GLOW : null, stone);
+    crumble(this.material, p.death);
     this.stars.visible = (stunned || p.calm > 1.5) && !stone && p.death === 0;
     this.stars.scale.setScalar(p.calm > 1.5 ? 1.7 : 1); // (blind: they swim before its eyes)
     if (this.stars.visible) this.stars.rotation.y = time * 4;

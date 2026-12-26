@@ -244,7 +244,13 @@ export class Beast implements Enemy {
     if (this.mode !== 'chase') this.setMode('chase', 0);
   }
 
+  /** Its bite or its butt has just landed: shown for this long (s). */
+  private nip = 0;
+  /** Closing in on its prey: 0 … 1, right on it. */
+  private closing = 0;
+
   onHitTarget(): void {
+    if (this.kind === 'direwolf' || this.kind === 'beetle') this.nip = 0.26;
     if (this.kind === 'direwolf') this.setMode('retreat', DIREWOLF.retreat);
   }
 
@@ -301,6 +307,15 @@ export class Beast implements Enemy {
     p.stun = this.stunTimer > 0 ? (this.stone ? 2 : 1) : 0;
     p.calm = this.blind ? 2 : this.calmTimer > 0 ? 1 : 0;
     p.mode = this.mode === 'windup' ? 1 : this.mode === 'attack' ? 2 : this.mode === 'dazed' || this.mode === 'retreat' ? 3 : 0;
+    // The wolf and the beetle strike with their bodies: they gather themselves as they close in, and spring.
+    this.nip = Math.max(0, this.nip - dt);
+    if (this.nip > 0 && !p.stun && !p.calm) {
+      p.mode = 2;
+      p.act = 1;
+    } else if (this.closing > 0 && this.mode === 'chase' && !p.stun && !p.calm) {
+      p.mode = 1;
+      p.act = this.closing;
+    }
     this.visual.apply(p, dt, this.time);
     this.slow = 1;
     const spits = this.spits;
@@ -352,6 +367,7 @@ export class Beast implements Enemy {
         this.move(tx, tz, chase, dt, others, obstacles);
         face(tx, tz);
         p.act = 0;
+        this.closing = this.kind === 'direwolf' || this.kind === 'beetle' ? THREE.MathUtils.clamp((3.4 - dist) / 1.8, 0, 1) : 0;
         this.startSpecial(dist, tx, tz);
         return chase;
       }

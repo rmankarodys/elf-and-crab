@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { swayStem, type Wind } from './natural';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MONSTER_NO_OUTLINE, toonify } from '../player/toon';
 import { mulberry32 } from '../util/rng';
@@ -26,10 +27,11 @@ const painted = (geo: THREE.BufferGeometry, color: number, tint = 0): THREE.Buff
 };
 
 /** Parts with their own colours; only what's marked takes the colour of its copy. */
-function tintMaterial(): THREE.MeshStandardMaterial {
+function tintMaterial(wind: Wind): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, flatShading: true });
   mat.customProgramCacheKey = () => 'forest-tint';
   mat.onBeforeCompile = (s) => {
+    swayStem(s, wind);
     s.vertexShader = 'attribute float aTint;\n' + s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb = color * mix(vec3(1.0), instanceColor, aTint);');
   };
   return mat;
@@ -317,7 +319,7 @@ export class ForestLife {
         flowers.push({ x, z, size: 0.8 + rng() * 0.65, turn: rng() * 6, color: new THREE.Color(colors[rng() < 0.75 ? 0 : 1]) });
       }
     }
-    const tinted = tintMaterial();
+    const tinted = tintMaterial(u);
     const lay = (geo: THREE.BufferGeometry, copies: Copy[], far: number, shadow = false) => {
       for (const mesh of scatter(geo, tinted, copies)) {
         mesh.castShadow = shadow;
