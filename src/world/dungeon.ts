@@ -236,7 +236,9 @@ export class Dungeon {
   private readonly glints: { sprite: THREE.Sprite; seed: number }[] = [];
   private readonly bobbers: { obj: THREE.Object3D; base: number; seed: number; amp: number }[] = [];
   /** Water wheels, turning about their own Z. */
-  private readonly wheels: { obj: THREE.Object3D; speed: number }[] = [];
+  private readonly wheels: { obj: THREE.Object3D; speed: number; mill?: true }[] = [];
+  /** The Old Mill runs (its wheel and gear stand still until then). */
+  millRuns = false;
   /** Steam from the boilers' chimneys. */
   private readonly steam: { sprite: THREE.Sprite; x: number; y: number; z: number; seed: number }[] = [];
   /** The orc chieftain's stone hall in the camp (null in other levels). */
@@ -555,7 +557,8 @@ export class Dungeon {
     this.life?.update(focus, time, dt);
     if (this.waterSheet) this.waterSheet.position.y = 0.22 + Math.sin(time * 0.8) * 0.015;
     for (const g of this.glints) g.sprite.material.opacity = Math.max(0, Math.sin(time * 1.3 + g.seed * 3)) ** 3 * 0.8;
-    for (const w of this.wheels) w.obj.rotation.z = time * w.speed;
+    for (const w of this.wheels) if (!w.mill) w.obj.rotation.z = time * w.speed;
+    else if (this.millRuns) w.obj.rotation.z += dt * w.speed * 1.8;
     for (const p of this.steam) {
       const t = (time * 0.32 + p.seed) % 1;
       p.sprite.position.set(p.x + Math.sin(time * 0.7 + p.seed * 9) * 0.3 * t, p.y + t * 3.4, p.z);
@@ -961,7 +964,7 @@ export class Dungeon {
       const mesh = place(s.geo, mat, s.x, s.z, s.turn);
       mesh.position.y = s.y;
       mesh.castShadow = true;
-      this.wheels.push({ obj: mesh, speed: s.speed });
+      this.wheels.push({ obj: mesh, speed: s.speed, ...(s.mill ? { mill: true } : {}) });
     }
     for (const s of w.smoke)
       for (let i = 0; i < 3; i++) {
@@ -1768,6 +1771,8 @@ export class Dungeon {
   private waterworks(rng: () => number): void {
     const m = this.map;
     const free = (x: number, z: number, r: number) => !this.taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + r);
+    // (Nothing on a quest's ground, or on the way it runs.)
+    const kept = (x: number, z: number, r: number) => !!this.level.quests?.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + r || [...q.spots, ...q.path].some((s) => Math.hypot(s.x - x, s.z - z) < 1.8 + r));
     let built = 0;
     for (const [dx, dz] of [[0, -1], [-1, 0], [1, 0]] as const)
       for (const run of this.wallRuns(dx, dz, 4)) {
@@ -1780,7 +1785,7 @@ export class Dungeon {
           const [x, z] = [run.x - dx * 1.1, run.z - dz * 1.1];
           // Only where there's plenty of room to pass it.
           if (![3, 5, 7].every((d) => m.clear(run.x - dx * d, run.z - dz * d, 1.8))) continue;
-          if (this.level.chests.some((c) => Math.hypot(c.x - x, c.z - z) < 4) || this.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.radius + 3.5)) continue;
+          if (kept(x, z, 1.3) || this.level.chests.some((c) => Math.hypot(c.x - x, c.z - z) < 4) || this.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.radius + 3.5)) continue;
           const holder = new THREE.Group();
           holder.position.set(x, 1.75, z);
           holder.rotation.y = turn;
@@ -1805,7 +1810,7 @@ export class Dungeon {
       let clear = true;
       for (let s = -length / 2; s <= length / 2; s += 2) {
         const [x, z] = [p.x + (across ? s : 0), p.z + (across ? 0 : s)];
-        if (!m.clear(x, z, 1.8) || this.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.radius + 1.9)) clear = false;
+        if (kept(x, z, 1) || !m.clear(x, z, 1.8) || this.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.radius + 1.9)) clear = false;
       }
       if (!clear || !free(p.x, p.z, length / 2)) continue;
       this.work(boardwalkGeometry(length, rng), p.x, 0, p.z, across ? Math.PI / 2 : 0);

@@ -141,6 +141,13 @@ export class Sfx {
     [0, 5, 9].forEach((semi, i) => this.tone('triangle', 1320 * Math.pow(2, semi / 12), 1320, 0.25, 0.04, i * 0.04));
   }
 
+  /** A bell, the `n`th of a pleasant scale (quests). */
+  chime(n: number): void {
+    const f = 392 * Math.pow(2, ([0, 2, 4, 7, 9][((n % 5) + 5) % 5] + 12 * Math.floor(n / 5)) / 12);
+    this.tone('sine', f, f, 0.9, 0.13);
+    this.tone('triangle', f * 2, f * 2, 0.35, 0.035);
+  }
+
   /** A spell letter: each a step higher. */
   letter(n: number): void {
     this.tone('triangle', 440 * Math.pow(2, (n * 3) / 12), 460 * Math.pow(2, (n * 3) / 12), 0.12, 0.06);

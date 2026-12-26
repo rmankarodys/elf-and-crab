@@ -68,7 +68,7 @@ function millSite(level: Level, foxPath: readonly Spot[]): Spot | null {
   let best: Spot | null = null;
   let room = 0;
   for (const p of brook) {
-    if (Math.abs(p.x) > 68) continue;
+    if (Math.abs(p.x) > 0.68 * -level.map.originX) continue;
     const at = { x: p.x, z: p.z - MILL.bank - MILL.d };
     // (The bank must run about straight in front of it.)
     if (brook.some((q) => Math.abs(q.x - p.x) < MILL.w && Math.abs(q.z - p.z) > 1.3)) continue;

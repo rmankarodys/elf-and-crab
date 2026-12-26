@@ -22,9 +22,9 @@ export const WORDS = ['Headshot!', 'Dodged!', 'Blocked!'] as const;
 /** Any enemy: see EnemyTuple in game/enemies.ts. */
 export type SlimeTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number];
 /** [poolIndex, x, z, yaw, pierce(0/1)] */
-export type ArrowTuple = [number, number, number, number, number];
-/** [poolIndex, x, z, projectile kind] */
-export type GlobTuple = [number, number, number, number];
+export type ArrowTuple = [number, number, number, number, number, number, number];
+/** [poolIndex, x, z, projectile kind, height above the land] */
+export type GlobTuple = [number, number, number, number, number];
 /** [id, power, x, z, visible(0/1), which gear (gearCode, gearModels.ts)] */
 export type PickupTuple = [number, number, number, number, number, number?];
 
@@ -250,6 +250,7 @@ export interface Snapshot {
   /** Q01 The Lantern Fox: [state (FOX_STATES index), kit x, z, yaw, speed]. */
   fox?: number[];
   /** The level's places (annexes.ts), in order: [state (PLACE_STATES), foes left, chest opened, view seen] each, then the whole clutches of eggs (bits). */
+  sq?: number[][]; // the side quests (src/quests), in the level's order: [stage, …what each needs]
   an?: number[];
   /** Going through a doorway: dark for a moment. */
   cx?: 1;
@@ -313,14 +314,14 @@ export function interpolate(a: Snapshot, b: Snapshot, t: number): Snapshot {
   const arrows = b.arrows.map((r) => {
     const p = prevArrows.get(r[0]);
     if (!p || Math.hypot(p[1] - r[1], p[2] - r[2]) > TELEPORT * 2) return r;
-    return [r[0], lerp(p[1], r[1], k), lerp(p[2], r[2], k), r[3], r[4]] as ArrowTuple;
+    return [r[0], lerp(p[1], r[1], k), lerp(p[2], r[2], k), r[3], r[4], lerp(p[5], r[5], k), r[6]] as ArrowTuple;
   });
 
   const prevGlobs = byId(a.globs);
   const globs = b.globs.map((g) => {
     const p = prevGlobs.get(g[0]);
     if (!p || Math.hypot(p[1] - g[1], p[2] - g[2]) > TELEPORT) return g;
-    return [g[0], lerp(p[1], g[1], k), lerp(p[2], g[2], k), g[3]] as GlobTuple;
+    return [g[0], lerp(p[1], g[1], k), lerp(p[2], g[2], k), g[3], lerp(p[4], g[4], k)] as GlobTuple;
   });
 
   const hero: HeroState = {

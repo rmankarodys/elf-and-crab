@@ -178,7 +178,7 @@ sends it there. Left click always attacks, also with letters typed. You can cast
 fingers manage. Letters that make no spell fizzle. On touch screens there are buttons for them. Every spell has 5 levels.
 
 **Artifacts** carry spells too: at the god of magic's statue a known spell can be copied into a piece of gear, for good, at the
-level it has (`SPELL_ROOM` in `src/game/items.ts`: one each, gloves and boots two). What's worn is cast from with one key, no letters (`touchArtifact` in `src/game/Game.ts`), in the
+level it has (`SPELL_ROOM` in `src/game/items.ts`: one each, gloves and boots two). What's worn is cast from with one key, no letters (`touchArtifact` in `src/game/parts/magic.ts`), in the
 places the active spells leave: the hero's limit covers both (`Spellbook.setWorn`). In development `/?camp&artifacts` starts with every spell known
 and a bag of empty artifacts.
 
@@ -313,10 +313,18 @@ level label on both screens. They're placed from the level's seed, so the tablet
   way. It hides whenever a monster is awake within 10 m and comes out once it's been clear for 2 s, so the hero
   clears the way, lures the monsters off, or takes the quiet route. Home safe: +300 XP, and the foxes' den opens.
   If the guardian falls first, the kit finds its own way home (no reward).
+- 🎲 **Side quests** (`src/quests/`, designed in [`docs/side-quests.md`](docs/side-quests.md)): sixteen small games, two or
+  three in every level after the first. Each is one class: its rules (`step`, on the hero's browser), what the tablet needs
+  (`tuple`/`read`) and how it looks (`draw`, the same on both). `src/world/plots.ts` keeps level, empty ground for each;
+  `index.ts` lists what is said and what each gives. In development `/?quest=<kind>` starts beside one: `chimes`,
+  `minecart`, `glow`, `flame`, `cups`, `stew`, `catapult`, `race`, `fishing`, `pipes`, `golem`, `embers`, `stones`, `stars`,
+  `plates`, `watcher`.
+- 🏹 **Shots over hills** (`src/game/flight.ts`): arrows, bolts, rivets and enemy shots fly straight for their mark, up
+  or down, whatever the ground does below; over a rise in a shallow arc; with nobody to aim at, into the hillside.
 - 🌳🐺🦊 **The Woodland's places** (`src/world/annexes.ts` lays them out, `annexWorks.ts` builds them, `src/game/places.ts`
   has the quests' rules): caves and buildings on the level's own map, south of the forest, so nothing is loaded when
   you step through a door. **Under the Great Oak** (the Beetle Queen; tread on her eggs before they hatch; epic
-  Heartroot Amulet, +250 XP), **the Old Mill** (wolves; 120 gold, +200 XP; its window shows the whole forest on the
+  Heartroot Amulet, +250 XP), **the Old Mill** (start the stones and the wolves run; 120 gold, +200 XP; its window shows the whole forest on the
   map, +200 XP) and **the Fox Den** (tiptoe past sleeping snakes; the **Lantern Charm**, familiar +10% speed, +100 XP;
   the far end comes out by the guardian). In development, `/?oak`, `/?mill` and `/?den` start at their doors.
 
@@ -346,7 +354,7 @@ level label on both screens. They're placed from the level's seed, so the tablet
 ## The run
 
 Seven **levels**, each **generated afresh every run** (`src/world/levelgen.ts`, seeded — your familiar's tablet
-builds the same level from the seed): a 200 × 400 m rectangle — you arrive at the bottom (south) and the
+builds the same level from the seed): a rectangle of 240 × 472 m (the Woodland 280 × 520 m, the last level 200 × 400 m) — you arrive at the bottom (south) and the
 guardian holds the very top (north). Dungeon levels are **halls
 joined by corridors** (square, round and eight-sided halls, loops, dead-end side rooms); the Woodland and the
 Flooded Hall are **open ground** — glades and flooded caverns joined by wide trails.
@@ -544,6 +552,9 @@ URL; free instances sleep when idle and take ~30-60 s to wake). The GitHub Pages
 
 ## How it's put together
 
+- `src/game/Game.ts` — the hero's game: its loop, fights, the familiar and the run. Its larger topics are parts beside it, in
+  `src/game/parts/`: `quests.ts`, `magic.ts`, `skills.ts` and `gear.ts` (the bag and the merchant). Each reaches the game as `this.g`.
+- `src/quests/` — the side quests. `weld()` in `kit.ts` joins pieces that never move into one mesh: use it for new ones.
 - `src/world/rooms.ts` — the six rooms and the run's progression; `src/world/dungeon.ts` builds a room: instanced floor
   tiles and wall bricks, gates and doors, pillars, its centrepiece, torches.
 - `src/player/elf.ts`, `src/player/crab.ts`, `src/player/beasts.ts` — the hero and the familiars (the iguana is an imported

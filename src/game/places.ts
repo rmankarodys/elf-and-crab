@@ -8,7 +8,8 @@ import { newId, RARITY_INFO } from './items';
  *
  * Q04 Under the Great Oak: beetles have eaten into the oak's roots. Beat their queen; the clutches of
  * eggs either player treads on beforehand don't hatch at her call.
- * Q05 The Old Mill: drive the wolves out, then look out of the top window: it shows the whole forest.
+ * Q05 The Old Mill: wolves have moved in, and the mill has stood still ever since. Set the stones
+ * turning: such a din that they run (or fight them, if you'd rather). The top window shows the whole forest.
  * Q06 The Fox Den: once the kit is home, its family lets you through their burrow. Tiptoe past the
  * snakes; the foxes' present lies in the nest.
  */
@@ -23,6 +24,9 @@ export const PLACES = {
   nestReach: 2.2,
   eggReach: 1.5,
   windowReach: 2.2,
+  /** The mill's lever is by the stones: this close (m), so long to pull it (s). */
+  leverReach: 3.7,
+  leverSeconds: 1.4,
   /** The queen calls: a clutch hatches this often while she lives, so many beetles each. */
   hatchEvery: 9,
   hatchFirst: 5,
@@ -40,11 +44,13 @@ export interface PlaceInput {
   foes: number;
   /** A player is at the chest (or the nest). */
   atPrize: boolean;
+  /** Seconds the mill's lever was pulled this step. */
+  lever?: number;
   /** The hero is at the mill's window. */
   atWindow: boolean;
 }
 
-export type PlaceEvent = 'found' | 'cleared' | 'prize' | 'view';
+export type PlaceEvent = 'found' | 'running' | 'cleared' | 'prize' | 'view';
 
 export class PlaceQuest {
   readonly kind: AnnexKind;
@@ -54,6 +60,9 @@ export class PlaceQuest {
   /** The mill's view has been seen. */
   view = false;
   foes = 0;
+  /** How far the mill's lever is, and whether the stones turn. */
+  pull = 0;
+  running = false;
 
   constructor(kind: AnnexKind) {
     this.kind = kind;
@@ -66,6 +75,14 @@ export class PlaceQuest {
       if (!i.found) return out;
       this.state = 'active';
       out.push('found');
+    }
+    if (this.kind === 'mill' && !this.running) {
+      this.pull = i.lever ? this.pull + i.lever : 0;
+      if (this.pull >= PLACES.leverSeconds) {
+        this.running = true;
+        out.push('running');
+        this.foes = i.foes = 0; // (none of them stays for that)
+      }
     }
     // (The den's snakes are only in the way: there's nobody to beat.)
     if (this.state === 'active' && (this.kind === 'den' || i.foes === 0)) {
@@ -85,9 +102,9 @@ export class PlaceQuest {
     return out;
   }
 
-  /** Network form: [state, foes, prize, view]. */
+  /** Network form: [state, foes, prize, view (+2: the mill runs)]. */
   tuple(): number[] {
-    return [PLACE_STATES.indexOf(this.state), this.foes, this.prize ? 1 : 0, this.view ? 1 : 0];
+    return [PLACE_STATES.indexOf(this.state), this.foes, this.prize ? 1 : 0, (this.view ? 1 : 0) + (this.running ? 2 : 0)];
   }
 }
 
@@ -135,7 +152,7 @@ export function placeLine(kind: AnnexKind, state: PlaceState, foes: number, priz
       if (state === 'open') return { text: '🌳 Open the chest in the oak’s heart', done: false };
       return { text: `🌳 Beat the Beetle Queen under the Great Oak${inside && eggs ? ` · tread on her eggs (${eggs} left)` : ''}`, done: false };
     case 'mill':
-      if (state === 'active') return { text: `🐺 Drive the wolves out of the Old Mill · ${foes} left`, done: false };
+      if (state === 'active') return { text: inside ? '🐺 Start the millstones: the din will clear the mill' : `🐺 Wolves live in the Old Mill · ${foes} of them`, done: false };
       return { text: prize ? '🐺 Look out of the mill’s top window' : '🐺 The mill is free: find the miller’s chest, and the window', done: false };
     case 'den':
       return { text: inside ? '🦊 Tiptoe past the sleeping snakes to the foxes’ nest' : '🦊 The foxes left you a present in their den, under the Hollow Oak', done: false };

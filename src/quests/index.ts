@@ -1,0 +1,62 @@
+import type { Level } from '../world/levelgen';
+import type { QuestKind, QuestPlot } from '../world/plots';
+import { Catapult, Stew } from './camp';
+import { Chimes, MineCart, ShyLight } from './cave';
+import { Gambler, LastFlame } from './crypt';
+import { Fishing, Pipes, Race } from './flood';
+import type { Line, QuestInfo, SideQuest } from './kit';
+import { DwarfDoor, StarBeast, Watcher } from './lair';
+import { Embers, Golem, LavaFloor } from './lava';
+
+/** Every side quest: what it's called, what is said, and what it gives (the same every run). */
+export const QUESTS: Record<QuestKind, QuestInfo & { make: new (p: QuestPlot) => SideQuest }> = {
+  chimes: { make: Chimes, icon: '🎵', name: 'The Singing Crystals', found: 'The crystals are humming a tune', won: 'The whole cave sings along!', xp: 180, item: { slot: 'amulet', rarity: 'rare', name: 'Singing Crystal', stats: { maxMana: 14, manaRegen: 1 } } },
+  minecart: { make: MineCart, icon: '🛒', name: 'The Runaway Cart', found: 'An old mine cart, and rails into the dark', won: 'What a ride!', xp: 140 },
+  glow: { make: ShyLight, icon: '✨', name: 'The Shy Light', found: 'Something small is hiding behind that rock', won: 'It likes you! It knows where treasure lies', xp: 160 },
+  cups: { make: Gambler, icon: '💀', name: 'The Gambler', found: '“Psst! Fancy a little game?”', won: 'Caught him cheating!', xp: 200, gold: 90, item: { slot: 'ring', rarity: 'rare', name: 'The Gambler’s Coin', stats: { crit: 0.08, attackSpeed: 0.04 } } },
+  flame: { make: LastFlame, icon: '🕯️', name: 'The Last Flame', found: 'One brazier still burns. Four old lamps have a little mana left', won: 'Light in the crypt. The dead lie down again', xp: 230, item: { slot: 'cape', rarity: 'rare', name: 'Lamplighter’s Cloak', stats: { armor: 0.05, moveSpeed: 0.05 } } },
+  stew: { make: Stew, icon: '🍲', name: 'What’s for Dinner', found: 'The orcs’ dinner is on the boil. Nobody’s watching it', won: 'Dinner is served!', xp: 240, gold: 60 },
+  catapult: { make: Catapult, icon: '🎯', name: 'Their Own Catapult', found: 'A loaded catapult, and three powder stores in reach', won: 'Three out of three!', xp: 260, item: { slot: 'gloves', rarity: 'rare', name: 'Gunner’s Gloves', stats: { damage: 0.08, crit: 0.04 } } },
+  race: { make: Race, icon: '🏁', name: 'The Goblin’s Race', found: '“You look slow. Race me!”', won: 'You won the race!', xp: 260, item: { slot: 'boots', rarity: 'epic', name: 'The Goblin’s Lucky Shoes', stats: { moveSpeed: 0.12, staminaRegen: 0.2 } } },
+  fishing: { make: Fishing, icon: '🎣', name: 'Gone Fishing', found: 'A quiet pool. Something big is circling in it', won: 'That’s dinner sorted', xp: 220, gold: 80 },
+  pipes: { make: Pipes, icon: '🔧', name: 'The Old Waterworks', found: 'The great wheel stands still: its pipes are turned the wrong way', won: 'The great wheel turns!', xp: 280, gold: 70, item: { slot: 'belt', rarity: 'rare', name: 'Plumber’s Belt', stats: { maxHp: 15, staminaRegen: 0.15 } } },
+  golem: { make: Golem, icon: '🗿', name: 'Build a Golem', found: 'A ring of runes, and pieces lying all about', won: 'It opens its eyes and stands up!', xp: 300 },
+  embers: { make: Embers, icon: '🔥', name: 'Runaway Embers', found: 'Little fires have jumped out of the hearth', won: 'All five are home and warm', xp: 280, item: { slot: 'ring', rarity: 'epic', name: 'Hearth Ring', stats: { maxHp: 18, manaRegen: 1.2, damage: 0.05 } } },
+  stones: { make: LavaFloor, icon: '🌋', name: 'The Floor Is Lava', found: 'Some of these stones hold. Watch which!', won: 'Across, with both feet!', xp: 320, gold: 120, item: { slot: 'boots', rarity: 'epic', name: 'Lavawalker Boots', stats: { armor: 0.07, moveSpeed: 0.08, maxHp: 12 } } },
+  stars: { make: StarBeast, icon: '🌟', name: 'Draw a Star Beast', found: 'Stars on the floor. They want to be joined up', won: 'The stars are awake', xp: 360 },
+  plates: { make: DwarfDoor, icon: '⚒️', name: 'The Dwarves’ Door', found: 'A dwarf door. Three plates, all at once', won: 'The dwarves’ armoury is open!', xp: 380, item: { slot: 'armor', rarity: 'epic', name: 'Dragonfire Mail', stats: { armor: 0.12, maxHp: 25 } } },
+  watcher: { make: Watcher, icon: '👁️', name: 'The Stone Watcher', found: 'A great stone eye. It only sees what moves', won: 'Its fire is out: the Ash King feels the cold', xp: 400 },
+};
+
+export const makeQuests = (level: Level, forFamiliar = false): SideQuest[] =>
+  (level.quests ?? []).map((p) => {
+    const s = new QUESTS[p.kind].make(p);
+    s.forFamiliar = forFamiliar;
+    return s;
+  });
+
+/** Nothing of a quest is shown from further off than this (m). */
+const FAR = 75;
+
+/** How far (m) `at` is from anything of the quest. */
+export function away(s: SideQuest, at: { x: number; z: number }): number {
+  const middle = Math.hypot(s.plot.x - at.x, s.plot.z - at.z);
+  if (middle > s.extent + FAR || !(s.plot.spots.length + s.plot.path.length)) return middle; // (nowhere near: no need to look closer)
+  let d = Infinity;
+  for (const p of [s.plot, ...s.plot.spots, ...s.plot.path]) d = Math.min(d, Math.hypot(p.x - at.x, p.z - at.z));
+  return d;
+}
+
+/** Friends that come along once their quest is won. */
+const FOLLOWS: QuestKind[] = ['glow', 'golem'];
+
+/** Is there anything of it to draw from `at`? */
+export const inView = (s: SideQuest, at: { x: number; z: number }): boolean => (s.stage === 2 && FOLLOWS.includes(s.plot.kind)) || away(s, at) < FAR;
+
+/** Its line on the tracker, while the party is about it (won, only while they're still there). */
+export function questLine(s: SideQuest, at: { x: number; z: number }): Line | null {
+  if (!s.stage || (s.stage === 2 ? Math.hypot(s.plot.x - at.x, s.plot.z - at.z) > s.plot.r + 6 : away(s, at) > s.plot.r + 14)) return null;
+  return { text: `${QUESTS[s.plot.kind].icon} ${s.line()}`, done: s.stage === 2 };
+}
+export { rewardItem } from './kit';
+export type { QuestEvent, SideQuest, Step } from './kit';

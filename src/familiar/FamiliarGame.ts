@@ -24,6 +24,7 @@ import { CageSite } from '../game/cages';
 import { annexAt } from '../world/annexes';
 import { FoxKit, FoxSite } from '../game/fox';
 import { PLACE_STATES, placeLine } from '../game/places';
+import { inView, makeQuests, questLine, type SideQuest } from '../quests';
 import { PlaceSite } from '../game/placeSite';
 import { HERO_CLASSES } from '../game/heroes';
 import { WEAPON_TYPES } from '../game/items';
@@ -52,7 +53,7 @@ import { FAMILIAR_MODES } from '../game/famlife';
 import { DamageNumbers, NUMBER_CODES, RESISTED } from '../game/numbers';
 import { SpellFx } from '../game/spellfx';
 import { AutoQuality } from '../ui/quality';
-import { jadeRing } from '../game/Game';
+import { jadeRing } from '../game/parts/shared';
 import { MUSIC_ZONES } from '../game/songs';
 
 const FOV = 45;
@@ -139,6 +140,7 @@ export class FamiliarGame {
   private readonly allies = new Map<string, Ally>();
   /** Q01 The Lantern Fox, placed from the level's seed like on the hero's browser. */
   /** The level's caves and buildings, in their order. */
+  private sides: SideQuest[] = [];
   private places: { site: PlaceSite; opened: boolean; seen: boolean }[] = [];
   private fox: { plan: FoxPlan; kit: FoxKit; site: FoxSite } | null = null;
   /** Q03 Cages of the War Camp. */
@@ -591,6 +593,21 @@ export class FamiliarGame {
   }
 
   /** The caves and buildings as the hero's side has them; returns their tracker lines. */
+  private showSides(s: Snapshot, dt: number): { text: string; done: boolean }[] {
+    if (!s.sq || s.lvl !== this.dungeon.level.seed) return [];
+    const at = s.fam ?? s.hero;
+    return this.sides.flatMap((q, i) => {
+      const t = s.sq![i];
+      if (!t) return [];
+      q.stage = t[0];
+      q.read(t.slice(1));
+      q.group.visible = inView(q, at);
+      if (q.group.visible) q.draw(dt, this.time);
+      const line = questLine(q, at) ?? questLine(q, s.hero);
+      return line ? [line] : [];
+    });
+  }
+
   private showPlaces(s: Snapshot, dt: number): { text: string; done: boolean }[] {
     const { level, map } = this.dungeon;
     const { an } = s;
@@ -599,7 +616,9 @@ export class FamiliarGame {
     const here = annexAt(level, s.hero.x, s.hero.z);
     this.minimap.setRows(here ? cave : 0, here ? map.rows : cave);
     return level.annexes.flatMap((a, i) => {
-      const [code, foes, prize, view, eggs] = an.slice(i * 5, i * 5 + 5);
+      const [code, foes, prize, seen, eggs] = an.slice(i * 5, i * 5 + 5);
+      const view = seen & 1;
+      if (seen & 2) this.dungeon.millRuns = true;
       const state = PLACE_STATES[code] ?? 'unknown';
       const p = this.places[i];
       p.site.update(state, prize === 1, view === 1, eggs, a === here, dt, this.time);
@@ -632,6 +651,9 @@ export class FamiliarGame {
     this.ahead = null;
     this.gateSeen = false;
     // The level's quests.
+    for (const q of this.sides) q.dispose();
+    this.sides = practice ? [] : makeQuests(level, true);
+    for (const q of this.sides) this.scene.add(q.group);
     for (const p of this.places) p.site.dispose();
     this.places = (level.annexes ?? []).map((a) => {
       const site = new PlaceSite(a);
@@ -762,7 +784,7 @@ export class FamiliarGame {
       const line = foxTrackerLine(fs, Math.hypot(s.fox![1] - this.fox.plan.den.x, s.fox![2] - this.fox.plan.den.z));
       if (line && !(fs === 'home' && this.places.length)) lines.push(line);
     }
-    lines.push(...this.showPlaces(s, dt));
+    lines.push(...this.showSides(s, dt), ...this.showPlaces(s, dt));
     if (this.knight && s.knight) {
       const state = KNIGHT_STATES[s.knight[0]] ?? 'sleeping';
       this.knight.site.update(state, s.knight[1], -1, s.knight[2], dt, this.time);
@@ -820,7 +842,7 @@ export class FamiliarGame {
       exit: e && (this.dungeon.level.exit || beaten) ? { x: e.x, z: e.z, open: beaten && !s.rid } : null,
       chests: this.dungeon.level.chests,
       boss: bossHall && s.phase === 'fight' ? bossHall : null,
-      landmarks: this.dungeon.level.landmarks,
+      landmarks: [...this.dungeon.level.landmarks, ...this.sides.map((q) => q.plot)],
       tent: this.dungeon.tentAt,
       shrine: this.dungeon.shrineAt,
       goal: beaten && e ? e : bossHall ?? null,

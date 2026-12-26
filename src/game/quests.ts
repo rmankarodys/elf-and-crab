@@ -38,7 +38,7 @@ export const FOX = {
   xp: 300,
   charmSpeed: 0.1,
   /** How far (m, walking) along the way from the start to the den the kit waits. */
-  kitAlong: [30, 60] as const,
+  kitAlong: [45, 85] as const,
   /** Paw prints, every this many metres. */
   trailStep: 6,
 };

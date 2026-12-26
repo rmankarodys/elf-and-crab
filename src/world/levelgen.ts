@@ -5,6 +5,7 @@
  * Pure and deterministic: the same theme and seed always give the same level, so the familiar's
  * tablet rebuilds it from the seed alone. Unit tested.
  */
+import { withPlots, type QuestPlot } from './plots';
 import { withAnnexes, type Annex } from './annexes';
 import { withOutpost, type Outpost, type OutpostKind } from './outposts';
 import { FLOOR, TILE, WALL, WalkMap, insideShape, type Shape } from '../game/walkmap';
@@ -33,6 +34,8 @@ export interface LevelTheme {
   escort: Partial<Record<EnemyKind, number>>;
   /** Monsters in packs around the level (not counting the boss and its escort). */
   foes: number;
+  /** Tiles across and from south to north, if not the usual (COLS × ROWS). */
+  size?: [number, number];
   /** War camps: a waking pack raises the alarm for sleeping packs this close (m). */
   alarm?: number;
   /** The safe place beyond its exit gate, on the road to the next level (outposts.ts). */
@@ -104,6 +107,8 @@ export interface Level {
   outpost?: Outpost;
   /** Caves and buildings to go into (annexes.ts). */
   annexes?: Annex[];
+  /** Where its side quests happen (plots.ts). */
+  quests?: QuestPlot[];
 }
 
 interface Spot {
@@ -114,19 +119,18 @@ interface Spot {
 /** Tiles across and from south to north: a tall rectangle, 200 m × 400 m. */
 const COLS = 100;
 const ROWS = 200;
-const HALF_W = (COLS * TILE) / 2; // 100 m
-const HALF_H = (ROWS * TILE) / 2; // 200 m
 const BLOCKING: Record<PropKind, number> = { tree: 0.7, ancient: 1.7, boulder: 1.2, crystal: 1.4, pillar: 1.3, brazier: 1.3, lavapit: 3.6, spire: 1.6, pool: 3.3, throne: 3, landmark: 2.4, stalagmite: 0.9, chasm: 3.4, sarcophagus: 1.3, candles: 0.5, tent: 2.6, campfire: 1.1, rack: 0.9, boiler: 1.7 };
 
 export function generateLevel(theme: LevelTheme, seed: number): Level {
-  let level = layOut(theme, seed);
+  let level = withPlots(layOut(theme, seed), theme);
   if (theme.annexes && theme.layout !== 'practice') level = withAnnexes(level, theme);
   return theme.outpost && theme.layout !== 'practice' ? withOutpost(level, theme.outpost) : level;
 }
 
 function layOut(theme: LevelTheme, seed: number): Level {
   const rng = mulberry32(seed);
-  const map = new WalkMap(COLS, ROWS, -HALF_W, -HALF_H, new Uint8Array(COLS * ROWS));
+  const [cols, rows] = theme.size ?? [COLS, ROWS];
+  const map = new WalkMap(cols, rows, -(cols * TILE) / 2, -(rows * TILE) / 2, new Uint8Array(cols * rows));
   const g = new Gen(map, rng);
   switch (theme.layout) {
     case 'practice':
@@ -171,6 +175,9 @@ function nearest(line: readonly Spot[], p: Spot): number {
 class Gen {
   readonly map: WalkMap;
   readonly rng: () => number;
+  /** From the middle of the map to its sides, and to its south and north ends (m). */
+  readonly halfW: number;
+  readonly halfH: number;
   readonly props: Prop[] = [];
   /** Natural caves: every corridor winds (tunnels) instead of running straight. */
   natural = false;
@@ -180,6 +187,8 @@ class Gen {
 
   constructor(map: WalkMap, rng: () => number) {
     this.map = map;
+    this.halfW = -map.originX;
+    this.halfH = -map.originZ;
     this.rng = rng;
   }
 
@@ -297,8 +306,8 @@ class Gen {
       const { cut, meanX } = this.shortestWayCut(start, boss);
       if (!cut) return;
       side = attempt === 0 ? (meanX > 0 ? -1 : 1) : -side;
-      const sc = m.col(side * (HALF_W - (attempt < 2 ? 10 : 22)));
-      const south = m.row(Math.min(HALF_H - 6, start.z + start.r + 3));
+      const sc = m.col(side * (this.halfW - (attempt < 2 ? 10 : 22)));
+      const south = m.row(Math.min(this.halfH - 6, start.z + start.r + 3));
       this.run(m.col(start.x), m.row(start.z), m.col(start.x), south, width);
       this.run(m.col(start.x), south, sc, south, width);
       this.run(sc, south, sc, m.row(boss.z), width);
@@ -340,7 +349,7 @@ class Gen {
   /** Is a hall at (x, z) of apothem r clear of the others (with a gap) and inside the map? */
   fits(halls: Hall[], x: number, z: number, r: number, gap: number): boolean {
     const pad = TILE * 2 + r * 1.42;
-    if (Math.abs(x) > HALF_W - pad || Math.abs(z) > HALF_H - pad) return false;
+    if (Math.abs(x) > this.halfW - pad || Math.abs(z) > this.halfH - pad) return false;
     return halls.every((h) => Math.hypot(h.x - x, h.z - z) > (h.r + r) * 1.2 + gap);
   }
 
@@ -507,7 +516,7 @@ class Gen {
     const names = LANDMARK_NAMES[theme.feature];
     if (!names || theme.layout === 'practice') return [];
     const out: { x: number; z: number; name: string }[] = [];
-    const bands: [number, number][] = [[HALF_H * 0.33, HALF_H], [-HALF_H * 0.33, HALF_H * 0.33], [-HALF_H, -HALF_H * 0.33]];
+    const bands: [number, number][] = [[this.halfH * 0.33, this.halfH], [-this.halfH * 0.33, this.halfH * 0.33], [-this.halfH, -this.halfH * 0.33]];
     bands.forEach(([lo, hi], i) => {
       const pool = halls.filter((h) => h.kind === 'normal' && h.z >= lo && h.z < hi).sort((a, b) => b.r - a.r);
       for (const h of pool) {
@@ -584,16 +593,16 @@ class Gen {
     const halls: Hall[] = [];
     const shape = () => this.pick(theme.shapes);
     // Start at the bottom (south), the guardian at the very top (north).
-    const start: Hall = { x: this.range(-30, 30), z: HALF_H - 22, r: 11, shape: 'square', kind: 'start' };
-    const boss: Hall = { x: this.range(-24, 24), z: -HALF_H + 34, r: 19, shape: shape(), kind: 'boss' };
+    const start: Hall = { x: this.range(-30, 30), z: this.halfH - 22, r: 11, shape: 'square', kind: 'start' };
+    const boss: Hall = { x: this.range(-24, 24), z: -this.halfH + 34, r: 19, shape: shape(), kind: 'boss' };
     halls.push(start, boss);
-    const want = 24 + Math.floor(this.rng() * 6);
+    const want = 32 + Math.floor(this.rng() * 7);
     for (let tries = 0; tries < 3000 && halls.length < want + 2; tries++) {
       const r = Math.round(this.range(9, 15));
       // Alternate sides, so both the west and the east lane get their halls.
       const west = halls.length % 2 === 0;
-      const x = west ? this.range(-HALF_W + 16, -14) : this.range(14, HALF_W - 16);
-      const z = this.range(-HALF_H + 60, HALF_H - 40);
+      const x = west ? this.range(-this.halfW + 16, -14) : this.range(14, this.halfW - 16);
+      const z = this.range(-this.halfH + 60, this.halfH - 40);
       if (this.fits(halls, x, z, r, 5)) halls.push({ x, z, r, shape: shape(), kind: 'normal' });
     }
     for (const h of halls) this.stamp(h);
@@ -623,14 +632,14 @@ class Gen {
     }
     // Clearings: the start (south), the boss's (north), and some in between, joined by wide trails.
     const halls: Hall[] = [];
-    const start: Hall = { x: this.range(-30, 30), z: HALF_H - 22, r: 12, shape: 'circle', kind: 'start' };
-    const boss: Hall = { x: this.range(-24, 24), z: -HALF_H + 34, r: 19, shape: 'circle', kind: 'boss' };
+    const start: Hall = { x: this.range(-30, 30), z: this.halfH - 22, r: 12, shape: 'circle', kind: 'start' };
+    const boss: Hall = { x: this.range(-24, 24), z: -this.halfH + 34, r: 19, shape: 'circle', kind: 'boss' };
     halls.push(start, boss);
-    for (let tries = 0; tries < 2000 && halls.length < 30; tries++) {
+    for (let tries = 0; tries < 3000 && halls.length < 40; tries++) {
       const r = Math.round(this.range(8, 13));
       const west = halls.length % 2 === 0;
-      const x = west ? this.range(-HALF_W + 14, -12) : this.range(12, HALF_W - 14);
-      const z = this.range(-HALF_H + 60, HALF_H - 40);
+      const x = west ? this.range(-this.halfW + 14, -12) : this.range(12, this.halfW - 14);
+      const z = this.range(-this.halfH + 60, this.halfH - 40);
       if (this.fits(halls, x, z, r, 4)) halls.push({ x, z, r, shape: this.pick(theme.shapes), kind: 'normal' });
     }
     for (const h of halls) this.stamp(h);
@@ -658,41 +667,41 @@ class Gen {
       for (let c = 0; c < m.cols; c++) {
         const p = m.centre(c, r);
         const [x, z] = [p.x - ox, p.z - oz];
-        if (x > ragged(z, 0) && 2 * HALF_W - x > ragged(z, 1) && z > ragged(x, 2) && 2 * HALF_H - z > ragged(x, 3)) this.set(c, r, FLOOR);
+        if (x > ragged(z, 0) && 2 * this.halfW - x > ragged(z, 1) && z > ragged(x, 2) && 2 * this.halfH - z > ragged(x, 3)) this.set(c, r, FLOOR);
       }
     // Glades.
-    const start: Hall = { x: this.range(-30, 30), z: HALF_H - 26, r: 12, shape: 'circle', kind: 'start' };
-    const boss: Hall = { x: this.range(-24, 24), z: -HALF_H + 34, r: 19, shape: 'circle', kind: 'boss' };
+    const start: Hall = { x: this.range(-30, 30), z: this.halfH - 26, r: 12, shape: 'circle', kind: 'start' };
+    const boss: Hall = { x: this.range(-24, 24), z: -this.halfH + 34, r: 19, shape: 'circle', kind: 'boss' };
     const halls: Hall[] = [start, boss];
     // One big glade in each third of the way, now west, now east: the landmarks stand in them.
     const side = this.rng() < 0.5 ? -1 : 1;
-    const marks: Hall[] = [104, 0, -100].map((z, i) => ({ x: side * (i % 2 ? -1 : 1) * this.range(22, 44), z: z + this.range(-12, 12), r: 14, shape: 'circle', kind: 'normal' }));
+    const marks: Hall[] = [0.52, 0, -0.5].map((k, i) => ({ x: side * (i % 2 ? -1 : 1) * this.range(0.22, 0.46) * this.halfW, z: k * this.halfH + this.range(-12, 12), r: 14, shape: 'circle', kind: 'normal' }));
     halls.push(...marks);
-    for (let tries = 0; tries < 2000 && halls.length < 24; tries++) {
+    for (let tries = 0; tries < 3000 && halls.length < 42; tries++) {
       const r = Math.round(this.range(7, 12));
-      const x = this.range(-HALF_W + 14, HALF_W - 14);
-      const z = this.range(-HALF_H + 62, HALF_H - 40);
+      const x = this.range(-this.halfW + 14, this.halfW - 14);
+      const z = this.range(-this.halfH + 62, this.halfH - 40);
       if (this.fits(halls, x, z, r, 6)) halls.push({ x, z, r, shape: 'circle', kind: 'normal' });
     }
     // A footpath past the three landmarks to the guardian, and one up the other side.
     const past = (h: Hall): Spot => ({ x: h.x - Math.sign(h.x) * 7, z: h.z });
     const south = { x: start.x, z: start.z + 2 };
     const north = { x: boss.x, z: boss.z + 4 };
-    this.trails = [this.footpath([south, ...marks.map(past), north]), this.footpath([past(marks[0]), { x: -marks[0].x * 1.4, z: 52 }, { x: -marks[1].x * 1.5, z: -48 }, past(marks[2])])];
+    this.trails = [this.footpath([south, ...marks.map(past), north]), this.footpath([past(marks[0]), { x: -marks[0].x * 1.4, z: this.halfH * 0.26 }, { x: -marks[1].x * 1.5, z: -this.halfH * 0.24 }, past(marks[2])])];
     // The brook, where it runs clear of the glades.
     let room = -Infinity;
     for (let i = 0; i < 24; i++) {
-      const z = this.range(-70, 80);
+      const z = this.range(-0.35, 0.4) * this.halfH;
       const [a, b, tilt] = [this.rng() * 6.3, this.rng() * 6.3, this.range(-0.12, 0.12)];
       const line: Spot[] = [];
-      for (let x = -HALF_W; x <= HALF_W; x += 1.5) line.push({ x, z: z + x * tilt + 7 * Math.sin(x / 19 + a) + 2.5 * Math.sin(x / 7 + b) });
+      for (let x = -this.halfW; x <= this.halfW; x += 1.5) line.push({ x, z: z + x * tilt + 7 * Math.sin(x / 19 + a) + 2.5 * Math.sin(x / 7 + b) });
       const free = Math.min(...halls.map((h) => nearest(line, h) - h.r * (marks.includes(h) ? 1 : 0.4)));
       if (free > room) [room, this.brook] = [free, line];
     }
     // Thickets: small tangles of brush and trees, wide apart, with plenty of room to pass on every side.
     const thickets: { x: number; z: number; r: number }[] = [];
-    for (let tries = 0; tries < 900 && thickets.length < 30; tries++) {
-      const [x, z, r] = [this.range(-HALF_W + 22, HALF_W - 22), this.range(-HALF_H + 26, HALF_H - 22), this.range(2.5, 5.5)];
+    for (let tries = 0; tries < 1700 && thickets.length < 54; tries++) {
+      const [x, z, r] = [this.range(-this.halfW + 22, this.halfW - 22), this.range(-this.halfH + 26, this.halfH - 22), this.range(2.5, 5.5)];
       if (halls.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + r + 5) || thickets.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + r + 11)) continue;
       if (nearest(this.brook, { x, z }) < r + 5 || this.trails.some((t) => nearest(t, { x, z }) < r + 4)) continue;
       thickets.push({ x, z, r });
@@ -710,7 +719,7 @@ class Gen {
       .filter((h) => h.kind === 'normal' && !marks.includes(h))
       .map((h) => ({ h, d: Math.min(...this.trails.map((t) => nearest(t, h))) }))
       .sort((a, b) => b.d - a.d);
-    for (const { h } of far.slice(0, 5)) h.kind = 'treasure';
+    for (const { h } of far.slice(0, 7)) h.kind = 'treasure';
     const exit = this.exitAlcove(boss);
     const begin = { x: start.x, z: start.z + 4 };
     this.keepReachable(begin.x, begin.z);
@@ -779,15 +788,15 @@ class Gen {
     const glade = (x: number, z: number) => halls.some((h) => Math.hypot(h.x - x, h.z - z) < h.r * 0.85);
     const plant = (kind: PropKind, want: number, tries: number, gap: number) => {
       for (let i = 0; i < tries && want > 0; i++) {
-        const p = { x: this.range(-HALF_W, HALF_W), z: this.range(-HALF_H, HALF_H) };
+        const p = { x: this.range(-this.halfW, this.halfW), z: this.range(-this.halfH, this.halfH) };
         if (glade(p.x, p.z) || (kind === 'tree' && this.rng() > (cloud(p.x, p.z, 26) - 0.22) * 2.2)) continue;
         if (grow(kind, p.x, p.z, gap)) want--;
       }
     };
     // (Gaps wide enough for the guardian to come after you.)
-    plant('ancient', 60, 900, 3.7);
-    plant('boulder', 70, 900, 3.7);
-    plant('tree', 1150, 12000, 3.7);
+    plant('ancient', 105, 1600, 3.7);
+    plant('boulder', 125, 1600, 3.7);
+    plant('tree', 2100, 22000, 3.7);
   }
 
   /**
@@ -808,14 +817,14 @@ class Gen {
       m.tiles.set(next);
     }
     const halls: Hall[] = [];
-    const start: Hall = { x: this.range(-30, 30), z: HALF_H - 22, r: 11, shape: 'circle', kind: 'start' };
-    const boss: Hall = { x: this.range(-24, 24), z: -HALF_H + 34, r: 19, shape: 'circle', kind: 'boss' };
+    const start: Hall = { x: this.range(-30, 30), z: this.halfH - 22, r: 11, shape: 'circle', kind: 'start' };
+    const boss: Hall = { x: this.range(-24, 24), z: -this.halfH + 34, r: 19, shape: 'circle', kind: 'boss' };
     halls.push(start, boss);
-    for (let tries = 0; tries < 2500 && halls.length < 30; tries++) {
+    for (let tries = 0; tries < 4000 && halls.length < 42; tries++) {
       const r = Math.round(this.range(6, 15)); // every size, from pockets to great caverns
       const west = halls.length % 2 === 0;
-      const x = west ? this.range(-HALF_W + 14, -10) : this.range(10, HALF_W - 14);
-      const z = this.range(-HALF_H + 60, HALF_H - 40);
+      const x = west ? this.range(-this.halfW + 14, -10) : this.range(10, this.halfW - 14);
+      const z = this.range(-this.halfH + 60, this.halfH - 40);
       if (this.fits(halls, x, z, r, 4)) halls.push({ x, z, r, shape: 'circle', kind: 'normal' });
     }
     for (const h of halls) this.stampRough(h);
@@ -868,22 +877,22 @@ class Gen {
    * halls; the halls are lined with burial niches (one-tile alcoves) every few metres.
    */
   crypt(theme: LevelTheme, seed: number): Level {
-    const COLS_X = [-66, -22, 22, 66];
+    const COLS_X = [-88, -44, 0, 44, 88];
     const rowsZ: number[] = [];
-    for (let z = HALF_H - 22; z > -HALF_H + 70; z -= 40) rowsZ.push(z);
+    for (let z = this.halfH - 22; z > -this.halfH + 70; z -= 40) rowsZ.push(z);
     const halls: Hall[] = [];
     const grid: (Hall | null)[][] = [];
     rowsZ.forEach((z, ri) => {
       grid.push([]);
       COLS_X.forEach((x, ci) => {
         let h: Hall | null = null;
-        if (ri === 0) h = ci === 1 || ci === 2 ? { x, z, r: ci === 1 ? 11 : 9, shape: 'square', kind: ci === 1 ? 'start' : 'normal' } : null;
+        if (ri === 0) h = ci >= 1 && ci <= 3 ? { x, z, r: ci === 2 ? 11 : 9, shape: 'square', kind: ci === 2 ? 'start' : 'normal' } : null;
         else if (this.rng() < 0.85) h = { x, z, r: Math.round(this.range(7, 11)), shape: 'square', kind: 'normal' };
         grid[ri].push(h);
         if (h) halls.push(h);
       });
     });
-    const boss: Hall = { x: 0, z: -HALF_H + 34, r: 19, shape: 'square', kind: 'boss' };
+    const boss: Hall = { x: 0, z: -this.halfH + 34, r: 19, shape: 'square', kind: 'boss' };
     halls.push(boss);
     const start = halls.find((h) => h.kind === 'start')!;
     for (const h of halls) {
@@ -952,11 +961,11 @@ class Gen {
    * chieftain's stone keep at the top.
    */
   fortress(theme: LevelTheme, seed: number): Level {
-    const COLS_X = [-60, 0, 60];
+    const COLS_X = [-81, -27, 27, 81];
     const halls: Hall[] = [];
     const grid: Hall[][] = [];
     let ri = 0;
-    for (let z = HALF_H - 26; z > -HALF_H + 80; z -= 50, ri++) {
+    for (let z = this.halfH - 26; z > -this.halfH + 80; z -= 50, ri++) {
       grid.push([]);
       for (const [ci, x] of COLS_X.entries()) {
         if (ri === 0 && ci !== 1) continue; // the camp gate: one courtyard to start in
@@ -965,7 +974,7 @@ class Gen {
         halls.push(h);
       }
     }
-    const boss: Hall = { x: 0, z: -HALF_H + 34, r: 20, shape: 'square', kind: 'boss' };
+    const boss: Hall = { x: 0, z: -this.halfH + 34, r: 20, shape: 'square', kind: 'boss' };
     halls.push(boss);
     const start = halls[0];
     for (const h of halls) this.stamp(h);
@@ -998,11 +1007,14 @@ class Gen {
 
   lair(theme: LevelTheme, seed: number): Level {
     // A small antechamber in the south, a long approach north, then the vast round lair.
-    const start: Hall = { x: 0, z: -HALF_H + 150, r: 9, shape: 'square', kind: 'start' };
-    const lair: Hall = { x: 0, z: -HALF_H + 50, r: 38, shape: 'circle', kind: 'boss' };
-    const halls = [start, lair];
+    // On the way, three quiet halls (nobody but the Ash King lives here).
+    const start: Hall = { x: 0, z: -this.halfH + 262, r: 9, shape: 'square', kind: 'start' };
+    const lair: Hall = { x: 0, z: -this.halfH + 50, r: 38, shape: 'circle', kind: 'boss' };
+    const s = this.rng() < 0.5 ? -1 : 1;
+    const quiet: Hall[] = [[s * 30, 224, 11], [-s * 26, 182, 11], [s * 24, 134, 15]].map(([x, z, r]) => ({ x, z: -this.halfH + z, r, shape: 'circle', kind: 'normal' }));
+    const halls = [start, lair, ...quiet];
     for (const h of halls) this.stamp(h);
-    this.corridor(start, lair, 4);
+    [start, ...quiet, lair].forEach((h, i, all) => i && this.corridor(all[i - 1], h, 4));
     const begin = { x: 0, z: start.z + 2 };
     return this.finish(theme, seed, halls, begin, null);
   }
@@ -1032,7 +1044,7 @@ class Gen {
     for (const h of halls) {
       if (h.kind !== 'treasure') continue;
       const detour = off(h);
-      if (detour >= 30 && chests.length < 6) chests.push({ x: h.x, z: h.z, detour });
+      if (detour >= 30 && chests.length < (theme.layout === 'forest' ? 7 : 6)) chests.push({ x: h.x, z: h.z, detour });
       else h.kind = 'normal';
     }
     // Too few? The halls / clearings furthest off the way become treasure spots too.

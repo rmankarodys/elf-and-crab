@@ -50,6 +50,8 @@ export class Player {
   onActiveChange?: (active: boolean) => void;
   /** Walking speed multiplier (boots and other gear). */
   speedScale = 1;
+  /** Carried along by something (a mine cart): nothing hits the hero. */
+  carried = false;
   /** Space (or the touch button): the hero's first skill. */
   onQuickSkill?: () => void;
   /** The right button, or left Shift: casts the spell typed. */
@@ -82,7 +84,7 @@ export class Player {
   /** A skill moving the hero (a roll, a leap, a charge): steering waits until it's over. */
   private thrust: { x: number; z: number; speed: number; t: number; time: number; hop: number; lean: boolean } | null = null;
   /** The way the player is steering, in the world (zero: not). */
-  private readonly steer = { x: 0, z: 0 };
+  readonly steer = { x: 0, z: 0 };
   private slowTimer = 0;
   private slowFactor = 1;
 
@@ -141,7 +143,7 @@ export class Player {
 
   /** Being moved by a skill (a dash, a leap, a charge): nothing hits the hero meanwhile. */
   get dashing(): boolean {
-    return this.thrust !== null;
+    return this.thrust !== null || this.carried;
   }
 
   /** How high off the ground a leap has the hero. */

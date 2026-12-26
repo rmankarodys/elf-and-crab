@@ -318,7 +318,7 @@ range, is in [docs/enemies.csv](docs/enemies.csv).
 
 ### 1. The Woodland
 
-An open forest by day, to cross any way you like: oaks, pines and birches, a few giant ancient trees, sunny glades, two
+The biggest level (280 m wide, 520 m long): an open forest by day, to cross any way you like: oaks, pines and birches, a few giant ancient trees, sunny glades, two
 footpaths, a shallow brook, thickets and mossy boulders. Sunbeams, butterflies, flowers, reeds and lilies, and deer that
 bolt when you come near.
 
@@ -352,7 +352,7 @@ the eggs first. *At half health* she shrieks and gets faster.
 Winding caverns of rough purple rock, lit only by glowing crystals. Stalagmites narrow the way, and chasms must be walked
 round, though arrows fly over them.
 
-*Landmarks:* the Violet Geode, the Singing Crystal, the Moon Geode.
+*Landmarks:* the Violet Geode, the Singing Crystal, the Moon Geode. *Quests:* the Shy Light, the Singing Crystals, the Runaway Cart.
 
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
@@ -371,7 +371,7 @@ where you're heading. *At half health* it calls 3 spiders, burrows twice in a ro
 A grid of pale stone halls lined with burial niches, with chapels and candles. Some of the stone coffins burst open as you walk past, and
 two skeletons climb out.
 
-*Landmarks:* the Grave Obelisk, the Weeping Obelisk, the Bone Obelisk. *Quest:* the Knight Who Would Not Rest.
+*Landmarks:* the Grave Obelisk, the Weeping Obelisk, the Bone Obelisk. *Quests:* the Knight Who Would Not Rest, the Gambler, the Last Flame.
 
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
@@ -390,7 +390,7 @@ skeletons every 10 seconds, up to 6. *At half health* he gets faster and adds ri
 An orc war camp: muddy courtyards behind palisades, tents and campfires, and the throne in the keep at the end. A pack that
 wakes raises the alarm and wakes sleeping packs nearby.
 
-*Landmarks:* the War Banner, the Chieftain's Standard, the Blood Banner. *Quest:* Cages of the War Camp.
+*Landmarks:* the War Banner, the Chieftain's Standard, the Blood Banner. *Quests:* Cages of the War Camp, What's for Dinner, Their Own Catapult.
 
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
@@ -409,7 +409,7 @@ times in a row.
 Wide caverns under ankle-deep water, with waterfalls, old pillars and floating wreckage. Goblins have set up boilers and
 machines among the ruins.
 
-*Landmarks:* the Drowned Beacon, the Old Lamp Tower, the Tide Beacon.
+*Landmarks:* the Drowned Beacon, the Old Lamp Tower, the Tide Beacon. *Quests:* Gone Fishing, the Goblin's Race, the Old Waterworks.
 
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
@@ -428,7 +428,7 @@ third of its health. *At half health* it gets faster and fires rings of rivets.
 
 Dark stone halls with glowing pits of lava. You walk round the pits, but arrows fly over them.
 
-*Landmarks:* the Great Forge Stack, the Ember Chimney, the Smelter Stack.
+*Landmarks:* the Great Forge Stack, the Ember Chimney, the Smelter Stack. *Quests:* Build a Golem, Runaway Embers, the Floor Is Lava.
 
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
@@ -441,6 +441,8 @@ Sends out a ring of flame, double fans of fireballs and three meteors in a row, 
 elementals at two thirds and at one third of its health. *At half health* it gets faster and adds rings of fire.
 
 ### 7. The Ash King's Lair
+
+*Quests, in the quiet halls on the way:* Draw a Star Beast, the Dwarves' Door, the Stone Watcher.
 
 A long approach to one vast round hall, with black glass spires, pools and falls of lava, and a circle of runes. No other
 monsters wait here.
@@ -474,13 +476,17 @@ Optional stories inside a level:
   familiar 10% faster, and a shortcut to the guardian.
 - 🌳 **Under the Great Oak** (level 1): beat the Beetle Queen. Reward: 250 experience and the epic Heartroot Amulet
   (+25 health, +20 mana, +0.6 mana a second).
-- 🐺 **The Old Mill** (level 1): drive the wolves out. Reward: 200 experience and 120 gold from the miller's chest; look out of the
+- 🐺 **The Old Mill** (level 1): start the millstones and the wolves run from the din (or fight them). Reward: 200 experience and 120 gold from the miller's chest; look out of the
   top window for 200 more, and the whole forest on your map.
 - 🔵 **The Knight Who Would Not Rest** (level 3): choose one.
   - *Free Sir Aldric:* 250 experience, and he fights beside you against the Necromancer.
   - *Take his sword:* 100 experience and an epic sword, but the Necromancer raises him against you.
 - 🔓 **Cages of the War Camp** (level 4): free three captives before the guards take them away. Reward: 150 experience each
   (50 if freed after the battle), and the next merchant thanks you, with up to a quarter off.
+
+**Side quests** (levels 2–7, three to a level counting the two above; all optional, none can be lost for good). What each asks
+of you and what it changes: [`docs/side-quests.md`](docs/side-quests.md). Rewards are the same every run: 140–400 experience,
+and for most an item of its own, gold, a friend for the rest of the level (the Shy Light, your golem), or a weaker guardian.
 
 ## Difficulty and progress
 

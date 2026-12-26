@@ -4,6 +4,8 @@ import { insideArena, segmentCircleHit, type Circle, type Point } from './combat
 import type { Spit } from './enemies';
 import { glowTexture } from '../util/glow';
 import { q, type GlobTuple } from '../net/snapshot';
+import { landAt, solid } from '../world/hills';
+import { above, atBody, letFly, pitch, type Flight, type Mark } from './flight';
 
 /** Enemy projectiles: the elementals' gusts / water / fire, and the monsters' acid, rivets, arrows and spells. */
 export type ProjectileKind = 'acid' | 'gust' | 'water' | 'fire' | 'rivet' | 'arrow' | 'soul' | 'magic';
@@ -38,6 +40,7 @@ interface Glob {
   wild: boolean;
   dirX: number;
   dirZ: number;
+  flight: Flight;
   life: number;
   active: boolean;
 }
@@ -54,10 +57,13 @@ export interface GlobImpact {
   power: number;
 }
 
-/** Pooled enemy projectiles: fly flat, burst on the player, walls or pillars. */
+/** Pooled enemy projectiles: fly straight for their mark (flight.ts), burst on the player, walls, pillars or a hillside. */
 export class Globs {
   readonly group = new THREE.Group();
   private readonly globs: Glob[] = [];
+  /** Who they are shot at: the hero, and the hero's animals. */
+  private hero: Mark | null = null;
+  private marks: readonly Mark[] = [];
 
   constructor() {
     const glow = (color: number, size: number) => {
@@ -131,9 +137,11 @@ export class Globs {
       };
       for (const l of Object.values(looks)) mesh.add(l);
       mesh.visible = false;
+      mesh.rotation.order = 'YXZ';
+      solid(mesh);
       sleepHidden(mesh);
       this.group.add(mesh);
-      this.globs.push({ mesh, looks, kind: 'acid', speed: 1, power: 1, wild: false, dirX: 0, dirZ: 0, life: 0, active: false });
+      this.globs.push({ mesh, looks, kind: 'acid', speed: 1, power: 1, wild: false, dirX: 0, dirZ: 0, flight: letFly(0, 0, 0, 1, HEIGHT, []), life: 0, active: false });
     }
   }
 
@@ -154,14 +162,16 @@ export class Globs {
     g.wild = !!spit.wild;
     this.show(g, spit.kind);
     g.mesh.position.set(spit.x, HEIGHT, spit.z);
-    g.mesh.rotation.y = Math.atan2(spit.dirX, spit.dirZ);
+    // (They often shoot ahead of whoever is running: a mark well beside the way will do.)
+    g.flight = letFly(spit.x, spit.z, spit.dirX, spit.dirZ, HEIGHT, this.hero ? [this.hero, ...this.marks] : this.marks, { range: 40, near: 3, ahead: 16 });
+    g.mesh.rotation.set(POINTED.includes(spit.kind) ? -pitch(g.flight, spit.x, spit.z) : 0, Math.atan2(spit.dirX, spit.dirZ), 0);
     g.mesh.visible = true;
   }
 
   snapshot(): GlobTuple[] {
     const out: GlobTuple[] = [];
     this.globs.forEach((g, i) => {
-      if (g.active) out.push([i, q(g.mesh.position.x), q(g.mesh.position.z), PROJECTILE_KINDS.indexOf(g.kind)]);
+      if (g.active) out.push([i, q(g.mesh.position.x), q(g.mesh.position.z), PROJECTILE_KINDS.indexOf(g.kind), q(g.mesh.position.y)]);
     });
     return out;
   }
@@ -169,17 +179,18 @@ export class Globs {
   /** Shows exactly these projectiles (familiar's view; no simulation). */
   sync(list: readonly GlobTuple[], time: number): void {
     const seen = new Set<number>();
-    for (const [i, x, z, k] of list) {
+    for (const [i, x, z, k, y] of list) {
       const g = this.globs[i];
       if (!g) continue;
       seen.add(i);
       const kind = PROJECTILE_KINDS[k ?? 0] ?? 'acid';
-      const was = g.mesh.visible && g.kind === kind ? { x: g.mesh.position.x, z: g.mesh.position.z } : null;
+      const was = g.mesh.visible && g.kind === kind ? { x: g.mesh.position.x, y: g.mesh.position.y + landAt(g.mesh.position.x, g.mesh.position.z), z: g.mesh.position.z } : null;
       this.show(g, kind);
       g.mesh.visible = true;
-      g.mesh.position.set(x, HEIGHT + Math.sin(time * 18 + i) * 0.06, z);
-      if (!POINTED.includes(kind)) g.mesh.rotation.y = time * 6;
-      else if (was && Math.hypot(x - was.x, z - was.z) > 0.01) g.mesh.rotation.y = Math.atan2(x - was.x, z - was.z);
+      g.mesh.position.set(x, y + (POINTED.includes(kind) ? 0 : Math.sin(time * 18 + i) * 0.06), z);
+      const went = was ? Math.hypot(x - was.x, z - was.z) : 0;
+      if (!POINTED.includes(kind)) g.mesh.rotation.set(0, time * 6, 0);
+      else if (was && went > 0.01) g.mesh.rotation.set(-Math.atan((y + landAt(x, z) - was.y) / went), Math.atan2(x - was.x, z - was.z), 0);
     }
     this.globs.forEach((g, i) => {
       if (!seen.has(i)) g.mesh.visible = false;
@@ -199,6 +210,8 @@ export class Globs {
    */
   update(dt: number, time: number, player: (Point & { radius: number }) | null, obstacles: readonly Circle[], others: readonly (Point & { radius: number })[] = []): GlobImpact[] {
     const impacts: GlobImpact[] = [];
+    if (player) this.hero = { x: player.x, z: player.z, radius: player.radius };
+    this.marks = others;
     for (const g of this.globs) {
       if (!g.active) continue;
       const { radius } = PROJECTILES[g.kind];
@@ -212,7 +225,7 @@ export class Globs {
       let hitPlayer = false;
       if (player && !g.wild) {
         const t = segmentCircleHit(p.x, p.z, bx, bz, { x: player.x, z: player.z, radius: player.radius + radius });
-        if (t !== null) {
+        if (t !== null && atBody(above(g.flight, player.x, player.z), player.radius)) {
           bestT = t;
           hitPlayer = true;
         }
@@ -221,7 +234,7 @@ export class Globs {
       if (!g.wild)
         others.forEach((o, i) => {
           const t = segmentCircleHit(p.x, p.z, bx, bz, { x: o.x, z: o.z, radius: o.radius + radius });
-          if (t === null || t >= bestT) return;
+          if (t === null || t >= bestT || !atBody(above(g.flight, o.x, o.z), o.radius)) return;
           bestT = t;
           hitPlayer = false;
           other = i;
@@ -235,7 +248,7 @@ export class Globs {
           other = undefined;
         }
       }
-      const outside = !insideArena(bx, bz, radius);
+      const outside = !insideArena(bx, bz, radius) || above(g.flight, bx, bz) < 0;
 
       if (bestT !== Infinity || outside || g.life <= 0) {
         const t = bestT === Infinity ? 1 : bestT;
@@ -246,7 +259,8 @@ export class Globs {
       }
       p.x = bx;
       p.z = bz;
-      p.y = HEIGHT + Math.sin(time * 18 + g.dirX * 10) * 0.06;
+      p.y = above(g.flight, bx, bz) + (POINTED.includes(g.kind) ? 0 : Math.sin(time * 18 + g.dirX * 10) * 0.06);
+      if (POINTED.includes(g.kind)) g.mesh.rotation.x = -pitch(g.flight, bx, bz);
       if (!POINTED.includes(g.kind)) g.mesh.rotation.y += dt * (g.kind === 'gust' ? 14 : 6);
     }
     return impacts;

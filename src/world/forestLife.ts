@@ -180,7 +180,7 @@ function butterflies(count: number, u: SurfaceUniforms): THREE.InstancedMesh {
   return mesh;
 }
 
-const DEER = { herds: 4, shy: 10, speed: 9.5, flees: 3.2, seen: 48 };
+const DEER = { herds: 7, shy: 10, speed: 9.5, flees: 3.2, seen: 48 };
 
 /** A deer: it grazes, looks up, and leaps away from whoever comes near. */
 class Deer {
@@ -306,7 +306,7 @@ export class ForestLife {
     // Flowers in drifts, one or two colours to each.
     const flowers: Copy[] = [];
     const kinds = [[0x6f86ff, 0x9a86ff], [0xffffff, 0xffe9a0], [0xffd23c, 0xffb02e], [0xf08ad0, 0xffc4ea], [0xff6a50, 0xff9a5c]];
-    for (let i = 0; i < (light ? 55 : 95); i++) {
+    for (let i = 0; i < (light ? 100 : 170); i++) {
       const at = spot();
       const colors = kinds[Math.floor(rng() * kinds.length)];
       const wide = 1.6 + rng() * 2.6;
@@ -342,7 +342,7 @@ export class ForestLife {
 
     // Sunbeams in the gaps between the trees, two or three to a gap.
     const beams: { x: number; z: number; w: number; h: number }[] = [];
-    for (let i = 0; i < (light ? 60 : 110); i++) {
+    for (let i = 0; i < (light ? 105 : 195); i++) {
       const at = spot();
       for (let k = 0, n = 2 + Math.floor(rng() * 2); k < n; k++) beams.push({ x: at.x + (rng() - 0.5) * 5, z: at.z + (rng() - 0.5) * 4, w: 0.8 + rng() * 1.8, h: 13 + rng() * 5 });
     }

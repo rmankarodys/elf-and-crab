@@ -1,0 +1,720 @@
+import * as THREE from 'three';
+import { generateLevel } from '../../world/levelgen';
+import { annexAt, ANNEX_ICONS, ANNEX_NAMES, DOOR_REACH, type Annex, type AnnexKind } from '../../world/annexes';
+import { inView, makeQuests, questLine, QUESTS, rewardItem, type QuestEvent, type SideQuest, type Step } from '../../quests';
+import { ShyLight } from '../../quests/cave';
+import { PlaceSite } from '../placeSite';
+import { Eggs, heartroot, placeLine, PlaceQuest, PLACES } from '../places';
+import { ROOMS } from '../../world/rooms';
+import { type Enemy, type EnemyKind, SIDE_BOSSES } from '../enemies';
+import { Monster } from '../monsters';
+import { walkMap } from '../combat';
+import { Ally } from '../ally';
+import { CAGE_STATES, CAMP, CAMP_STATUSES, CampQuest, FOX, FoxQuest, KNIGHT, KnightQuest, campTrackerLine, foxTrackerLine, knightTrackerLine, placeCampQuest, placeFoxQuest, placeKnightQuest, type CampPlan, type FoxPlan } from '../quests';
+import { KnightSite } from '../knight';
+import { CageSite } from '../cages';
+import { FoxKit, FoxSite } from '../fox';
+import { makeItem, makePotion } from '../items';
+import { q } from '../../net/snapshot';
+import type { Game } from '../Game';
+import { DOOR_FADE, DOOR_TOTAL } from './shared';
+
+/** The quests of a level (docs/quests.md, docs/side-quests.md): set up, run and shown on the hero’s browser. Their rules and pictures are in files of their own. */
+export class Quests {
+  private readonly g: Game;
+
+  constructor(g: Game) {
+    this.g = g;
+  }
+
+  /** Q01 The Lantern Fox (docs/quests.md): its places, state, the kit and how it looks, while in this level. */
+  /** The level's caves and buildings (annexes.ts), and their quests. */
+  /** The side quests (src/quests), what F does at one now, and where the hero was a step ago. */
+  sides: SideQuest[] = [];
+  sidePrompt: string | null = null;
+  private heldBefore = false;
+  private sideWas = { x: 0, z: 0 };
+  fleet = 0;
+  /** The mill's wolves on the run, and for how long yet. */
+  private fleeing: { foes: Enemy[]; left: number } | null = null;
+  places: { annex: Annex; quest: PlaceQuest; site: PlaceSite; foes: Enemy[]; eggs: Eggs }[] = [];
+  /** The view from the mill: seconds the big map stays up. */
+  viewLeft = 0;
+  fox: { plan: FoxPlan; quest: FoxQuest; kit: FoxKit; site: FoxSite } | null = null;
+  /** Q03 Cages of the War Camp: its places, state, cages, the war horns (enemies), and alarms already counted. */
+  camp: { plan: CampPlan; quest: CampQuest; site: CageSite; horns: Enemy[]; alarmsSeen: number; silenced: boolean } | null = null;
+  /** Sir Aldric's spirit, fighting beside the hero against the Necromancer. */
+  aldric: Ally | null = null;
+
+  /** For trying things out (development only): /?oak, /?mill and /?den start at the door of that place. */
+  skipToPlace(kind: AnnexKind): void {
+    const d = this.g.level.annexes?.find((a) => a.kind === kind)?.doors[0];
+    if (!d) return;
+    if (kind === 'den' && this.fox) this.fox.quest.state = 'home';
+    this.g.player.spawn(d.outTo.x, d.outTo.z + 3, 0);
+    this.g.pack.arrive(this.g.player.position);
+    this.g.doorT = DOOR_TOTAL;
+    this.g.wave = 1;
+  }
+
+  /** For trying things out (development only): /?quest=chimes starts beside that side quest, in its level. */
+  skipToQuest(kind: string | null): void {
+    if (!kind || !(kind in QUESTS)) return;
+    const of = ROOMS.findIndex((r, i) => i && generateLevel(r, 1).quests?.some((p) => p.kind === kind));
+    if (of < 0) return;
+    if (of !== this.g.room) this.g.loadRoom(of);
+    const p = this.g.level.quests!.find((q) => q.kind === kind)!;
+    this.g.player.spawn(p.x, p.z + p.r + 1.5, 0);
+    this.g.pack.arrive(this.g.player.position);
+    if (this.g.companion.kind) this.g.companion.appear(this.g.companion.kind, p.x + 1.5, p.z + p.r + 2);
+    this.g.doorT = DOOR_TOTAL;
+    this.g.wave = 1;
+  }
+
+  // ── Quests (docs/quests.md) ───────────────────────────────────────────────────────────────
+
+  /** A new level: its quests, placed from its seed (the tablet places the same). */
+  setupQuests(): void {
+    for (const s of this.sides) s.dispose();
+    this.sides = this.g.practice ? [] : makeQuests(this.g.level);
+    this.sidePrompt = null;
+    this.g.player.carried = false;
+    this.fleet = 0;
+    for (const s of this.sides) {
+      this.g.scene.add(s.group);
+      this.g.dungeon.obstacles.push(...s.solids);
+    }
+    for (const p of this.places) p.site.dispose();
+    this.places = (this.g.level.annexes ?? []).map((annex) => {
+      const all = this.g.enemies.spawnPacks(annex.packs, this.g.dungeon.obstacles);
+      const site = new PlaceSite(annex);
+      this.g.scene.add(site.group);
+      return { annex, quest: new PlaceQuest(annex.kind), site, foes: annex.kind === 'oak' ? all.filter((e) => e.bossName) : annex.kind === 'mill' ? all : [], eggs: new Eggs(annex.eggs.length) };
+    });
+    if (this.fox) {
+      this.g.scene.remove(this.fox.kit.group);
+      this.fox.site.dispose();
+      this.fox = null;
+    }
+    const plan = this.g.practice ? null : placeFoxQuest(this.g.level, ROOMS[this.g.room], this.g.level.seed);
+    if (plan) {
+      const kit = new FoxKit(plan.kit.x, plan.kit.z);
+      kit.setDen(plan.den);
+      const site = new FoxSite(plan);
+      this.g.scene.add(kit.group, site.group);
+      this.fox = { plan, quest: new FoxQuest(), kit, site };
+    }
+    if (this.camp) {
+      this.camp.site.dispose();
+      this.camp = null;
+    }
+    const camp = this.g.practice ? null : placeCampQuest(this.g.level, ROOMS[this.g.room], this.g.level.seed);
+    if (camp) {
+      const site = new CageSite(camp);
+      this.g.scene.add(site.group);
+      // The war horns: things that can be broken (inert "monsters": arrows, swings and aim-assist work on them).
+      const horns = camp.horns.map((h) => {
+        const [horn] = this.g.enemies.spawnAwake(['horntotem'], h.x, h.z, []);
+        horn.setPosition?.(h.x, h.z);
+        return horn;
+      });
+      const quest = new CampQuest();
+      if (this.g.campHooked) quest.hook();
+      this.camp = { plan: camp, quest, site, horns, alarmsSeen: this.g.enemies.alarms, silenced: false };
+    }
+    if (this.g.knight) {
+      this.g.knight.site.dispose();
+      this.g.knight = null;
+    }
+    if (this.aldric) {
+      this.g.scene.remove(this.aldric.group);
+      this.aldric = null;
+    }
+    const knight = this.g.practice ? null : placeKnightQuest(this.g.level, ROOMS[this.g.room], this.g.level.seed);
+    if (knight) {
+      const site = new KnightSite(knight);
+      this.g.scene.add(site.group);
+      const stones = knight.stones.map((p) => {
+        const [stone] = this.g.enemies.spawnAwake(['runestone'], p.x, p.z, []);
+        stone.setPosition?.(p.x, p.z);
+        return stone;
+      });
+      this.g.knight = { plan: knight, quest: new KnightQuest(), site, stones, riddle: null, stoneAt: -1, misses: 0, broke: false, fought: false, raised: false, soloHint: false };
+    }
+    this.g.hud.setQuests([]);
+    this.g.hud.actionBar.setPrompt(null);
+  }
+
+  /** Runs the level's quests this step, and shows them on the tracker. */
+  updateQuests(dt: number): void {
+    const lines = [...this.updateSides(dt), this.updateFox(dt), ...this.updatePlaces(dt), this.updateKnight(dt), this.updateCamp(dt)].filter((l): l is { text: string; done: boolean } => !!l);
+    this.g.hud.setQuests(lines);
+  }
+
+  /** The level's side quests this step (src/quests): their rules, what comes of them, their pictures. Returns their tracker lines. */
+  private updateSides(dt: number): { text: string; done: boolean }[] {
+    if (!this.sides.length) return [];
+    const p = this.g.player.position;
+    const pressed = this.g.interactHeld && !this.heldBefore;
+    this.heldBefore = this.g.interactHeld;
+    const stirs = this.g.phase === 'fight' || this.g.phase === 'cleared';
+    const hero = { x: p.x, z: p.z };
+    // (Its plot is walled in: at its edge the camera looks over the rock, which fades, instead of closing in.)
+    this.g.arena.wallHeight = this.g.level.quests?.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < s.r + 3) ? -1 : this.g.dungeon.cameraWall;
+    const speed = Math.hypot(p.x - this.sideWas.x, p.z - this.sideWas.z) / dt;
+    this.sideWas = hero;
+    const aim = this.g.player.aimDirection(new THREE.Vector3());
+    const step: Step = {
+      dt, time: this.g.time, hero, speed, wild: this.g.player.dashing || this.g.player.trigger,
+      fam: this.g.net?.familiarConnected && this.g.companion.kind && this.g.companion.present ? { x: this.g.companion.position.x, z: this.g.companion.position.z } : null,
+      held: this.g.interactHeld, pressed, aim: { x: aim.x, z: aim.z }, steer: { x: this.g.player.steer.x, z: this.g.player.steer.z },
+      foes: !this.sides.some((s) => inView(s, hero)) ? [] : this.g.enemies.all.filter((s) => s.alive && !s.hidden && !s.inert && Math.abs(s.x - p.x) < 25 && Math.abs(s.z - p.z) < 25).map((s) => ({ x: s.x, z: s.z, radius: s.radius, awake: !this.g.enemies.isAsleep(s) })),
+      rng: Math.random,
+    };
+    let prompt: { text: string; progress?: number } | null = null;
+    const lines: { text: string; done: boolean }[] = [];
+    this.g.player.carried = false;
+    for (const s of this.sides) {
+      const seen = inView(s, hero);
+      s.group.visible = seen;
+      if (!seen) continue;
+      const q = QUESTS[s.plot.kind];
+      if (s instanceof ShyLight && this.g.steps % 30 === 0) s.hint = this.nearestChest(hero);
+      if (stirs && !this.g.dungeon.inOutpost && this.g.health > 0) {
+        const before = s.stage;
+        for (const e of s.step(step)) this.sideEvent(s, e);
+        if (!before && s.stage) this.g.hud.toast(`${q.icon} ${q.found}`, 0xffe0a0);
+        if (s.carry) {
+          p.set(s.carry.x, 0, s.carry.z);
+          this.g.player.carried = true;
+          this.sideWas = { x: p.x, z: p.z };
+        }
+        prompt ??= s.prompt(hero);
+      }
+      s.draw(dt, this.g.time);
+      const line = questLine(s, hero);
+      if (line) lines.push(line);
+    }
+    if (prompt || this.sidePrompt) this.g.hud.actionBar.setPrompt(prompt?.text ?? null, prompt?.progress ?? 0);
+    this.sidePrompt = prompt?.text ?? null;
+    return lines;
+  }
+
+  private nearestChest(at: { x: number; z: number }): { x: number; z: number } | null {
+    return this.g.level.chests.filter((_, i) => !(this.g.chestsOpened & (1 << i))).sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0] ?? null;
+  }
+
+  /** What a side quest does to the world. */
+  private sideEvent(s: SideQuest, e: QuestEvent): void {
+    const around = (x: number, z: number, r: number) => this.g.enemies.all.filter((f) => f.alive && !f.hidden && !f.inert && Math.hypot(f.x - x, f.z - z) < r + f.radius);
+    const p = this.g.player.position;
+    switch (e.e) {
+      case 'toast':
+        this.g.hud.toast(e.text, 0xffe0a0);
+        break;
+      case 'banner':
+        this.g.banner(e.text);
+        break;
+      case 'note':
+        this.g.sfx.chime(e.n);
+        break;
+      case 'sound':
+        if (e.name === 'splash') this.g.sfx.bubble();
+        else this.g.sfx[e.name]();
+        break;
+      case 'burst':
+        this.g.effects.burst(e.x, 0.8, e.z, new THREE.Color(e.color), e.big ? 44 : 18, e.big ? 7 : 4, e.big ? 0.15 : 0.1);
+        this.g.events.push({ e: 'burst', x: q(e.x), z: q(e.z), c: e.color, n: e.big ? 34 : 14 });
+        break;
+      case 'gold':
+        this.g.inv.addGold(e.n);
+        this.g.hud.setGold(this.g.inv.gold);
+        break;
+      case 'foes':
+        if (e.do === 'calm') this.g.enemies.calmAround(e.x, e.z, e.r, e.s);
+        else for (const f of around(e.x, e.z, e.r)) if (e.do === 'scare') f.scare(e.s); else f.stun(e.s);
+        break;
+      case 'hit':
+        for (const f of around(e.x, e.z, e.r)) this.g.damage(f, f.x - e.x, f.z - e.z, e.n);
+        break;
+      case 'guardian': {
+        const boss = this.g.enemies.all.find((f) => f.bossName !== null && f.alive && !SIDE_BOSSES.includes(f.kind));
+        if (boss) boss.hp = Math.max(boss.maxHp * 0.6, boss.hp - boss.maxHp * e.share);
+        break;
+      }
+      case 'ouch':
+        this.g.health = Math.max(1, this.g.health - e.n);
+        this.g.hud.setHealth(this.g.health);
+        this.g.sfx.hurt();
+        break;
+      case 'put':
+        p.set(e.x, 0, e.z);
+        this.g.player.halt();
+        this.sideWas = { x: e.x, z: e.z };
+        break;
+      case 'hardy':
+        this.g.hardy += e.n;
+        this.g.heal(e.n);
+        break;
+      case 'swift':
+        this.fleet = e.by;
+        break;
+      case 'won': {
+        const i = QUESTS[s.plot.kind];
+        this.g.banner(`${i.icon} ${i.won}`);
+        this.g.gainXp(i.xp);
+        if (i.gold) {
+          this.g.inv.addGold(i.gold);
+          this.g.hud.setGold(this.g.inv.gold);
+          this.g.sfx.coin();
+        }
+        if (i.item) {
+          const at = walkMap().nearestFloor(p.x, p.z + 1.6);
+          this.g.pickups.spawn(`item_${i.item.rarity}`, at.x, at.z, undefined, 0, rewardItem(i.item));
+          this.g.sfx.chest();
+        }
+        this.g.hud.toast(`+${i.xp} XP${i.gold ? ` · +${i.gold} gold` : ''}${i.item ? ` · ${i.item.name}` : ''}`, 0xffd36b);
+        this.g.sfx.powerUp();
+      }
+    }
+  }
+
+  /** Q01 this step; returns its tracker line. */
+  private updateFox(dt: number): { text: string; done: boolean } | null {
+    const f = this.fox;
+    if (!f) return null;
+    const hero = this.g.player.position;
+    const fam = this.g.net?.familiarConnected && this.g.companion.kind ? this.g.companion.position : null;
+    const kit = { x: f.kit.x, z: f.kit.z };
+    const near = (p: { x: number; z: number } | null, q: { x: number; z: number }, r: number) => !!p && Math.hypot(p.x - q.x, p.z - q.z) <= r;
+    const threat = this.g.enemies.all.some((s) => s.alive && !s.hidden && !s.calmed && !s.stunned && !this.g.enemies.isAsleep(s) && near(s, kit, FOX.spookRange + s.radius));
+    const event = f.quest.step(dt, {
+      playerNear: near(hero, kit, FOX.findRange) || near(fam, kit, FOX.findRange),
+      threat,
+      atDen: near(kit, f.plan.den, FOX.homeRange),
+      guardianDown: !this.g.enemies.guardianAlive,
+    });
+    switch (event) {
+      case 'found':
+        this.g.banner(`🦊 A lost fox kit! ${fam ? 'Familiar, lead' : 'Lead'} it home to the Hollow Oak`);
+        this.g.sfx.calm();
+        break;
+      case 'spooked':
+        this.g.hud.toast('🦊 The kit is scared — it hides!', 0xffc45a);
+        this.g.events.push({ e: 'banner', text: '🦊 The kit is hiding — clear the monsters near it!' });
+        break;
+      case 'calmed':
+        this.g.hud.toast('🦊 The kit peeks out and follows again', 0xffc45a);
+        break;
+      case 'home':
+        this.foxHome();
+        break;
+    }
+    // The familiar leads it (the hero, playing solo); home, it trots into the den.
+    f.kit.update(dt, f.quest.state, fam ?? hero, f.plan.den, walkMap(), this.g.dungeon.obstacles, this.g.time);
+    f.site.update(f.quest.state, dt, this.g.time);
+    // (Home, the open burrow is a place of its own: updatePlaces.)
+    if (f.quest.state === 'home' && this.places.some((p) => p.annex.kind === 'den')) return null;
+    return foxTrackerLine(f.quest.state, Math.hypot(kit.x - f.plan.den.x, kit.z - f.plan.den.z));
+  }
+
+  /** The caves and buildings this step: their doors and their quests. Returns their tracker lines. */
+  private updatePlaces(dt: number): ({ text: string; done: boolean } | null)[] {
+    if (!this.places.length) return [];
+    const hero = this.g.player.position;
+    const fam = this.g.companion.present ? this.g.companion.position : null;
+    const near = (p: { x: number; z: number } | null, q: { x: number; z: number }, r: number) => !!p && Math.hypot(p.x - q.x, p.z - q.z) <= r;
+    const either = (q: { x: number; z: number }, r: number) => near(hero, q, r) || near(fam, q, r);
+    this.updateCrossing(dt);
+    this.updateFleeing(dt);
+    if (this.viewLeft > 0 && (this.viewLeft -= dt) <= 0 && this.g.minimap.open) this.g.minimap.toggle();
+    const here = annexAt(this.g.level, hero.x, hero.z);
+    return this.places.map((p) => {
+      const { annex, quest, site, eggs } = p;
+      const inside = here === annex;
+      const den = annex.kind === 'den';
+      if (inside && annex.eggs.length) {
+        annex.eggs.forEach((e, i) => {
+          if (eggs.whole[i] && either(e, PLACES.eggReach) && eggs.squash(i)) this.eggsBurst(e, false);
+        });
+        const queen = p.foes[0];
+        if (queen?.alive && !this.g.enemies.isAsleep(queen)) {
+          const i = eggs.call(dt, !!queen.enraged);
+          if (i !== null) {
+            this.eggsBurst(annex.eggs[i], true);
+            this.g.enemies.spawnAwake(Array<EnemyKind>(PLACES.hatchlings).fill('beetle'), annex.eggs[i].x, annex.eggs[i].z, this.g.dungeon.obstacles);
+          }
+        }
+      }
+      const atLever = inside && annex.kind === 'mill' && !quest.running && either(annex.blocks[0], PLACES.leverReach);
+      if (annex.kind === 'mill') {
+        const text = atLever && near(hero, annex.blocks[0], PLACES.leverReach) ? 'Hold — start the millstones' : null;
+        if (text || this.sidePrompt) this.g.hud.actionBar.setPrompt(text, quest.pull / PLACES.leverSeconds);
+        this.sidePrompt = text;
+      }
+      const events = quest.step({
+        found: den ? !!this.fox?.quest.burrowOpen : inside || (annex.kind === 'mill' && near(hero, annex.doors[0].out, PLACES.millSeen)),
+        foes: p.foes.filter((f) => f.alive).length,
+        atPrize: inside && either(annex.prize, den ? PLACES.nestReach : PLACES.prizeReach),
+        lever: atLever && (this.g.interactHeld || near(fam, annex.blocks[0], PLACES.leverReach)) ? dt : 0,
+        atWindow: inside && !!annex.window && near(hero, annex.window, PLACES.windowReach),
+      });
+      for (const ev of events) {
+        if (ev === 'found' && annex.kind === 'oak') this.g.hud.toast('🌳 Beetles have eaten into the great roots', 0xffd9a0);
+        else if (ev === 'found' && annex.kind === 'mill') this.g.hud.toast('🐺 Wolves have taken the Old Mill', 0xffd9a0);
+        else if (ev === 'running') this.startMill(p.foes);
+        else if (ev === 'cleared') this.g.banner(annex.kind === 'oak' ? '🌳 The Beetle Queen is beaten!' : quest.running ? '🐺 The stones roar: the wolves run for it!' : '🐺 The wolves are gone!');
+        else if (ev === 'prize') this.givePrize(annex);
+        else if (ev === 'view') this.lookOut();
+      }
+      site.update(quest.state, quest.prize, quest.view, eggs.bits, inside, dt, this.g.time);
+      return placeLine(annex.kind, quest.state, quest.foes, quest.prize, eggs.whole.filter(Boolean).length, inside);
+    });
+  }
+
+  /** The millstones turn: every wolf in and about the mill runs, and is gone. */
+  private startMill(foes: Enemy[]): void {
+    this.g.dungeon.millRuns = true;
+    this.fleeing = { foes: foes.filter((f) => f.alive), left: 3.2 };
+    for (const f of this.fleeing.foes) {
+      this.g.enemies.wake(f);
+      f.scare(9);
+    }
+    this.g.sfx.rocks();
+    this.g.sfx.howl();
+    this.g.shake = Math.max(this.g.shake, 0.4);
+  }
+
+  private updateFleeing(dt: number): void {
+    const f = this.fleeing;
+    if (!f || (f.left -= dt) > 0) return;
+    for (const w of f.foes) {
+      if (!w.alive) continue;
+      this.g.effects.burst(w.x, 0.5, w.z, new THREE.Color(0xcdbb98), 14, 3, 0.12);
+      w.removed = true;
+    }
+    this.fleeing = null;
+  }
+
+  /** A clutch of eggs trodden on, or hatching at the queen's call. */
+  private eggsBurst(at: { x: number; z: number }, hatched: boolean): void {
+    const c = hatched ? 0x3fc0b8 : 0xffb040;
+    this.g.effects.burst(at.x, 0.5, at.z, new THREE.Color(c), 26, 5, 0.13);
+    this.g.events.push({ e: 'splat', x: q(at.x), z: q(at.z), c, big: false });
+    this.g.sfx.splat(false);
+    if (hatched) this.g.hud.toast('🥚 The queen calls: her eggs hatch!', 0xffb040);
+  }
+
+  /** What a place is worth: always the same. */
+  private givePrize(annex: Annex): void {
+    const { x, z } = annex.prize;
+    const { kind } = annex;
+    this.g.gainXp(PLACES.xp[kind]);
+    if (kind === 'den') {
+      const charm = makeItem(Math.random, 'rare', this.g.room + 1, 'charm');
+      this.g.pickups.spawn('item_rare', x, z + 1.5, undefined, 0, { ...charm, name: 'Lantern Charm', stats: { famSpeed: FOX.charmSpeed } });
+    } else {
+      this.g.dungeon.openPrize(kind);
+      if (kind === 'oak') this.g.pickups.spawn('item_epic', x, z + 1.9, undefined, 0, heartroot());
+      else {
+        for (let i = 0; i < 4; i++) this.g.pickups.spawn('gold', x - 0.9 + i * 0.9, z + 1.9 + (i % 2) * 0.8, undefined, PLACES.gold / 4);
+        this.g.pickups.spawn('potion_health', x + 2.6, z + 1.2, undefined, 0, makePotion('health'));
+      }
+      this.g.sfx.chest();
+    }
+    this.g.banner({ oak: '🌳 The heart of the oak is yours', mill: '🐺 The miller’s savings!', den: '🦊 The foxes’ present: a lantern charm' }[kind]);
+    this.g.effects.burst(x, 1.2, z, new THREE.Color(0xffd34d), 40, 6, 0.14);
+    this.g.events.push({ e: 'burst', x: q(x), z: q(z), c: 0xffd34d, n: 30 });
+    this.g.sfx.powerUp();
+  }
+
+  /** Out of the mill's window the whole forest can be seen: it's all on the map from now on. */
+  private lookOut(): void {
+    this.g.gainXp(PLACES.xp.mill);
+    this.g.minimap.showAll(0, this.g.level.map.row(this.g.level.annexes![0].box.z0));
+    this.g.banner('🗺️ From up here you see the whole forest!');
+    this.g.minimap.setRows(0, this.g.level.map.row(this.g.level.annexes![0].box.z0));
+    if (!this.g.minimap.open) this.g.minimap.toggle();
+    this.viewLeft = 6;
+    this.g.sfx.calm();
+  }
+
+  /** Doorways: step into one and it's dark for a moment, then you're on the other side, everyone with you. */
+  private updateCrossing(dt: number): void {
+    const hero = this.g.player.position;
+    const c = this.g.crossing;
+    if (c) {
+      c.t += dt;
+      if (!c.moved && c.t >= DOOR_FADE) {
+        c.moved = true;
+        this.g.arrows.clear();
+        this.g.globs.clear();
+        this.g.player.spawn(c.to.x, c.to.z, c.yaw);
+        this.g.pack.regroup(hero);
+        if (this.g.companion.kind && this.g.companion.present) this.g.companion.appear(this.g.companion.kind, hero.x + 1.4, hero.z + (c.yaw ? -0.8 : 0.8));
+        this.g.dungeon.update(this.g.time, 0, hero);
+        this.showWhere();
+        if (c.into) this.g.banner(`${ANNEX_ICONS[c.into]} ${ANNEX_NAMES[c.into]}`);
+      }
+      if (c.t >= DOOR_FADE + 0.12) {
+        this.g.crossing = null;
+        this.g.hud.fade.set(false);
+      }
+      return;
+    }
+    if ((this.g.phase !== 'fight' && this.g.phase !== 'cleared') || this.g.health <= 0 || this.g.dungeon.inOutpost) return;
+    const here = annexAt(this.g.level, hero.x, hero.z);
+    for (const { annex } of this.places) {
+      if (here && here !== annex) continue;
+      if (annex.kind === 'den' && !this.fox?.quest.burrowOpen) continue;
+      for (const d of annex.doors) {
+        const [from, to] = here ? [d.in, d.outTo] : [d.out, d.inTo];
+        if (Math.hypot(hero.x - from.x, hero.z - from.z) > DOOR_REACH) continue;
+        // (Looking the way you're going, except out of a door in a south wall: then back at it.)
+        this.g.crossing = { t: 0, to, yaw: !here && to.z > d.in.z ? Math.PI : 0, into: here ? null : annex.kind, moved: false };
+        this.g.hud.fade.set(true);
+        this.g.sfx.whoosh();
+        return;
+      }
+    }
+  }
+
+  /** The camera and the map keep to where the party is: out in the level, or in one of its places. */
+  showWhere(): void {
+    this.g.arena.wallHeight = this.g.dungeon.cameraWall;
+    const { annexes, map } = this.g.level;
+    const inside = this.g.dungeon.inside;
+    if (annexes?.length) this.g.minimap?.setRows(inside ? map.row(inside.box.z0) : 0, map.row(annexes[0].box.z0) + (inside ? map.rows : 0));
+  }
+
+  /** Q03 this step; returns its tracker line. */
+  private updateCamp(dt: number): { text: string; done: boolean } | null {
+    const c = this.camp;
+    if (!c) return null;
+    const hero = this.g.player.position;
+    const fam = this.g.net?.familiarConnected && this.g.companion.kind ? this.g.companion.position : null;
+    const near = (p: { x: number; z: number } | null, q: { x: number; z: number }, r: number) => !!p && Math.hypot(p.x - q.x, p.z - q.z) <= r;
+    const hornsDown = c.horns.filter((h) => !h.alive).length;
+    // An alarm reaches the cages if raised near them, or near a war horn still standing.
+    let alarm = false;
+    if (this.g.enemies.alarms > c.alarmsSeen) {
+      c.alarmsSeen = this.g.enemies.alarms;
+      const at = this.g.enemies.lastAlarm;
+      alarm = near(at, c.plan.centre, CAMP.earshot) || c.horns.some((h) => h.alive && near(at, h, CAMP.hornReach));
+    }
+    const unlatch = c.plan.cages.map((cage) => Math.max(near(fam, cage, CAMP.unlatchRange) ? 1 / CAMP.familiarSeconds : 0, near(hero, cage, CAMP.unlatchRange) ? 1 / CAMP.heroSeconds : 0)) as [number, number, number];
+    const found = c.plan.cages.some((cage) => near(hero, cage, CAMP.findRange) || near(fam, cage, CAMP.findRange));
+    for (const ev of c.quest.step(dt, { found, unlatch, alarm, hornsDown, guardianDown: !this.g.enemies.guardianAlive })) {
+      switch (ev.e) {
+        case 'found':
+          this.g.banner('🔓 Caravan folk in cages! Free them — keep the camp quiet');
+          break;
+        case 'unlatched': {
+          const at = c.plan.cages[ev.cage];
+          this.g.hud.toast('🔓 The cage swings open — they run for it!', 0xffd36b);
+          this.g.effects.burst(at.x, 1.2, at.z, new THREE.Color(0xffd36b), 20, 4, 0.1);
+          this.g.events.push({ e: 'ring', x: q(at.x), z: q(at.z), r: 1.6, c: 0xffd36b });
+          this.g.sfx.coin();
+          break;
+        }
+        case 'alarm':
+          this.g.banner(`📯 Guards are coming for the captives — ${ev.seconds} s!`);
+          break;
+        case 'moved':
+          this.g.banner(`The guards dragged ${ev.count === 1 ? 'one' : ev.count} to the keep`);
+          break;
+        case 'done': {
+          const xp = c.quest.claimXp();
+          if (xp) {
+            this.g.gainXp(xp);
+            this.g.hud.toast(`🔓 ${c.quest.freedDirect + c.quest.freedLate} caravan folk free · +${xp} XP`, 0xffd36b);
+          }
+          break;
+        }
+      }
+    }
+    // All three horns broken: the camp can't be raised any more.
+    if (hornsDown === 3 && !c.silenced) {
+      c.silenced = true;
+      this.g.enemies.alarmRadius = 0;
+      this.g.banner('📯 The war horns are silent — the camp can’t be raised');
+    }
+    c.site.update(c.quest.cages, c.quest.progress, dt, this.g.time);
+    return campTrackerLine(c.quest, hornsDown);
+  }
+
+  private foxHome(): void {
+    const f = this.fox!;
+    if (!f.quest.claimReward()) return;
+    this.g.banner('🦊 Home safe! The foxes open their burrow for you');
+    this.g.gainXp(FOX.xp);
+    this.g.effects.burst(f.plan.den.x, 1, f.plan.den.z, new THREE.Color(0xffc45a), 40, 5, 0.14);
+    this.g.effects.ring(f.plan.den.x, f.plan.den.z, 0xffc45a, 3);
+    this.g.events.push({ e: 'ring', x: q(f.plan.den.x), z: q(f.plan.den.z), r: 3, c: 0xffc45a });
+    this.g.sfx.powerUp();
+  }
+
+  /** Q02 this step; returns its tracker line. */
+  private updateKnight(dt: number): { text: string; done: boolean } | null {
+    const k = this.g.knight;
+    if (!k) return null;
+    const hero = this.g.player.position;
+    const fam = this.g.net?.familiarConnected && this.g.companion.kind ? this.g.companion.position : null;
+    const near = (p: { x: number; z: number } | null, q: { x: number; z: number }, r: number) => !!p && Math.hypot(p.x - q.x, p.z - q.z) <= r;
+    const boss = this.g.enemies.boss;
+    const bossFight = !!boss && boss.kind === 'necromancer';
+    const open = k.quest.state === 'bound' || k.quest.state === 'freeing';
+    // The familiar at a standing rune stone gets its riddle (it fades if the familiar walks off).
+    const at = open && fam && !this.g.riddle ? k.stones.findIndex((st, i) => st.alive && near(fam, k.plan.stones[i], KNIGHT.stoneRange)) : -1;
+    if (at !== k.stoneAt) {
+      k.stoneAt = at;
+      k.riddle = at >= 0 ? this.g.newRiddle() : null;
+    }
+    // Taking the blade: the hero holds Interact at the lid.
+    const atLid = k.quest.state === 'bound' && near(hero, k.plan.tomb, KNIGHT.plunderRange);
+    const plunder = atLid && this.g.interactHeld ? dt : 0;
+    const ev = k.quest.step(dt, { playerNear: near(hero, k.plan.tomb, KNIGHT.findRange) || near(fam, k.plan.tomb, KNIGHT.findRange), runeBroken: k.broke, plunder, holding: this.g.interactHeld, bossFight });
+    k.broke = false;
+    switch (ev) {
+      case 'found':
+        this.g.banner('🔵 “I am Sir Aldric. Free me — or take my blade.”');
+        this.g.hud.toast('Breaking a rune frees him · opening the lid takes the blade · only one', 0x8fd8ff);
+        this.g.sfx.calm();
+        break;
+      case 'rune': {
+        this.g.hud.toast(`🔵 A rune stone breaks (${k.quest.runes}/3) — the dead stir!`, 0x8fd8ff);
+        this.raiseSkeletons();
+        break;
+      }
+      case 'freed': {
+        this.raiseSkeletons();
+        const r = k.quest.claim();
+        if (r) this.g.gainXp(r.xp);
+        this.g.banner('🔵 Sir Aldric is free! “I will be there.”');
+        this.g.effects.burst(k.plan.tomb.x, 1.5, k.plan.tomb.z, new THREE.Color(0xbfe6ff), 40, 5, 0.12);
+        this.g.events.push({ e: 'ring', x: q(k.plan.tomb.x), z: q(k.plan.tomb.z), r: 3, c: 0x8fd8ff });
+        this.g.sfx.powerUp();
+        k.riddle = null;
+        break;
+      }
+      case 'plundered': {
+        const r = k.quest.claim();
+        if (r) this.g.gainXp(r.xp);
+        const blade = makeItem(Math.random, 'epic', this.g.room + 2, 'weapon', 'onehand');
+        this.g.pickups.spawn('item_epic', k.plan.tomb.x + 1.6, k.plan.tomb.z + 1.6, undefined, 0, { ...blade, name: 'Aldric’s Oath', stats: { damage: 0.3, crit: 0.12 } });
+        this.g.banner('⚔️ You take Aldric’s Oath… the runes go dark');
+        this.g.sfx.chest();
+        break;
+      }
+      case 'left':
+        this.g.hud.toast('🔵 Too late — Sir Aldric sleeps on', 0x8fd8ff);
+        k.riddle = null;
+        break;
+    }
+    // The Necromancer fight: Sir Aldric stands with you — or is raised against you.
+    if (bossFight && !k.fought) {
+      k.fought = true;
+      if (k.quest.state === 'freed') {
+        this.aldric = new Ally('aldric', hero.x - 2, hero.z + 1, Infinity);
+        this.g.scene.add(this.aldric.group);
+        if (boss instanceof Monster) boss.summonCap = KNIGHT.skeletonCap;
+        this.g.banner('⚔️ Sir Aldric stands with you!');
+      }
+    }
+    if (bossFight && k.quest.state === 'plundered' && !k.raised && boss && boss.hp <= boss.maxHp * KNIGHT.raiseAt) {
+      k.raised = true;
+      this.g.enemies.spawnAwake(['knight'], boss.x + 3, boss.z + 2, this.g.dungeon.obstacles);
+      this.g.banner('💀 “You woke him for me!” The Necromancer raises Sir Aldric!');
+      this.g.sfx.wave();
+    }
+    this.updateAldric(dt);
+    // The prompt, the tomb's look.
+    if (!this.sidePrompt && (atLid || !this.g.dungeon.tentAt)) this.g.hud.actionBar.setPrompt(atLid ? 'Hold — take Sir Aldric’s blade' : null, k.quest.plunderHeld / KNIGHT.plunderSeconds);
+    const solo = !fam && open ? k.stones.findIndex((st) => st.alive) : -1;
+    k.site.update(k.quest.state, k.quest.runes, solo, k.quest.plunderHeld / KNIGHT.plunderSeconds, dt, this.g.time);
+    return knightTrackerLine(k.quest);
+  }
+
+  /** Two skeletons crawl out near the tomb each time a rune stone breaks. */
+  private raiseSkeletons(): void {
+    const t = this.g.knight!.plan.tomb;
+    this.g.enemies.spawnAwake(Array(KNIGHT.skeletonsPerStone).fill('skeleton'), t.x + 2.5, t.z - 2, this.g.dungeon.obstacles);
+    this.g.effects.burst(t.x + 2.5, 0.4, t.z - 2, new THREE.Color(0xe0d6b8), 18, 4, 0.12);
+  }
+
+  /** Sir Aldric in the Necromancer fight; he goes when it's over. */
+  private updateAldric(dt: number): void {
+    const a = this.aldric;
+    if (!a) return;
+    if (!this.g.enemies.guardianAlive) a.dismiss();
+    const p = this.g.player.position;
+    const foe = this.g.enemies.all
+      .filter((s) => s.alive && !s.hidden && !s.inert && !this.g.enemies.isAsleep(s) && Math.hypot(s.x - p.x, s.z - p.z) < 18)
+      .sort((x, y) => Math.hypot(x.x - a.x, x.z - a.z) - Math.hypot(y.x - a.x, y.z - a.z))[0];
+    const hit = a.update(dt, p, foe ?? null, this.g.dungeon.obstacles, this.g.time);
+    if (hit) {
+      for (const s of [...this.g.enemies.all]) {
+        if (!s.alive || s.hidden || s.inert || Math.hypot(s.x - hit.x, s.z - hit.z) > KNIGHT.ally.radius + s.radius) continue;
+        this.g.damage(s, s.x - a.x, s.z - a.z, KNIGHT.ally.damage);
+      }
+      this.g.effects.burst(hit.x, 1, hit.z, new THREE.Color(0xbfe6ff), 12, 4, 0.08);
+    }
+    if (a.done) {
+      this.g.scene.remove(a.group);
+      this.aldric = null;
+    }
+  }
+
+  /** A blow on a rune stone: the familiar's riddles break them; playing solo, the hero's blows do (in order). */
+  strikeRuneStone(stone: Enemy): void {
+    const k = this.g.knight;
+    if (!k) return;
+    const open = k.quest.state === 'bound' || k.quest.state === 'freeing';
+    if (!open) return;
+    const solo = !(this.g.net?.familiarConnected && this.g.companion.kind);
+    if (!solo) {
+      if (!k.soloHint) this.g.hud.toast('🔵 The runes answer to your familiar’s riddles', 0x8fd8ff);
+      k.soloHint = true;
+      return;
+    }
+    const next = k.stones.find((st) => st.alive);
+    if (stone !== next) {
+      this.g.hud.toast('🔵 Break the glowing one first', 0x8fd8ff);
+      return;
+    }
+    this.breakRuneStone(stone);
+  }
+
+  private breakRuneStone(stone: Enemy): void {
+    stone.hurt(1e9, 0, 1);
+    this.g.knight!.broke = true;
+    this.g.effects.burst(stone.x, 1.2, stone.z, new THREE.Color(0x8fd8ff), 30, 5, 0.12);
+    this.g.events.push({ e: 'ring', x: q(stone.x), z: q(stone.z), r: 1.6, c: 0x8fd8ff });
+    this.g.sfx.burst();
+  }
+
+  /** The familiar's answer to a rune stone's riddle. */
+  answerKnightRiddle(value: number): void {
+    const k = this.g.knight;
+    if (!k?.riddle || k.stoneAt < 0) return;
+    if (value !== k.riddle.answer) {
+      k.riddle = this.g.newRiddle(k.riddle);
+      k.misses++;
+      this.g.events.push({ e: 'riddle', ok: 0 });
+      return;
+    }
+    const stone = k.stones[k.stoneAt];
+    k.riddle = null;
+    k.stoneAt = -1;
+    this.g.events.push({ e: 'riddle', ok: 1, ...(k.quest.runes + 1 >= 3 ? { done: 1 } : {}) });
+    if (stone?.alive) this.breakRuneStone(stone);
+  }
+
+  campTuple(): number[] {
+    const c = this.camp!;
+    return [
+      CAMP_STATUSES.indexOf(c.quest.status), q(c.quest.alarmLeft), c.horns.filter((h) => !h.alive).length,
+      ...c.quest.cages.map((s) => CAGE_STATES.indexOf(s)), ...c.quest.progress.map(q),
+    ];
+  }
+}

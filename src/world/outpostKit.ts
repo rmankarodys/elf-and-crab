@@ -12,7 +12,7 @@ export interface OutpostWorks {
   /** Things that glow, in the same place as their building. */
   lit: { geo: THREE.BufferGeometry; x: number; z: number; turn: number; color: number }[];
   /** Wheels, turning about their own middle (radians a second). */
-  wheels: { geo: THREE.BufferGeometry; x: number; y: number; z: number; turn: number; speed: number }[];
+  wheels: { geo: THREE.BufferGeometry; x: number; y: number; z: number; turn: number; speed: number; mill?: true }[];
   /** What's seen of the next level through the way on: it brings its own light. */
   dark: { geo: THREE.BufferGeometry; x: number; z: number } | null;
   blocks: Circle[];

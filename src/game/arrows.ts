@@ -5,6 +5,8 @@ import type { Enemy } from './enemies';
 import { glowTexture } from '../util/glow';
 import { enchantColors } from './spells';
 import { q, type ArrowTuple } from '../net/snapshot';
+import { solid as inOnePiece } from '../world/hills';
+import { above, atBody, letFly, pitch, type Flight } from './flight';
 
 const SPEED = 42;
 const LIFETIME = 1.4;
@@ -15,6 +17,7 @@ const POOL = 90; // rapid fire + multishot keeps a lot in the air
 interface Arrow {
   mesh: THREE.Group;
   dir: THREE.Vector3;
+  flight: Flight;
   life: number;
   stuck: number; // > 0 while embedded in a wall or pillar
   active: boolean;
@@ -66,10 +69,12 @@ function glowColor(pierce: boolean, enchant: number, i: number): number {
   return pierce ? 0xc77dff : 0xffffff;
 }
 
-/** Pooled arrows that fly flat at chest height, hit slimes, and stick in walls and pillars. */
+/** Pooled arrows: they fly straight for their mark (flight.ts), hit foes, and stick in walls, pillars and hillsides. */
 export class Arrows {
   readonly group = new THREE.Group();
   private readonly arrows: Arrow[] = [];
+  /** Who is there to be shot at. */
+  private marks: readonly Enemy[] = [];
   /** Fireballs that burst against a wall (or ran out) on the last update. */
   readonly fizzled: { x: number; z: number; dirX: number; dirZ: number; power: number }[] = [];
 
@@ -115,9 +120,11 @@ export class Arrows {
       flame.visible = false;
       mesh.add(flame);
       mesh.visible = false;
+      mesh.rotation.order = 'YXZ';
+      inOnePiece(mesh);
       sleepHidden(mesh);
       this.group.add(mesh);
-      this.arrows.push({ mesh, dir: new THREE.Vector3(), life: 0, stuck: 0, active: false, pierce: false, enchant: 0, look: 0, power: 1, head: 0, hitSlimes: new Set() });
+      this.arrows.push({ mesh, dir: new THREE.Vector3(), flight: letFly(0, 0, 0, 1, HEIGHT, []), life: 0, stuck: 0, active: false, pierce: false, enchant: 0, look: 0, power: 1, head: 0, hitSlimes: new Set() });
     }
   }
 
@@ -137,8 +144,9 @@ export class Arrows {
     a.dir.set(dir.x, 0, dir.z).normalize();
     this.setLook(a.mesh, look);
     this.setGlow(a.mesh, this.arrows.indexOf(a), pierce, enchant, look);
+    a.flight = letFly(x, z, a.dir.x, a.dir.z, HEIGHT, this.marks.filter((s) => s.alive && !s.hidden), { range: SPEED * LIFETIME });
     a.mesh.position.set(x, HEIGHT, z);
-    a.mesh.rotation.set(0, Math.atan2(a.dir.x, a.dir.z), 0);
+    a.mesh.rotation.set(-pitch(a.flight, x, z), Math.atan2(a.dir.x, a.dir.z), 0);
     a.mesh.visible = true;
   }
 
@@ -146,7 +154,7 @@ export class Arrows {
   snapshot(): ArrowTuple[] {
     const out: ArrowTuple[] = [];
     this.arrows.forEach((a, i) => {
-      if (a.active) out.push([i, q(a.mesh.position.x), q(a.mesh.position.z), q(a.mesh.rotation.y), (a.pierce ? 1 : 0) | (a.enchant << 1) | (a.look << 4)]);
+      if (a.active) out.push([i, q(a.mesh.position.x), q(a.mesh.position.z), q(a.mesh.rotation.y), (a.pierce ? 1 : 0) | (a.enchant << 1) | (a.look << 4), q(a.mesh.position.y), q(-a.mesh.rotation.x)]);
     });
     return out;
   }
@@ -154,13 +162,13 @@ export class Arrows {
   /** Shows exactly these arrows (familiar's view; no simulation). */
   sync(list: readonly ArrowTuple[]): void {
     const seen = new Set<number>();
-    for (const [i, x, z, yaw, pierce] of list) {
+    for (const [i, x, z, yaw, pierce, y, up] of list) {
       const a = this.arrows[i];
       if (!a) continue;
       seen.add(i);
       a.mesh.visible = true;
-      a.mesh.position.set(x, HEIGHT, z);
-      a.mesh.rotation.set(0, yaw, 0);
+      a.mesh.position.set(x, y, z);
+      a.mesh.rotation.set(-up, yaw, 0);
       this.setLook(a.mesh, (pierce >> 4) & 7);
       this.setGlow(a.mesh, i, (pierce & 1) === 1, (pierce >> 1) & 7, (pierce >> 4) & 7);
     }
@@ -197,6 +205,7 @@ export class Arrows {
   update(dt: number, slimes: readonly Enemy[], obstacles: readonly Circle[]): ArrowHit[] {
     const hits: ArrowHit[] = [];
     this.fizzled.length = 0;
+    this.marks = slimes;
     for (const a of this.arrows) {
       if (!a.active) continue;
       if (a.stuck > 0) {
@@ -218,7 +227,7 @@ export class Arrows {
       for (const s of slimes) {
         if (!s.alive || s.hidden || a.hitSlimes.has(s)) continue;
         const t = segmentCircleHit(p.x, p.z, bx, bz, { x: s.x, z: s.z, radius: s.radius + 0.15 });
-        if (t !== null && t < bestT) {
+        if (t !== null && t < bestT && atBody(above(a.flight, s.x, s.z), s.radius)) {
           bestT = t;
           hitSlime = s;
         }
@@ -237,6 +246,12 @@ export class Arrows {
       if (wallT !== null && wallT < bestT) {
         bestT = wallT;
         hitSlime = null;
+        solid = true;
+      }
+
+      // The ground: a hillside it flies into.
+      if (bestT === Infinity && above(a.flight, bx, bz) < 0) {
+        bestT = 1;
         solid = true;
       }
 
@@ -260,6 +275,7 @@ export class Arrows {
         // Embed the tip a little way into whatever it hit.
         p.x += (bx - p.x) * bestT + a.dir.x * 0.35;
         p.z += (bz - p.z) * bestT + a.dir.z * 0.35;
+        p.y = Math.max(0.05, above(a.flight, p.x, p.z));
         a.stuck = STUCK_TIME;
       } else if (a.life <= 0) {
         a.active = false;
@@ -268,6 +284,8 @@ export class Arrows {
         p.x = bx;
         p.z = bz;
       }
+      if (!a.stuck) p.y = above(a.flight, p.x, p.z);
+      a.mesh.rotation.x = -pitch(a.flight, p.x, p.z);
     }
     return hits;
   }

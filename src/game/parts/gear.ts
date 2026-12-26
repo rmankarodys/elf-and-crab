@@ -1,0 +1,331 @@
+import * as THREE from 'three';
+import { TRADE_REACH, tentSpot } from '../../world/merchant';
+import { PRAY_REACH } from '../../world/shrine';
+import { ROOMS } from '../../world/rooms';
+import { FAMILIARS } from '../familiars';
+import { ELEMENT_COLOR, SPELLBOOK, type SpellKey, raisePrice } from '../spells';
+import { makeStock, type InvOp, type StockEntry } from '../inventory';
+import { HEROES } from '../heroes';
+import { CAMP } from '../quests';
+import { POTIONS, makeItem, makePotion } from '../items';
+import { q, type Snapshot } from '../../net/snapshot';
+import type { Game } from '../Game';
+
+/** What’s worn and carried, and the merchant’s tent. */
+export class Gear {
+  private readonly g: Game;
+
+  constructor(g: Game) {
+    this.g = g;
+  }
+
+  /** The merchant's wares this level (null until he's first asked), and the same while the party trades. */
+  stock: StockEntry[] | null = null;
+  shop: StockEntry[] | null = null;
+  /** The interact key has been let go since the last trade, so a held F doesn't open it again. */
+  private tradeReady = false;
+  /** What the god of magic offers this level (null until first asked). */
+  gifts: StockEntry[] | null = null;
+  highlighted = false;
+  /** What the familiar's tablet last got (inventory version, shop state). */
+  private sentInv = -1;
+  private sentShop = '';
+
+  wornKey = '';
+
+  /** Gear changed (or the gold): recompute stats and pass them on to everything that uses them. */
+  refreshGear(): void {
+    this.g.gearVersion = this.g.inv.version;
+    this.g.heroGear = this.g.inv.heroStats();
+    this.g.famGear = this.g.inv.familiarStats();
+    this.g.player.speedScale = 1 + this.g.heroGear.moveSpeed;
+    this.wearSpells();
+    this.g.elf.setGear(this.g.inv.gear);
+    this.g.elf.setWeapon(this.g.weaponType());
+    this.g.resources.manaBonus = this.g.heroGear.manaRegen + HEROES[this.g.heroClass].mana;
+    this.g.resources.poolBonus = this.g.heroGear.maxMana;
+    this.g.resources.staminaBonus = this.g.heroGear.staminaRegen;
+    this.g.hud.setMaxHealth(this.g.maxHealth);
+    this.g.health = Math.min(this.g.health, this.g.maxHealth);
+    this.g.hud.setHealth(this.g.health);
+    this.g.hud.setGold(this.g.inv.gold);
+    this.g.bagPanel?.update(this.g.inv.encode(), this.shop, this.gearSummary());
+  }
+
+  /** The spells in what the hero wears now: letting go of an artifact lets go of its magic. */
+  private wearSpells(): void {
+    const worn = this.g.inv.wornSpells;
+    const key = JSON.stringify(worn);
+    if (key === this.wornKey) return;
+    this.wornKey = key;
+    this.g.spellbook.setWorn(worn);
+    this.checkMagic();
+  }
+
+  /** What can't be cast any more goes out, or breaks. */
+  checkMagic(): void {
+    const can = this.g.spellbook.castable;
+    for (const k of [...this.g.magic.enchants]) if (!can.includes(k)) this.g.magic.enchants.delete(k);
+    this.g.magic.enchantsChanged();
+    if (this.g.charging && !can.includes(this.g.charging.key)) this.g.magic.breakCharge('You let go of the artifact');
+    else if (this.g.magic.touched && !can.includes(this.g.magic.touched)) this.g.magic.clearLetters();
+    if (this.g.spellPanel.isOpen) this.g.spellPanel.update(this.g.magic.spellView());
+  }
+
+  /** Before the statue: a known spell is copied onto an artifact, for good. (The statue stands in the outposts, and, until every road has one, by the exits.) */
+  inscribe(id: number, k: SpellKey): void {
+    const l = this.g.spellbook.level(k);
+    if (this.g.state !== 'playing' || !this.atShrine || !l) return;
+    const name = this.g.inv.artifacts.find((a) => a.item.id === id)?.item.name;
+    if (!this.g.inv.inscribe(id, k, l)) return;
+    const p = this.g.player.position;
+    const d = SPELLBOOK[k];
+    this.g.magic.spellFx(p.x, p.z, ELEMENT_COLOR[d.element], 2, 30);
+    this.g.hud.toast(`${d.icon} ${d.name} is in the ${name}`, ELEMENT_COLOR[d.element]);
+    this.g.sfx.book();
+    this.refreshGear();
+    this.g.spellPanel.update(this.g.magic.spellView());
+  }
+
+  /** A line of what the elf's gear adds up to (for the bag). */
+  private gearSummary(): string {
+    const g = this.g.heroGear;
+    const parts: string[] = [];
+    if (g.damage) parts.push(`+${Math.round(g.damage * 100)}% damage`);
+    if (g.attackSpeed) parts.push(`+${Math.round(g.attackSpeed * 100)}% attack speed`);
+    if (g.crit) parts.push(`${Math.round(g.crit * 100)}% crits`);
+    if (g.maxHp) parts.push(`+${g.maxHp} health`);
+    if (g.armor) parts.push(`−${Math.round(g.armor * 100)}% damage taken`);
+    if (g.moveSpeed) parts.push(`+${Math.round(g.moveSpeed * 100)}% speed`);
+    return parts.length ? `Elf: ${parts.join(' · ')}` : '';
+  }
+
+  /** A bag request from the elf's panel or the familiar's tablet. */
+  applyInv(req: InvOp, fromFamiliar: boolean): void {
+    if (this.g.state !== 'playing') return;
+    if ((req.op === 'buy' || req.op === 'sell') && this.g.phase !== 'shop') return;
+    const res = this.g.inv.apply(req, this.g.phase === 'shop' ? this.shop : null);
+    if (!res) return;
+    if (res.used?.kind === 'potion') this.drink(res.used.potion);
+    if (res.bought) {
+      if (res.bought.kind === 'item' || res.bought.kind === 'potion') this.g.hud.toast(`🛒 ${res.bought.kind === 'item' ? res.bought.name : POTIONS[res.bought.potion].name}`, 0xffd24a);
+      this.g.sfx.coin();
+    }
+    if (req.op === 'sell') this.g.sfx.coin();
+    if (req.op === 'equip') this.g.sfx.powerUp();
+    if (fromFamiliar && req.op === 'equip' && this.g.companion.kind) this.g.hud.toast(`${FAMILIARS[this.g.companion.kind].emoji} The familiar changed gear`, 0xc79bff);
+    this.refreshGear();
+  }
+
+  private drink(potion: 'health' | 'mana'): void {
+    const p = this.g.player.position;
+    const def = POTIONS[potion];
+    if (potion === 'health') this.g.heal(def.amount);
+    else this.g.resources.addMana(def.amount);
+    this.g.magic.showMana();
+    this.g.effects.burst(p.x, 1.2, p.z, new THREE.Color(def.color), 20, 4, 0.12);
+    this.g.events.push({ e: 'burst', x: q(p.x), z: q(p.z), c: def.color, n: 20 });
+    this.g.hud.toast(`${def.icon} ${def.name}`, def.color);
+    this.g.sfx.spring();
+  }
+
+  /** Q / E: drink the first health / mana potion in the bag. */
+  quickPotion(potion: 'health' | 'mana'): void {
+    const i = this.g.inv.bag.findIndex((e) => e?.kind === 'potion' && e.potion === potion);
+    if (i < 0) {
+      this.g.hud.toast(`No ${POTIONS[potion].name.toLowerCase()}s`, 0x9a9a9a);
+      return;
+    }
+    this.applyInv({ op: 'use', i }, false);
+  }
+
+  /** The bag button over the brain (not in the practice room). */
+  setBagButton(show: boolean): void {
+    const btn = document.querySelector<HTMLElement>('.menu-bar [data-bag-open]');
+    if (btn && btn.hidden === show) btn.hidden = !show;
+  }
+
+  /** Opens / closes the bag (the mouse is freed while it's open). */
+  toggleBag(): void {
+    if (this.g.state !== 'playing' || this.g.phase === 'shop' || this.g.headless) return;
+    if (this.g.bagPanel.isOpen) {
+      this.closeBag();
+      return;
+    }
+    this.g.skillPanel.close();
+    this.g.spellPanel.close();
+    this.g.bagPanel.update(this.g.inv.encode(), null, this.gearSummary());
+    this.g.bagPanel.open();
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  closeBag(): void {
+    this.g.bagPanel.close();
+    if (this.g.state === 'playing') this.g.player.activate(); // back to the game (the close is a click or a key: allowed to take the mouse)
+  }
+
+  /** The guardian is down: the merchant pitches his tent near the way out. */
+  callMerchant(): void {
+    const e = this.g.level.exit;
+    const o = this.g.level.outpost;
+    if (o) {
+      // He's in the outpost already, and so is the statue.
+      this.g.dungeon.pitchTent(o.merchant.x, o.merchant.z);
+      this.g.dungeon.raiseShrine(o.shrine.x, o.shrine.z);
+      this.tradeReady = false;
+      return;
+    }
+    const at = e && ROOMS[this.g.room + 1] ? tentSpot(this.g.level.map, e, this.g.dungeon.obstacles) : null;
+    if (!at) return;
+    this.g.dungeon.pitchTent(at.x, at.z);
+    this.g.effects.burst(at.x, 1.2, at.z, new THREE.Color(0xf0dfb8), 40, 6, 0.2);
+    this.g.hud.toast('🛒 The merchant has pitched his tent near the door', 0xffd24a);
+    this.tradeReady = false;
+    // The god of magic rises on the other side of the door, or wherever there's room.
+    const [map, blocked] = [this.g.level.map, this.g.dungeon.obstacles];
+    const spot = tentSpot(map, e!, blocked, at.x < e!.x ? 1 : -1) ?? tentSpot(map, e!, blocked);
+    if (!spot) return;
+    this.g.dungeon.raiseShrine(spot.x, spot.z);
+    this.g.effects.burst(spot.x, 0.6, spot.z, new THREE.Color(0xc79bff), 50, 7, 0.2);
+    this.g.hud.toast('🔮 The god of magic has risen near the door', 0xc79bff);
+  }
+
+  /** Before the god of magic's statue: spells can be chosen, and learned for gold. */
+  get atShrine(): boolean {
+    const at = this.g.dungeon.shrineAt;
+    const p = this.g.player.position;
+    return !!at && Math.hypot(p.x - at.x, p.z - at.z - 0.6) < PRAY_REACH;
+  }
+
+  /** Gold for a scroll or a book. */
+  makeOffering(i: number): void {
+    const what = this.gifts?.[i]?.what;
+    if (this.g.state !== 'playing' || !what || !this.atShrine) return;
+    // Nothing to learn from it any more: keep the gold.
+    if ((what.kind === 'scroll' && !this.g.spellbook.learnable.includes(what.spell)) || (what.kind === 'book' && this.g.spellbook.learnable.length === 0)) {
+      this.g.hud.toast('You’ve already mastered that', 0x9a9a9a);
+      return;
+    }
+    if (!this.g.inv.apply({ op: 'buy', i }, this.gifts)) return;
+    const p = this.g.player.position;
+    if (what.kind === 'scroll') this.g.learnSpell(what.spell, p.x, p.z);
+    else if (what.kind === 'book') {
+      this.g.setBooks(this.g.magic.books + 1);
+      this.g.magic.openBook();
+    }
+    this.g.sfx.coin();
+    this.g.spellPanel.update(this.g.magic.spellView());
+  }
+
+  /** Gold to raise a known spell a level. */
+  raiseSpell(k: SpellKey): void {
+    const l = this.g.spellbook.level(k);
+    if (this.g.state !== 'playing' || !this.atShrine || !l || !this.g.spellbook.learnable.includes(k)) return;
+    const price = raisePrice(k, l);
+    if (this.g.inv.gold < price) return;
+    this.g.inv.addGold(-price);
+    this.g.hud.setGold(this.g.inv.gold);
+    const p = this.g.player.position;
+    this.g.learnSpell(k, p.x, p.z);
+    this.g.sfx.coin();
+    this.g.spellPanel.update(this.g.magic.spellView());
+  }
+
+  /** At the counter: F (or the prompt) opens the trade. */
+  updateMerchant(): void {
+    const at = this.g.dungeon.tentAt;
+    if (!at) return;
+    const p = this.g.player.position;
+    const near = Math.hypot(p.x - at.x, p.z - at.z - 1) < TRADE_REACH;
+    const pray = !near && this.atShrine;
+    if (!this.g.quests.sidePrompt) this.g.hud.actionBar.setPrompt(near ? 'Trade with the merchant' : pray ? 'Choose your spells' : null);
+    if (!this.g.interactHeld) this.tradeReady = true;
+    else if ((near || pray) && this.tradeReady && !this.g.panelOpen) {
+      if (near) this.enterShop();
+      else {
+        this.tradeReady = this.g.interactHeld = false;
+        this.g.magic.toggleSpells();
+      }
+    }
+  }
+
+  /** The familiar's card for this level: at the first trade, or at the door for those who don't stop. */
+  levelHighlights(): void {
+    if (this.highlighted) return;
+    this.highlighted = true;
+    this.g.showHighlights(this.g.famStats, `Level ${this.g.room + 1} · ${ROOMS[this.g.room].name}`);
+  }
+
+  /** The hero trades (the wares stay the same all level). */
+  private enterShop(): void {
+    this.g.phase = 'shop';
+    this.tradeReady = this.g.interactHeld = false;
+    this.g.hud.actionBar.setPrompt(null);
+    if (!this.stock) {
+      this.stock = makeStock(this.g.room + 1, Math.random);
+      this.g.shopNote = this.merchantWord(this.stock);
+    }
+    this.shop = this.stock;
+    this.levelHighlights();
+    this.g.bagPanel.update(this.g.inv.encode(), this.shop, this.gearSummary(), this.g.shopNote);
+    this.g.bagPanel.open();
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.g.sfx.coin();
+  }
+
+  /** What the merchant says this visit (Q03: the hook before the war camp, the thanks after), and what it changes. */
+  private merchantWord(stock: StockEntry[]): string {
+    const next = this.g.room + 1;
+    if (next === 3 && ROOMS[3]?.feature === 'throne') {
+      this.g.campHooked = true;
+      return 'Orcs took my brother Pip and the caravan folk — they’re caged in the war camp ahead. Bring them home and I’ll make it worth your while!';
+    }
+    const thanks = this.g.quests.camp?.quest.thanks ?? 'none';
+    const off = (k: number) => stock.forEach((e) => (e.price = Math.max(1, Math.round(e.price * (1 - k)))));
+    switch (thanks) {
+      case 'all': {
+        off(CAMP.discountAll);
+        const gift = makeItem(Math.random, 'rare', next + 1);
+        stock.unshift({ what: gift, price: Math.round(gift.value * (1 - CAMP.discountAll)), sold: false });
+        return 'Pip! You’re home! — All of them, safe. Everything’s a quarter off for you, and I’ve brought out something special.';
+      }
+      case 'some':
+        off(CAMP.discountSome);
+        return 'Thank you — Pip says the rest got out after the battle. A little off everything, for you.';
+      case 'late': {
+        const potion = makePotion('health');
+        if (!this.g.inv.add(potion)) this.g.hud.toast('Bag full — the merchant keeps your potion', 0x9a9a9a);
+        else this.g.inv.version++;
+        return 'They’re safe, thank the stars. Take this potion, with my thanks.';
+      }
+      default:
+        return '';
+    }
+  }
+
+  /** Steps away from the counter, back into the level. */
+  leaveShop(): void {
+    if (this.g.phase !== 'shop') return;
+    this.shop = null;
+    this.g.phase = 'cleared';
+    this.g.skillPanel.close();
+    this.g.spellPanel.close();
+    this.g.bagPanel.close();
+    // The runes may have been solved (or the familiar gone) meanwhile.
+    if (!this.g.sealPending && !this.g.riddle && this.g.dungeon.exitTarget !== 1) this.g.openDoor();
+    this.g.player.activate();
+  }
+
+  /** The inventory (when it changed, or now and then) and the shop, for the familiar's tablet. */
+  invForSnapshot(): Partial<Snapshot> {
+    const out: Partial<Snapshot> = {};
+    if (this.g.inv.version !== this.sentInv || this.g.steps % 120 === 0) {
+      this.sentInv = this.g.inv.version;
+      out.inv = this.g.inv.encode();
+    }
+    const shopKey = this.shop ? this.shop.map((e) => (e.sold ? 1 : 0)).join('') + this.shop.length : '';
+    if (this.shop && (shopKey !== this.sentShop || this.g.steps % 60 === 0)) out.shop = this.shop;
+    this.sentShop = shopKey;
+    return out;
+  }
+}

@@ -7,7 +7,7 @@ import type { Level, LevelTheme } from './levelgen';
  * Hills and valleys. The game itself is played on a flat map (walking, aiming, arrows and monsters never
  * ask how high anything is); the land is raised only as it's drawn. Every material's shader lifts each
  * point by the height of the land under it, so the ground, the trees on it, whoever walks there, the
- * arrows over it and the rings painted on it all follow it together. (Whoever walks there rises in one
+ * rings painted on it all follow it together. (Shots don't: they fly straight over it, game/flight.ts.) (Whoever walks there rises in one
  * piece, see `solid`: lifted point by point, a body would be pulled askew on a slope.) Heights are measured from where the
  * camera's hero stands, so that one is always at 0 and the camera needn't know either.
  *
@@ -147,7 +147,9 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
       for (let dx = -8; dx <= 8; dx += 2) for (let dz = -8; dz <= 8; dz += 2) if (!map.isFloor(map.col(x + dx), map.row(z + dz))) near = Math.min(near, Math.hypot(dx, dz));
       h.at[i] *= THREE.MathUtils.smoothstep(near, 2, 8);
     });
-  } else for (const s of spots) level_(...s);
+    // (Quests keep their feet dry: each on a low island.)
+    for (const p of level.quests ?? []) each((x, z, i) => (h.at[i] += (0.5 - h.at[i]) * (1 - THREE.MathUtils.smoothstep(Math.hypot(x - p.x, z - p.z), p.r, p.r + 3))));
+  } else for (const s of [...spots, ...(level.quests ?? []).map((p): [number, number, number, number] => [p.x, p.z, p.r + 1, 6])]) level_(...s);
   // (An outpost lies as high as the gate that leads to it.)
   if (level.outpost && level.exit) level_(level.outpost.x, level.outpost.z, level.outpost.r + 6, 10, heightIn(h, level.exit.x, level.exit.z));
   if (level.outpost) level_(level.outpost.gate.x, level.outpost.gate.z - 8, 15, 8, heightIn(h, level.outpost.x, level.outpost.z)); // (and what's seen of the next level through its way on)
