@@ -181,8 +181,30 @@ function underOak(a: Annex, map: WalkMap, rng: () => number): OutpostWorks {
   return y.works;
 }
 
+/** A fox's burrow: a low mound of earth, grown over, with a dark way in under a root. It opens to the south. */
+function foxHole(rng: () => number): THREE.BufferGeometry {
+  const k = new Kit();
+  const [EARTH, EARTH_DARK] = [0x7a5634, 0x5e4128];
+  boulder(k, rng, EARTH, 0, 0.1, -1.15, 1.5, 0.95);
+  for (const e of [-1, 1]) boulder(k, rng, EARTH_DARK, e * 1.15, 0, -0.65, 0.8, 0.95);
+  // The way in, and the earth they have dug out of it.
+  k.add(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.68, 1.02, 0.5), 0x070403, 0, 0, 0.2);
+  k.add(new THREE.SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.0, 0.1, 0.75), EARTH, 0.1, 0, 1.0);
+  root(k, [[-1.5, 0, 0.35], [-0.88, 0.75, 0.52], [-0.1, 1.2, 0.56], [0.75, 0.85, 0.5], [1.15, 0.25, 0.6], [1.7, -0.1, 0.9]], 0.2, ROOT);
+  root(k, [[0.5, 1.5, -0.3], [0.2, 1.3, 0.4], [0.72, 0.7, 0.62], [0.85, -0.05, 0.75]], 0.12, ROOT_LIGHT);
+  for (const [x, z, r] of [[-1.05, 0.75, 0.24], [-1.45, 0.4, 0.32], [1.3, 0.35, 0.28], [0.95, 1.0, 0.15]]) boulder(k, rng, rng() < 0.5 ? ROCK : ROCK_DARK, x, 0.05, z, r, 0.8);
+  for (let i = 0; i < 11; i++) {
+    const [t, r] = [rng() * 6.28, rng() * 0.95];
+    k.add(lump(0.24 + rng() * 0.2), i % 3 ? MOSS : 0x86a840, Math.sin(t) * r, 1.42 - r * r * 0.5, -1.2 + Math.cos(t) * r * 0.8, rng(), rng(), rng());
+  }
+  return k.build();
+}
+
 function foxDen(a: Annex, map: WalkMap, rng: () => number): OutpostWorks {
   const y = yard({ x: 0, z: 0 });
+  // (The far one lets you out to the north, toward the guardian; it's turned a little, to be seen from the south as well.)
+  const dig = mulberry32(a.box.x0 * 7 + a.box.z1);
+  a.doors.forEach((d, i) => y.put(foxHole(dig), d.out.x, d.out.z + (i ? 0.45 : -0.6), i ? 2.1 : 0, 0, [0, -1.15, 1.2], [-1.2, -0.5, 0.6], [1.2, -0.5, 0.6]));
   wayOut(y, rng, a.doors[0].in, false);
   wayOut(y, rng, a.doors[1].in, true);
   burrow(y, rng, map, a, 3, 0.15, [0x2266d8, 0x4a48e0], 0.045);

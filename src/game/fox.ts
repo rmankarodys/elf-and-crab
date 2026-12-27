@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { solid } from '../world/hills';
 import { BeastVisual, type BeastPose } from './beastVisual';
 import { pushOutOfCircles, type Circle } from './combat';
 import { glowTexture } from '../util/glow';
@@ -126,7 +125,8 @@ export class FoxKit {
  * family opens them), and the mother fox, who comes out when her kit is home.
  */
 export class FoxSite {
-  readonly group = solid(new THREE.Group());
+  /** (Not one solid thing: what's in it lies all over the level, each on its own ground.) */
+  readonly group = new THREE.Group();
   private readonly prints: THREE.InstancedMesh;
   private readonly printMat: THREE.MeshBasicMaterial;
   private readonly glows: THREE.Sprite[] = [];
@@ -153,21 +153,13 @@ export class FoxSite {
       }
     });
     this.group.add(this.prints);
-    // The two burrows: an earth mound with a dark mouth, and a lantern glow once open.
+    // The glow of a lantern in both burrows once they're open. (The burrows themselves: world/annexWorks.ts.)
     for (const at of [plan.den, plan.exit]) {
-      const burrow = new THREE.Group();
-      const mound = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.45, 1), new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 1, flatShading: true }));
-      const hole = new THREE.Mesh(new THREE.CircleGeometry(0.5, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x120a04 }));
-      hole.position.y = 0.5;
-      hole.scale.set(1, 1, 0.8);
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: LANTERN, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
       glow.scale.setScalar(3);
-      glow.position.y = 0.9;
-      burrow.add(mound, hole, glow);
-      burrow.position.set(at.x, 0, at.z);
-      mound.castShadow = mound.receiveShadow = true;
+      glow.position.set(at.x, 0.8, at.z);
       this.glows.push(glow);
-      this.group.add(burrow);
+      this.group.add(glow);
     }
     this.motherPose.x = plan.den.x + 1.4;
     this.motherPose.z = plan.den.z + 0.8;

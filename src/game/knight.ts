@@ -13,7 +13,7 @@ const RUNE_BLUE = 0x8fd8ff;
  * shows a solo hero which to break, and a gold ring fills while the blade is being taken.
  */
 export class KnightSite {
-  readonly group = solid(new THREE.Group());
+  readonly group = new THREE.Group();
   private readonly lid: THREE.Group;
   private readonly runeMat: THREE.MeshBasicMaterial;
   private readonly glow: THREE.Sprite;
@@ -71,7 +71,7 @@ export class KnightSite {
     ghost(new THREE.SphereGeometry(0.26, 12, 10), 1.7);
     ghost(new THREE.BoxGeometry(0.08, 1.2, 0.08), 1.0);
     tomb.add(this.spirit);
-    this.group.add(tomb);
+    this.group.add(solid(tomb)); // (it alone: the whole site has its middle at the level's)
     // The next rune stone to break (solo), and the blade-taking ring.
     this.next = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.0, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: RUNE_BLUE, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.next.position.y = 0.05;

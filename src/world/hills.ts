@@ -236,7 +236,7 @@ float hillLift(mat4 model, vec4 at) {
 `;
 const LIFT = '(viewMatrix * vec4(0.0, hillLift(modelMatrix, modelMatrix * AT), 0.0, 0.0)).xyz';
 
-/** Marks a creature's root: everything in it rises with the land in one piece, instead of point by point. */
+/** Marks a creature's root: everything in it rises with the land in one piece, instead of point by point. (Its own position is the middle that counts: never a group left at 0, 0 with things all over the level in it, or they're stretched.) */
 export function solid<T extends THREE.Object3D>(root: T): T {
   root.userData.solid = true;
   return root;
