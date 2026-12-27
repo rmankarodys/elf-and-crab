@@ -101,6 +101,7 @@ export const ROOMS: RoomDef[] = [
     foes: 152,
     size: [120, 236],
     outpost: 'miners',
+    annexes: true,
   },
   {
     name: 'The Crypt',
@@ -130,6 +131,7 @@ export const ROOMS: RoomDef[] = [
     foes: 138,
     outpost: 'chapel',
     size: [120, 236],
+    annexes: true,
   },
   {
     name: 'The Throne Room',
@@ -161,6 +163,7 @@ export const ROOMS: RoomDef[] = [
     foes: 144,
     outpost: 'dock',
     size: [120, 236],
+    annexes: true,
   },
   {
     name: 'The Flooded Hall',
@@ -190,6 +193,7 @@ export const ROOMS: RoomDef[] = [
     foes: 176,
     outpost: 'forge',
     size: [120, 236],
+    annexes: true,
   },
   {
     name: 'The Lava Chamber',
@@ -219,6 +223,7 @@ export const ROOMS: RoomDef[] = [
     foes: 131,
     outpost: 'watch',
     size: [120, 236],
+    annexes: true,
   },
   {
     name: "The Ash King's Lair",
@@ -245,6 +250,7 @@ export const ROOMS: RoomDef[] = [
     boss: 'ashking',
     escort: {},
     foes: 0,
+    annexes: true,
   },
 ];
 

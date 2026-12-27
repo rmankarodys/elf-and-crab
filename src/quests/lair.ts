@@ -1,5 +1,6 @@
+import { ico } from '../icons';
 import * as THREE from 'three';
-import { box, ease, either, glow, matte, near, ownMatte, part, q2, ring, SideQuest, sign, thing, tube, type QuestEvent, type Spot, type Step } from './kit';
+import { box, ease, either, glow, matte, near, ownMatte, part, q2, ring, SideQuest, sign, thing, tube, type QuestEvent, type Spot, type Step, type QuestInfo, weld } from './kit';
 import type { QuestPlot } from '../world/plots';
 
 /** Q20 The Stone Watcher: move while its eye is shut. Pillars hide you, and it can only look at one of you. */
@@ -98,7 +99,7 @@ export class Watcher extends SideQuest {
       this.eye = 0;
       this.t = 0;
       this.due = 1.6;
-      return [...out, { e: 'put', ...this.at(0, WATCH.line + 1.6) }, { e: 'sound', name: 'whoosh' }, { e: 'burst', x: i.hero.x, z: i.hero.z, color: 0xffb030 }, { e: 'toast', text: '👁️ It saw you move. Back to the line!' }];
+      return [...out, { e: 'put', ...this.at(0, WATCH.line + 1.6) }, { e: 'sound', name: 'whoosh' }, { e: 'burst', x: i.hero.x, z: i.hero.z, color: 0xffb030 }, { e: 'toast', text: `${ico('quests/watcher')} It saw you move. Back to the line!` }];
     }
     if (this.out && near(i.hero, this.at(0, -8), WATCH.reach)) return this.win(...out, { e: 'guardian', share: 0.12 }, { e: 'burst', ...this.at(0, -8), color: 0xff7a30, big: true });
     return out;
@@ -277,12 +278,24 @@ export class StarBeast extends SideQuest {
 /** Q22 The Dwarves' Door: three plates, all down at once. Two boulders, and whoever else you can find. */
 export const DOOR = { plate: 1.15, hold: 0.8, rock: 0.85 };
 
+/** What stands in the vault: one may be taken. */
+export const TREASURES: (NonNullable<QuestInfo['item']> & { good: string })[] = [
+  { slot: 'gloves', rarity: 'epic', name: 'Forge-King’s Gauntlets', stats: { damage: 0.12, crit: 0.06 }, good: 'to hit hard' },
+  { slot: 'armor', rarity: 'epic', name: 'Dragonfire Mail', stats: { armor: 0.12, maxHp: 25 }, good: 'to stand firm' },
+  { slot: 'helmet', rarity: 'epic', name: 'Emberstone Crown', stats: { maxMana: 24, manaRegen: 1.4 }, good: 'to cast more' },
+];
+
 export class DwarfDoor extends SideQuest {
   readonly rocks: Spot[];
   readonly plates: Spot[];
   /** Bit k: plate k is down; how far the door is up, 0–1. */
   down = 0;
   up = 0;
+  /** The door is up for good; which treasure was taken (−1: none yet). */
+  opened = false;
+  chosen = -1;
+  private readonly shut: { x: number }[];
+  private readonly stands: { prize: THREE.Group; cage: THREE.Group }[] = [];
   private rumble = 0;
   private readonly boulders: THREE.Group[] = [];
   private readonly pads: { group: THREE.Group; mat: THREE.MeshStandardMaterial }[] = [];
@@ -303,8 +316,24 @@ export class DwarfDoor extends SideQuest {
     const gate = this.at(0, -6);
     this.slab = new THREE.Group();
     this.slab.add(part(box(2.3, 2.9, 0.4), 0x7d6a4a, 0, 1.45, 0), part(new THREE.OctahedronGeometry(0.34), matte(0xffb040, 0.8), 0, 1.7, 0.25), part(box(1.6, 0.12, 0.08), 0xc09040, 0, 2.4, 0.22), part(box(1.6, 0.12, 0.08), 0xc09040, 0, 0.7, 0.22));
-    this.put(thing(part(box(1, 3.6, 1.6), wall, -1.7, 1.8, 0), part(box(1, 3.6, 1.6), wall, 1.7, 1.8, 0), part(box(4.4, 0.9, 1.6), wall, 0, 3.4, 0), part(box(2.4, 3, 0.2), matte(0xff9a40, 0.5), 0, 1.5, -0.7), this.slab), gate);
-    for (const x of [-1.6, 0, 1.6]) this.solids.push({ ...this.at(x, -6), radius: 0.95 });
+    this.put(thing(part(box(2, 3.6, 1.6), wall, -2.2, 1.8, 0), part(box(2, 3.6, 1.6), wall, 2.2, 1.8, 0), part(box(6.4, 0.9, 1.6), wall, 0, 3.4, 0), part(box(0.3, 3, 0.2), 0xc09040, -1.35, 1.5, 0.76), part(box(0.3, 3, 0.2), 0xc09040, 1.35, 1.5, 0.76), this.slab), gate);
+    const blade = { ...this.at(0, -6), radius: 1.1 };
+    this.shut = [blade];
+    this.solids.push(blade, { ...this.at(-2.15, -6), radius: 0.85 }, { ...this.at(2.15, -6), radius: 0.85 });
+    // The treasures, each on its stand under a cage that is up.
+    const gold = matte(0xffc040, 0.35);
+    plot.spots.forEach((p, k) => {
+      const shapes = [
+        [-1, 1].flatMap((e) => [part(box(0.26, 0.34, 0.2), 0xb8542c, e * 0.24, 0.22, 0), part(tube(0.17, 0.13, 0.26, 8), gold, e * 0.24, 0, 0)]),
+        [part(new THREE.SphereGeometry(0.4, 10, 8).scale(1, 1.15, 0.6), 0xb8542c, 0, 0.15, 0), part(box(0.86, 0.14, 0.4), gold, 0, 0.42, 0), part(new THREE.OctahedronGeometry(0.12), matte(0xff7a20, 1), 0, 0.2, 0.27)],
+        [part(new THREE.TorusGeometry(0.33, 0.07, 6, 16).rotateX(Math.PI / 2), gold, 0, 0.05, 0), ...[0, 1, 2, 3, 4].map((j) => part(new THREE.ConeGeometry(0.08, 0.32, 5), gold, Math.sin(j * 1.257) * 0.33, 0.24, Math.cos(j * 1.257) * 0.33)), part(new THREE.OctahedronGeometry(0.13), matte(0xff7a20, 1), 0, 0.16, 0.36)],
+      ][k];
+      const prize = this.put(thing(...shapes, glow(0xffb040, 2.2, 0.4)), p, 1.6);
+      this.put(thing(...weld(part(tube(0.62, 0.8, 1.05, 8), 0x5c5458, 0, 0.52, 0), part(tube(0.72, 0.72, 0.14, 8), 0xc09040, 0, 1.08, 0))), p);
+      const cage = this.put(thing(...weld(...[0, 1, 2, 3, 4, 5, 6, 7].map((j) => part(tube(0.04, 0.04, 1.5, 5), 0x3a3b40, Math.sin(j * 0.785) * 0.7, 0.75, Math.cos(j * 0.785) * 0.7)), part(tube(0.76, 0.76, 0.1, 12), 0x3a3b40, 0, 1.52, 0))), p, 3.4);
+      this.stands.push({ prize, cage });
+      this.solids.push({ ...p, radius: 0.8 });
+    });
   }
 
   step(i: Step): QuestEvent[] {
@@ -313,6 +342,7 @@ export class DwarfDoor extends SideQuest {
       if (!either(i, this.plot, this.plot.r)) return [];
       this.stage = 1;
     }
+    if (this.opened) return this.choose(i);
     const out: QuestEvent[] = [];
     this.rumble = Math.max(0, this.rumble - i.dt);
     // Lean on a boulder and it rolls ahead of you.
@@ -341,6 +371,7 @@ export class DwarfDoor extends SideQuest {
         r.x = this.plot.x + (dx / d) * most;
         r.z = this.plot.z + (dz / d) * most;
       }
+      r.z = Math.max(r.z, this.plot.z - 2.8); // (nor against the wall)
     }
     const was = this.down;
     this.down = this.plates.reduce((b, p, k) => b | (near(i.hero, p, DOOR.plate) || near(i.fam, p, DOOR.plate) || this.rocks.some((r) => near(r, p, DOOR.plate)) ? 1 << k : 0), 0);
@@ -348,20 +379,56 @@ export class DwarfDoor extends SideQuest {
     if (n(this.down) > n(was)) out.push({ e: 'sound', name: 'clang' }, { e: 'note', n: n(this.down) * 2 });
     this.up = Math.max(0, Math.min(1, this.up + (this.down === 7 ? i.dt / DOOR.hold : -i.dt)));
     if (this.up < 1) return out;
-    return this.win(...out, { e: 'sound', name: 'door' }, { e: 'hardy', n: 20 });
+    this.raise();
+    return [...out, { e: 'sound', name: 'door' }, { e: 'banner', text: `${ico('quests/plates')} The dwarves’ door is open!` }, { e: 'hardy', n: 20 }, { e: 'toast', text: '“Three we made. One is yours.”' }];
+  }
+
+  override get next(): Spot {
+    return this.opened ? this.plot.spots[1] : this.plot;
+  }
+
+  private raise(): void {
+    this.opened = true;
+    this.unblock(this.shut);
+  }
+
+  /** Which treasure the hero stands at (−1: none). */
+  private atStand(hero: Spot): number {
+    return this.opened && this.chosen < 0 ? this.plot.spots.findIndex((p) => near(hero, p, 2.2)) : -1;
+  }
+
+  /** In the vault: take one, and the cages come down over the others. */
+  private choose(i: Step): QuestEvent[] {
+    const k = this.atStand(i.hero);
+    if (k < 0 || !i.pressed) return [];
+    this.chosen = k;
+    this.prize = TREASURES[k];
+    return this.win({ e: 'sound', name: 'clang' }, ...this.plot.spots.flatMap((p, j): QuestEvent[] => (j === k ? [] : [{ e: 'burst', ...p, color: 0x8a8690 }])));
+  }
+
+  override prompt(hero: Spot): { text: string } | null {
+    const k = this.atStand(hero);
+    return this.stage !== 1 || k < 0 ? null : { text: `Take the ${TREASURES[k].name}: ${TREASURES[k].good}` };
   }
 
   tuple(): number[] {
-    return [this.down, q2(this.up), ...this.rocks.flatMap((r) => [q2(r.x), q2(r.z)])];
+    return [this.down, q2(this.up), this.opened ? 1 : 0, this.chosen, ...this.rocks.flatMap((r) => [q2(r.x), q2(r.z)])];
   }
   read(t: readonly number[]): void {
     [this.down, this.up] = t;
+    if (t[2] && !this.opened) this.raise();
+    this.chosen = t[3];
     this.rocks.forEach((r, k) => {
-      r.x = t[2 + k * 2];
-      r.z = t[3 + k * 2];
+      r.x = t[4 + k * 2];
+      r.z = t[5 + k * 2];
     });
   }
-  draw(dt: number, _time: number): void {
+  draw(dt: number, time: number): void {
+    this.stands.forEach((s, k) => {
+      s.prize.visible = this.chosen !== k;
+      s.prize.rotation.y = time * 0.7 + k;
+      s.cage.position.y = ease(s.cage.position.y, this.chosen >= 0 && this.chosen !== k ? 1.1 : 3.4, dt, 9);
+    });
     this.boulders.forEach((b, k) => {
       const [r, s] = [this.rocks[k], this.seen[k]];
       const [x, z] = [ease(s.x, r.x, dt, 22), ease(s.z, r.z, dt, 22)];
@@ -374,14 +441,15 @@ export class DwarfDoor extends SideQuest {
       b.position.set(x, 0, z);
     });
     this.pads.forEach((p, k) => {
-      const on = !!(this.down & (1 << k)) || this.stage === 2;
+      const on = !!(this.down & (1 << k)) || this.opened;
       p.group.children[0].position.y = ease(p.group.children[0].position.y, on ? 0.02 : 0.11, dt, 12);
       p.mat.emissiveIntensity = on ? 0.8 : 0.12;
     });
-    this.slab.position.y = ease(this.slab.position.y, (this.stage === 2 ? 1 : this.up) * 2.75, dt, 5);
+    this.slab.position.y = ease(this.slab.position.y, (this.opened ? 1 : this.up) * 2.75, dt, 5);
   }
   line(): string {
-    if (this.stage === 2) return 'The dwarves’ armoury is open';
+    if (this.stage === 2) return `${TREASURES[Math.max(0, this.chosen)].name}: yours`;
+    if (this.opened) return 'Take one treasure. Only one';
     return `Hold all three plates down: roll the boulders, stand on one · ${[0, 1, 2].filter((k) => this.down & (1 << k)).length} of 3`;
   }
 }

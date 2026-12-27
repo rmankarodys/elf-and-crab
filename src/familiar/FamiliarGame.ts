@@ -1,3 +1,4 @@
+import { ico } from '../icons';
 import { hillAt, standAt } from '../world/hills';
 import { menuIcon } from '../ui/menuIcons';
 import { sleepHidden } from '../util/matrices';
@@ -21,7 +22,8 @@ import { KnightSite } from '../game/knight';
 import { PING_KINDS, ULTIMATES } from '../game/teamplay';
 import { PingMarkers, TidalWave } from '../game/teamfx';
 import { CageSite } from '../game/cages';
-import { annexAt } from '../world/annexes';
+import { annexAt, hasChest, inSight } from '../world/annexes';
+import { LastFlame } from '../quests/crypt';
 import { FoxKit, FoxSite } from '../game/fox';
 import { HeroPortrait } from '../ui/heroPortrait';
 import { PLACE_STATES, placeLine } from '../game/places';
@@ -260,19 +262,20 @@ export class FamiliarGame {
 
   private refreshStatusPill(latest: Snapshot | null): void {
     const s = this.status;
-    let text: string | null = null;
-    if (s === 'connecting') text = 'Connecting to the server… (can take a minute to wake up)';
-    else if (s === 'reconnecting') text = 'Reconnecting…';
-    else if (s === 'unavailable') text = "Can't reach the server — retrying…";
-    else if (s === 'hero-away') text = 'The hero lost connection — waiting for them…';
+    let text: string | null = null; // a line at the top
+    let rest: string | null = null; // or the whole screen, while there's nothing to do
+    if (s === 'connecting') rest = 'Looking for the hero…';
+    else if (s === 'reconnecting') rest = 'Reconnecting…';
+    else if (s === 'unavailable') rest = 'Can’t reach the game. Still trying…';
+    else if (s === 'hero-away') rest = 'The hero lost the connection. Waiting for them…';
     else if (s === 'joined' || s === 'open') {
-      if (!latest) text = 'Joined! Waiting for the hero…';
-      else if (latest.state === 'ready') text = 'Waiting for the hero to enter the dungeon…';
-      else if (latest.state === 'paused') text = 'The hero paused the game';
+      if (!latest || latest.state === 'ready') rest = 'Ready! The hero starts the game.';
+      else if (latest.state === 'paused') rest = 'Shh… a little rest';
       else if (latest.state === 'over') text = `Game over — wave ${latest.wave}, ${latest.score} points. Waiting for the hero…`;
       else if (latest.state === 'won') text = `👑 Victory! ${latest.score} points. Waiting for the hero…`;
     }
     this.hud.setStatus(text);
+    this.hud.setRest(rest, latest?.state === 'paused');
   }
 
   private receive(s: Snapshot): void {
@@ -318,7 +321,7 @@ export class FamiliarGame {
           break;
         case 'heal':
           this.effects.burst(ev.x, 1.2, ev.z, new THREE.Color(0xff4d5e), 14, 4, 0.12);
-          this.hud.popups.toast(`♨️ +${HEALING.spring} HP`, 0x8fe8f5);
+          this.hud.popups.toast(`${ico('familiar/spring')} +${HEALING.spring} HP`, 0x8fe8f5);
           this.sfx.powerUp();
           break;
         case 'poof':
@@ -538,7 +541,7 @@ export class FamiliarGame {
       case 'shell': {
         const h = this.buffer.latest?.hero;
         if (h) this.effects.burst(h.x, 1.2, h.z, new THREE.Color(POWER_UPS.shield.color), 24, 5, 0.12);
-        this.hud.popups.toast('🐚 Shell Shield!', POWER_UPS.shield.color);
+        this.hud.popups.toast(`${ico('familiar/shell')} Shell Shield!`, POWER_UPS.shield.color);
         this.sfx.powerUp();
         break;
       }
@@ -606,6 +609,7 @@ export class FamiliarGame {
       q.read(t.slice(1));
       q.group.visible = inView(q, at);
       if (q.group.visible) q.draw(dt, this.time);
+      if (q instanceof LastFlame && q.group.visible) this.dungeon.lamplight(q.light(at), q.plot.spots.map((_, k) => !!(q.lit & (1 << k))), q.stage === 2);
       const line = questLine(q, at) ?? questLine(q, s.hero);
       return line ? [line] : [];
     });
@@ -627,7 +631,7 @@ export class FamiliarGame {
       p.site.update(state, prize === 1, view === 1, eggs, a === here, dt, this.time);
       if (prize && !p.opened) {
         p.opened = true;
-        if (a.kind !== 'den') this.dungeon.openPrize(a.kind);
+        if (hasChest(a.kind)) this.dungeon.openPrize(a.kind);
       }
       if (view && !p.seen) {
         p.seen = true;
@@ -844,14 +848,14 @@ export class FamiliarGame {
     this.minimap.setVisible(!s.practice && (s.state === 'playing' || s.state === 'paused'));
     const cave = annexAt(this.dungeon.level, s.hero.x, s.hero.z);
     const taken = cave ? s.an?.[this.dungeon.level.annexes!.indexOf(cave) * 5 + 2] === 1 : false;
-    if (cave) this.minimap.update(dt, { hero: { x: s.hero.x, z: s.hero.z, facing: s.hero.f }, familiar: s.fam, exit: { ...cave.doors[taken ? cave.doors.length - 1 : 0].in, open: true }, chests: taken ? [] : [cave.prize], goal: taken ? null : cave.prize, pings: this.pings.list() });
+    if (cave) this.minimap.update(dt, { hero: { x: s.hero.x, z: s.hero.z, facing: s.hero.f }, familiar: s.fam, exit: { ...cave.doors[taken ? cave.doors.length - 1 : 0].in, open: true }, chests: taken || !hasChest(cave.kind) ? [] : [cave.prize], goal: taken ? null : cave.prize, pings: this.pings.list() });
     else this.minimap.update(dt, {
       hero: { x: s.hero.x, z: s.hero.z, facing: s.hero.f },
       familiar: s.fam,
       exit: e && (this.dungeon.level.exit || beaten) ? { x: e.x, z: e.z, open: beaten && !s.rid } : null,
       chests: this.dungeon.level.chests,
       boss: bossHall && s.phase === 'fight' ? bossHall : null,
-      landmarks: [...this.dungeon.level.landmarks, ...this.sides.map((q) => q.plot)],
+      landmarks: [...this.dungeon.level.landmarks, ...(this.dungeon.level.annexes ?? []).filter((a) => inSight(a.kind)).flatMap((a) => a.doors.map((d) => d.out)), ...this.sides.map((q) => q.plot)],
       tent: this.dungeon.tentAt,
       shrine: this.dungeon.shrineAt,
       goal: beaten && e ? e : bossHall ?? null,

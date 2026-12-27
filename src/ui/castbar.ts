@@ -1,3 +1,4 @@
+import { pics } from './icon';
 import { LETTERS, LETTER_COLOR, SPELLBOOK, type Letter, type SpellKey } from '../game/spells';
 
 const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
@@ -77,7 +78,7 @@ export class CastBar {
     const d = v.match ? SPELLBOOK[v.match] : null;
     this.el.classList.toggle('ready', !!d && v.affordable);
     name.innerHTML = d
-      ? `${d.icon} ${v.on ? `Put out ${d.name}` : d.name}${v.charging ? '<small>charging…</small>' : v.affordable ? `<small>${v.aiming ? (this.touch ? (v.touch ? 'aim, tap it again' : 'aim, tap Cast') : `aim, ${v.touch ? `${v.touch}, ` : ''}Shift or right click`) : this.touch ? 'tap Cast' : 'Shift or right click'}${v.keep && !this.touch ? ` · ${v.keep}: keep for later` : ''}</small>` : `<small class="poor">needs ${v.cost} mana</small>`}`
+      ? `${pics(d.icon)} ${v.on ? `Put out ${d.name}` : d.name}${v.charging ? '<small>charging…</small>' : v.affordable ? `<small>${v.aiming ? (this.touch ? (v.touch ? 'aim, tap it again' : 'aim, tap Cast') : `aim, ${v.touch ? `${v.touch}, ` : ''}Shift or right click`) : this.touch ? 'tap Cast' : 'Shift or right click'}${v.keep && !this.touch ? ` · ${v.keep}: keep for later` : ''}</small>` : `<small class="poor">needs ${v.cost} mana</small>`}`
       : v.ahead.length
         ? '…'
         : '<span class="poor">no such spell</span>';

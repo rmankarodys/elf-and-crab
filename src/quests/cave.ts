@@ -1,3 +1,4 @@
+import { ico } from '../icons';
 import * as THREE from 'three';
 import { beam, box, ease, either, glow, matte, near, ownMatte, part, q2, SideQuest, thing, Treads, tube, type QuestEvent, type Spot, type Step, weld } from './kit';
 import type { QuestPlot } from '../world/plots';
@@ -82,7 +83,7 @@ export class Chimes extends SideQuest {
         this.got = 0;
         this.sing = -1.1;
         this.last = -1;
-        out.push({ e: 'toast', text: '🎵 Not quite. Listen again…' });
+        out.push({ e: 'toast', text: `${ico('quests/chimes')} Not quite. Listen again…` });
         return out;
       }
       if (++this.got < TUNE[this.round]) continue;
@@ -94,7 +95,7 @@ export class Chimes extends SideQuest {
       }
       this.sing = -1.2;
       this.last = -1;
-      out.push({ e: 'toast', text: '🎵 Right! It goes on…' });
+      out.push({ e: 'toast', text: `${ico('quests/chimes')} Right! It goes on…` });
       return out;
     }
     return out;
@@ -212,7 +213,7 @@ export class MineCart extends SideQuest {
     if (this.way < 0) {
       if (!i.pressed || !near(i.hero, start, 2.4)) return [];
       this.way = 0;
-      return [{ e: 'banner', text: '🛒 Hold on! Lean left and right' }, { e: 'sound', name: 'clang' }];
+      return [{ e: 'banner', text: `${ico('quests/minecart')} Hold on! Lean left and right` }, { e: 'sound', name: 'clang' }];
     }
     const out: QuestEvent[] = [];
     const before = this.way;

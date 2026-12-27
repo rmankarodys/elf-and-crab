@@ -1,4 +1,5 @@
-import type { AnnexKind } from '../world/annexes';
+import { ico } from '../icons';
+import { hasChest, type AnnexKind } from '../world/annexes';
 import type { Item } from './items';
 import { newId, RARITY_INFO } from './items';
 
@@ -12,6 +13,7 @@ import { newId, RARITY_INFO } from './items';
  * turning: such a din that they run (or fight them, if you'd rather). The top window shows the whole forest.
  * Q06 The Fox Den: once the kit is home, its family lets you through their burrow. Tiptoe past the
  * snakes; the foxes' present lies in the nest.
+ * The Lost Mine (Crystal Cave): a miner's chest at the bottom, beside the runaway cart (src/quests/cave.ts).
  */
 export type PlaceState = 'unknown' | 'active' | 'open' | 'done';
 export const PLACE_STATES: PlaceState[] = ['unknown', 'active', 'open', 'done']; // index = wire code
@@ -31,9 +33,11 @@ export const PLACES = {
   hatchEvery: 9,
   hatchFirst: 5,
   hatchlings: 2,
-  xp: { oak: 250, mill: 200, den: 100 } as Record<AnnexKind, number>,
+  xp: { oak: 250, mill: 200, den: 100, mine: 120, catacombs: 0, kitchen: 0, pumps: 0, workshop: 0, vault: 0 } as Record<AnnexKind, number>, // (0: its side quest gives it)
   /** The miller's savings. */
   gold: 120,
+  /** What the last miner left behind. */
+  mineGold: 80,
 };
 
 /** What the world looks like to a place's quest this step. */
@@ -42,7 +46,7 @@ export interface PlaceInput {
   found: boolean;
   /** Its own foes still standing (the queen; the wolves). */
   foes: number;
-  /** A player is at the chest (or the nest). */
+  /** A player is at the chest (or the nest; without either: its side quest is won). */
   atPrize: boolean;
   /** Seconds the mill's lever was pulled this step. */
   lever?: number;
@@ -84,10 +88,11 @@ export class PlaceQuest {
         this.foes = i.foes = 0; // (none of them stays for that)
       }
     }
-    // (The den's snakes are only in the way: there's nobody to beat.)
-    if (this.state === 'active' && (this.kind === 'den' || i.foes === 0)) {
+    // (The den's snakes and the mine's spiders are only in the way: there's nobody to beat.)
+    const quiet = this.kind === 'den' || this.kind === 'mine' || !hasChest(this.kind);
+    if (this.state === 'active' && (quiet || i.foes === 0)) {
       this.state = 'open';
-      if (this.kind !== 'den') out.push('cleared');
+      if (!quiet) out.push('cleared');
     }
     if (this.state !== 'open') return out;
     if (!this.prize && i.atPrize) {
@@ -144,18 +149,22 @@ export class Eggs {
 
 /** The tracker's line for a place (null: nothing to show yet). `inside`: the party is in it. */
 export function placeLine(kind: AnnexKind, state: PlaceState, foes: number, prize: boolean, eggs: number, inside: boolean): { text: string; done: boolean } | null {
-  if (state === 'unknown') return null;
+  if (state === 'unknown' || (kind !== 'den' && !hasChest(kind))) return null; // (its side quest has a line of its own)
   // (Done, it stays up while you're there, not all level.)
-  if (state === 'done') return inside ? { text: { oak: '🌳 The Great Oak can heal now', mill: '🐺 The mill is yours, and the whole forest with it', den: '🦊 The foxes’ way leads to the guardian' }[kind], done: true } : null;
+  if (state === 'done') return inside ? { text: { oak: `${ico('places/oak')} The Great Oak can heal now`, mill: `${ico('places/mill')} The mill is yours, and the whole forest with it`, den: `${ico('places/den')} The foxes’ way leads to the guardian`, mine: `${ico('places/mine')} The miner’s chest is yours` }[kind as 'mine'], done: true } : null;
   switch (kind) {
     case 'oak':
-      if (state === 'open') return { text: '🌳 Open the chest in the oak’s heart', done: false };
-      return { text: `🌳 Beat the Beetle Queen under the Great Oak${inside && eggs ? ` · tread on her eggs (${eggs} left)` : ''}`, done: false };
+      if (state === 'open') return { text: `${ico('places/oak')} Open the chest in the oak’s heart`, done: false };
+      return { text: `${ico('places/oak')} Beat the Beetle Queen under the Great Oak${inside && eggs ? ` · tread on her eggs (${eggs} left)` : ''}`, done: false };
     case 'mill':
-      if (state === 'active') return { text: inside ? '🐺 Start the millstones: the din will clear the mill' : `🐺 Wolves live in the Old Mill · ${foes} of them`, done: false };
-      return { text: prize ? '🐺 Look out of the mill’s top window' : '🐺 The mill is free: find the miller’s chest, and the window', done: false };
+      if (state === 'active') return { text: inside ? `${ico('places/mill')} Start the millstones: the din will clear the mill` : `${ico('places/mill')} Wolves live in the Old Mill · ${foes} of them`, done: false };
+      return { text: prize ? `${ico('places/mill')} Look out of the mill’s top window` : `${ico('places/mill')} The mill is free: find the miller’s chest, and the window`, done: false };
     case 'den':
-      return { text: inside ? '🦊 Tiptoe past the sleeping snakes to the foxes’ nest' : '🦊 The foxes left you a present in their den, under the Hollow Oak', done: false };
+      return { text: inside ? `${ico('places/den')} Tiptoe past the sleeping snakes to the foxes’ nest` : `${ico('places/den')} The foxes left you a present in their den, under the Hollow Oak`, done: false };
+    case 'mine':
+      return inside ? { text: `${ico('places/mine')} Go down to where the miners stopped: they left a chest, and a cart`, done: false } : null;
+    default:
+      return null;
   }
 }
 

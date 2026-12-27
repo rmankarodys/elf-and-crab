@@ -1,3 +1,4 @@
+import { ico } from '../icons';
 import { describe, expect, it } from 'vitest';
 import { ENEMY_KIND_LIST } from './enemyKinds';
 import { MAX_RESIST, RESISTS, resist, resistText } from './resists';
@@ -20,8 +21,8 @@ describe('resists', () => {
   });
 
   it('reads well', () => {
-    expect(resistText('inferno')).toBe('🔥 80% · ⛰️ 30%');
-    expect(resistText('necromancer')).toBe('💧 40%');
+    expect(resistText('inferno')).toBe(`${ico('schools/fire')} 80% · ${ico('schools/earth')} 30%`);
+    expect(resistText('necromancer')).toBe(`${ico('schools/water')} 40%`);
     expect(resistText('runestone')).toBe('');
   });
 });

@@ -1,5 +1,5 @@
 /**
- * Prepares a delivered, animated hero model (see docs/hero-model-spec.md) for the game:
+ * Prepares a delivered, animated hero model (see docs/requirements/hero-model-spec.md) for the game:
  *   - checks it has the bones and animation clips the game needs (warns about missing ones);
  *   - bakes each material's colour into the vertices and gives everything one shared material,
  *     so all the pieces riding a bone merge into a single draw call;

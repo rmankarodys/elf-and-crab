@@ -3,6 +3,7 @@
  * the totals the elf and the familiar get from what they wear. Pure rules, unit tested.
  */
 
+import { ico } from '../icons';
 import type { Inscribed } from './spells';
 
 /** What a piece of gear is (where it can be worn). */
@@ -26,10 +27,10 @@ export type WeaponType = 'onehand' | 'twohand' | 'bow' | 'staff';
 export const WEAPON_TYPES: WeaponType[] = ['onehand', 'twohand', 'bow', 'staff'];
 
 export const WEAPON_INFO: Record<WeaponType, { label: string; icon: string; nouns: string[] }> = {
-  onehand: { label: 'One-handed', icon: '🗡️', nouns: ['Arming Sword', 'Hand Axe', 'Flanged Mace', 'Broadsword', 'War Pick', 'Falchion'] },
-  twohand: { label: 'Two-handed', icon: '🪓', nouns: ['Greataxe', 'Greatsword', 'Warhammer', 'Halberd', 'Maul', 'Spear-Staff'] },
+  onehand: { label: 'One-handed', icon: ico('items/onehand'), nouns: ['Arming Sword', 'Hand Axe', 'Flanged Mace', 'Broadsword', 'War Pick', 'Falchion'] },
+  twohand: { label: 'Two-handed', icon: ico('items/twohand'), nouns: ['Greataxe', 'Greatsword', 'Warhammer', 'Halberd', 'Maul', 'Spear-Staff'] },
   bow: { label: 'Bow', icon: '🏹', nouns: ['Elmwood Bow', 'Yew Longbow', 'Moonwood Bow', 'Hunter’s Recurve'] },
-  staff: { label: 'Staff', icon: '🔮', nouns: ['Oak Staff', 'Crystal Staff', 'Rune Staff', 'Gnarled Staff', 'Star Rod', 'Ember Wand'] },
+  staff: { label: 'Staff', icon: ico('items/staff'), nouns: ['Oak Staff', 'Crystal Staff', 'Rune Staff', 'Gnarled Staff', 'Star Rod', 'Ember Wand'] },
 };
 
 /**
@@ -95,13 +96,13 @@ export interface Potion {
 export type BagEntry = Item | Potion;
 
 export const POTIONS: Record<PotionKind, { name: string; icon: string; amount: number; value: number; color: number }> = {
-  health: { name: 'Health Potion', icon: '❤️', amount: 40, value: 18, color: 0xff2436 },
-  mana: { name: 'Mana Potion', icon: '💙', amount: 50, value: 18, color: 0x3a78ff },
+  health: { name: 'Health Potion', icon: ico('items/potion-health'), amount: 40, value: 18, color: 0xff2436 },
+  mana: { name: 'Mana Potion', icon: ico('items/potion-mana'), amount: 50, value: 18, color: 0x3a78ff },
 };
 
 export const SLOT_INFO: Record<ItemSlot | 'ring2', { label: string; icon: string; nouns: string[]; stats: StatKey[]; familiar: boolean }> = {
   weapon: { label: 'Weapon', icon: '⚔️', nouns: [], stats: ['damage', 'attackSpeed', 'crit'], familiar: false },
-  offhand: { label: 'Off-hand', icon: '🗡️', nouns: ['Hunting Knife', 'Elven Dagger', 'Fletcher’s Quiver', 'Wooden Buckler'], stats: ['damage', 'crit', 'armor', 'attackSpeed'], familiar: false },
+  offhand: { label: 'Off-hand', icon: ico('items/offhand'), nouns: ['Hunting Knife', 'Elven Dagger', 'Fletcher’s Quiver', 'Wooden Buckler'], stats: ['damage', 'crit', 'armor', 'attackSpeed'], familiar: false },
   helmet: { label: 'Helmet', icon: '🪖', nouns: ['Leather Cap', 'Ranger’s Hood', 'Leaf Circlet', 'Horned Helm'], stats: ['maxHp', 'armor', 'manaRegen', 'maxMana'], familiar: false },
   cape: { label: 'Cape', icon: '🧣', nouns: ['Woolen Cloak', 'Ranger’s Cape', 'Leafweave Mantle', 'Shadow Cloak'], stats: ['armor', 'moveSpeed', 'manaRegen'], familiar: false },
   belt: { label: 'Belt', icon: '🪢', nouns: ['Leather Belt', 'Hunter’s Girdle', 'Studded Belt', 'Rune Sash'], stats: ['maxHp', 'staminaRegen', 'damage'], familiar: false },
@@ -111,8 +112,8 @@ export const SLOT_INFO: Record<ItemSlot | 'ring2', { label: string; icon: string
   amulet: { label: 'Amulet', icon: '📿', nouns: ['Acorn Amulet', 'Moonstone Pendant', 'Rune Locket', 'Star Charm'], stats: ['manaRegen', 'maxMana', 'maxHp', 'damage', 'crit'], familiar: false },
   ring: { label: 'Ring', icon: '💍', nouns: ['Silver Ring', 'Jade Band', 'Signet Ring', 'Ember Ring'], stats: ['crit', 'attackSpeed', 'manaRegen', 'maxMana', 'damage'], familiar: false },
   ring2: { label: 'Ring', icon: '💍', nouns: [], stats: [], familiar: false },
-  collar: { label: 'Collar', icon: '🎀', nouns: ['Leaf Collar', 'Braided Collar', 'Bell Collar', 'Shell Collar'], stats: ['famPower', 'famSpeed', 'famCooldown'], familiar: true },
-  charm: { label: 'Charm', icon: '🍀', nouns: ['Lucky Charm', 'Clover Token', 'Tide Pebble', 'Spirit Feather'], stats: ['famCooldown', 'famPower', 'famSpeed'], familiar: true },
+  collar: { label: 'Collar', icon: ico('items/collar'), nouns: ['Leaf Collar', 'Braided Collar', 'Bell Collar', 'Shell Collar'], stats: ['famPower', 'famSpeed', 'famCooldown'], familiar: true },
+  charm: { label: 'Charm', icon: ico('items/charm'), nouns: ['Lucky Charm', 'Clover Token', 'Tide Pebble', 'Spirit Feather'], stats: ['famCooldown', 'famPower', 'famSpeed'], familiar: true },
 };
 
 /**

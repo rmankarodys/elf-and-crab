@@ -98,14 +98,14 @@ found later (in the **Weapon** slot); with none, it's fists. An enchantment (fir
 | ✊ None | punches, 2.2 m | 6 | 0.45 s |
 
 Weapons aren't part of the hero models any more: they're separate items held in the right hand
-(`src/player/elf.ts`, `buildWeapons`). For now the sword, greataxe and staff are simple placeholder models and
-icons, until their art arrives.
+(`src/player/elf.ts`, `buildWeapons`). For now the sword, greataxe and staff are simple placeholder models
+(their icons are painted), until their art arrives.
 
 ### Delivered hero models
 
 A hero can also come as an animated model (rigid parts on named bones, no weapon, clips Idle / Walk / Run
 and an attack clip per weapon type — Attack1H / Attack2H / AttackBow / AttackStaff — optionally Skill / Hit /
-Death / Victory): see [`docs/hero-model-spec.md`](docs/hero-model-spec.md).
+Death / Victory): see [`docs/requirements/hero-model-spec.md`](docs/requirements/hero-model-spec.md).
 `node scripts/models/prepare-hero.mjs model.glb <hero>` checks it and slims it down into
 `public/models/heroes/<hero>.glb`, which then replaces that hero's built model. All heroes now use one (the gnomes stand on the Knight's skeleton, made shorter: `BUILDS` in `src/player/heroLooks.ts`)
 (the built models remain as a fallback if a delivered one fails to load).
@@ -114,7 +114,7 @@ Death / Victory): see [`docs/hero-model-spec.md`](docs/hero-model-spec.md).
 
 A hero has **stamina** (4 charges, 5 for humans; one back every 4 s) for skills and **mana** (a 100-point pool, refilling 1
 per second; gear can add to both) for spells. Health is the body in the bottom left corner, mana the brain in the bottom right. Skills sit on keys
-**1–4** (rebind them under **⚙️ Keys** on the title / pause screen; saved in your browser), or tap them. **Space** always
+**1–4** (rebind them under **Controls** in How to play or on the pause screen; saved in your browser), or tap them. **Space** always
 uses slot 1. Next to them are the active spells with their letters: they have to be typed.
 Those in artifacts have a gold diamond and a key (**5**, **6**, …): the key or a tap casts them, without letters.
 The skills (**T**), magic (**R**) and bag (**I**) buttons are over the brain.
@@ -257,6 +257,8 @@ bag, onto the merchant to sell, onto the bin to drop. **Q** / **E** drink a heal
 
 Bows, armor, helmets, capes, belts, gloves, boots, rings and amulets have painted icons (`public/art/items/`, cut from the art sheets by
 `python3 scripts/make-item-icons.py`); plainer designs come as commons, gilded and steel ones as epics.
+Skills, spells, familiar abilities, power-ups, quests, places, signals and counters have painted icons too (`art/icons/`, packed into one
+picture by `python3 scripts/icons.py`; the list is in `docs/requirements/icons.md`).
 
 The **merchant** waits in every outpost (a golden dot on the map; the tent and his clothes suit each level). Walk up and press
 **F** (or tap the prompt) to trade, as often as you like before you leave: four pieces of gear, two potions for sale,
@@ -292,7 +294,7 @@ meter.
 knocked back, calmed, or standing in its pool or ward), it's a **Combo!** The hit does +30% damage, with a pop on
 both screens. Combos within 4 s chain (×2, ×3…), and the fifth is a **Super combo** that drops gold.
 
-**Pings:** the tablet's 📣 button sends 👀 *Look here!*, ⚠️ *Danger!* (on the nearest awake foes), 🎁 *Loot here!* or
+**Pings:** the tablet's four round buttons send 👀 *Look here!*, ⚠️ *Danger!* (on the nearest awake foes), 🎁 *Loot here!* or
 ❤️ hearts. Each shows as a big marker in the world and on the minimap for 4 s, at most one every 1.5 s.
 
 **Highlights:** at the merchant's tent, or the exit door for those who don't stop (and at the end of a run), both screens show the familiar's card:
@@ -307,7 +309,7 @@ Buddy.
 
 ## Quests
 
-Optional stories inside a level, designed in [`docs/quests.md`](docs/quests.md), are shown by a tracker under the
+Optional stories inside a level, designed in [`docs/requirements/quests.md`](docs/requirements/quests.md), are shown by a tracker under the
 level label on both screens. They're placed from the level's seed, so the tablet sees the same.
 
 - 🦊 **The Lantern Fox** (the Woodland): a lost fox kit waits a little way north of the start. Walk up to it and it
@@ -315,7 +317,7 @@ level label on both screens. They're placed from the level's seed, so the tablet
   way. It hides whenever a monster is awake within 10 m and comes out once it's been clear for 2 s, so the hero
   clears the way, lures the monsters off, or takes the quiet route. Home safe: +300 XP, and the foxes' den opens.
   If the guardian falls first, the kit finds its own way home (no reward).
-- 🎲 **Side quests** (`src/quests/`, designed in [`docs/side-quests.md`](docs/side-quests.md)): sixteen small games, two or
+- 🎲 **Side quests** (`src/quests/`, designed in [`docs/requirements/side-quests.md`](docs/requirements/side-quests.md)): sixteen small games, two or
   three in every level after the first. Each is one class: its rules (`step`, on the hero's browser), what the tablet needs
   (`tuple`/`read`) and how it looks (`draw`, the same on both). `src/world/plots.ts` keeps level, empty ground for each;
   `index.ts` lists what is said and what each gives. In development `/?quest=<kind>` starts beside one: `chimes`,
@@ -475,20 +477,22 @@ The models (`public/models/`) are static, part-named meshes; `src/game/monsterVi
 
 Two roles:
 
-- **Hero (the elf)** plays as usual on a computer (or phone). The title screen shows a room code and a QR code.
-- **Familiar** scans the QR code or opens the link (`…/?join=CODE`) on a tablet, or types the code under
-  "Got a code?", then **picks a creature**. The view is third person, following your creature and always facing north;
+- **Hero (the elf)** plays as usual on a computer (or phone). **Play together** on the title screen shows a room code, a QR code and who has joined.
+- **Familiar** scans the QR code or opens the link (`…/?join=CODE`) on a tablet, or types the code there under
+  **Play together → Join**, then **picks a creature** and taps **Ready** (the last choice is remembered). The view is third person, following your creature and always facing north;
   arrows at the screen edge point to the elf and the boss when they're off screen, and trees and pillars in the way
   fade out, as does the bottom (south) wall — to half see-through — when the creature is near it. Touch anywhere and drag to steer — a virtual joystick appears under
   your finger (drag further to run faster, let go to stop); it bites any enemy it touches. It can fetch loot too — it goes
   straight to the hero. It has health of its own
   (see above), though monsters mostly go for the hero.
-  Spell buttons have their own cooldowns. The corners button in the top bar puts the browser in **full screen** (tap again
+  Spell buttons have their own cooldowns. While the hero pauses, or the line is down, the screen rests and nothing can be pressed.
+  If the tablet drops out, the hero sees the code to come back with; the familiar returns with the health, cooldowns and power it had.
+  The corners button in the top bar puts the browser in **full screen** (tap again
   to leave); it's hidden where the browser can't do it — iPhone Safari, or when opened from the home screen, which is already full screen.
 - **Full screen:** the ⛶ button in the tablet's top bar. On iPad / iPhone (every browser there runs on Safari's
   engine, whose full screen folds away when you drag down) it explains how to add the game to the Home Screen
   instead — opened from there it runs full screen as an app.
-- **Practice room:** type **TEST** as the code (or open `…/?join=TEST`) to practise as the familiar on your own:
+- **Practice room:** **Play together → Practise being a familiar** (or open `…/?join=TEST`) to practise as the familiar on your own:
   no server, no other player, no monsters. The elf stands in the Woodland (a little hurt, so heals show),
   and the creature can be swapped any time. The **👾 Monsters**
   button brings in any monster or boss from the game, behaving just as in its room — but here the elf can't die. The hero's game runs hidden in
@@ -556,6 +560,9 @@ URL; free instances sleep when idle and take ~30-60 s to wake). The GitHub Pages
 
 - `src/game/Game.ts` — the hero's game: its loop, fights, the familiar and the run. Its larger topics are parts beside it, in
   `src/game/parts/`: `quests.ts`, `magic.ts`, `skills.ts` and `gear.ts` (the bag and the merchant). Each reaches the game as `this.g`.
+- `src/world/annexes.ts` — places to go into, laid out south of the level in its own map: the Woodland's three, and one in every later level
+  (scenery: `annexWorks.ts`, `lostMine.ts` for level 2, `deepPlaces.ts` for levels 3 to 7). One with a side quest inside carries its plot (`Annex.quest`). In development `/?oak`, `/?mill`, `/?den`, `/?mine`,
+  `/?catacombs`, `/?kitchen`, `/?pumps`, `/?workshop` and `/?vault` start at their doors.
 - `src/quests/` — the side quests. `weld()` in `kit.ts` joins pieces that never move into one mesh: use it for new ones.
 - `src/world/rooms.ts` — the six rooms and the run's progression; `src/world/dungeon.ts` builds a room: instanced floor
   tiles and wall bricks, gates and doors, pillars, its centrepiece, torches.

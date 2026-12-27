@@ -1,8 +1,10 @@
+import { ico } from '../../icons';
 import * as THREE from 'three';
 import { generateLevel } from '../../world/levelgen';
-import { annexAt, ANNEX_ICONS, ANNEX_NAMES, DOOR_REACH, type Annex, type AnnexKind } from '../../world/annexes';
-import { inView, makeQuests, questLine, QUESTS, rewardItem, type QuestEvent, type SideQuest, type Step } from '../../quests';
+import { annexAt, ANNEX_HOMES, ANNEX_ICONS, ANNEX_NAMES, DOOR_REACH, hasChest, type Annex, type AnnexKind } from '../../world/annexes';
+import { inView, makeQuests, questLine, QUESTS, rewardItem, rewardWords, type QuestEvent, type SideQuest, type Step } from '../../quests';
 import { ShyLight } from '../../quests/cave';
+import { LastFlame } from '../../quests/crypt';
 import { Race } from '../../quests/flood';
 import { PlaceSite } from '../placeSite';
 import { Eggs, heartroot, placeLine, PlaceQuest, PLACES } from '../places';
@@ -21,7 +23,7 @@ import { q } from '../../net/snapshot';
 import type { Game } from '../Game';
 import { DOOR_FADE, DOOR_TOTAL } from './shared';
 
-/** The quests of a level (docs/quests.md, docs/side-quests.md): set up, run and shown on the hero’s browser. Their rules and pictures are in files of their own. */
+/** The quests of a level (docs/requirements/quests.md, docs/requirements/side-quests.md): set up, run and shown on the hero’s browser. Their rules and pictures are in files of their own. */
 export class Quests {
   private readonly g: Game;
 
@@ -29,7 +31,7 @@ export class Quests {
     this.g = g;
   }
 
-  /** Q01 The Lantern Fox (docs/quests.md): its places, state, the kit and how it looks, while in this level. */
+  /** Q01 The Lantern Fox (docs/requirements/quests.md): its places, state, the kit and how it looks, while in this level. */
   /** The level's caves and buildings (annexes.ts), and their quests. */
   /** The side quests (src/quests), what F does at one now, and where the hero was a step ago. */
   sides: SideQuest[] = [];
@@ -48,8 +50,10 @@ export class Quests {
   /** Sir Aldric's spirit, fighting beside the hero against the Necromancer. */
   aldric: Ally | null = null;
 
-  /** For trying things out (development only): /?oak, /?mill and /?den start at the door of that place. */
+  /** For trying things out (development only): /?oak, /?mine and so on (annexes.ts: AnnexKind) start at the door of that place. */
   skipToPlace(kind: AnnexKind): void {
+    const home = ANNEX_HOMES[kind];
+    if (ROOMS[this.g.room].feature !== home) this.g.loadRoom(ROOMS.findIndex((r) => r.feature === home));
     const d = this.g.level.annexes?.find((a) => a.kind === kind)?.doors[0];
     if (!d) return;
     if (kind === 'den' && this.fox) this.fox.quest.state = 'home';
@@ -66,14 +70,15 @@ export class Quests {
     if (of < 0) return;
     if (of !== this.g.room) this.g.loadRoom(of);
     const p = this.g.level.quests!.find((q) => q.kind === kind)!;
-    this.g.player.spawn(p.x, p.z + p.r + 1.5, 0);
+    const at = walkMap().nearestFloor(p.x, p.z + p.r + 1.5);
+    this.g.player.spawn(at.x, at.z, 0);
     this.g.pack.arrive(this.g.player.position);
     if (this.g.companion.kind) this.g.companion.appear(this.g.companion.kind, p.x + 1.5, p.z + p.r + 2);
     this.g.doorT = DOOR_TOTAL;
     this.g.wave = 1;
   }
 
-  // ── Quests (docs/quests.md) ───────────────────────────────────────────────────────────────
+  // ── Quests (docs/requirements/quests.md) ───────────────────────────────────────────────────────────────
 
   /** A new level: its quests, placed from its seed (the tablet places the same). */
   setupQuests(): void {
@@ -160,35 +165,36 @@ export class Quests {
   /** Every quest of the level, found or not, for the tracker, the log and the map. */
   log(): QuestEntry[] {
     const out: QuestEntry[] = [];
-    const xp = (n: number) => `⭐ ${n} experience`;
+    const xp = (n: number) => `${ico('items/star')} ${n} experience`;
     if (this.fox) {
       const { plan, quest, kit } = this.fox;
       const at = quest.state === 'hiding' ? { x: kit.x, z: kit.z } : plan.den;
       const line = foxTrackerLine(quest.state, Math.hypot(kit.x - plan.den.x, kit.z - plan.den.z));
-      out.push({ id: 'fox', icon: '🦊', name: 'The Lantern Fox', task: plainTask(line?.text ?? ''), state: quest.state === 'waiting' ? 'hidden' : quest.state === 'home' ? 'done' : quest.state === 'closed' ? 'missed' : 'active', reward: [xp(FOX.xp), 'A way to the guardian'], at });
+      out.push({ id: 'fox', icon: ico('quests/fox'), name: 'The Lantern Fox', task: plainTask(line?.text ?? ''), state: quest.state === 'waiting' ? 'hidden' : quest.state === 'home' ? 'done' : quest.state === 'closed' ? 'missed' : 'active', reward: [xp(FOX.xp), 'A way to the guardian'], at });
     }
     const hero = this.g.player.position;
     const here = annexAt(this.g.level, hero.x, hero.z);
     for (const { annex, quest, eggs } of this.places) {
       const { kind } = annex;
+      if (annex.quest) continue; // (its side quest stands for it)
       const inside = here === annex;
       const line = placeLine(kind, quest.state, quest.foes, quest.prize, eggs.whole.filter(Boolean).length, inside || quest.state === 'done');
-      const reward = { oak: ['Heartroot Amulet'], mill: [`🪙 ${PLACES.gold} gold`, 'The whole map'], den: ['Lantern Charm'] }[kind];
+      const reward = { oak: ['Heartroot Amulet'], mill: [`${ico('items/gold')} ${PLACES.gold} gold`, 'The whole map'], den: ['Lantern Charm'] }[kind as 'den'] ?? [];
       out.push({ id: kind, icon: ANNEX_ICONS[kind], name: ANNEX_NAMES[kind], task: plainTask(line?.text ?? ''), state: quest.state === 'unknown' ? 'hidden' : quest.state === 'done' ? 'done' : 'active', reward: [xp(PLACES.xp[kind]), ...reward], at: !inside ? annex.doors[0].out : quest.prize && annex.window ? annex.window : annex.prize });
     }
     for (const s of this.sides) {
       const info = QUESTS[s.plot.kind];
-      out.push({ id: s.plot.kind, icon: info.icon, name: info.name, task: s.stage ? plainTask(s.line()) : '', state: s.stage === 0 ? 'hidden' : s.stage === 2 ? 'done' : 'active', reward: [xp(info.xp), ...(info.gold ? [`🪙 ${info.gold} gold`] : []), ...(info.item ? [info.item.name] : [])], at: (s instanceof Race && s.goal) || { x: s.plot.x, z: s.plot.z } });
+      out.push({ id: s.plot.kind, icon: info.icon, name: info.name, task: s.stage ? plainTask(s.line()) : '', state: s.stage === 0 ? 'hidden' : s.stage === 2 ? 'done' : 'active', reward: [xp(info.xp), ...rewardWords(s.plot.kind)], at: (s instanceof Race && s.goal) || this.wayTo(s, here) });
     }
     if (this.g.knight) {
       const { plan, quest } = this.g.knight;
       const over = quest.state === 'freed' || quest.state === 'plundered';
-      out.push({ id: 'knight', icon: '🔵', name: 'The Knight Who Would Not Rest', task: plainTask(knightTrackerLine(quest)?.text ?? ''), state: quest.state === 'sleeping' ? 'hidden' : over ? 'done' : quest.state === 'left' ? 'missed' : 'active', reward: quest.state === 'plundered' ? [xp(KNIGHT.xpPlundered), 'Aldric’s Oath'] : [xp(KNIGHT.xpFreed), 'Sir Aldric’s help'], at: plan.tomb });
+      out.push({ id: 'knight', icon: ico('quests/knight'), name: 'The Knight Who Would Not Rest', task: plainTask(knightTrackerLine(quest)?.text ?? ''), state: quest.state === 'sleeping' ? 'hidden' : over ? 'done' : quest.state === 'left' ? 'missed' : 'active', reward: quest.state === 'plundered' ? [xp(KNIGHT.xpPlundered), 'Aldric’s Oath'] : [xp(KNIGHT.xpFreed), 'Sir Aldric’s help'], at: plan.tomb });
     }
     if (this.camp) {
       const { plan, quest, horns } = this.camp;
       const line = campTrackerLine(quest, horns.filter((h) => !h.alive).length);
-      out.push({ id: 'camp', icon: '🔓', name: 'Cages of the War Camp', task: plainTask(line?.text ?? ''), state: quest.status === 'unknown' ? 'hidden' : quest.status === 'done' ? 'done' : 'active', reward: [`⭐ ${CAMP.xpDirect} experience for each`, 'Cheaper wares'], at: plan.centre });
+      out.push({ id: 'camp', icon: ico('quests/cages'), name: 'Cages of the War Camp', task: plainTask(line?.text ?? ''), state: quest.status === 'unknown' ? 'hidden' : quest.status === 'done' ? 'done' : 'active', reward: [`${ico('items/star')} ${CAMP.xpDirect} experience for each`, 'Cheaper wares'], at: plan.centre });
     }
     return out;
   }
@@ -209,6 +215,7 @@ export class Quests {
     const step: Step = {
       dt, time: this.g.time, hero, speed, wild: this.g.player.dashing || this.g.player.trigger,
       fam: this.g.net?.familiarConnected && this.g.companion.kind && this.g.companion.present ? { x: this.g.companion.position.x, z: this.g.companion.position.z } : null,
+      trots: this.g.companion.trots,
       held: this.g.interactHeld, pressed, aim: { x: aim.x, z: aim.z }, steer: { x: this.g.player.steer.x, z: this.g.player.steer.z },
       foes: !this.sides.some((s) => inView(s, hero)) ? [] : this.g.enemies.all.filter((s) => s.alive && !s.hidden && !s.inert && Math.abs(s.x - p.x) < 25 && Math.abs(s.z - p.z) < 25).map((s) => ({ x: s.x, z: s.z, radius: s.radius, awake: !this.g.enemies.isAsleep(s) })),
       rng: Math.random,
@@ -229,17 +236,28 @@ export class Quests {
         if (s.carry) {
           p.set(s.carry.x, 0, s.carry.z);
           this.g.player.carried = true;
+          // (The familiar hangs on behind.)
+          const c = this.g.companion;
+          if (c.kind && c.present) c.position.set(s.carry.x - Math.sin(s.carry.yaw) * 1.6, 0, s.carry.z - Math.cos(s.carry.yaw) * 1.6);
           this.sideWas = { x: p.x, z: p.z };
         }
         prompt ??= s.prompt(hero);
       }
       s.draw(dt, this.g.time);
+      if (s instanceof LastFlame) this.g.dungeon.lamplight(s.light(hero), s.plot.spots.map((_, k) => !!(s.lit & (1 << k))), s.stage === 2);
       const line = questLine(s, hero);
       if (line) lines.push(line);
     }
     if (prompt || this.sidePrompt) this.g.hud.actionBar.setPrompt(prompt?.text ?? null, prompt?.progress ?? 0);
     this.sidePrompt = prompt?.text ?? null;
     return lines;
+  }
+
+  /** Where to go for a side quest: to it, or, if it's in a place the party isn't in, to that place's door. */
+  wayTo(s: SideQuest, here: Annex | null): { x: number; z: number } {
+    const { x, z } = s.next;
+    const home = annexAt(this.g.level, x, z);
+    return home && home !== here ? home.doors[0].out : { x, z };
   }
 
   private nearestChest(at: { x: number; z: number }): { x: number; z: number } | null {
@@ -273,10 +291,19 @@ export class Quests {
         this.g.hud.setGold(this.g.inv.gold);
         break;
       case 'foes':
+        // (What reaches far enough is heard, or smelt, in the level above.)
+        if (e.r >= 45) {
+          const home = annexAt(this.g.level, e.x, e.z);
+          if (home) e = { ...e, ...home.doors[0].out };
+        }
         if (e.do === 'calm') this.g.enemies.calmAround(e.x, e.z, e.r, e.s);
         else for (const f of around(e.x, e.z, e.r)) if (e.do === 'scare') f.scare(e.s); else f.stun(e.s);
         break;
       case 'hit':
+        if (e.r >= 45) {
+          const home = annexAt(this.g.level, e.x, e.z);
+          if (home) e = { ...e, ...home.doors[0].out };
+        }
         for (const f of around(e.x, e.z, e.r)) this.g.damage(f, f.x - e.x, f.z - e.z, e.n);
         break;
       case 'guardian': {
@@ -303,6 +330,7 @@ export class Quests {
         break;
       case 'won': {
         const i = QUESTS[s.plot.kind];
+        const item = s.prize ?? i.item;
         this.g.banner(`${i.icon} ${i.won}`);
         this.g.gainXp(i.xp);
         if (i.gold) {
@@ -310,12 +338,12 @@ export class Quests {
           this.g.hud.setGold(this.g.inv.gold);
           this.g.sfx.coin();
         }
-        if (i.item) {
+        if (item) {
           const at = walkMap().nearestFloor(p.x, p.z + 1.6);
-          this.g.pickups.spawn(`item_${i.item.rarity}`, at.x, at.z, undefined, 0, rewardItem(i.item));
+          this.g.pickups.spawn(`item_${item.rarity}`, at.x, at.z, undefined, 0, rewardItem(item));
           this.g.sfx.chest();
         }
-        this.g.hud.toast(`+${i.xp} XP${i.gold ? ` · +${i.gold} gold` : ''}${i.item ? ` · ${i.item.name}` : ''}`, 0xffd36b);
+        this.g.hud.toast(`+${i.xp} XP${i.gold ? ` · +${i.gold} gold` : ''}${item ? ` · ${item.name}` : ''}`, 0xffd36b);
         this.g.sfx.powerUp();
       }
     }
@@ -338,15 +366,15 @@ export class Quests {
     });
     switch (event) {
       case 'found':
-        this.g.banner(`🦊 A lost fox kit! ${fam ? 'Familiar, lead' : 'Lead'} it home to the Hollow Oak`);
+        this.g.banner(`${ico('quests/fox')} A lost fox kit! ${fam ? 'Familiar, lead' : 'Lead'} it home to the Hollow Oak`);
         this.g.sfx.calm();
         break;
       case 'spooked':
-        this.g.hud.toast('🦊 The kit is scared — it hides!', 0xffc45a);
-        this.g.events.push({ e: 'banner', text: '🦊 The kit is hiding — clear the monsters near it!' });
+        this.g.hud.toast(`${ico('quests/fox')} The kit is scared — it hides!`, 0xffc45a);
+        this.g.events.push({ e: 'banner', text: `${ico('quests/fox')} The kit is hiding — clear the monsters near it!` });
         break;
       case 'calmed':
-        this.g.hud.toast('🦊 The kit peeks out and follows again', 0xffc45a);
+        this.g.hud.toast(`${ico('quests/fox')} The kit peeks out and follows again`, 0xffc45a);
         break;
       case 'home':
         this.foxHome();
@@ -397,21 +425,30 @@ export class Quests {
       const events = quest.step({
         found: den ? !!this.fox?.quest.burrowOpen : inside || (annex.kind === 'mill' && near(hero, annex.doors[0].out, PLACES.millSeen)),
         foes: p.foes.filter((f) => f.alive).length,
-        atPrize: inside && either(annex.prize, den ? PLACES.nestReach : PLACES.prizeReach),
+        atPrize: den || hasChest(annex.kind) ? inside && either(annex.prize, den ? PLACES.nestReach : PLACES.prizeReach) : this.sides.some((s) => s.plot === annex.quest && s.stage === 2),
         lever: atLever && (this.g.interactHeld || near(fam, annex.blocks[0], PLACES.leverReach)) ? dt : 0,
         atWindow: inside && !!annex.window && near(hero, annex.window, PLACES.windowReach),
       });
       for (const ev of events) {
-        if (ev === 'found' && annex.kind === 'oak') this.g.hud.toast('🌳 Beetles have eaten into the great roots', 0xffd9a0);
-        else if (ev === 'found' && annex.kind === 'mill') this.g.hud.toast('🐺 Wolves have taken the Old Mill', 0xffd9a0);
+        if (ev === 'found' && annex.kind === 'oak') this.g.hud.toast(`${ico('places/oak')} Beetles have eaten into the great roots`, 0xffd9a0);
+        else if (ev === 'found' && annex.kind === 'mill') this.g.hud.toast(`${ico('places/mill')} Wolves have taken the Old Mill`, 0xffd9a0);
+        else if (ev === 'found' && annex.quest) this.enterQuest(annex);
         else if (ev === 'running') this.startMill(p.foes);
-        else if (ev === 'cleared') this.g.banner(annex.kind === 'oak' ? '🌳 The Beetle Queen is beaten!' : quest.running ? '🐺 The stones roar: the wolves run for it!' : '🐺 The wolves are gone!');
-        else if (ev === 'prize') this.givePrize(annex);
+        else if (ev === 'cleared') this.g.banner(annex.kind === 'oak' ? `${ico('places/oak')} The Beetle Queen is beaten!` : quest.running ? `${ico('places/mill')} The stones roar: the wolves run for it!` : `${ico('places/mill')} The wolves are gone!`);
+        else if (ev === 'prize' && (den || hasChest(annex.kind))) this.givePrize(annex);
         else if (ev === 'view') this.lookOut();
       }
       site.update(quest.state, quest.prize, quest.view, eggs.bits, inside, dt, this.g.time);
       return placeLine(annex.kind, quest.state, quest.foes, quest.prize, eggs.whole.filter(Boolean).length, inside);
     });
+  }
+
+  /** Going in is finding its side quest. */
+  private enterQuest(annex: Annex): void {
+    const s = this.sides.find((q) => q.plot === annex.quest);
+    if (!s || s.stage) return;
+    s.stage = 1;
+    this.g.hud.toast(`${QUESTS[s.plot.kind].icon} ${QUESTS[s.plot.kind].found}`, 0xffe0a0);
   }
 
   /** The millstones turn: every wolf in and about the mill runs, and is gone. */
@@ -459,12 +496,12 @@ export class Quests {
       this.g.dungeon.openPrize(kind);
       if (kind === 'oak') this.g.pickups.spawn('item_epic', x, z + 1.9, undefined, 0, heartroot());
       else {
-        for (let i = 0; i < 4; i++) this.g.pickups.spawn('gold', x - 0.9 + i * 0.9, z + 1.9 + (i % 2) * 0.8, undefined, PLACES.gold / 4);
+        for (let i = 0; i < 4; i++) this.g.pickups.spawn('gold', x - 0.9 + i * 0.9, z + 1.9 + (i % 2) * 0.8, undefined, (kind === 'mine' ? PLACES.mineGold : PLACES.gold) / 4);
         this.g.pickups.spawn('potion_health', x + 2.6, z + 1.2, undefined, 0, makePotion('health'));
       }
       this.g.sfx.chest();
     }
-    this.g.banner({ oak: '🌳 The heart of the oak is yours', mill: '🐺 The miller’s savings!', den: '🦊 The foxes’ present: a lantern charm' }[kind]);
+    this.g.banner({ oak: `${ico('places/oak')} The heart of the oak is yours`, mill: `${ico('places/mill')} The miller’s savings!`, den: `${ico('quests/fox')} The foxes’ present: a lantern charm`, mine: `${ico('places/mine')} The miner’s savings!` }[kind as 'mine']);
     this.g.effects.burst(x, 1.2, z, new THREE.Color(0xffd34d), 40, 6, 0.14);
     this.g.events.push({ e: 'burst', x: q(x), z: q(z), c: 0xffd34d, n: 30 });
     this.g.sfx.powerUp();
@@ -549,11 +586,11 @@ export class Quests {
     for (const ev of c.quest.step(dt, { found, unlatch, alarm, hornsDown, guardianDown: !this.g.enemies.guardianAlive })) {
       switch (ev.e) {
         case 'found':
-          this.g.banner('🔓 Caravan folk in cages! Free them — keep the camp quiet');
+          this.g.banner(`${ico('quests/cages')} Caravan folk in cages! Free them — keep the camp quiet`);
           break;
         case 'unlatched': {
           const at = c.plan.cages[ev.cage];
-          this.g.hud.toast('🔓 The cage swings open — they run for it!', 0xffd36b);
+          this.g.hud.toast(`${ico('quests/cages')} The cage swings open — they run for it!`, 0xffd36b);
           this.g.effects.burst(at.x, 1.2, at.z, new THREE.Color(0xffd36b), 20, 4, 0.1);
           this.g.events.push({ e: 'ring', x: q(at.x), z: q(at.z), r: 1.6, c: 0xffd36b });
           this.g.sfx.coin();
@@ -569,7 +606,7 @@ export class Quests {
           const xp = c.quest.claimXp();
           if (xp) {
             this.g.gainXp(xp);
-            this.g.hud.toast(`🔓 ${c.quest.freedDirect + c.quest.freedLate} caravan folk free · +${xp} XP`, 0xffd36b);
+            this.g.hud.toast(`${ico('quests/cages')} ${c.quest.freedDirect + c.quest.freedLate} caravan folk free · +${xp} XP`, 0xffd36b);
           }
           break;
         }
@@ -588,7 +625,7 @@ export class Quests {
   private foxHome(): void {
     const f = this.fox!;
     if (!f.quest.claimReward()) return;
-    this.g.banner('🦊 Home safe! The foxes open their burrow for you');
+    this.g.banner(`${ico('quests/fox')} Home safe! The foxes open their burrow for you`);
     this.g.gainXp(FOX.xp);
     this.g.effects.burst(f.plan.den.x, 1, f.plan.den.z, new THREE.Color(0xffc45a), 40, 5, 0.14);
     this.g.effects.ring(f.plan.den.x, f.plan.den.z, 0xffc45a, 3);
@@ -619,12 +656,12 @@ export class Quests {
     k.broke = false;
     switch (ev) {
       case 'found':
-        this.g.banner('🔵 “I am Sir Aldric. Free me — or take my blade.”');
+        this.g.banner(`${ico('quests/knight')} “I am Sir Aldric. Free me — or take my blade.”`);
         this.g.hud.toast('Breaking a rune frees him · opening the lid takes the blade · only one', 0x8fd8ff);
         this.g.sfx.calm();
         break;
       case 'rune': {
-        this.g.hud.toast(`🔵 A rune stone breaks (${k.quest.runes}/3) — the dead stir!`, 0x8fd8ff);
+        this.g.hud.toast(`${ico('quests/knight')} A rune stone breaks (${k.quest.runes}/3) — the dead stir!`, 0x8fd8ff);
         this.raiseSkeletons();
         break;
       }
@@ -632,7 +669,7 @@ export class Quests {
         this.raiseSkeletons();
         const r = k.quest.claim();
         if (r) this.g.gainXp(r.xp);
-        this.g.banner('🔵 Sir Aldric is free! “I will be there.”');
+        this.g.banner(`${ico('quests/knight')} Sir Aldric is free! “I will be there.”`);
         this.g.effects.burst(k.plan.tomb.x, 1.5, k.plan.tomb.z, new THREE.Color(0xbfe6ff), 40, 5, 0.12);
         this.g.events.push({ e: 'ring', x: q(k.plan.tomb.x), z: q(k.plan.tomb.z), r: 3, c: 0x8fd8ff });
         this.g.sfx.powerUp();
@@ -649,7 +686,7 @@ export class Quests {
         break;
       }
       case 'left':
-        this.g.hud.toast('🔵 Too late — Sir Aldric sleeps on', 0x8fd8ff);
+        this.g.hud.toast(`${ico('quests/knight')} Too late — Sir Aldric sleeps on`, 0x8fd8ff);
         k.riddle = null;
         break;
     }
@@ -715,13 +752,13 @@ export class Quests {
     if (!open) return;
     const solo = !(this.g.net?.familiarConnected && this.g.companion.kind);
     if (!solo) {
-      if (!k.soloHint) this.g.hud.toast('🔵 The runes answer to your familiar’s riddles', 0x8fd8ff);
+      if (!k.soloHint) this.g.hud.toast(`${ico('quests/knight')} The runes answer to your familiar’s riddles`, 0x8fd8ff);
       k.soloHint = true;
       return;
     }
     const next = k.stones.find((st) => st.alive);
     if (stone !== next) {
-      this.g.hud.toast('🔵 Break the glowing one first', 0x8fd8ff);
+      this.g.hud.toast(`${ico('quests/knight')} Break the glowing one first`, 0x8fd8ff);
       return;
     }
     this.breakRuneStone(stone);

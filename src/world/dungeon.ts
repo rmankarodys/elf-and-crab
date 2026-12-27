@@ -1,3 +1,4 @@
+import { MOUTH } from './lostMine';
 import { landAt, makeHills, setHills, type Hills } from './hills';
 import * as THREE from 'three';
 import { setWalkMap, type Circle } from '../game/combat';
@@ -16,7 +17,7 @@ import { riverDock } from './riverDock';
 import { dwarfForge } from './dwarfForge';
 import { lastWatch } from './lastWatch';
 import { ANNEX_LOOKS, annexWorks } from './annexWorks';
-import { annexAt, type Annex, type AnnexKind } from './annexes';
+import { ANNEX_HOMES, annexAt, hasChest, type Annex, type AnnexKind } from './annexes';
 import { ForestLife } from './forestLife';
 import type { OutpostWorks } from './outpostKit';
 import { inWater, setFloor, type Outpost, type OutpostKind } from './outposts';
@@ -66,6 +67,8 @@ const [sunSide, sunUp, sunAt] = [new THREE.Vector3(), new THREE.Vector3(), new T
 const KEEP_HEIGHT = 6;
 
 interface Flame {
+  /** Not lit (a cold lamp). */
+  off?: boolean;
   sprite: THREE.Sprite;
   x: number;
   y: number;
@@ -517,12 +520,30 @@ export class Dungeon {
 
   /** The caves with a chest at the end. */
   private get prizes(): Annex[] {
-    return (this.level.annexes ?? []).filter((a) => a.kind !== 'den');
+    return (this.level.annexes ?? []).filter((a) => hasChest(a.kind));
   }
 
   /** Opens the chest at the end of a cave. */
   openPrize(kind: AnnexKind): void {
     this.openChest(this.level.chests.length + this.prizes.findIndex((a) => a.kind === kind));
+  }
+
+  /** How bright what you carry burns in there, 0–1. */
+  private carried = 1;
+  private lamps = '';
+  /** In the catacombs: the flame in hand (0–1), which lamps burn, and whether all is lit again. */
+  lamplight(flame: number, lit: boolean[], over: boolean): void {
+    this.carried += (flame - this.carried) * 0.15;
+    const key = `${lit.map(Number)}${over}`;
+    if (key === this.lamps || this.inside?.kind !== 'catacombs') return;
+    this.lamps = key;
+    this.lightTimer = 0;
+    for (const f of this.flames) {
+      const k = this.inside.quest!.spots.findIndex((p) => Math.hypot(p.x - f.x, p.z - f.z) < 0.6);
+      if (k >= 0) f.off = !lit[k];
+    }
+    this.sky.intensity = ANNEX_LOOKS.catacombs.sky + (over ? 0.6 : 0);
+    this.moon.intensity = ANNEX_LOOKS.catacombs.sun + (over ? 0.5 : 0);
   }
 
   /** Swings chest `i`'s lid open. */
@@ -539,6 +560,8 @@ export class Dungeon {
     const inside = annexAt(this.level, focus.x, focus.z);
     if (inside !== this.inside) {
       this.inside = inside;
+      this.carried = 1;
+      this.lamps = '';
       this.air();
       this.lightTimer = this.cullTimer = 0;
     }
@@ -555,6 +578,7 @@ export class Dungeon {
     if (this.lightTimer <= 0 || dt === 0) {
       this.lightTimer = 0.25;
       const near = this.flames
+        .filter((f) => !f.off)
         .map((f) => ({ f, d: (f.x - focus.x) ** 2 + (f.z - focus.z) ** 2 }))
         .filter((n) => n.d < 45 * 45)
         .sort((a, b) => a.d - b.d)
@@ -581,7 +605,7 @@ export class Dungeon {
       l.position.set(focus.x + 0.5, 2.5, focus.z + 0.6);
       l.color.setHex(look.lantern);
       l.distance = 17;
-      l.intensity = look.lamp * (0.94 + Math.sin(time * 9) * 0.03 + Math.sin(time * 21.3) * 0.03);
+      l.intensity = look.lamp * this.carried * (0.94 + Math.sin(time * 9) * 0.03 + Math.sin(time * 21.3) * 0.03);
     }
     this.cullTimer -= dt;
     if (this.cullTimer <= 0 || dt === 0) {
@@ -686,7 +710,7 @@ export class Dungeon {
     clearTo.value = Math.hypot(camera.x - focus.x, camera.y - fy, camera.z - focus.z);
     // Only the part of the sight line below the wall tops can be blocked.
     const rise = camera.y - fy;
-    const top = (this.inside ? ANNEX_LOOKS[this.inside.kind].high * (this.inside.kind === 'mill' ? 1 : 2.3) : this.wallHeight) + 0.5; // (crags stand higher further back)
+    const top = (this.inside ? ANNEX_LOOKS[this.inside.kind].high * (ANNEX_LOOKS[this.inside.kind].made ? 1 : 2.3) : this.wallHeight) + 0.5; // (crags stand higher further back)
     const tTop = rise > 0.01 ? Math.min(1, (top - fy) / rise) : 1;
     const ex = focus.x + (camera.x - focus.x) * tTop;
     const ez = focus.z + (camera.z - focus.z) * tTop;
@@ -796,6 +820,7 @@ export class Dungeon {
     const crisp = this.room.feature === 'brazier'; // the crypt: even, pale cut stone
     const outpost = this.level.outpost;
     const land = outpost && OUTPOST_LAND[outpost.kind]?.walls;
+    const mines = (this.level.annexes ?? []).filter((a) => ANNEX_HOMES[a.kind] !== 'woodland').flatMap((a) => a.doors.map((d) => d.out));
     const rockGeo = new THREE.IcosahedronGeometry(1, 0);
     const stakeGeo = new THREE.CylinderGeometry(0.3, 0.34, 1, 6).translate(0, 0.5, 0);
     const tipGeo = new THREE.ConeGeometry(0.32, 0.9, 6).translate(0, 0.45, 0);
@@ -834,6 +859,7 @@ export class Dungeon {
             if (m.isFloor(col, r)) continue;
             const p = m.centre(col, r);
             if (annexAt(this.level, p.x, p.z)) continue; // (buildAnnexes)
+            if (mines.some((o) => Math.abs(p.x - o.x) < MOUTH.wide && p.z < o.z && p.z > o.z - MOUTH.deep)) continue; // (a mouth brings its own rock)
             const d = this.depth(col, r);
             // (The way on, at an outpost's far end, brings its own rock.)
             const o = outpost;
@@ -951,7 +977,7 @@ export class Dungeon {
         this.group.add(o);
       };
       const [w, d] = [x1 - x0, z1 - z0];
-      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, d, 8, 12).rotateX(-Math.PI / 2), groundMaterial('earth', new THREE.Color(look.floor), new THREE.Color(look.fog), this.surface));
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, d, 8, 12).rotateX(-Math.PI / 2), groundMaterial(look.ground ?? 'earth', new THREE.Color(look.floor), new THREE.Color(look.fog), this.surface));
       sheet.position.set((x0 + x1) / 2, 0.03, (z0 + z1) / 2);
       sheet.receiveShadow = true;
       mark(sheet);
@@ -960,7 +986,8 @@ export class Dungeon {
       const rock = crag();
       const board = new THREE.BoxGeometry(1, 1, 1);
       const [q, e, v, s] = [new THREE.Quaternion(), new THREE.Euler(), new THREE.Vector3(), new THREE.Vector3()];
-      const wood = a.kind === 'mill';
+      const wood = look.made === 'boards';
+      const cut = look.made === 'blocks';
       for (let r0 = m.row(z0 + 1); r0 < m.row(z1 - 1); r0 += CHUNK / 2)
         for (let c0 = m.col(x0 + 1); c0 < m.col(x1 - 1); c0 += CHUNK / 2) {
           const list: { at: THREE.Matrix4; color: THREE.Color }[] = [];
@@ -985,6 +1012,22 @@ export class Dungeon {
                 }
                 continue;
               }
+              if (cut) {
+                // Courses of cut stone on a core that is dark on top.
+                if (deep > 1) continue;
+                q.identity();
+                put(p.x, look.high / 2 - 0.1, p.z, 1.98, look.high - 0.2, 1.98, 0.5);
+                for (const [dx, dz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+                  if (!m.isFloor(c + dx, r + dz)) continue;
+                  const tall = look.high / 5;
+                  for (let y = 0; y < 5; y++)
+                    for (const [u, long] of y % 2 ? [[-0.5, 0.97], [0.5, 0.97]] : [[-0.76, 0.46], [0, 0.98], [0.76, 0.46]]) {
+                      const out = 0.99 + rng() * 0.05;
+                      put(p.x + dx * out + (dz ? u : 0), (y + 0.5) * tall, p.z + dz * out + (dx ? u : 0), dz ? long : 0.16, tall - 0.04, dx ? long : 0.16, 0.8 + rng() * 0.4);
+                    }
+                }
+                continue;
+              }
               // Packed earth and stones, bulging inwards, higher further back.
               if (deep > 3 || (deep > 1 && rng() < 0.3)) continue;
               const h = look.high * (deep === 1 ? 0.75 + rng() * 0.55 : 1.05 + deep * 0.2 + rng() * 0.4);
@@ -997,7 +1040,7 @@ export class Dungeon {
           if (!list.length) continue;
           const mat = new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true });
           keepFoot(mat, 0.5, 1.1);
-          const mesh = new THREE.InstancedMesh(wood ? board : rock, mat, list.length);
+          const mesh = new THREE.InstancedMesh(wood || cut ? board : rock, mat, list.length);
           list.forEach((l, i) => {
             mesh.setMatrixAt(i, l.at);
             mesh.setColorAt(i, l.color);
@@ -1315,6 +1358,8 @@ export class Dungeon {
     for (const c of [...this.level.chests, ...this.prizes.map((a) => a.prize)]) {
       const chest = new THREE.Group();
       chest.position.set(c.x, 0, c.z);
+      const home = annexAt(this.level, c.x, c.z);
+      if (home) chest.userData.annex = home.kind; // (else it's hidden with the rest of the level from in there)
       const body = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 1.0), wood);
       body.position.y = 0.45;
       const lid = new THREE.Group();

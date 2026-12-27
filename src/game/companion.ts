@@ -100,6 +100,10 @@ export class Companion {
     return this.present && this.life.up;
   }
 
+  /** A little one going after the hero by itself (nobody steers it). */
+  get trots(): boolean {
+    return this.little && this.following;
+  }
   get little(): boolean {
     return this.life.mode === 'little';
   }

@@ -51,4 +51,24 @@ describe('the places’ quests', () => {
     expect(heartroot().id).not.toBe(heartroot().id);
     expect(PLACES.xp.oak).toBeGreaterThan(PLACES.xp.den);
   });
+
+  it('the mine is only there to be gone down into: its chest is open to whoever gets there', () => {
+    const q = new PlaceQuest('mine');
+    expect(q.step(at({ found: true, foes: 7 }))).toEqual(['found']);
+    expect(placeLine('mine', q.state, 7, false, 0, false)).toBeNull(); // (outside, its cart has the word)
+    expect(placeLine('mine', q.state, 7, false, 0, true)?.done).toBe(false);
+    expect(q.step(at({ foes: 7, atPrize: true }))).toEqual(['prize']);
+    expect(q.state).toBe('done');
+  });
+
+  it('where a side quest gives the reward, the place is won with it, and says nothing itself', () => {
+    for (const kind of ['catacombs', 'kitchen', 'pumps', 'workshop', 'vault'] as const) {
+      const q = new PlaceQuest(kind);
+      expect(q.step(at({ found: true }))).toEqual(['found']);
+      expect(placeLine(kind, q.state, 2, false, 0, true)).toBeNull();
+      expect(q.step(at())).toEqual([]);
+      expect(q.step(at({ atPrize: true }))).toEqual(['prize']);
+      expect(PLACES.xp[kind]).toBe(0);
+    }
+  });
 });

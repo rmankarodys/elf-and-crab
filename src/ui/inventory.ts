@@ -1,6 +1,7 @@
+import { pics, GOLD } from './icon';
 import { menuIcon } from './menuIcons';
 import { HEROES, PREFERRED_BONUS, WEAPON_ATTACKS, type HeroClass } from '../game/heroes';
-import { HERO_SLOTS, POTIONS, artKey, kindInfo, RARITY_INFO, SLOT_INFO, SPELL_ROOM, STAT_INFO, fits, itemScore, sellPrice, statLines, type BagEntry, type GearSlot, type Item, type StatKey, type PotionKind } from '../game/items';
+import { HERO_SLOTS, POTIONS, artKey, kindInfo, RARITY_INFO, SLOT_INFO, SPELL_ROOM, STAT_INFO, fits, itemScore, sellPrice, statLines, type BagEntry, type GearSlot, type Item, type StatKey } from '../game/items';
 import { isMagic, type InvOp, type InvState, type Magic, type StockEntry } from '../game/inventory';
 import { ELEMENT_COLOR, SPELLBOOK, chargeTime, manaCost, isEnchant, type Inscribed, type SpellKey } from '../game/spells';
 import { lettersHtml } from './castbar';
@@ -16,24 +17,18 @@ const DOUBLE_TAP_MS = 350;
 
 const BASE = import.meta.env.BASE_URL;
 /** Gear kinds shown with a basic placeholder picture until they get painted art. */
-const PLACEHOLDER = new Set(['offhand', 'collar', 'charm', 'onehand', 'twohand', 'staff']);
-
-/** A round flask: red for health, blue for mana. */
-function flask(potion: PotionKind): string {
-  const [deep, bright] = potion === 'health' ? ['#b30d20', '#ff3344'] : ['#1238c0', '#3a86ff'];
-  return `<svg class="item-art" viewBox="0 0 64 64" aria-hidden="true"><g stroke="#1a1018" stroke-width="3" stroke-linejoin="round"><path d="M26,14 V25 C16,29 11,36 11,43 C11,54 20,60 32,60 C44,60 53,54 53,43 C53,36 48,29 38,25 V14 Z" fill="#cfe2ee"/><path d="M13,38 C20,34 26,41 33,38 C40,35 46,37 51,38 C55,51 45,60 32,60 C19,60 9,51 13,38 Z" fill="${deep}"/><rect x="24" y="4" width="16" height="11" rx="3" fill="#a06a3c"/><rect x="22" y="14" width="20" height="5" rx="2.5" fill="#f2b83c"/></g><path d="M17,43 C23,39 28,45 34,42 C31,50 24,54 18,50 C16,48 16,45 17,43 Z" fill="${bright}"/><circle cx="40" cy="49" r="3" fill="${bright}"/><path d="M20,33 C18,35 16,38 16,40" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>`;
-}
+const ONE_PICTURE = new Set(['offhand', 'collar', 'charm', 'onehand', 'twohand', 'staff']);
 
 /** An item's icon: its painted picture where it has one (bows, armor), otherwise an emoji. */
 export function iconOf(e: Thing): string {
   if (e.kind === 'book') return '📖';
   if (e.kind === 'scroll') return '📜';
-  if (e.kind === 'potion') return flask(e.potion);
+  if (e.kind === 'potion') return `<img class="item-art" src="${BASE}art/items/potion-${e.potion}-0.webp" alt="" draggable="false" />`;
   const key = artKey(e);
   if (e.art) return `<img class="item-art" src="${BASE}art/items/${key}-${e.art}.webp" alt="" draggable="false" />`;
-  // Kinds still waiting for their art: a plain placeholder picture.
-  if (PLACEHOLDER.has(key)) return `<img class="item-art" src="${BASE}art/items/${key}-0.svg" alt="" draggable="false" />`;
-  return kindInfo(e).icon;
+  // Kinds with one picture for all.
+  if (ONE_PICTURE.has(key)) return `<img class="item-art" src="${BASE}art/items/${key}-0.webp" alt="" draggable="false" />`;
+  return pics(kindInfo(e).icon);
 }
 
 const spellColor = (k: SpellKey) => `#${ELEMENT_COLOR[SPELLBOOK[k].element].toString(16).padStart(6, '0')}`;
@@ -42,7 +37,7 @@ const spellColor = (k: SpellKey) => `#${ELEMENT_COLOR[SPELLBOOK[k].element].toSt
 export function runesHtml(e: Thing): string {
   if (e.kind !== 'item' || !SPELL_ROOM[e.slot]) return '';
   const has = e.spells ?? [];
-  return `<span class="runes">${Array.from({ length: SPELL_ROOM[e.slot] }, (_, i) => (has[i] ? `<i class="rune" data-rune="${i}" style="--c:${spellColor(has[i].k)}">${SPELLBOOK[has[i].k].icon}</i>` : '<i class="rune empty"></i>')).join('')}</span>`;
+  return `<span class="runes">${Array.from({ length: SPELL_ROOM[e.slot] }, (_, i) => (has[i] ? `<i class="rune" data-rune="${i}" style="--c:${spellColor(has[i].k)}">${pics(SPELLBOOK[has[i].k].icon)}</i>` : '<i class="rune empty"></i>')).join('')}</span>`;
 }
 
 /** A spell in an artifact, in a few lines. */
@@ -50,7 +45,7 @@ function inscribedHtml({ k, l }: Inscribed, full: boolean): string {
   const d = SPELLBOOK[k];
   const charge = chargeTime(k, l);
   const mana = isEnchant(k) ? '' : ` · ${manaCost(k, l)} mana`;
-  return `<div class="bd-spell" style="--c:${spellColor(k)}"><b>${d.icon} ${d.name}</b><small>one key, no letters · level ${l}${mana}${charge ? ` · charges ${charge} s` : ''}</small><p>${d.describe(l)}</p>${full ? `<p>${d.description}</p>` : ''}</div>`;
+  return `<div class="bd-spell" style="--c:${spellColor(k)}"><b>${pics(d.icon)} ${d.name}</b><small>one key, no letters · level ${l}${mana}${charge ? ` · charges ${charge} s` : ''}</small><p>${d.describe(l)}</p>${full ? `<p>${d.description}</p>` : ''}</div>`;
 }
 
 function nameOf(e: Thing): string {
@@ -95,7 +90,7 @@ export class InventoryPanel {
   /** Who wears it all (their own kind of weapon is marked). */
   hero: HeroClass | null = null;
   private statsLine = '';
-  /** A word from the merchant (quests: docs/quests.md), shown over the wares. */
+  /** A word from the merchant (quests: docs/requirements/quests.md), shown over the wares. */
   private note = '';
   private key = '';
   /** A press that may become a drag, and the floating icon once it is one. */
@@ -414,7 +409,7 @@ export class InventoryPanel {
       const it = st.gear[slot];
       const on = this.sel?.from === 'gear' && this.sel.slot === slot;
       return `<button type="button" class="doll-slot${it ? ' full' : ''}${on ? ' on' : ''}" data-gear="${slot}" style="grid-area:${slot};${it ? `--rc:${colorOf(it)}` : ''}" title="${esc(it ? it.name : SLOT_INFO[slot].label)}">
-        <span class="ds-icon">${it ? iconOf(it) : SLOT_INFO[slot].icon}</span>${it ? '' : `<span class="ds-label">${SLOT_INFO[slot].label}</span>`}${it ? runesHtml(it) : ''}</button>`;
+        <span class="ds-icon">${pics(it ? iconOf(it) : SLOT_INFO[slot].icon)}</span>${it ? '' : `<span class="ds-label">${SLOT_INFO[slot].label}</span>`}${it ? runesHtml(it) : ''}</button>`;
     };
     // A place on the body picked: what could go there stands out.
     const place = this.sel?.from === 'gear' ? this.sel.slot : null;
@@ -432,13 +427,13 @@ export class InventoryPanel {
             const on = this.sel?.from === 'shop' && this.sel.i === i;
             const poor = st.g < s.price;
             return `<button type="button" class="shop-row${s.sold ? ' sold' : ''}${on ? ' on' : ''}${poor && !s.sold ? ' poor' : ''}" data-shop="${i}" style="--rc:${colorOf(s.what)}" ${s.sold ? 'disabled' : ''}>
-              <span class="sr-icon">${iconOf(s.what)}${runesHtml(s.what)}</span><span class="sr-name">${esc(nameOf(s.what))}</span><span class="sr-price">${s.sold ? 'sold' : `🪙 ${s.price}`}</span></button>`;
+              <span class="sr-icon">${iconOf(s.what)}${runesHtml(s.what)}</span><span class="sr-name">${esc(nameOf(s.what))}</span><span class="sr-price">${s.sold ? 'sold' : `${GOLD} ${s.price}`}</span></button>`;
           })
           .join('')}</div>
           ${this.role === 'hero' ? '<button type="button" class="shop-go" data-act="continue">Done trading</button>' : '<p class="shop-wait">The hero is trading.</p>'}</section>`
       : '';
     this.el.innerHTML = `
-      <header class="bag-head"><h2>${menuIcon('bag')} ${this.shop ? 'Trade' : 'Bag'}</h2><span class="bag-gold">🪙 ${st.g}</span>
+      <header class="bag-head"><h2>${menuIcon('bag')} ${this.shop ? 'Trade' : 'Bag'}</h2><span class="bag-gold">${GOLD} ${st.g}</span>
         <span class="bag-count${st.bag.every((e) => e) ? ' full' : ''}">${st.bag.filter((e) => e).length}/${st.bag.length}</span>
         <button type="button" class="bag-sort" data-act="sort" title="Sort the bag">⇅ Sort</button>${this.shop ? '' : '<button type="button" class="bag-close" data-act="close">✕</button>'}</header>
       <div class="bag-body">
@@ -520,7 +515,7 @@ export class InventoryPanel {
       lines = [d.description, `Level 1: ${d.describe(1)}`];
     } else sub = 'Three spells to pick one from: a new one, or a level more';
     const worth =
-      s.from === 'shop' ? `Price 🪙 ${this.shop![s.i].price}` : !isMagic(e) && this.shop ? `Sells for 🪙 ${sellPrice(e)}` : !isMagic(e) ? `Worth 🪙 ${e.value}` : '';
+      s.from === 'shop' ? `Price ${GOLD} ${this.shop![s.i].price}` : !isMagic(e) && this.shop ? `Sells for ${GOLD} ${sellPrice(e)}` : !isMagic(e) ? `Worth ${GOLD} ${e.value}` : '';
     const how =
       s.from === 'shop' ? 'Double-click or right-click to buy' : s.from === 'gear' ? 'Double-click to take off' : e.kind === 'potion' ? 'Double-click to drink' : `Double-click to equip${this.shop ? ' · Shift-click to sell' : ''}`;
     return `<div class="bd-title" style="--rc:${colorOf(e)}"><span>${iconOf(e)}</span><b>${esc(nameOf(e))}</b></div>
@@ -544,10 +539,10 @@ export class InventoryPanel {
     if (e.kind === 'potion' && s.from === 'bag') buttons.push('<button type="button" data-act="use">Drink</button>');
     if (s.from === 'shop') {
       const entry = this.shop![s.i];
-      buttons.push(`<button type="button" data-act="buy" ${this.state!.g < entry.price ? 'disabled' : ''}>Buy · 🪙 ${entry.price}</button>`);
+      buttons.push(`<button type="button" data-act="buy" ${this.state!.g < entry.price ? 'disabled' : ''}>Buy · ${GOLD} ${entry.price}</button>`);
     }
     if (s.from === 'bag') {
-      if (this.shop && !isMagic(e)) buttons.push(`<button type="button" data-act="sell">Sell · 🪙 ${sellPrice(e)}</button>`);
+      if (this.shop && !isMagic(e)) buttons.push(`<button type="button" data-act="sell">Sell · ${GOLD} ${sellPrice(e)}</button>`);
       buttons.push('<button type="button" class="ghost" data-act="drop">Drop</button>');
     }
     return `${this.cardHtml(e, s, false)}<div class="bd-actions">${buttons.join('')}</div>`;

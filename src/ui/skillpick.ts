@@ -1,3 +1,4 @@
+import { pics } from './icon';
 import type { SkillId } from '../game/skills';
 import { SKILLS } from '../game/skills';
 
@@ -36,7 +37,7 @@ export class SkillPick {
     this.el.innerHTML = `<b>Pick a skill</b><div>${choices
       .map(({ slot, id, key: k }) => {
         const s = SKILLS[id];
-        return `<button type="button" data-pick="${slot}"><kbd>${k}</kbd><i>${s.icon}</i><span>${s.name}<small>${s.levels[0]}</small></span></button>`;
+        return `<button type="button" data-pick="${slot}"><kbd>${k}</kbd><i>${pics(s.icon)}</i><span>${s.name}<small>${s.levels[0]}</small></span></button>`;
       })
       .join('')}</div>`;
   }

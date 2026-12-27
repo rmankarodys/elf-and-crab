@@ -6,9 +6,9 @@ import { mulberry32 } from '../util/rng';
 import { Catapult, Stew } from './camp';
 import { Chimes, MineCart, ShyLight } from './cave';
 import { Gambler, LastFlame } from './crypt';
-import { Fishing, flow, Pipes, Race } from './flood';
+import { Fishing, flow, Pipes, POOL, Race } from './flood';
 import { makeQuests, QUESTS, type QuestEvent, type SideQuest, type Step } from './index';
-import { BEASTS_OF_STARS, DwarfDoor, StarBeast, Watcher } from './lair';
+import { BEASTS_OF_STARS, DwarfDoor, StarBeast, TREASURES, Watcher } from './lair';
 import { Embers, Golem, LavaFloor } from './lava';
 
 type Spot = { x: number; z: number };
@@ -23,6 +23,7 @@ class Player {
   aim: Spot = { x: 0, z: -1 };
   steer: Spot = { x: 0, z: 0 };
   wild = false;
+  trots = false;
   log: QuestEvent[] = [];
   private was = false;
   private readonly rng: () => number;
@@ -35,7 +36,7 @@ class Player {
   }
   tick(speed = 0): QuestEvent[] {
     this.time += DT;
-    const i: Step = { dt: DT, time: this.time, hero: this.hero, speed, wild: this.wild, fam: this.fam, held: this.held, pressed: this.held && !this.was, aim: this.aim, steer: this.steer, foes: [], rng: this.rng };
+    const i: Step = { dt: DT, time: this.time, hero: this.hero, speed, wild: this.wild, fam: this.fam, trots: this.trots, held: this.held, pressed: this.held && !this.was, aim: this.aim, steer: this.steer, foes: [], rng: this.rng };
     this.was = this.held;
     const out = this.q.step(i);
     for (const e of out) if (e.e === 'put') this.hero = { x: e.x, z: e.z };
@@ -219,21 +220,44 @@ describe('side quests', () => {
   it('What’s for Dinner: what goes in decides what comes of it', () => {
     const cook = (which: number[]) => {
       const p = play<Stew>('stew');
-      for (const k of which) {
-        p.hero = { ...p.q.plot.spots[k] };
-        p.tick();
-      }
-      p.hero = at(p.q, -2.2, 0);
+      // All by oneself: ring a pan in the scullery, out by the back into the larder, then to the pot.
+      for (const [x, z] of [[8, 7], [12, 1], [25.5, 1], [22, -5], [22, -21], [12, -21]]) p.walk(at(p.q, x, z), 6);
+      expect(p.q.does).toBe('listen');
+      for (const k of which) p.walk(p.q.plot.spots[k], 6);
+      for (const [x, z] of [[0, -16], [0, -10], [-2.2, 0]]) p.walk(at(p.q, x, z), 6);
       for (let n = 0; n < 3; n++) p.press();
       expect(p.won()).toBe(false);
       p.hero = at(p.q, 3.4, 0.6);
       p.press();
       expect(p.won()).toBe(true);
+      expect(p.log.some((e) => e.e === 'put')).toBe(false);
       return p;
     };
     expect(cook([0, 1, 2]).log).toContainEqual(expect.objectContaining({ e: 'foes', do: 'calm' }));
     expect(cook([3, 4, 5]).log).toContainEqual(expect.objectContaining({ e: 'guardian', share: 0.18 }));
     expect(cook([0, 3, 5]).log).toContainEqual(expect.objectContaining({ e: 'foes', do: 'scare' }));
+  });
+
+  it('The cook throws out whoever he sees, and what they picked goes back; the familiar he doesn’t mind', () => {
+    const p = play<Stew>('stew');
+    p.hero = { ...p.q.plot.spots[0] };
+    p.tick();
+    expect(p.q.bag).toEqual([1, 0]);
+    p.fam = at(p.q, 0, 1);
+    p.wait(1);
+    expect(p.log.some((e) => e.e === 'put')).toBe(false);
+    p.hero = at(p.q, 0, 2);
+    p.tick();
+    expect(p.hero.z).toBeGreaterThan(p.q.plot.z + 10);
+    expect(p.q.bag).toEqual([0, 0]);
+    expect(p.q.picked).toBe(0);
+    // A pan the familiar runs into calls him too.
+    p.fam = { ...p.q.plot.path[1] };
+    p.tick();
+    p.until(() => Math.hypot(p.q.cook.x - p.fam!.x, p.q.cook.z - p.fam!.z) < 0.5, 20);
+    // And he goes back to his pot, whichever pan it was.
+    p.fam = null;
+    p.until(() => Math.hypot(p.q.cook.x - p.q.plot.x, p.q.cook.z - p.q.plot.z + 2.8) < 0.5, 60);
   });
 
   it('Their Own Catapult: aimed and held for as far as it is, it hits', () => {
@@ -304,24 +328,57 @@ describe('side quests', () => {
     expect(r.q.caught).toBe(2);
   });
 
-  it('The Old Waterworks: never solved to begin with, always solvable', () => {
+  it('The Old Waterworks: three rooms, never solved to begin with, always solvable; each opens the next', () => {
     for (const seed of SEEDS) {
       const p = play<Pipes>('pipes', seed);
       p.tick();
-      expect(flow(p.q.bent, p.q.turns).through).toBe(false);
-      // Some way of turning them lets the water through (few enough to try the lot).
-      let found = false;
-      for (let n = 0; n < 4 ** 9 && !found; n++) found = flow(p.q.bent, Array.from({ length: 9 }, (_, k) => (n >> (k * 2)) & 3)).through;
-      expect(found, `${seed}`).toBe(true);
-      // Stepping on a plate turns it once.
-      const was = p.q.turns[4];
-      p.walk(at(p.q, 0, 1.6));
-      p.walk(at(p.q, 0, 0));
-      expect(p.q.turns[4]).toBe((was + 1) % 4);
+      POOL.forEach((pool, n) => {
+        const { bent, turns, centres } = p.q.pools[n];
+        expect(flow(pool, bent, turns).through).toBe(false);
+        // Some way of turning them lets the water through (few enough to try the lot).
+        let right: number[] | null = null;
+        for (let k = 0; k < 4 ** turns.length && !right; k++) {
+          const t = turns.map((_, i) => (k >> (i * 2)) & 3);
+          if (flow(pool, bent, t).through) right = t;
+        }
+        expect(right, `${seed} room ${n + 1}`).not.toBeNull();
+        expect(p.q.solved).toBe(n);
+        const shut = p.q.solids.filter((o) => Math.abs(o.z - (p.q.plot.spots[n].z - 9)) < 0.1 && o.x < 1e5);
+        expect(shut).toHaveLength(3);
+        // Stepping on a plate turns it once.
+        for (let k = 0; k < turns.length && p.q.solved === n; k++)
+          while (turns[k] !== right![k] && p.q.solved === n) {
+            const was = turns[k];
+            p.hero = { ...centres[k] };
+            p.tick();
+            expect(turns[k]).toBe((was + 1) % 4);
+            p.hero = { x: p.q.plot.spots[n].x, z: p.q.plot.spots[n].z + 6.5 };
+            p.tick();
+          }
+        expect(p.q.solved).toBe(n + 1);
+        expect(shut.every((o) => o.x > 1e5)).toBe(true);
+      });
+      expect(p.won()).toBe(true);
     }
   });
 
-  it('Build a Golem: any three pieces make one, and it fights as it’s built', () => {
+  it('A little familiar trotting after the hero turns no pipes; steered onto one, it does', () => {
+    const p = play<Pipes>('pipes');
+    p.tick();
+    const { turns, centres } = p.q.pools[0];
+    const was = [...turns];
+    p.trots = true;
+    p.fam = { ...centres[0] };
+    p.tick();
+    p.trots = false; // (it stops there)
+    p.tick();
+    expect(turns).toEqual(was);
+    p.fam = { ...centres[1] };
+    p.tick();
+    expect(turns[1]).toBe((was[1] + 1) % 4);
+  });
+
+  it('Build a Golem: any three pieces make one; it breaks the way out open, then fights as it’s built', () => {
     const p = play<Golem>('golem');
     for (const k of [0, 2, 5]) {
       p.hero = { ...p.q.plot.spots[k] };
@@ -330,7 +387,11 @@ describe('side quests', () => {
       p.hero = at(p.q, 0, 1.5);
       p.tick();
     }
-    expect(p.won()).toBe(true);
+    expect(p.won()).toBe(false);
+    expect(p.q.solids.some((o) => o.x < 1e5)).toBe(true);
+    p.until(() => p.won(), 12);
+    expect(p.q.solids.every((o) => o.x > 1e5)).toBe(true);
+    p.hero = { x: p.q.x, z: p.q.z + 2 };
     const foes = [{ x: p.q.x + 2, z: p.q.z, radius: 0.6, awake: true }];
     const out: QuestEvent[] = [];
     for (let t = 0; t < 4; t += DT) out.push(...p.q.step({ dt: DT, time: t, hero: p.hero, speed: 0, wild: false, fam: null, held: false, pressed: false, aim: p.aim, steer: p.steer, foes, rng: Math.random }));
@@ -438,7 +499,19 @@ describe('side quests', () => {
       expect(p.q.down & 3).toBe(3);
       p.hero = { ...p.q.plates[2] };
       p.wait(1.5);
+      expect(p.q.opened).toBe(true);
+      expect(p.won()).toBe(false);
+      // It stays open; one treasure, and only one.
+      p.hero = { ...p.q.plot.spots[2] };
+      p.wait(1);
+      expect(p.q.prompt(p.hero)?.text).toContain(TREASURES[2].name);
+      p.press();
       expect(p.won()).toBe(true);
+      expect(p.q.prize).toBe(TREASURES[2]);
+      p.hero = { ...p.q.plot.spots[0] };
+      p.press();
+      expect(p.q.prize).toBe(TREASURES[2]);
+      expect(p.wins()).toBe(1);
     }
   });
 });

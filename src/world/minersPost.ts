@@ -16,7 +16,7 @@ const [VIOLET, BLUE] = [0xb06aff, 0x5fb4ff];
 const PALE = [0xa89f90, 0x978e80, 0xb3aa9a, 0x8b8276];
 
 /** A six-sided crystal standing at (x, z), leaning. */
-function shard(k: Kit, x: number, y: number, z: number, h: number, lean = 0, tip = 0, turn = 0): void {
+export function shard(k: Kit, x: number, y: number, z: number, h: number, lean = 0, tip = 0, turn = 0): void {
   const r = 0.1 + h * 0.12;
   const e = new THREE.Euler(tip, turn, lean);
   const up = new THREE.Vector3(0, 1, 0).applyEuler(e);
@@ -25,7 +25,7 @@ function shard(k: Kit, x: number, y: number, z: number, h: number, lean = 0, tip
 }
 
 /** A pickaxe standing (or lying) along y, its head at the top. */
-function pickaxe(k: Kit, x: number, y: number, z: number, long: number, rz: number, rx = 0): void {
+export function pickaxe(k: Kit, x: number, y: number, z: number, long: number, rz: number, rx = 0): void {
   const up = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(rx, 0, rz));
   const at = (u: number) => [x + up.x * u, y + up.y * u, z + up.z * u] as const;
   k.add(cyl(long * 0.028, long * 0.024, long, 6), BARK, ...at(long / 2), rx, 0, rz);
@@ -162,7 +162,7 @@ export function rails(rng: () => number, path: THREE.Vector3[]): THREE.BufferGeo
 }
 
 /** A tub on wheels for the rails (along x), heaped with rock or crystals. */
-function tub(rng: () => number, crystals: boolean): { body: THREE.BufferGeometry; ore: THREE.BufferGeometry | null } {
+export function tub(rng: () => number, crystals: boolean): { body: THREE.BufferGeometry; ore: THREE.BufferGeometry | null } {
   const [k, ore] = [new Kit(), new Kit()];
   k.box(1.7, 0.12, 1.0, BARK_DARK, 0, 0.42, 0);
   for (const e of [-1, 1]) {

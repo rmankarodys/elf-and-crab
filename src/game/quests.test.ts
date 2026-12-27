@@ -1,3 +1,4 @@
+import { ico } from '../icons';
 import { describe, expect, it } from 'vitest';
 import { CAMP, CampQuest, FOX, FoxQuest, KNIGHT, KnightQuest, campTrackerLine, foxTrackerLine, knightTrackerLine, placeCampQuest, placeFoxQuest, placeKnightQuest, walkPath, type FoxInput } from './quests';
 import { generateLevel } from '../world/levelgen';
@@ -150,7 +151,7 @@ describe('Q03 Cages of the War Camp', () => {
   it('tracks what matters in a few words', () => {
     const q = new CampQuest();
     q.hook();
-    expect(campTrackerLine(q, 1)!.text).toBe('🔓 Free the caged folk 0/3 · 📯 horns 2/3');
+    expect(campTrackerLine(q, 1)!.text).toBe(`${ico('quests/cages')} Free the caged folk 0/3 · 📯 horns 2/3`);
     q.alarmLeft = 12.3;
     expect(campTrackerLine(q, 1)!.text).toContain('13 s');
   });

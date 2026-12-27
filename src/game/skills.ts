@@ -5,6 +5,7 @@
  *
  * Damage is a share of a normal hit with the weapon in hand (1.5 = 150%), so skills keep up with gear.
  */
+import { ico } from '../icons';
 import type { HeroClass } from './heroes';
 
 export type SkillId =
@@ -93,132 +94,132 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 export const SKILLS: Record<SkillId, HeroSkill> = {
   roll: {
-    id: 'roll', name: 'Dash', icon: '💨', kind: 'active', cost: 1, cooldown: [5, 4, 3, 2],
+    id: 'roll', name: 'Dash', icon: ico('skills/roll'), kind: 'active', cost: 1, cooldown: [5, 4, 3, 2],
     description: 'Roll out of trouble; nothing hits you on the way.',
     levels: ['A 4 m roll, every 5 s', 'A 5.5 m roll, every 4 s', 'Every 3 s', 'Every 2 s, and your next shot comes at once'],
   },
   doubleshot: {
-    id: 'doubleshot', name: 'Double Shot', icon: '🏹', kind: 'active', cost: 1, cooldown: [10, 9, 8, 7],
+    id: 'doubleshot', name: 'Double Shot', icon: ico('skills/doubleshot'), kind: 'active', cost: 1, cooldown: [10, 9, 8, 7],
     description: 'Your next 3 shots loose several arrows at once.',
     levels: ['2 arrows a shot', '2 arrows, 20% stronger', '3 arrows a shot', '3 arrows, fanned out to hit more foes'],
   },
   headshot: {
-    id: 'headshot', name: 'Headshot', icon: '🎯', kind: 'passive', cost: 0, cooldown: [],
+    id: 'headshot', name: 'Headshot', icon: ico('skills/headshot'), kind: 'passive', cost: 0, cooldown: [],
     description: 'Any arrow may kill a monster outright. Bosses take double damage instead.',
     levels: V.headshot.chance.map((c) => `${pct(c)} chance per arrow`),
   },
   bagskytt: {
-    id: 'bagskytt', name: 'Bågskytt', icon: '🌠', kind: 'ultimate', cost: 3, cooldown: [30],
+    id: 'bagskytt', name: 'Bågskytt', icon: ico('skills/bagskytt'), kind: 'ultimate', cost: 3, cooldown: [30],
     description: 'Five arrows in a blink at one foe, moving on if it falls. Twice the chance of a headshot; Double Shot multiplies the arrows.',
     levels: ['5 arrows, double headshot chance'],
   },
   sweep: {
-    id: 'sweep', name: 'Sword Sweep', icon: '⚔️', kind: 'active', cost: 2, cooldown: [10, 9, 8, 7],
+    id: 'sweep', name: 'Sword Sweep', icon: ico('skills/sweep'), kind: 'active', cost: 2, cooldown: [10, 9, 8, 7],
     description: 'One great swing through every foe before you.',
     levels: ['Half circle, 150% damage', '175% damage', '200% damage', 'Full circle, 225% damage'],
   },
   bash: {
-    id: 'bash', name: 'Shield Bash', icon: '💥', kind: 'active', cost: 1, cooldown: [8, 7, 6, 5],
+    id: 'bash', name: 'Shield Bash', icon: ico('skills/bash'), kind: 'active', cost: 1, cooldown: [8, 7, 6, 5],
     description: 'Slam the nearest foe in front and stun it.',
     levels: ['Stunned for 1 s', 'Stunned for 1.5 s', 'Stunned for 2 s', 'Stunned for 2.5 s and knocked back'],
   },
   block: {
-    id: 'block', name: 'Shield Block', icon: '🛡️', kind: 'passive', cost: 0, cooldown: [],
+    id: 'block', name: 'Shield Block', icon: ico('skills/block'), kind: 'passive', cost: 0, cooldown: [],
     description: 'Your shield may stop a hit from the front completely. Mind your back.',
     levels: V.block.chance.map((c) => `${pct(c)} chance to block`),
   },
   shieldcharge: {
-    id: 'shieldcharge', name: 'Shield Charge', icon: '🐏', kind: 'ultimate', cost: 3, cooldown: [35],
+    id: 'shieldcharge', name: 'Shield Charge', icon: ico('skills/shieldcharge'), kind: 'ultimate', cost: 3, cooldown: [35],
     description: 'Charge 10 m behind the shield, carrying every foe along: 200% damage and a 2 s stun at the end, then you hit 30% harder for 6 s.',
     levels: ['Carry them all, stun them all'],
   },
   leap: {
-    id: 'leap', name: 'Leaping Chop', icon: '🪓', kind: 'active', cost: 1, cooldown: [9, 8, 7, 6],
+    id: 'leap', name: 'Leaping Chop', icon: ico('skills/leap'), kind: 'active', cost: 1, cooldown: [9, 8, 7, 6],
     description: 'Leap in and bring the axe down on everyone where you land.',
     levels: ['5 m leap, 150% damage', '175% damage', '7 m leap, 200% damage', '225% damage, and they stagger'],
   },
   roar: {
-    id: 'roar', name: 'Battle Roar', icon: '😤', kind: 'active', cost: 2, cooldown: [14, 13, 12, 10],
+    id: 'roar', name: 'Battle Roar', icon: ico('skills/roar'), kind: 'active', cost: 2, cooldown: [14, 13, 12, 10],
     description: 'Throw the foes around you back and scare them off. Bosses stand, but hit 30% weaker.',
     levels: ['4 m, scared for 1.5 s', '5 m, scared for 2 s', '6 m, scared for 2.5 s', '7 m, scared for 3 s'],
   },
   wildblood: {
-    id: 'wildblood', name: 'Wild Blood', icon: '🩸', kind: 'passive', cost: 0, cooldown: [],
+    id: 'wildblood', name: 'Wild Blood', icon: ico('skills/wildblood'), kind: 'passive', cost: 0, cooldown: [],
     description: 'The closer to death, the faster you heal.',
     levels: V.wildblood.regen.map((r) => `Up to ${pct(r)} of your health each second`),
   },
   rampage: {
-    id: 'rampage', name: 'Rampage', icon: '😡', kind: 'ultimate', cost: 3, cooldown: [40],
+    id: 'rampage', name: 'Rampage', icon: ico('skills/rampage'), kind: 'ultimate', cost: 3, cooldown: [40],
     description: 'For 8 s, leaps are free and every kill readies the next one. Against a boss it is ready every 2 s.',
     levels: ['8 s of leaping from kill to kill'],
   },
   blink: {
-    id: 'blink', name: 'Blink', icon: '✨', kind: 'active', cost: 1, cooldown: [8, 7, 6, 5],
+    id: 'blink', name: 'Blink', icon: ico('skills/blink'), kind: 'active', cost: 1, cooldown: [8, 7, 6, 5],
     description: 'Vanish, and appear further on the way you’re walking (or aiming), past monsters and Rock Walls.',
     levels: ['5 m, every 8 s', '6 m, every 7 s', '7 m, every 6 s', '8 m, every 5 s, and nothing hurts you for 0.5 s'],
   },
   reserve: {
-    id: 'reserve', name: 'Spell in Reserve', icon: '💠', kind: 'active', cost: 1, cooldown: [12, 10, 8, 6],
+    id: 'reserve', name: 'Spell in Reserve', icon: ico('skills/reserve'), kind: 'active', cost: 1, cooldown: [12, 10, 8, 6],
     description: 'Type a spell, then press this: it’s paid for now and kept. Press again, with no letters typed, to cast it.',
     levels: ['Keeps one spell', '15% less mana', '30% less mana', 'Keeps two spells'],
   },
   manablast: {
-    id: 'manablast', name: 'Mana Blast', icon: '🔮', kind: 'ultimate', cost: 3, cooldown: [35, 35, 35, 35],
+    id: 'manablast', name: 'Mana Blast', icon: ico('skills/manablast'), kind: 'ultimate', cost: 3, cooldown: [35, 35, 35, 35],
     description: 'All your mana bursts out and hits everyone around you: the more you had, the harder and the further. Nothing resists it. Kept spells stay.',
     levels: V.manablast.damage.map((d) => `${d} damage for each point of mana`),
   },
   bear: {
-    id: 'bear', name: 'Summon Bear', icon: '🐻', kind: 'active', cost: 2, cooldown: [40, 36, 32, 28],
+    id: 'bear', name: 'Summon Bear', icon: ico('skills/bear'), kind: 'active', cost: 2, cooldown: [40, 36, 32, 28],
     description: 'A big bear fights for you for 20 s, or until it falls. Monsters near it go for the bear; bosses still come for you.',
     levels: ['150 health, 100% damage', '200 health, 125% damage', '250 health, 150% damage, slashes everyone in front', '300 health, 175% damage, slashes a half circle'],
   },
   wildroar: {
-    id: 'wildroar', name: 'Wild Roar', icon: '📣', kind: 'active', cost: 1, cooldown: [20, 18, 16, 14],
+    id: 'wildroar', name: 'Wild Roar', icon: ico('skills/wildroar'), kind: 'active', cost: 1, cooldown: [20, 18, 16, 14],
     description: 'Your animals attack faster for 6 s and get health back. So do you, as a werebear.',
     levels: V.wildroar.faster.map((f) => `${pct(f)} faster, ${pct(f)} of their health back`),
   },
   wolfpack: {
-    id: 'wolfpack', name: 'Wolf Pack', icon: '🐺', kind: 'passive', cost: 0, cooldown: [],
+    id: 'wolfpack', name: 'Wolf Pack', icon: ico('skills/wolfpack'), kind: 'passive', cost: 0, cooldown: [],
     description: 'Wolves hunt beside you. A fallen wolf is back after 15 s.',
     levels: V.wolfpack.wolves.map((n, i) => `${n} ${n > 1 ? 'wolves' : 'wolf'}, ${V.wolfpack.health[i]} health${n > 1 ? ' each' : ''}`),
   },
   werebear: {
-    id: 'werebear', name: 'Werebear', icon: '🐾', kind: 'ultimate', cost: 3, cooldown: [45],
+    id: 'werebear', name: 'Werebear', icon: ico('skills/werebear'), kind: 'ultimate', cost: 3, cooldown: [45],
     description: 'Turn into a bear for 12 s: claws for 200% damage at everyone in front, and 40% less damage taken. Paws can’t cast spells.',
     levels: ['12 s as a bear'],
   },
   quake: {
-    id: 'quake', name: 'Ground Slam', icon: '⛏️', kind: 'active', cost: 2, cooldown: [10, 9, 8, 7],
+    id: 'quake', name: 'Ground Slam', icon: ico('skills/quake'), kind: 'active', cost: 2, cooldown: [10, 9, 8, 7],
     description: 'Bring the axe down on the ground: a crack runs ahead and trips everyone on it.',
     levels: V.quake.length.map((m, i) => `${m} m, ${pct(V.quake.damage[i])} damage, down for ${V.quake.trip[i]} s`),
   },
   thickarmour: {
-    id: 'thickarmour', name: 'Thick Armour', icon: '🪨', kind: 'passive', cost: 0, cooldown: [],
+    id: 'thickarmour', name: 'Thick Armour', icon: ico('skills/thickarmour'), kind: 'passive', cost: 0, cooldown: [],
     description: 'Every hit you take makes the next ones weaker, up to 5 times over. Wears off after 5 s without a hit.',
     levels: V.thickarmour.each.map((e) => `${pct(e)} less damage for each hit, up to ${pct(e * V.thickarmour.most)}`),
   },
   mountainking: {
-    id: 'mountainking', name: 'Mountain King', icon: '👑', kind: 'ultimate', cost: 3, cooldown: [45, 45, 45, 45],
+    id: 'mountainking', name: 'Mountain King', icon: ico('skills/mountainking'), kind: 'ultimate', cost: 3, cooldown: [45, 45, 45, 45],
     description: 'Grow into a giant for 10 s: huge swings that throw foes back, 30% less damage taken, and nothing pushes you.',
     levels: V.mountainking.damage.map((d) => `Swings for ${pct(d)} damage`),
   },
   turret: {
-    id: 'turret', name: 'Turret', icon: '🛠️', kind: 'active', cost: 2, cooldown: [14, 12, 10, 8],
+    id: 'turret', name: 'Turret', icon: ico('skills/turret'), kind: 'active', cost: 2, cooldown: [14, 12, 10, 8],
     description: 'Put up a small brass gun that shoots the nearest monster by itself for 20 s. Monsters near it go for the turret.',
     levels: V.turret.damage.map((d, i) => `${pct(d)} damage a shot, ${V.turret.health[i]} health${V.turret.most[i] > 1 ? `, ${V.turret.most[i]} at once` : ''}`),
   },
   steamblast: {
-    id: 'steamblast', name: 'Steam Blast', icon: '♨️', kind: 'active', cost: 1, cooldown: [9, 8, 7, 6],
+    id: 'steamblast', name: 'Steam Blast', icon: ico('skills/steamblast'), kind: 'active', cost: 1, cooldown: [9, 8, 7, 6],
     description: 'Hot steam bursts out ahead: it throws monsters back and burns them for 3 s.',
     levels: V.steamblast.reach.map((m, i) => `${m} m, ${pct(V.steamblast.damage[i])} damage, thrown back ${V.steamblast.push[i]} m`),
   },
   spareparts: {
-    id: 'spareparts', name: 'Spare Parts', icon: '⚙️', kind: 'passive', cost: 0, cooldown: [],
+    id: 'spareparts', name: 'Spare Parts', icon: ico('skills/spareparts'), kind: 'passive', cost: 0, cooldown: [],
     description: 'Monsters may drop scrap. It gives back 1 stamina, mends your turrets and robot, and keeps turrets going 3 s longer.',
     levels: V.spareparts.chance.map((c, i) => `${pct(c)} of monsters drop it, mends ${pct(V.spareparts.mend[i])}`),
   },
   steamrobot: {
-    id: 'steamrobot', name: 'Steam Robot', icon: '🤖', kind: 'ultimate', cost: 3, cooldown: [45],
+    id: 'steamrobot', name: 'Steam Robot', icon: ico('skills/steamrobot'), kind: 'ultimate', cost: 3, cooldown: [45],
     description: 'Climb into a walking machine for 12 s: fists for 200% damage at everyone in front, and its own 250 health takes the hits. No spells at the levers.',
     levels: ['12 s in the robot'],
   },

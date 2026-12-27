@@ -1,3 +1,5 @@
+import { glyph, ribbon, trapTab } from './frame';
+import { pics } from './icon';
 import { DIFFICULTIES, DIFFICULTY_LIST, difficulty, reloadDifficulty, setDifficulty, type Difficulty } from '../game/difficulty';
 import { HEROES, HERO_CLASSES, loadHero, RACES, saveHero, type HeroClass } from '../game/heroes';
 import { activeProfile, addProfile, MAX_NAME, MAX_PROFILES, profiles, removeProfile, renameProfile, savedBy, useProfile, type Profile } from '../game/profiles';
@@ -32,7 +34,7 @@ const crest = (p: Profile) =>
   `<svg class="crest" viewBox="0 0 40 46" aria-hidden="true"><path d="M20 2 37 7v16c0 11-8 17-17 21C11 40 3 34 3 23V7Z" fill="${CRESTS[(p.id - 1) % CRESTS.length]}" stroke="#f3cf7a" stroke-width="3" stroke-linejoin="round"/><path d="M20 4 35 8.500v14.500c0 9.500-7 15-15 18.500Z" fill="#000" opacity=".16"/><text x="20" y="29" text-anchor="middle" font-size="20" font-weight="800" fill="#fff">${esc([...p.name][0].toUpperCase())}</text></svg>`;
 
 const key = (...keys: string[]) => keys.map((k) => `<kbd>${k}</kbd>`).join(' ');
-const KEYBOARD: [string, string][] = [
+export const KEYBOARD: [string, string][] = [
   [key('W', 'A', 'S', 'D'), 'Move'],
   [key('Mouse'), 'Look and aim'],
   [key('Click'), 'Attack (hold it down)'],
@@ -41,12 +43,12 @@ const KEYBOARD: [string, string][] = [
   [key('5', '6', '…'), 'Cast the spell in an artifact you wear: no letters'],
   [key('Q', 'E'), 'Drink a health / mana potion'],
   [key('F'), 'Talk, trade, open'],
-  [key('I', 'T', 'R'), 'Bag, skills, spells'],
+  [key('I', 'T', 'R', 'J'), 'Bag, skills, spells, quests'],
   [key('Shift', '1–4'), 'Raise that skill after a level-up'],
   [key('M'), 'Map · mouse wheel zooms'],
   [key('Esc'), 'Pause · <kbd>U</kbd> sound off'],
 ];
-const THUMBS: [string, string][] = [
+export const THUMBS: [string, string][] = [
   ['Left thumb', 'Move'],
   ['Right thumb', 'Look and aim'],
   ['Weapon button', 'Attack (hold it down)'],
@@ -76,6 +78,11 @@ export class StartMenu {
   private renaming = 0;
   private removing = 0;
   private leaving = false;
+  /** The card is a paused run's, not a finished one's. */
+  private going = false;
+  private cardTitle = '';
+  /** The familiar is the crab (or nobody plays one): it naps on the pause card. */
+  crab = true;
   private readonly el: HTMLElement;
 
   private readonly on: MenuEvents;
@@ -112,7 +119,7 @@ export class StartMenu {
             <div><h3>${touch ? 'Controls' : 'Keyboard and mouse'}</h3><dl class="controls">${(touch ? THUMBS : KEYBOARD).map(([k, what]) => `<dt>${k}</dt><dd>${what}</dd>`).join('')}</dl></div>
             <div><h3>The game</h3><ul class="rules">${RULES.map((r) => `<li>${r}</li>`).join('')}</ul></div>
           </div>
-          <div class="sheet-foot"><button type="button" class="soft-btn" data-go="home">Back</button>${touch ? '' : '<button type="button" class="soft-btn" data-keys>Change the skill keys</button>'}</div>
+          <div class="sheet-foot"><button type="button" class="soft-btn" data-go="home">Back</button>${touch ? '' : '<button type="button" class="soft-btn" data-keys>Controls</button>'}</div>
         </div>
       </section>
 
@@ -123,26 +130,33 @@ export class StartMenu {
       </section>
 
       <section class="screen together" data-screen="together" hidden>
-        <div class="sheet wide"><h2>Play together</h2><p class="lead">A friend helps you as your familiar, on a tablet or phone.</p>
-          <div class="coop-cols">
-            <div class="invite" data-invite>
-              <canvas class="qr" data-qr width="112" height="112" hidden></canvas>
-              <div class="invite-text"><span class="label">They scan or enter</span><div class="code" data-code>····</div><div class="invite-link" data-link></div><div class="invite-status" data-istatus>Connecting to the server…</div></div>
+        <div class="ec ec-wrap"><div class="ec-panel" role="dialog" aria-modal="true" aria-label="Play Together">${ribbon('Play Together')}
+          <div class="ec-body"><div class="lobby">
+            <div class="ec-box host"><h3>Host</h3><canvas class="qr" data-qr width="172" height="172" aria-label="QR code to join" hidden></canvas><div class="code" data-code>····</div><p data-invite-how></p></div>
+            <div class="ec-rows">
+              <div class="ec-box friend" data-friend role="status"></div>
+              <form class="ec-box" data-join><h3>Join</h3>
+                <div class="lobby-code"><input data-join-code maxlength="9" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="The code on your friend’s screen" /><button type="submit" class="ec-btn coop">Join</button></div>
+                <p class="refused" data-join-note role="status" hidden>A code has four letters or numbers. Look at your friend’s screen again.</p>
+                <p><a href="?join=TEST">Practise being a familiar</a></p>
+              </form>
             </div>
-            <form class="join" data-join><span class="label">Join someone’s game</span>
-              <div class="join-row"><input data-join-code maxlength="5" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code" /><button type="submit" class="join-btn">Join</button></div>
-              <span class="hint">Type <b>TEST</b> to practise as a familiar</span>
-            </form>
-          </div>
-          <div class="sheet-foot"><button type="button" class="soft-btn" data-go="home">Back</button></div>
-        </div>
+          </div></div>
+          <div class="ec-acts"><button type="button" class="ec-btn" data-go="home">Back</button><button type="button" class="ec-btn primary" data-begin>${glyph('play')}<span>Start alone</span></button></div>
+        </div></div>
       </section>
 
       <section class="screen pause" data-screen="pause" hidden>
-        <div class="sheet"><h2 data-title></h2><p class="lead" data-message></p>
-          <button type="button" class="big-btn" data-resume></button>
-          <div class="home-row"><button type="button" class="soft-btn" data-keys>Keys</button><button type="button" class="soft-btn" data-leave>Main menu</button></div>
-        </div>
+        <div class="ec ec-wrap"><div class="ec-panel compact" role="dialog" aria-modal="true" aria-labelledby="card-title" tabindex="-1" data-frame>${ribbon('', 'id="card-title" data-title')}
+          <div class="sleeper" data-sleeper aria-hidden="true"><img src="${import.meta.env.BASE_URL}art/sleep.webp" alt="" /><b>zZZ</b></div>
+          <div class="ec-body" data-card><p class="ec-lede" data-message></p>
+            <div class="ec-rows"><button type="button" class="ec-btn primary" data-resume>${glyph('play')}<span></span></button>
+              <div class="ec-two"><button type="button" class="ec-btn" data-keys>${glyph('key')}Controls</button><button type="button" class="ec-btn" data-leave>${glyph('home')}Main Menu</button></div></div>
+          </div>
+          <div class="ec-body" data-sure hidden><p class="ec-lede">This run will be over. Its score still counts.</p>
+            <div class="ec-rows"><button type="button" class="ec-btn primary" data-stay>Keep playing</button><button type="button" class="ec-btn danger" data-leave>Leave the run</button></div>
+          </div>
+        </div></div>
       </section>`;
     overlay.addEventListener('click', (e) => this.click(e.target as HTMLElement, e.clientX, e.clientY));
     // Letters typed into a box mustn't work the game's keys.
@@ -165,11 +179,11 @@ export class StartMenu {
       const c = normalizeCode(code.value);
       if (c) location.search = `?join=${c}`;
       else {
-        code.classList.add('bad');
+        this.q('[data-join-note]').hidden = false; // (what was typed stays, to be put right)
         code.focus();
       }
     });
-    code.addEventListener('input', () => code.classList.remove('bad'));
+    code.addEventListener('input', () => (this.q('[data-join-note]').hidden = true));
     addEventListener('keydown', (e) => this.key(e));
     this.draw();
   }
@@ -196,16 +210,27 @@ export class StartMenu {
     this.removing = this.renaming = 0;
     this.leaving = false;
     if (screen === 'home' && !activeProfile()) this.fresh = true;
+    const from = this.screen;
     this.screen = screen;
     this.draw();
+    if (screen === 'home' && from === 'together') this.q('.stage-foot [data-go="together"]').focus();
   }
 
-  /** The card of a paused or finished run. `message` is HTML. */
-  card(title: string, message: string, button: string): void {
-    this.q('[data-title]').textContent = title;
+  /** Who has joined (HTML), and what starting will be called. */
+  setFriend(html: string, start: string): void {
+    this.q('[data-friend]').innerHTML = html;
+    this.q('[data-begin] span').textContent = start;
+  }
+
+  /** The card of a paused (`going`) or finished run. `message` is HTML. */
+  card(title: string, message: string, button: string, going = false): void {
+    this.going = going;
+    this.cardTitle = title;
     this.q('[data-message]').innerHTML = message;
-    this.q('[data-resume]').textContent = button;
+    this.q('[data-resume] span').textContent = button;
     this.show('pause');
+    // (A finished run: not on the button, or a player still tapping Space for a dash would start the next one unseen.)
+    this.q(going ? '[data-resume]' : '[data-frame]').focus({ preventScroll: true });
   }
 
   /** Which hero is drawn at this spot of the window (the stage knows). */
@@ -239,8 +264,13 @@ export class StartMenu {
     if ((v = has('go')) !== null) this.show(v as Screen);
     else if (has('keys') !== null) this.on.keys();
     else if (has('play') !== null) this.play();
+    else if (has('begin') !== null) {
+      if (this.fresh) this.show('home'); // (someone new gives their name first)
+      this.play();
+    }
     else if (has('resume') !== null) this.on.play();
     else if (has('leave') !== null) this.leave();
+    else if (has('stay') !== null) this.stay();
     else if ((v = has('hero')) !== null) this.pickHero(v as HeroClass);
     else if ((v = has('diff')) !== null) {
       setDifficulty(v as Difficulty, !this.fresh);
@@ -262,17 +292,22 @@ export class StartMenu {
     } else if (this.screen === 'home' && !t.closest('.hero-card, .stage-foot')) {
       const h = this.onStageClick?.(x, y);
       if (h) this.pickHero(h);
-    } else if (this.screen === 'pause' && !t.closest('.sheet') && this.q('[data-resume]').textContent === 'Resume') this.on.play();
+    } else if (this.screen === 'pause' && !t.closest('.ec-panel') && this.going && !this.leaving) this.on.play();
   }
 
   private key(e: KeyboardEvent): void {
+    const frame = this.open && this.el.querySelector<HTMLElement>(`[data-screen="${this.screen}"] .ec-panel`);
+    if (frame) trapTab(frame, e);
     if (!this.open || e.repeat || e.target instanceof HTMLInputElement || document.querySelector('.keys-panel:not([hidden])')) return;
     if (this.screen === 'home') {
       const step = e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0;
       if (step) this.pickHero(HERO_CLASSES[(HERO_CLASSES.indexOf(this.hero) + step + HERO_CLASSES.length) % HERO_CLASSES.length]);
       // (On a button, Enter presses that button.)
       if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) this.play();
-    } else if (e.code === 'Escape' && this.screen !== 'pause') this.show('home');
+    } else if (e.code === 'Escape') {
+      if (this.screen !== 'pause') this.show('home');
+      else if (this.leaving) this.stay();
+    }
   }
 
   /** Off to play; a new player needs a name first. */
@@ -311,15 +346,23 @@ export class StartMenu {
     this.q('[data-name]').focus();
   }
 
-  /** Giving a run up takes two presses while it's still going. */
+  /** Giving up a run that's still going is asked about first. */
   private leave(): void {
-    if (!this.leaving && this.q('[data-resume]').textContent === 'Resume') {
+    if (!this.leaving && this.going) {
       this.leaving = true;
       this.draw();
+      this.q('[data-stay]').focus();
       return;
     }
     this.on.leave();
     this.show('home');
+  }
+
+  /** Not leaving after all: back to the card. */
+  private stay(): void {
+    this.leaving = false;
+    this.draw();
+    this.q('[data-card] [data-leave]').focus();
   }
 
   private rename(): void {
@@ -368,9 +411,10 @@ export class StartMenu {
     this.q('[data-trophies]').textContent = `Ash King beaten: ${DIFFICULTY_LIST.filter((d) => wins.includes(d)).map((d) => DIFFICULTIES[d].label).join(', ')}`;
     if (this.screen === 'who') this.drawWho(me);
     if (this.screen === 'home') this.drawHome(me);
-    const leave = this.q('[data-leave]');
-    leave.textContent = this.leaving ? 'Lose this run?' : 'Main menu';
-    leave.classList.toggle('sure', this.leaving);
+    this.q('[data-title]').textContent = this.leaving ? 'Leave this run?' : this.cardTitle;
+    this.q('[data-card]').hidden = this.leaving;
+    this.q('[data-sure]').hidden = !this.leaving;
+    this.q('[data-sleeper]').hidden = !this.going || !this.crab;
   }
 
   private drawWho(me: Profile | null): void {
@@ -409,7 +453,7 @@ export class StartMenu {
     const bar = (label: string, k: number, color: string) => `<div class="bar"><span>${label}</span><i style="--k:${k};--c:${color}"></i></div>`;
     this.q('[data-about]').innerHTML = `<h3>${d.name}</h3><p class="race">${RACES[d.race].perk}</p><p>${d.blurb}</p>
       ${bar('Health', d.hp / 150, '#e2483d')}${bar('Armour', d.armor / 0.25, '#9fb0c8')}${bar('Magic', d.mana ? 1 : 0.5, '#4f8dff')}
-      <ul class="kit">${KITS[h].map((id) => `<li title="${esc(SKILLS[id].description)}"><span>${SKILLS[id].icon}</span>${SKILLS[id].name}</li>`).join('')}</ul>`;
+      <ul class="kit">${KITS[h].map((id) => `<li title="${esc(SKILLS[id].description)}"><span>${pics(SKILLS[id].icon)}</span>${SKILLS[id].name}</li>`).join('')}</ul>`;
     const far = this.progress.furthest;
     this.q('[data-levels-wrap]').hidden = far === 0;
     this.q('[data-levels]').innerHTML = ROOMS.map((_, i) => `<button type="button" data-level="${i}"${i > far ? ' disabled' : ''} class="${i === this.startRoom ? 'on' : ''}">${i + 1}</button>`).join('');

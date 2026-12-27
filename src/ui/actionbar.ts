@@ -1,6 +1,11 @@
+import { ribbon, trapTab } from './frame';
+import { pics, STAMINA, write } from './icon';
 import { DEFAULT_KEYS, SLOT_COUNT, bindKey, keyLabel, loadKeys, saveKeys, type Resources } from '../game/abilities';
 import { LETTER_COLOR, SPELLBOOK, type Letter, type SpellKey } from '../game/spells';
 import { menuIcon, type MenuIcon } from './menuIcons';
+import { KEYBOARD, THUMBS } from './startmenu';
+
+const ASK_KEY = 'Choose a skill, then press the key you want.';
 
 /** What a slot shows: a skill. */
 export interface SlotDef {
@@ -39,8 +44,10 @@ export interface SpellTile {
 export class ActionBar {
   /** Current key for each slot (KeyboardEvent.code). */
   readonly keys: string[] = loadKeys();
-  /** True while the panel waits for a key to bind. */
-  rebinding = false;
+  /** The slot the panel waits for a new key for (-1: none). */
+  private waiting = -1;
+  /** What had the focus before the panel opened. */
+  private opener: HTMLElement | null = null;
   onUse?: (slot: number) => void;
   /** The + over a skill that can take a point (or Shift and its key). */
   onLearn?: (slot: number) => void;
@@ -131,26 +138,31 @@ export class ActionBar {
 
     root.insertAdjacentHTML(
       'beforeend',
-      `<div class="keys-panel" data-keys-panel hidden>
-         <div class="keys-head"><h2>⚙️ Keys</h2><button type="button" data-keys-close>✕</button></div>
-         <p class="keys-note">Click a slot, then press the key you want. Space always uses slot 1, and Shift with a skill’s key raises it; WASD, Esc, M (map), U (mute), Enter, I (bag), J (quests), T (skills), R (spells), Z X C V B N (spell letters) and Q / E (potions) are taken.</p>
-         <div class="keys-list"></div>
-         <button type="button" class="keys-reset" data-keys-reset>Reset to 1–4</button>
-       </div>`,
+      `<div class="keys-panel ec ec-wrap" data-keys-panel hidden><section class="ec-panel${touch ? ' compact' : ''}" role="dialog" aria-modal="true" aria-label="Controls" tabindex="-1">${ribbon('Controls')}
+         <div class="ec-body">${touch ? '' : '<p class="ec-lede" data-keys-note aria-live="polite"></p>'}
+           <div class="keys-cols${touch ? ' one' : ''}">${touch ? '' : '<div class="ec-rows" data-keys-list></div>'}<dl class="keys-fixed">${(touch ? THUMBS : KEYBOARD.filter(([k]) => !k.includes('1'))).map(([k, what]) => `<dt>${k}</dt><dd>${what}</dd>`).join('')}</dl></div></div>
+         <div class="ec-acts">${touch ? '' : '<button type="button" class="ec-btn" data-keys-reset>Reset to 1–4</button>'}<button type="button" class="ec-btn primary" data-keys-close>Back</button></div>
+       </section></div>`,
     );
     this.panel = root.querySelector('[data-keys-panel]')!;
     this.panel.addEventListener('click', (e) => {
       e.stopPropagation(); // don't start the game from behind the panel
       const t = e.target as HTMLElement;
       if (t.closest('[data-keys-close]')) this.closePanel();
-      if (t.closest('[data-keys-reset]')) {
+      else if (t.closest('[data-keys-reset]')) {
         this.keys.splice(0, SLOT_COUNT, ...DEFAULT_KEYS);
         saveKeys(this.keys);
+        this.waiting = -1;
+        this.note('Back to 1, 2, 3 and 4.');
         this.renderPanel();
       }
       const row = t.closest<HTMLElement>('[data-bind]');
-      if (row) this.waitForKey(Number(row.dataset.bind));
+      if (!row) return;
+      this.waiting = Number(row.dataset.bind);
+      this.note(`Press the new key for ${this.skillName(this.waiting)}. Esc keeps the old one.`);
+      this.renderPanel();
     });
+    addEventListener('keydown', (e) => this.panelKey(e), true); // (before the game and the menu behind it)
     this.renderKeys();
   }
 
@@ -158,14 +170,23 @@ export class ActionBar {
     this.bar.hidden = this.menu.hidden = this.pips.hidden = !v;
   }
 
+  /** True while the panel waits for a key to bind. */
+  get rebinding(): boolean {
+    return this.waiting >= 0;
+  }
+
   openPanel(): void {
+    this.opener = document.activeElement as HTMLElement | null;
+    this.note(ASK_KEY);
     this.renderPanel();
     this.panel.hidden = false;
+    this.panel.querySelector<HTMLElement>('[data-bind], [data-keys-close]')!.focus();
   }
 
   closePanel(): void {
     this.panel.hidden = true;
-    this.rebinding = false;
+    this.waiting = -1;
+    this.opener?.focus();
   }
 
   get panelOpen(): boolean {
@@ -221,7 +242,7 @@ export class ActionBar {
     this.promptKey = key;
     this.prompt.hidden = !text;
     if (!text) return;
-    this.prompt.querySelector('span')!.textContent = text;
+    write(this.prompt.querySelector('span')!, text);
     (this.prompt.querySelector('i') as HTMLElement).style.width = `${Math.round(progress * 100)}%`;
   }
 
@@ -237,7 +258,7 @@ export class ActionBar {
         const d = SPELLBOOK[k];
         const state = `${poor ? ' poor' : ''}${on ? ' on' : ''}${worn ? ' worn' : ''}${touch ? ' touch' : ''}${!letters ? '' : worn ? ' off' : d.letters === letters ? ' typed' : d.letters.startsWith(letters) ? '' : ' off'}`;
         const color = `#${LETTER_COLOR[d.letters[0] as Letter].toString(16).padStart(6, '0')}`;
-        return `<button type="button" class="spell-tile${state}" data-spell="${k}" style="--c:${color}" title="${d.name}${worn ? ' (in an artifact: no letters)' : ''} — ${d.describe(level)}"><span class="st-icon">${d.icon}</span>${touch ? `<span class="st-key">${touch}</span>` : ''}${worn ? '' : `<span class="st-letters">${d.letters}</span>`}</button>`;
+        return `<button type="button" class="spell-tile${state}" data-spell="${k}" style="--c:${color}" title="${d.name}${worn ? ' (in an artifact: no letters)' : ''} — ${d.describe(level)}"><span class="st-icon">${pics(d.icon)}</span>${touch ? `<span class="st-key">${touch}</span>` : ''}${worn ? '' : `<span class="st-letters">${d.letters}</span>`}</button>`;
       })
       .join('') + '<button type="button" class="spell-tile free" data-spell="" title="Room for a spell"></button>'.repeat(free);
   }
@@ -278,12 +299,12 @@ export class ActionBar {
   private renderSlot(i: number): void {
     const d = this.defs[i];
     const s = this.slots[i];
-    const cost = d && !d.passive && d.cost ? `<span class="slot-cost">${'⚡'.repeat(d.cost)}</span>` : '';
+    const cost = d && !d.passive && d.cost ? `<span class="slot-cost">${STAMINA.repeat(d.cost)}</span>` : '';
     const rank = d?.rank ? `<span class="slot-rank">${'•'.repeat(d.rank)}</span>` : '';
     s.className = `slot${d ? '' : ' empty'}${d?.locked ? ' locked' : ''}${d?.passive ? ' passive' : ''}${s.classList.contains('can-learn') ? ' can-learn' : ''}`;
     this.cooling[i] = '';
     s.title = d ? `${d.name} — ${d.description}` : '';
-    s.innerHTML = `<span class="slot-key">${keyLabel(this.keys[i])}</span><span class="slot-icon">${d?.icon ?? ''}</span>${cost}${rank}<span class="slot-cd" hidden></span><span class="slot-plus">+</span>`;
+    s.innerHTML = `<span class="slot-key">${keyLabel(this.keys[i])}</span><span class="slot-icon">${pics(d?.icon ?? '')}</span>${cost}${rank}<span class="slot-cd" hidden></span><span class="slot-plus">+</span>`;
   }
 
   /** A little counter on slot `i` (charges left; 0 hides it). */
@@ -310,7 +331,7 @@ export class ActionBar {
       badge.className = 'slot-held';
       slot.append(badge);
     }
-    badge.innerHTML = icons.map((s) => `<i>${s}</i>`).join('');
+    badge.innerHTML = icons.map((s) => `<i>${pics(s)}</i>`).join('');
     slot.classList.toggle('holding', icons.length > 0);
   }
 
@@ -323,28 +344,57 @@ export class ActionBar {
     this.slots.forEach((s, i) => (s.querySelector('.slot-key')!.textContent = keyLabel(this.keys[i])));
   }
 
+  private skillName(i: number): string {
+    return this.defs[i]?.name ?? `skill ${i + 1}`;
+  }
+
+  /** What just happened, or what to do, over the keys. */
+  private note(html: string): void {
+    const el = this.panel.querySelector('[data-keys-note]');
+    if (el) el.innerHTML = html;
+  }
+
   private renderPanel(): void {
-    this.panel.querySelector('.keys-list')!.innerHTML = this.defs.map((d, i) => {
-      const name = d ? `${d.icon} ${d.name}` : '<span class="keys-empty">empty</span>';
-      return `<button type="button" class="keys-row" data-bind="${i}"><span>Slot ${i + 1} · ${name}</span><kbd>${keyLabel(this.keys[i])}</kbd></button>`;
-    }).join('');
+    const list = this.panel.querySelector('[data-keys-list]');
+    if (list) {
+      const at = (document.activeElement as HTMLElement | null)?.dataset?.bind;
+      list.innerHTML = this.defs
+        .map((d, i) => {
+          const on = i === this.waiting;
+          const about = i === 0 ? '<kbd>Space</kbd> works too' : d?.passive ? 'Always on: needs no key' : '';
+          return `<button type="button" class="keys-row${on ? ' on' : ''}" data-bind="${i}"><span>${pics(d?.icon ?? '')}</span><div><b>${d?.name ?? `Skill ${i + 1}`}</b>${about}</div><kbd>${on ? 'Press a key…' : keyLabel(this.keys[i])}</kbd></button>`;
+        })
+        .join('');
+      if (at) list.querySelector<HTMLElement>(`[data-bind="${at}"]`)?.focus();
+    }
     this.renderKeys();
   }
 
-  private waitForKey(slot: number): void {
-    this.rebinding = true;
-    const row = this.panel.querySelector<HTMLElement>(`[data-bind="${slot}"] kbd`)!;
-    row.textContent = 'press a key…';
-    const onKey = (e: KeyboardEvent) => {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      removeEventListener('keydown', onKey, true);
-      this.rebinding = false;
-      if (e.code !== 'Escape') {
-        if (bindKey(this.keys, slot, e.code)) saveKeys(this.keys);
+  /** The open panel has the keyboard: a new key for a skill, Esc back, Tab round its buttons. */
+  private panelKey(e: KeyboardEvent): void {
+    if (this.panel.hidden) return;
+    const slot = this.waiting;
+    if (slot < 0) {
+      if (e.code === 'Escape') {
+        e.stopImmediatePropagation();
+        if (!e.repeat) this.closePanel();
+      } else trapTab(this.panel, e);
+      return;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat || e.key === 'Meta') return; // (Cmd: leaving for another window)
+    if (e.code === 'Escape') this.note(ASK_KEY);
+    else {
+      const had = this.keys.indexOf(e.code);
+      if (e.code === 'Tab' || !bindKey(this.keys, slot, e.code)) {
+        this.note(`<span class="refused">${keyLabel(e.code)} is taken by the game. Try another key.</span>`);
+        return;
       }
-      this.renderPanel();
-    };
-    addEventListener('keydown', onKey, true);
+      saveKeys(this.keys);
+      this.note(had >= 0 && had !== slot ? `${this.skillName(slot)} and ${this.skillName(had)} swapped keys.` : `${this.skillName(slot)} is now on ${keyLabel(e.code)}.`);
+    }
+    this.waiting = -1;
+    this.renderPanel();
   }
 }

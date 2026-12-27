@@ -25,7 +25,7 @@ interface Cage {
 }
 
 /**
- * Q03's cages (docs/quests.md §6): iron-barred cages, two caravan folk in each, waving for help. A
+ * Q03's cages (docs/requirements/quests.md §6): iron-barred cages, two caravan folk in each, waving for help. A
  * golden ring fills as a player stands unlatching one; open, the door swings and they run off
  * south; taken to the keep, the cage stands empty. The same on the hero's browser and the tablet.
  */

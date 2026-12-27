@@ -33,19 +33,19 @@ export interface QuestPlot extends Spot {
 interface Want {
   kind: QuestKind;
   r: number;
-  /** So many places, this far off on foot (tiles) and from each other (m). */
-  spots?: { n: number; near: number; far: number; apart: number };
+  /** So many places, this far off on foot (tiles) and from each other (m); never further than `within` as the stone flies (m). */
+  spots?: { n: number; near: number; far: number; apart: number; within?: number };
   /** A way this long (tiles). */
   path?: [number, number];
 }
 
 const WANTS: Record<string, Want[]> = {
-  crystals: [{ kind: 'glow', r: 7 }, { kind: 'chimes', r: 8 }, { kind: 'minecart', r: 4.5, path: [38, 52] }],
-  brazier: [{ kind: 'cups', r: 6 }, { kind: 'flame', r: 5, spots: { n: 4, near: 12, far: 27, apart: 18 } }],
-  throne: [{ kind: 'stew', r: 6, spots: { n: 6, near: 5, far: 15, apart: 5 } }, { kind: 'catapult', r: 5, spots: { n: 3, near: 8, far: 17, apart: 9 } }],
-  puddles: [{ kind: 'fishing', r: 7 }, { kind: 'race', r: 5, path: [48, 62] }, { kind: 'pipes', r: 7.5 }],
-  lava: [{ kind: 'golem', r: 6, spots: { n: 6, near: 5, far: 15, apart: 6 } }, { kind: 'embers', r: 10 }, { kind: 'stones', r: 9 }],
-  dragonlair: [{ kind: 'stars', r: 9 }, { kind: 'plates', r: 9 }, { kind: 'watcher', r: 13 }],
+  crystals: [{ kind: 'glow', r: 7 }, { kind: 'chimes', r: 8 }], // (the rest are inside the level's place: annexes.ts)
+  brazier: [{ kind: 'cups', r: 6 }],
+  throne: [{ kind: 'catapult', r: 5, spots: { n: 3, near: 8, far: 17, apart: 9, within: 39 } }],
+  puddles: [{ kind: 'fishing', r: 7 }, { kind: 'race', r: 5, path: [48, 62] }],
+  lava: [{ kind: 'embers', r: 10 }, { kind: 'stones', r: 9 }],
+  dragonlair: [{ kind: 'stars', r: 9 }, { kind: 'watcher', r: 13 }],
 };
 
 const dist = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -105,7 +105,7 @@ export function withPlots(level: Level, theme: Pick<LevelTheme, 'feature' | 'lay
         for (let k = 0; k < 500 && plot.spots.length < spots.n; k++) {
           const p = map.randomFloor(rng, 1.4);
           const d = steps(p);
-          if (d < spots.near / loose || d > spots.far * loose || !quiet(p, 1.5) || plots.some((q) => q.spots.some((s) => dist(s, p) < spots.apart / loose))) continue;
+          if (d < spots.near / loose || d > spots.far * loose || dist(p, plot) > (spots.within ?? Infinity) || !quiet(p, 1.5) || plots.some((q) => q.spots.some((s) => dist(s, p) < spots.apart / loose))) continue;
           plot.spots.push(p);
           claimed.push({ at: p, r: 1.2 });
         }

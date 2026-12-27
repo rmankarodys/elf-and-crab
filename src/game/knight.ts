@@ -7,7 +7,7 @@ import type { KnightPlan, KnightState } from './quests';
 const RUNE_BLUE = 0x8fd8ff;
 
 /**
- * Q02's tomb (docs/quests.md §5): Sir Aldric's stone sarcophagus by the obelisk, its lid carved with
+ * Q02's tomb (docs/requirements/quests.md §5): Sir Aldric's stone sarcophagus by the obelisk, its lid carved with
  * runes that glow blue while he's bound (dimmer with each broken stone). Freed, his spirit rises
  * from it and fades; plundered, the lid lies pushed aside and dark. A ring under the next rune stone
  * shows a solo hero which to break, and a gold ring fills while the blade is being taken.

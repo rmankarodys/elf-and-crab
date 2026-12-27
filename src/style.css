@@ -153,32 +153,6 @@ kbd {
 .label { display: block; margin-bottom: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.55); }
 .hint { display: block; margin-top: 6px; font-size: 12px; color: rgba(255, 255, 255, 0.6); }
 .familiar-badge { font-size: 22px; filter: drop-shadow(0 0 6px rgba(111, 232, 214, 0.8)); }
-.coop-cols { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; }
-.invite { display: flex; gap: 12px; align-items: center; min-width: 0; }
-.qr { width: 104px; height: 104px; border-radius: 10px; flex: none; }
-.invite-text { min-width: 0; }
-.code { font-size: 30px; font-weight: 800; letter-spacing: 0.18em; font-variant-numeric: tabular-nums; color: #ffd36e; line-height: 1.1; }
-.invite-link { font-size: 11px; opacity: 0.55; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-.invite-status { font-size: 12px; margin-top: 6px; opacity: 0.85; }
-.invite-status.ok { color: #6fe8d6; font-weight: 700; opacity: 1; }
-.join { padding-left: 14px; border-left: 1px solid rgba(255, 255, 255, 0.12); min-width: 0; }
-.join-row { display: flex; gap: 8px; }
-.join input {
-  width: 0; flex: 1; min-width: 5em;
-  padding: 9px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.35);
-  color: #fff;
-  font: inherit;
-  font-weight: 700;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  text-align: center;
-  user-select: text;
-  -webkit-user-select: text;
-}
-.join input.bad { border-color: #ff4d5e; }
 .card button {
   padding: 12px 28px;
   border: 0;
@@ -189,12 +163,6 @@ kbd {
   font-weight: 700;
   cursor: pointer;
 }
-.card .join-btn, .start-menu .join-btn { padding: 9px 16px; font: inherit; font-size: 14px; font-weight: 700; border: 0; border-radius: 10px; background: #6fe8d6; color: #0c2320; cursor: pointer; }
-@media (max-width: 560px) {
-  .coop-cols { grid-template-columns: 1fr; }
-  .join { padding-left: 0; border-left: 0; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
-}
-
 /* The menu's screens (ui/startmenu.ts). */
 .start-menu:not([data-at='pause']) { padding: 0; cursor: default; background: linear-gradient(rgba(16, 12, 30, 0.05) 60%, rgba(16, 12, 30, 0.55)), var(--landing-art) 50% 45% / cover no-repeat, #10141f; }
 .start-menu.staged[data-at='home'] { background: linear-gradient(90deg, transparent 55%, rgba(10, 12, 24, 0.5)); }
@@ -242,15 +210,13 @@ kbd {
 .start-menu kbd { display: inline-block; min-width: 14px; padding: 3px 7px 4px; border-radius: 6px; border: 1px solid #8d7a58; border-bottom-width: 3px; background: #3a2f4c; text-align: center; font-weight: 700; font-size: 12px; }
 .start-menu .rules { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.45; }
 .start-menu .rules b { color: #ffdc8a; }
-.start-menu .who, .start-menu .help, .start-menu .together, .start-menu .pause { display: grid; place-items: center; padding: 14px; box-sizing: border-box; overflow-y: auto; }
-.start-menu .pause { height: auto; }
+.start-menu .who, .start-menu .help { display: grid; place-items: center; padding: 14px; box-sizing: border-box; overflow-y: auto; }
 .start-menu .sheet { width: min(460px, 100%); box-sizing: border-box; padding: 22px 24px; border-radius: 20px; border: 3px solid #c99a4b; background: rgba(27, 20, 42, 0.95); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55); display: flex; flex-direction: column; gap: 14px; }
 .start-menu .sheet.wide { width: min(640px, 100%); }
 .start-menu .sheet h2, .start-menu .pick-about h3 { margin: 0; font-family: Cinzel, Georgia, serif; font-weight: 900; color: #ffdc8a; }
 .start-menu .sheet h2 { font-size: 27px; text-align: center; }
 .start-menu .sheet .lead { margin: 0; text-align: center; line-height: 1.5; opacity: 0.9; }
 .start-menu .sheet-foot { display: flex; justify-content: space-between; align-items: center; }
-.start-menu .pause .big-btn { align-self: center; }
 .start-menu .who-list { display: flex; flex-direction: column; gap: 8px; }
 .start-menu .who-list[hidden], .start-menu .name-form[hidden] { display: none; }
 .start-menu .who-row { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 14px; background: rgba(255, 255, 255, 0.07); border: 2px solid transparent; }
@@ -362,8 +328,8 @@ kbd {
   height: 64px;
   font-size: 26px;
 }
-.tbtn.pause {
-  right: calc(16px + env(safe-area-inset-right, 0px));
+.tbtn.pause { /* beside the map */
+  right: calc(194px + env(safe-area-inset-right, 0px));
   top: calc(60px + env(safe-area-inset-top, 0px));
   width: 44px;
   height: 44px;
@@ -393,45 +359,6 @@ kbd {
   text-align: center;
   pointer-events: none;
 }
-.spell-bar {
-  position: fixed;
-  right: calc(24px + env(safe-area-inset-right, 0px));
-  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
-  display: flex;
-  gap: 16px;
-  align-items: flex-end;
-}
-.spell-btn {
-  --p: 1;
-  --c: #6fe8d6;
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  border: 0;
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 2px;
-  padding: 0 14px;
-  color: #fff;
-  font: inherit;
-  font-weight: 800;
-  touch-action: none;
-  /* Cooldown ring: fills clockwise as the spell recharges. */
-  background:
-    radial-gradient(circle at center, rgba(10, 8, 16, 0.85) 0 58%, transparent 59%),
-    conic-gradient(var(--c) calc(var(--p) * 360deg), rgba(255, 255, 255, 0.12) 0);
-  opacity: 0.85;
-}
-.spell-btn.ready {
-  opacity: 1;
-  box-shadow: 0 0 26px color-mix(in srgb, var(--c) 75%, transparent);
-  animation: spellready 1.2s ease-in-out infinite;
-}
-.spell-btn:active { transform: scale(0.94); }
-@keyframes spellready { 50% { box-shadow: 0 0 42px var(--c); } }
-.spell-icon { font-size: 38px; line-height: 1; }
-.spell-label { font-size: 12px; line-height: 1.15; letter-spacing: 0.03em; font-variant-numeric: tabular-nums; text-align: center; }
 .fam-hud .role-badge { font: inherit; cursor: pointer; pointer-events: auto; } /* the HUD bar itself lets taps through */
 .fam-hud .role-badge .chg { opacity: 0.7; font-size: 11px; }
 .fam-hud .role-badge.locked { opacity: 0.55; cursor: default; }
@@ -442,58 +369,6 @@ kbd {
 .fam-hud .fs-btn.on .fs-open { display: none; }
 .fam-hud .fs-btn.on .fs-close { display: inline; }
 .fam-hud .fs-btn.on { background: rgba(111, 232, 214, 0.25); }
-
-/* Creature picker */
-.picker { width: min(1240px, 100%); max-height: 100%; overflow-y: auto; text-align: center; cursor: default; padding-block: 8px; }
-.picker h2 { margin: 0 0 14px; font-size: clamp(24px, 4vw, 36px); text-shadow: 0 0 20px rgba(111, 232, 214, 0.5); }
-.pick-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
-@media (min-width: 1000px) { .pick-cards { grid-template-columns: repeat(5, 1fr); } }
-.pick-card {
-  --c: #6fe8d6;
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-  overflow: hidden;
-  border-radius: 18px;
-  border: 2px solid color-mix(in srgb, var(--c) 55%, transparent);
-  background: rgba(10, 8, 16, 0.8);
-  color: #fff;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: transform 0.12s, box-shadow 0.12s;
-}
-.pick-card:active { transform: scale(0.97); }
-.pick-card:hover, .pick-card.current { box-shadow: 0 0 26px color-mix(in srgb, var(--c) 70%, transparent); border-color: var(--c); }
-.pick-card img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: 50% 30%; display: block; }
-.pick-info { padding: 10px 14px 14px; }
-.pick-name { font-size: 22px; font-weight: 800; color: var(--c); }
-.pick-blurb { font-size: 13px; opacity: 0.85; margin: 2px 0 6px; }
-.pick-speed { font-size: 12px; opacity: 0.85; }
-.pips { letter-spacing: 2px; color: var(--c); }
-.pips .off { color: rgba(255, 255, 255, 0.18); }
-.pick-spells { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
-.pick-spells li { display: grid; grid-template-columns: 28px 1fr; column-gap: 6px; font-size: 12px; line-height: 1.3; }
-.pick-spells .sp-icon { grid-row: span 2; font-size: 22px; }
-.pick-spells b { font-size: 13px; }
-.pick-spells span:last-child { opacity: 0.75; }
-.picker-close {
-  margin-top: 14px;
-  padding: 8px 18px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: transparent;
-  color: #fff;
-  font: inherit;
-}
-@media (max-height: 700px) {
-  .pick-card img { aspect-ratio: 16 / 9; }
-  .spell-btn { width: 100px; height: 100px; }
-  .spell-icon { font-size: 30px; }
-}
-.fam-overlay { cursor: default; }
-.fam-solo { margin-top: 16px; font-size: 13px; }
-.fam-solo a { color: rgba(255, 255, 255, 0.7); }
 
 /* Rooms & boss */
 .fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.45s ease; z-index: 20; }
@@ -717,26 +592,6 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 .slot-key { position: absolute; left: 4px; top: 2px; font: 700 11px/1 system-ui, sans-serif; color: rgba(255, 255, 255, 0.8); }
 .slot-cost { position: absolute; right: 3px; bottom: 2px; font: 700 10px/1 system-ui, sans-serif; color: #ffd24a; }
 
-/* Key-binding panel. */
-.card .keys-btn { padding: 6px 14px; font-weight: 600; box-shadow: none; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(0, 0, 0, 0.3); color: #fff; cursor: pointer; }
-.keys-panel {
-  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 40;
-  width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto;
-  padding: 16px 18px; border-radius: 16px; background: rgba(16, 14, 22, 0.97); color: #fff; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
-}
-.keys-head { display: flex; justify-content: space-between; align-items: center; }
-.keys-head h2 { margin: 0; font-size: 20px; }
-.keys-head button { border: 0; background: none; color: #fff; font-size: 22px; cursor: pointer; }
-.keys-note { margin: 6px 0 12px; font-size: 13px; color: rgba(255, 255, 255, 0.65); }
-.keys-list { display: flex; flex-direction: column; gap: 6px; }
-.keys-row {
-  display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; border-radius: 10px; cursor: pointer;
-  border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.06); color: #fff; font-size: 14px; text-align: left;
-}
-.keys-row kbd { padding: 3px 9px; border-radius: 6px; background: rgba(255, 255, 255, 0.15); font: 600 13px/1 system-ui, sans-serif; }
-.keys-row .keys-empty { color: rgba(255, 255, 255, 0.45); }
-.keys-reset { margin-top: 12px; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.3); background: none; color: #fff; cursor: pointer; }
-
 /* The game's emblem above the title. */
 .emblem { display: block; width: 92px; height: 92px; margin: 0 auto 4px; border-radius: 22px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); }
 @media (max-height: 520px) { .emblem { width: 56px; height: 56px; border-radius: 14px; } }
@@ -797,7 +652,7 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 .seal-riddle .q { color: #fff; animation: seal-pulse 1.2s ease-in-out infinite; }
 @keyframes seal-pulse { 50% { opacity: 0.45; } }
 .seal-choices { display: flex; justify-content: center; flex-wrap: wrap; gap: 14px; }
-.rune {
+.seal-rune {
   width: clamp(70px, 16vw, 92px); height: clamp(70px, 16vw, 92px); border-radius: 50% 50% 46% 54% / 55% 48% 52% 45%;
   border: 3px solid #8a7aa6; cursor: pointer; touch-action: manipulation;
   background: radial-gradient(circle at 35% 30%, #6c6380, #3b3548 70%);
@@ -806,8 +661,8 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
   text-shadow: 0 0 10px rgba(199, 155, 255, 0.9);
   transition: transform 0.1s;
 }
-.rune:active { transform: scale(0.93); }
-.rune.used { opacity: 0.3; filter: grayscale(1); cursor: default; }
+.seal-rune:active { transform: scale(0.93); }
+.seal-rune.used { opacity: 0.3; filter: grayscale(1); cursor: default; }
 .seal-msg { margin-top: 14px; min-height: 1.4em; font-size: 14px; color: #d9c6ff; }
 .seal.wrong .seal-stone { animation: seal-shake 0.4s; border-color: #b34a6a; }
 @keyframes seal-shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
@@ -847,6 +702,7 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 .big-map-key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.7); }
 @media (max-width: 700px), (max-height: 500px) {
   .minimap { width: 112px; height: 112px; top: calc(52px + env(safe-area-inset-top, 0px)); }
+  .tbtn.pause { right: calc(138px + env(safe-area-inset-right, 0px)); }
 }
 .slot-rank { position: absolute; left: 4px; bottom: 1px; font: 900 12px/1 system-ui, sans-serif; color: #e8d4ff; letter-spacing: -1px; text-shadow: 0 0 4px #000; }
 .slot.learned { animation: slot-learned 1.2s ease-out; }
@@ -1071,7 +927,7 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
   .tree-body { grid-template-columns: 1fr; }
 }
 
-/* The quest tracker (docs/quests.md): under the level label, hero HUD and tablet alike. */
+/* The quest tracker (docs/requirements/quests.md): under the level label, hero HUD and tablet alike. */
 .mid { display: flex; flex-direction: column; align-items: center; gap: 6px; align-self: flex-start; min-width: 0; }
 .quest-list { display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
 .quest-list:empty { display: none; }
@@ -1117,24 +973,6 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 .fam-meter::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: rgba(14, 12, 20, 0.85); }
 .fam-meter > span { position: relative; z-index: 1; font-size: 15px; }
 .fam-meter.full { box-shadow: 0 0 14px #ffd36b; animation: tree-glow 1.2s ease-in-out infinite; }
-
-/* The familiar's tablet: the ultimate orb (left of the spells) and the ping button and menu. */
-.ult-btn { position: fixed; right: calc(300px + env(safe-area-inset-right, 0px)); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 12;
-  width: 96px; height: 96px; border-radius: 50%; border: none; padding: 0; cursor: pointer; touch-action: none;
-  background: conic-gradient(var(--c, #ffd36b) calc(var(--p, 0) * 360deg), rgba(0, 0, 0, 0.5) 0); display: grid; place-items: center; }
-@media (max-height: 700px) { .ult-btn { right: calc(256px + env(safe-area-inset-right, 0px)); } }
-.ult-btn::before { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: radial-gradient(circle at 50% 35%, rgba(60, 46, 70, 0.95), rgba(14, 12, 20, 0.95)); }
-.ult-icon { position: relative; z-index: 1; font-size: 38px; line-height: 1; margin-top: -10px; filter: grayscale(0.7); opacity: 0.7; }
-.ult-label { position: absolute; z-index: 1; bottom: 14px; left: 0; right: 0; text-align: center; font: 800 11px/1.1 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 2px #000; padding: 0 8px; }
-.ult-btn.full { box-shadow: 0 0 26px var(--c, #ffd36b), 0 0 50px rgba(255, 211, 107, 0.5); animation: ult-pulse 1s ease-in-out infinite; }
-.ult-btn.full .ult-icon { filter: none; opacity: 1; }
-@keyframes ult-pulse { 50% { transform: scale(1.08); } }
-.ping-btn { position: fixed; right: calc(24px + env(safe-area-inset-right, 0px)); bottom: calc(150px + env(safe-area-inset-bottom, 0px)); z-index: 12;
-  width: 58px; height: 58px; border-radius: 50%; font-size: 26px; border: 2px solid rgba(255, 255, 255, 0.4); background: rgba(14, 12, 20, 0.75); cursor: pointer; touch-action: none; }
-.ping-menu { position: fixed; right: calc(90px + env(safe-area-inset-right, 0px)); bottom: calc(140px + env(safe-area-inset-bottom, 0px)); z-index: 13; display: flex; gap: 10px; }
-.ping-menu button { width: 76px; height: 76px; border-radius: 18px; border: 2px solid rgba(255, 255, 255, 0.4); background: rgba(14, 12, 20, 0.88); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; touch-action: none; }
-.ping-menu button span { font-size: 30px; }
-.ping-menu button small { font: 700 11px/1 system-ui, sans-serif; opacity: 0.85; }
 
 /* Magic: the letters typed, over the skills; and on touch screens the buttons for them. */
 .letters { display: inline-flex; gap: 4px; }
@@ -1233,15 +1071,6 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 }
 
 /* The familiar's own health, its cards, and the two ways to play it. */
-.fam-life { position: fixed; left: calc(24px + env(safe-area-inset-left, 0px)); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 11; display: flex; align-items: center; gap: 10px; width: min(38vw, 380px); pointer-events: none; }
-.fam-life[hidden], .grow[hidden] { display: none; }
-.fl-face { font-size: 44px; line-height: 1; filter: drop-shadow(0 2px 4px #000); }
-.fl-bar { position: relative; flex: 1; height: 30px; border-radius: 15px; background: rgba(14, 12, 20, 0.85); border: 2px solid rgba(255, 255, 255, 0.35); overflow: hidden; }
-.fl-bar i { position: absolute; inset: 0; width: calc(var(--p, 1) * 100%); background: linear-gradient(#9cf07a, #4fae3a); transition: width 0.15s; }
-.fl-bar b { position: absolute; inset: 0; display: grid; place-items: center; font: 800 15px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 3px #000; white-space: nowrap; }
-.fam-life.low .fl-bar i { background: linear-gradient(#ff9a7a, #d8433a); }
-.fam-life.down .fl-bar i { background: linear-gradient(#ffe39a, #d69a2c); }
-.fam-life.hit { animation: seal-shake 0.4s; }
 .grow { position: fixed; left: calc(24px + env(safe-area-inset-left, 0px)); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 12; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .grow-head { grid-column: span 2; text-align: center; font: 900 20px/1 system-ui, sans-serif; color: #ffd36b; text-shadow: 0 2px 6px #000; }
 .grow button { width: 150px; padding: 12px 8px; border-radius: 18px; border: 3px solid #ffd36b; background: rgba(24, 19, 34, 0.94); color: #fff; font: inherit; display: grid; justify-items: center; gap: 4px; cursor: pointer; touch-action: none; }
@@ -1253,30 +1082,12 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 .gc-pips i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #ffd36b; }
 .gc-pips i.on { background: #ffd36b; }
 .gc-pips i.next { background: #ffd36b; opacity: 0.45; }
-.pick-modes { display: flex; justify-content: center; gap: 12px; margin-bottom: 14px; }
-.pick-modes button { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; text-align: left; width: min(330px, 46vw); padding: 10px 14px; border-radius: 16px; border: 2px solid rgba(255, 255, 255, 0.25); background: rgba(20, 16, 28, 0.85); color: #fff; font: inherit; cursor: pointer; }
-.pick-modes button.on { border-color: #ffd36b; box-shadow: 0 0 20px rgba(255, 211, 107, 0.45); }
-.pick-modes span { grid-row: span 2; font-size: 34px; }
-.pick-modes b { font-size: 18px; }
-.pick-modes small { font-size: 12px; opacity: 0.8; }
-.picker.little .pick-blurb, .picker.little .pick-speed, .picker.little .pick-spells b, .picker.little .pick-spells span:last-child { display: none; }
-.picker.little .pick-spells { display: flex; justify-content: center; gap: 18px; }
-.picker.little .pick-spells li { display: block; }
-.picker.little .pick-spells .sp-icon { font-size: 38px; }
 .grow.away { display: none; }
 .seal-riddle.pictures { flex-wrap: wrap; font-family: system-ui, sans-serif; font-size: clamp(38px, 8vw, 60px); text-shadow: none; }
 /* Little: big buttons, no words, nothing else to press. */
-.fam-little .spell-btn { width: 158px; height: 158px; }
-.fam-little .spell-icon { font-size: 72px; }
-.fam-little .spell-label, .fam-little .ult-label, .fam-little .ping-btn, .fam-little .ping-menu, .fam-little .quest-list, .fam-little .xp-row, .fam-little .score, .fam-little .bag-btn, .fam-little .seal-title, .fam-little .seal-sub, .fam-little .seal-msg { display: none !important; }
-.fam-little .ult-btn { display: none; }
-.fam-little .ult-btn.full { display: grid; place-items: center; right: calc(110px + env(safe-area-inset-right, 0px)); bottom: calc(200px + env(safe-area-inset-bottom, 0px)); width: 150px; height: 150px; }
-.fam-little .ult-icon { font-size: 70px; margin: 0; }
-.fam-little .fl-bar b { font-size: 0; }
-.fam-little .fl-bar { height: 40px; border-radius: 20px; }
-.fam-little .fl-face { font-size: 60px; }
+.fam-little .quest-list, .fam-little .xp-row, .fam-little .score, .fam-little .bag-btn, .fam-little .seal-title, .fam-little .seal-sub, .fam-little .seal-msg { display: none !important; }
 .fam-little .seal-riddle { font-size: clamp(90px, 18vw, 140px); }
-.fam-little .rune { width: clamp(100px, 24vw, 150px); height: clamp(100px, 24vw, 150px); font-size: clamp(56px, 13vw, 84px); }
+.fam-little .seal-rune { width: clamp(100px, 24vw, 150px); height: clamp(100px, 24vw, 150px); font-size: clamp(56px, 13vw, 84px); }
 
 /* Artifacts: the slots for spells along the top of a thing's picture, and copying one in at the statue. */
 .runes { position: absolute; z-index: 1; left: 0; right: 0; top: 2px; display: flex; justify-content: center; gap: 3px; pointer-events: none; }
@@ -1394,3 +1205,18 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 .worn-spell { min-height: 34px; padding: 4px 10px; border-radius: 10px; border: 2px solid color-mix(in srgb, var(--c) 35%, transparent); background: transparent; color: inherit; font: 700 13px/1 system-ui, sans-serif; opacity: 0.55; cursor: pointer; }
 .worn-spell.on { opacity: 1; border-color: var(--c); background: color-mix(in srgb, var(--c) 22%, transparent); }
 .worn-spell:disabled { cursor: default; }
+
+/* Painted icons (ui/icon.ts): one picture holds them all; each is as tall as the text it stands in, and a little more. */
+x-ico {
+  display: inline-block; width: 1.25em; height: 1.25em; vertical-align: -0.28em; flex: none;
+  background: url('./assets/icons.webp') 0 0 / 1200% 1100% no-repeat; pointer-events: none;
+}
+:is(.slot-icon, .st-icon, .skill-icon, .gc-icon, .q-icon, .ic, .rune, .ds-icon, .sr-icon) x-ico { vertical-align: middle; }
+.slot-cost x-ico { width: 1.1em; height: 1.1em; margin-left: -0.15em; }
+/* On buttons they fill the room there is. */
+.slot-icon x-ico { width: 1.5em; height: 1.5em; }
+.st-icon x-ico { width: 1.45em; height: 1.45em; }
+.spell-tiles.many .st-icon { line-height: 22px; }
+.spell-tiles.many .st-icon x-ico { width: 1.6em; height: 1.6em; }
+.start-menu .kit x-ico { width: 1.6em; height: 1.6em; }
+.toast x-ico, .banner x-ico { width: 1.45em; height: 1.45em; vertical-align: -0.38em; }

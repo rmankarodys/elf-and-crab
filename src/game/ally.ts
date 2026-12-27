@@ -8,7 +8,7 @@ import { ULT } from './teamplay';
 
 /**
  * Who fights beside the hero:
- * - **aldric:** Sir Aldric's spirit, freed in the Crypt (Q02, docs/quests.md).
+ * - **aldric:** Sir Aldric's spirit, freed in the Crypt (Q02, docs/requirements/quests.md).
  * - **spiritwolf:** the wolf familiar's Moon Pack ultimate (three at once).
  */
 export type AllyKind = 'aldric' | 'spiritwolf';

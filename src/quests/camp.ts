@@ -1,9 +1,17 @@
+import { ico } from '../icons';
 import * as THREE from 'three';
-import { beam, box, glow, matte, near, part, q2, ring, sign, SideQuest, thing, tube, type QuestEvent, type Spot, type Step, weld } from './kit';
+import { beam, box, ease, glow, matte, near, part, q2, ring, sign, SideQuest, thing, Treads, tube, type QuestEvent, type Spot, type Step, weld } from './kit';
 import type { QuestPlot } from '../world/plots';
 
-/** Q12 What's for Dinner: put three of what grows about the camp in the orcs' pot, then ring for dinner. What you put in decides. */
+/**
+ * Q12 What's for Dinner, in the Orc Kitchen: put three things from the larder in the orcs' pot, then
+ * ring for dinner. What you put in decides. The cook goes back and forth between pot and larder; what
+ * he sees he throws out. But a pan that clangs in the next room, he has to go and look.
+ */
 const POT = 3;
+/** How far (m) and how wide (cosine) the cook sees, and from how close he notices anyway; how fast he goes about, and to a noise. */
+export const COOK = { sees: 7.5, wide: 0.55, close: 1.7, walk: 2.2, hurry: 4, stirs: 5, rummages: 6, listens: 10, again: 6 };
+type CookDoes = 'stir' | 'rummage' | 'listen';
 export type Dinner = 'sleepy' | 'fiery' | 'odd';
 
 export class Stew extends SideQuest {
@@ -11,6 +19,20 @@ export class Stew extends SideQuest {
   picked = 0;
   bag: [number, number] = [0, 0];
   pot: [number, number] = [0, 0];
+  /** The plants in the hero's bag. */
+  private carried: number[] = [];
+  /** The cook: where he is, which way he looks, where he's going, what for, and how long he has been at it. */
+  readonly cook: Spot & { yaw: number };
+  does: CookDoes = 'stir';
+  private route: Spot[] = [];
+  private busy = 0;
+  /** Seconds till each pan can be rung again. */
+  private readonly rung = [0, 0, 0];
+  private readonly treads = new Treads();
+  private readonly pans: THREE.Group[] = [];
+  private readonly him: THREE.Group;
+  private readonly legs: THREE.Mesh[];
+  private readonly huh: THREE.Sprite;
   private readonly plants: THREE.Group[] = [];
   private readonly broth = new THREE.MeshStandardMaterial({ color: 0x7a6a3a, roughness: 0.4, emissive: 0x000000 });
   private readonly steam: THREE.Sprite[] = [];
@@ -34,6 +56,37 @@ export class Stew extends SideQuest {
       const s = glow(0xd8d0c0, 1.4, 0.18);
       this.steam.push(this.put(s, plot, 2));
     }
+    this.cook = { ...this.at(0, -2.8), yaw: 0 };
+    plot.path.forEach((p) => {
+      // A rack with a pan and a ladle on it.
+      this.put(thing(...weld(part(box(0.14, 2.3, 0.14), 0x55371f, -0.8, 1.15, 0), part(box(0.14, 2.3, 0.14), 0x55371f, 0.8, 1.15, 0), part(box(1.9, 0.14, 0.14), 0x55371f, 0, 2.3, 0))), p);
+      const pan = thing(...weld(part(tube(0.42, 0.42, 0.1, 14).rotateX(Math.PI / 2), 0xb87a3a, 0, -0.95, 0), part(box(0.1, 0.6, 0.06), 0x3a3640, 0, -0.3, 0)));
+      this.pans.push(this.put(pan, p, 2.25));
+      this.put(ring(1.3, 0xffd060, 0.1, 0.45), p, 0.06);
+    });
+    const [skin, cloth] = [0x7f9a4a, 0xe8e0cc];
+    this.legs = [-1, 1].map((e) => part(box(0.34, 0.7, 0.38), 0x4a3524, e * 0.28, 0.35, 0));
+    this.huh = sign('❗', 0.9);
+    this.huh.position.y = 3.5;
+    this.him = thing(
+      ...this.legs,
+      ...weld(
+        part(new THREE.SphereGeometry(0.78, 12, 9).scale(1, 0.95, 0.85), skin, 0, 1.35, 0), part(box(1.05, 1.15, 0.2), cloth, 0, 1.15, 0.62),
+        part(new THREE.SphereGeometry(0.42, 11, 8), skin, 0, 2.25, 0.1), part(box(0.5, 0.2, 0.3), skin, 0, 2.05, 0.34),
+        ...[-1, 1].flatMap((e) => [
+          part(new THREE.ConeGeometry(0.07, 0.24, 6), 0xf4ecd8, e * 0.17, 2.22, 0.48), part(new THREE.SphereGeometry(0.06, 7, 6), 0x1c1410, e * 0.16, 2.36, 0.47),
+          part(new THREE.ConeGeometry(0.12, 0.36, 5).rotateZ(-e * 1.5), skin, e * 0.52, 2.28, 0.05), part(tube(0.17, 0.2, 0.85, 7), skin, e * 0.82, 1.45, 0.2),
+        ]),
+        part(tube(0.34, 0.32, 0.34, 12), cloth, 0, 2.72, 0.05), part(new THREE.SphereGeometry(0.44, 12, 7).scale(1, 0.6, 1), cloth, 0, 2.95, 0.05),
+        part(box(0.08, 1, 0.08), 0x6a4626, 0.86, 1.35, 0.55), part(new THREE.SphereGeometry(0.17, 8, 6), 0x8a8690, 0.86, 0.85, 0.55),
+      ),
+      this.huh,
+    );
+    // What he can see, on the floor.
+    const fan = new THREE.Mesh(new THREE.CircleGeometry(COOK.sees, 24, Math.PI / 2 - Math.acos(COOK.wide), Math.acos(COOK.wide) * 2).rotateX(-Math.PI / 2).scale(1, 1, -1), new THREE.MeshBasicMaterial({ color: 0xffb040, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide }));
+    fan.position.y = 0.09;
+    this.him.add(fan);
+    this.put(this.him, this.cook);
     plot.spots.forEach((p, k) => {
       const bits: THREE.Mesh[] = [];
       for (let j = 0; j < 3; j++) {
@@ -42,6 +95,7 @@ export class Stew extends SideQuest {
         else bits.push(part(new THREE.ConeGeometry(0.1, 0.42, 6).rotateX(Math.PI), matte(0xff3a18, 0.6), x, 0.5, z), part(new THREE.ConeGeometry(0.3, 0.3, 5), 0x3f7a30, x, 0.72, z));
       }
       const b = beam(k < 3 ? 0x7a96ff : 0xff6a40);
+      this.put(thing(...weld(part(box(1.3, 0.12, 1.3), 0x6d4a2c, 0, 0.06, 0), part(box(1.3, 0.16, 0.1), 0x94683f, 0, 0.18, 0.62), part(box(1.3, 0.16, 0.1), 0x94683f, 0, 0.18, -0.62))), p);
       this.plants.push(this.put(thing(...weld(...bits), b), p));
     });
   }
@@ -53,15 +107,83 @@ export class Stew extends SideQuest {
     return this.pot[0] + this.pot[1] >= POT;
   }
 
+  /** Which room somewhere is in: 0 the kitchen, 1 the larder, 2 and 3 the sculleries west and east. */
+  private room(p: Spot): number {
+    const [x, z] = [p.x - this.plot.x, p.z - this.plot.z];
+    return z < -11 ? 1 : x < -14 ? 2 : x > 14 ? 3 : 0;
+  }
+
+  /** The cook sets off to `to`, by the doorways, for `what`. */
+  private send(to: Spot, what: CookDoes): void {
+    const gate = [null, this.at(0, -11), this.at(-14, 1), this.at(14, 1)];
+    const [from, into] = [this.room(this.cook), this.room(to)];
+    // (Out by one, in by the other; the pot is in nobody's way: he walks north of it.)
+    const round = from > 1 && into > 1 ? this.at(0, -2.8) : null;
+    this.route = [...(from === into ? [] : [gate[from], round, gate[into]].filter((g) => g !== null)), to];
+    this.does = what;
+    this.busy = 0;
+  }
+
+  /** The cook goes about his work; true if he sees the hero. */
+  private stepCook(i: Step): boolean {
+    const c = this.cook;
+    const to = this.route[0];
+    const turn = (yaw: number) => {
+      const d = Math.atan2(Math.sin(yaw - c.yaw), Math.cos(yaw - c.yaw));
+      c.yaw += d * (1 - Math.exp(-6 * i.dt));
+    };
+    if (to) {
+      const [dx, dz] = [to.x - c.x, to.z - c.z];
+      const d = Math.hypot(dx, dz);
+      const by = Math.min(d, (this.does === 'listen' ? COOK.hurry : COOK.walk) * i.dt);
+      if (d > 0.05) {
+        c.x += (dx / d) * by;
+        c.z += (dz / d) * by;
+        turn(Math.atan2(dx, dz));
+      }
+      if (d < 0.1) this.route.shift();
+    } else {
+      this.busy += i.dt;
+      if (this.does === 'stir') turn(0);
+      else turn(Math.PI + Math.sin(this.busy * 1.1) * (this.does === 'listen' ? 2.4 : 1.3));
+      if (this.busy > (this.does === 'stir' ? COOK.stirs : this.does === 'rummage' ? COOK.rummages : COOK.listens)) {
+        if (this.does === 'stir') this.send(this.at(0, -21), 'rummage');
+        else this.send(this.at(0, -2.8), 'stir');
+      }
+    }
+    if (this.room(i.hero) !== this.room(c)) return false;
+    const [dx, dz] = [i.hero.x - c.x, i.hero.z - c.z];
+    const d = Math.hypot(dx, dz);
+    return d < COOK.close || (d < COOK.sees && (dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw)) / d > COOK.wide);
+  }
+
   step(i: Step): QuestEvent[] {
     if (this.stage === 2) return [];
     const out: QuestEvent[] = [];
     if (this.stage === 0 && near(i.hero, this.plot, this.plot.r + 2)) this.stage = 1;
+    // A pan run into clangs: he goes to look.
+    this.rung.forEach((t, k) => (this.rung[k] = Math.max(0, t - i.dt)));
+    for (const k of this.treads.step(i, this.plot.path, 1.4)) {
+      if (this.rung[k]) continue;
+      this.rung[k] = COOK.again;
+      this.send(this.plot.path[k], 'listen');
+      out.push({ e: 'sound', name: 'clang' }, { e: 'toast', text: '🍳 CLANG! “Who’s there?” The cook goes to look' });
+    }
+    if (this.stepCook(i)) {
+      // Thrown out, without what they picked: that goes back on its shelf.
+      const door = this.at(0, 14);
+      for (const k of this.carried) this.picked &= ~(1 << k);
+      const lost = this.carried.length;
+      this.carried = [];
+      this.bag = [0, 0];
+      return [...out, { e: 'put', ...door }, { e: 'sound', name: 'fizzle' }, { e: 'toast', text: `👨‍🍳 “Out of my kitchen!”${lost ? ' He takes back what you picked' : ''}` }];
+    }
     this.plot.spots.forEach((p, k) => {
       if (this.picked & (1 << k) || !(near(i.hero, p, 1.4) || near(i.fam, p, 1.4))) return;
       this.stage = 1;
       this.picked |= 1 << k;
       this.bag[k < 3 ? 0 : 1]++;
+      this.carried.push(k);
       out.push({ e: 'sound', name: 'pop' }, { e: 'toast', text: k < 3 ? '🍄 A dreamcap. It makes you yawn' : '🌶️ A fire pepper. Your eyes water' });
     });
     if (!i.pressed) return out;
@@ -69,13 +191,14 @@ export class Stew extends SideQuest {
       if (!near(i.hero, this.at(3.4, -1.2), 2.6)) return out;
       const { x, z } = this.plot;
       const all: QuestEvent = { e: 'sound', name: 'clang' };
-      if (this.dinner === 'sleepy') return this.win(...out, all, { e: 'toast', text: '😴 The camp yawns… and sits down' }, { e: 'foes', x, z, r: 70, do: 'calm', s: 45 });
-      if (this.dinner === 'fiery') return this.win(...out, all, { e: 'toast', text: '🥵 The chieftain had three bowls!' }, { e: 'guardian', share: 0.18 }, { e: 'hit', x, z, r: 40, n: 8 });
-      return this.win(...out, all, { e: 'toast', text: '🤢 Everybody runs for the bushes' }, { e: 'foes', x, z, r: 55, do: 'scare', s: 16 }, { e: 'guardian', share: 0.08 });
+      if (this.dinner === 'sleepy') return this.win(...out, all, { e: 'toast', text: '😴 The camp yawns… and sits down' }, { e: 'foes', x, z, r: 70, do: 'calm', s: 75 });
+      if (this.dinner === 'fiery') return this.win(...out, all, { e: 'toast', text: '🥵 The chieftain had three bowls!' }, { e: 'guardian', share: 0.18 }, { e: 'hit', x, z, r: 45, n: 8 });
+      return this.win(...out, all, { e: 'toast', text: '🤢 Everybody runs for the bushes' }, { e: 'foes', x, z, r: 55, do: 'scare', s: 30 }, { e: 'guardian', share: 0.08 });
     }
     const w = this.offer(i.hero);
     if (w < 0) return out;
     this.bag[w]--;
+    this.carried.splice(this.carried.findIndex((k) => (k < 3 ? 0 : 1) === w), 1);
     this.pot[w]++;
     out.push({ e: 'sound', name: 'splash' }, { e: 'burst', x: this.plot.x, z: this.plot.z, color: w ? 0xff5a30 : 0x6a86ff });
     if (this.full) out.push({ e: 'toast', text: '🔔 It’s ready. Ring for dinner!' });
@@ -90,14 +213,28 @@ export class Stew extends SideQuest {
   }
 
   tuple(): number[] {
-    return [this.picked, ...this.bag, ...this.pot];
+    return [this.picked, ...this.bag, ...this.pot, q2(this.cook.x), q2(this.cook.z), q2(this.cook.yaw), this.route.length ? 1 : 0, this.does === 'listen' ? 1 : 0, ...this.rung.map(q2)];
   }
   read(t: readonly number[]): void {
+    [this.cook.x, this.cook.z, this.cook.yaw] = t.slice(5, 8);
+    this.route = t[8] ? [{ ...this.cook }] : [];
+    this.does = t[9] ? 'listen' : 'stir';
+    t.slice(10, 13).forEach((v, k) => (this.rung[k] = v));
     this.picked = t[0];
     this.bag = [t[1], t[2]];
     this.pot = [t[3], t[4]];
   }
-  draw(_dt: number, time: number): void {
+  draw(dt: number, time: number): void {
+    // (Dinner served, he has run for it.)
+    this.him.visible = this.stage !== 2;
+    this.him.position.x = ease(this.him.position.x, this.cook.x, dt, 14);
+    this.him.position.z = ease(this.him.position.z, this.cook.z, dt, 14);
+    this.him.rotation.y = this.cook.yaw;
+    const goes = this.route.length > 0;
+    this.him.position.y = goes ? Math.abs(Math.sin(time * 7)) * 0.07 : 0;
+    this.legs.forEach((l, k) => (l.position.z = goes ? Math.sin(time * 7 + k * Math.PI) * 0.2 : 0));
+    this.huh.visible = this.does === 'listen';
+    this.pans.forEach((p, k) => (p.rotation.x = this.rung[k] > COOK.again - 2.5 ? Math.sin(time * 14) * 0.35 * (this.rung[k] - COOK.again + 2.5) : 0));
     this.plants.forEach((p, k) => {
       p.visible = !(this.picked & (1 << k));
     });
@@ -113,7 +250,7 @@ export class Stew extends SideQuest {
   line(): string {
     if (this.stage === 2) return this.dinner === 'sleepy' ? 'The camp is having a nap' : this.dinner === 'fiery' ? 'The chieftain has a belly ache' : 'Nobody asked for seconds';
     if (this.full) return 'Ring the dinner gong!';
-    return this.bag[0] + this.bag[1] ? `Into the pot: 🍄 to sleep, 🌶️ to burn · ${this.pot[0] + this.pot[1]} of 3` : `Spoil the orcs’ stew: pick 🍄 or 🌶️ nearby · ${this.pot[0] + this.pot[1]} of 3`;
+    return this.bag[0] + this.bag[1] ? `Into the pot: 🍄 to sleep, 🌶️ to burn · ${this.pot[0] + this.pot[1]} of 3` : `Spoil the stew: 🍄 or 🌶️ from the larder. A clanging pan sends the cook away · ${this.pot[0] + this.pot[1]} of 3`;
   }
   override prompt(hero: Spot): { text: string } | null {
     if (this.stage !== 1) return null;
@@ -187,7 +324,7 @@ export class Catapult extends SideQuest {
         this.plot.spots.forEach((p, k) => {
           if (this.down & (1 << k) || !near(p, this.to, SHOT.blast)) return;
           this.down |= 1 << k;
-          out.push({ e: 'sound', name: 'burst' }, { e: 'burst', ...p, color: 0xff5020, big: true }, { e: 'hit', ...p, r: 7, n: SHOT.damage * 1.5 }, { e: 'toast', text: `💥 ${this.count} of 3 powder stores` });
+          out.push({ e: 'sound', name: 'burst' }, { e: 'burst', ...p, color: 0xff5020, big: true }, { e: 'hit', ...p, r: 7, n: SHOT.damage * 1.5 }, { e: 'toast', text: `${ico('quests/catapult')} ${this.count} of 3 powder stores` });
         });
         // Without powder the chieftain has nothing left to throw.
         if (this.stage < 2 && this.count === 3) return this.win(...out, { e: 'guardian', share: 0.15 });

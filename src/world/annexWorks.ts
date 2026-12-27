@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { TILE, type WalkMap } from '../game/walkmap';
 import { mulberry32 } from '../util/rng';
-import { MILL, type Annex, type Spot } from './annexes';
+import { MILL, type Annex, type AnnexKind, type Spot } from './annexes';
+import type { Ground } from './surface';
+import { deepPlace } from './deepPlaces';
+import { lostMine } from './lostMine';
 import { BARK, BARK_DARK, BONE, IRON, LOG_END, MOSS, PLANK, PLANK_DARK, ROCK, ROCK_DARK, barrel, boulder, cyl, log, lump, yard, type OutpostWorks, type Yard } from './outpostKit';
 import { Kit } from './works';
 
-/** What stands in and at the doors of the Woodland's places (annexes.ts): roots and glowing mushrooms, the mill, the foxes' nest. */
+/** What stands in and at the doors of the places to go into (annexes.ts): roots and glowing mushrooms, the mill, the foxes' nest. (The mine: lostMine.ts.) */
 
 const [ROOT, ROOT_DARK, ROOT_LIGHT] = [0x7a5534, 0x563a24, 0x9a7048];
 const [SACK, SACK_DARK, FLOUR] = [0xd6bf90, 0xb09768, 0xf2ead6];
@@ -13,12 +16,36 @@ const [WALL_LIME, SHINGLE, SHINGLE_DARK] = [0xe2d3b0, 0x7d4a34, 0x5f3728];
 const STRAW = 0xd9b457;
 const BOARDS = [0x8a6038, 0x7d5632, 0x855a36, 0x745030];
 
+interface AnnexLook {
+  fog: number;
+  near: number;
+  far: number;
+  sun: number;
+  sunColor: number;
+  sky: number;
+  lantern: number;
+  lamp: number;
+  wall: readonly [number, number, number];
+  floor: number;
+  high: number;
+  /** What the walls are: rough rock (if not said), upright boards, or courses of cut stone. */
+  made?: 'boards' | 'blocks';
+  ground?: Ground;
+}
+
 /** A look for each place: its air, its light, its walls and what its floor is made of. */
-export const ANNEX_LOOKS = {
+export const ANNEX_LOOKS: Record<AnnexKind, AnnexLook> = {
   oak: { fog: 0x120c07, near: 13, far: 46, sun: 0.75, sunColor: 0xffc890, sky: 0.7, lantern: 0xffc070, lamp: 26, wall: [0.075, 0.42, 0.2], floor: 0x7d5a38, high: 3.4 },
   den: { fog: 0x06070d, near: 8, far: 30, sun: 0.22, sunColor: 0x8fa8ff, sky: 0.45, lantern: 0xffc45a, lamp: 70, wall: [0.06, 0.3, 0.13], floor: 0x5f4630, high: 3 },
-  mill: { fog: 0x140e08, near: 18, far: 50, sun: 1.7, sunColor: 0xffd8a0, sky: 0.95, lantern: 0xffd090, lamp: 10, wall: [0.08, 0.4, 0.3], floor: 0x8a6238, high: 3.6 },
-} as const;
+  mill: { fog: 0x140e08, near: 18, far: 50, sun: 1.7, sunColor: 0xffd8a0, sky: 0.95, lantern: 0xffd090, lamp: 10, wall: [0.08, 0.4, 0.3], floor: 0x8a6238, high: 3.6, made: 'boards' },
+  mine: { fog: 0x0c0916, near: 14, far: 48, sun: 0.7, sunColor: 0xb8a8ff, sky: 0.8, lantern: 0xffc070, lamp: 26, wall: [0.71, 0.2, 0.24], floor: 0x5a4c66, high: 3.6 },
+  // (As good as no light but the flame: Dungeon.lamplight.)
+  catacombs: { fog: 0x030304, near: 7, far: 30, sun: 0.05, sunColor: 0x8090b0, sky: 0.1, lantern: 0xffa850, lamp: 60, wall: [0.1, 0.1, 0.36], floor: 0x7a7264, high: 3.4, made: 'blocks', ground: 'flagstone' },
+  kitchen: { fog: 0x170d08, near: 18, far: 50, sun: 1.2, sunColor: 0xffc890, sky: 0.85, lantern: 0xffc880, lamp: 12, wall: [0.07, 0.42, 0.25], floor: 0x7a5636, high: 3.6, made: 'boards' },
+  pumps: { fog: 0x0a1216, near: 16, far: 50, sun: 0.9, sunColor: 0xa8d8f0, sky: 0.9, lantern: 0xffd090, lamp: 18, wall: [0.5, 0.1, 0.32], floor: 0x5c6c6c, high: 3.6, made: 'blocks', ground: 'flagstone' },
+  workshop: { fog: 0x140b0a, near: 14, far: 48, sun: 0.7, sunColor: 0xffb890, sky: 0.75, lantern: 0xffb070, lamp: 24, wall: [0.02, 0.09, 0.24], floor: 0x54484a, high: 3.8, ground: 'basalt' },
+  vault: { fog: 0x120a08, near: 16, far: 52, sun: 0.9, sunColor: 0xffc8a0, sky: 0.8, lantern: 0xffc070, lamp: 20, wall: [0.03, 0.12, 0.27], floor: 0x5e5254, high: 4, made: 'blocks', ground: 'flagstone' },
+};
 
 /** A root (or a branch) through `points`, thick at its start. */
 function root(k: Kit, points: [number, number, number][], thick: number, color: number, sides = 6): void {
@@ -350,5 +377,8 @@ function oldMill(a: Annex, map: WalkMap, rng: () => number): OutpostWorks {
 /** Everything that stands in `a` and at its doors. */
 export function annexWorks(a: Annex, map: WalkMap, seed: number): OutpostWorks {
   const rng = mulberry32(seed ^ 0x0a4e ^ a.kind.charCodeAt(0));
-  return a.kind === 'oak' ? underOak(a, map, rng) : a.kind === 'mill' ? oldMill(a, map, rng) : foxDen(a, map, rng);
+  if (a.kind === 'mine') return lostMine(a, sides(map, a), rng);
+  if (a.kind === 'oak') return underOak(a, map, rng);
+  if (a.kind === 'mill') return oldMill(a, map, rng);
+  return a.kind === 'den' ? foxDen(a, map, rng) : deepPlace(a, sides(map, a), rng);
 }

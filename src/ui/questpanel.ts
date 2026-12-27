@@ -1,7 +1,8 @@
+import { pics } from './icon';
 import type { QuestEntry } from '../game/questLog';
 import { menuIcon } from './menuIcons';
 
-const rewards = (e: QuestEntry) => (e.reward.length ? `<div class="q-reward">${e.reward.map((r) => `<span>${r}</span>`).join('')}</div>` : '');
+const rewards = (e: QuestEntry) => (e.reward.length ? `<div class="q-reward">${e.reward.map((r) => `<span>${pics(r)}</span>`).join('')}</div>` : '');
 /** Seconds a quest just won stays on the tracker. */
 const DONE_SHOWN = 8;
 /** Other quests under way, named under the one tracked. */
@@ -73,9 +74,9 @@ export class QuestPanel {
       this.tracker.hidden = !tracked && !done.length;
       const way = tracked?.at ? `<span class="q-way">${far > 4 ? `<i class="q-arrow"><svg viewBox="0 0 20 20"><path d="M10 1.5 17 17 10 13.4 3 17Z"/></svg></i>${far} m` : 'here'}</span>` : '';
       this.tracker.innerHTML =
-        done.map((e) => `<div class="q-now won"><span class="q-icon">${e.icon}</span><div><b>${e.name}</b><p>✓ ${e.task}</p>${rewards(e)}</div></div>`).join('') +
-        (tracked ? `<div class="q-now"><span class="q-icon">${tracked.icon}</span><div><b>${tracked.name}</b>${way}<p>${tracked.task}</p></div></div>` : '') +
-        (others.length ? `<div class="q-more">${others.slice(0, OTHERS).map((e) => `<span>${e.icon} ${e.name}</span>`).join('')}${others.length > OTHERS ? `<span>+${others.length - OTHERS} more</span>` : ''}</div>` : '');
+        done.map((e) => `<div class="q-now won"><span class="q-icon">${pics(e.icon)}</span><div><b>${e.name}</b><p>✓ ${e.task}</p>${rewards(e)}</div></div>`).join('') +
+        (tracked ? `<div class="q-now"><span class="q-icon">${pics(tracked.icon)}</span><div><b>${tracked.name}</b>${way}<p>${tracked.task}</p></div></div>` : '') +
+        (others.length ? `<div class="q-more">${others.slice(0, OTHERS).map((e) => `<span>${pics(e.icon)} ${e.name}</span>`).join('')}${others.length > OTHERS ? `<span>+${others.length - OTHERS} more</span>` : ''}</div>` : '');
     }
     this.tracker.querySelector<HTMLElement>('.q-arrow')?.style.setProperty('rotate', `${Math.round(turn)}deg`);
   }
@@ -91,7 +92,7 @@ export class QuestPanel {
       const on = e === tracked;
       const said = (t: string) => `<span class="q-state">${t}</span>`;
       const side = e.state !== 'active' ? said(e.state === 'done' ? '✓ Done' : 'Too late') : on && !picked ? said('Tracked') : `<button type="button" class="spell-act${on ? '' : ' go'}" data-track="${on ? '' : e.id}">${on ? 'Stop tracking' : 'Track'}</button>`;
-      return `<div class="q-card ${e.state}${on ? ' on' : ''}"><span class="q-icon">${e.icon}</span><div class="q-text"><b>${e.name}</b><p>${e.task}</p>${rewards(e)}</div>${side}</div>`;
+      return `<div class="q-card ${e.state}${on ? ' on' : ''}"><span class="q-icon">${pics(e.icon)}</span><div class="q-text"><b>${e.name}</b><p>${e.task}</p>${rewards(e)}</div>${side}</div>`;
     };
     const hidden = of('hidden').length;
     const none = list.length ? '' : '<p class="q-none">There are no quests here. The way leads on.</p>';

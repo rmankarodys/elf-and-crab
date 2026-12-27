@@ -5,7 +5,7 @@ import { toonify, MONSTER_NO_OUTLINE } from '../player/toon';
 import { glowTexture } from '../util/glow';
 
 /**
- * Q03's war horn totem (docs/quests.md §6): a rough log pole with a crossbar, a great curled horn and
+ * Q03's war horn totem (docs/requirements/quests.md §6): a rough log pole with a crossbar, a great curled horn and
  * a ragged red war banner, a skull on top. It doesn't move; hit, it flashes; broken, it topples.
  */
 export class HornTotemVisual {

@@ -218,6 +218,7 @@ export class Player {
       this.keys.clear();
       this.mouseDown = this.touchTrigger = false;
       this.moveInput.x = this.moveInput.y = 0;
+      this.velocity.set(0, 0, 0); // (or the hero slides on when the game resumes)
     }
     this.onActiveChange?.(active);
   }

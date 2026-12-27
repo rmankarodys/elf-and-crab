@@ -1,3 +1,4 @@
+import { pics, GOLD } from './icon';
 import { menuIcon } from './menuIcons';
 import { HEROES, type HeroClass } from '../game/heroes';
 import { canCarry, type StockEntry } from '../game/inventory';
@@ -194,7 +195,7 @@ export class SpellPanel {
     const v = this.view!;
     const lit = v.known.filter((s) => s.active);
     const awake = v.worn.filter((s) => s.awake && !s.active);
-    const slot = (k: SpellKey, how: string, out: boolean) => `<div class="ready${this.sel === k ? ' sel' : ''}${this.arm && out ? ' swap' : ''}" style="--c:${colorOf(k)}"><button type="button" data-spell="${k}"><span class="ic">${SPELLBOOK[k].icon}</span><span><b>${SPELLBOOK[k].name}</b>${how}</span></button>${out && v.here && !this.arm ? `<button type="button" class="out" data-out="${k}" title="Put it away" aria-label="Put away ${SPELLBOOK[k].name}">✕</button>` : ''}</div>`;
+    const slot = (k: SpellKey, how: string, out: boolean) => `<div class="ready${this.sel === k ? ' sel' : ''}${this.arm && out ? ' swap' : ''}" style="--c:${colorOf(k)}"><button type="button" data-spell="${k}"><span class="ic">${pics(SPELLBOOK[k].icon)}</span><span><b>${SPELLBOOK[k].name}</b>${how}</span></button>${out && v.here && !this.arm ? `<button type="button" class="out" data-out="${k}" title="Put it away" aria-label="Put away ${SPELLBOOK[k].name}">✕</button>` : ''}</div>`;
     const free = Math.max(0, v.limit - lit.length - awake.length);
     return `<div class="readies"><b class="readies-name">Ready to cast <small>${lit.length + awake.length} of ${v.limit}</small></b>${lit.map((s) => slot(s.key, lettersHtml(SPELLBOOK[s.key].letters), true)).join('')}${awake.map((s) => slot(s.key, '<small>from an artifact</small>', false)).join('')}${'<div class="ready free">Free place</div>'.repeat(free)}</div>`;
   }
@@ -224,12 +225,12 @@ export class SpellPanel {
     this.key = key;
     const hero = HEROES[v.hero];
     const mine = HERO_MAGIC[v.hero].schools;
-    const names = mine.map((s) => `${SCHOOLS[s].icon} ${SCHOOLS[s].name}`);
+    const names = mine.map((s) => `${pics(SCHOOLS[s].icon)} ${SCHOOLS[s].name}`);
     const special = `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
     const head = `<div class="tree-head">
         <h2>${v.offer ? '📖 Pick a spell' : v.here ? '🔮 The god of magic' : `${menuIcon('magic')} Magic`}</h2>
-        <span class="tree-who">${hero.icon} ${hero.name}, specialises in ${special}</span>
-        <span class="tree-points">🪙 ${v.gold}</span>
+        <span class="tree-who">${pics(hero.icon)} ${hero.name}, specialises in ${special}</span>
+        <span class="tree-points">${GOLD} ${v.gold}</span>
         <button type="button" class="bag-close" data-spells-close title="Close (R / Esc)">✕</button>
       </div>`;
     if (v.offer) {
@@ -260,9 +261,9 @@ export class SpellPanel {
       .map(({ item, worn }) => `<button type="button" class="carrier${item.id === this.onto ? ' on' : ''}" data-onto="${item.id}" style="--rc:${RARITY_INFO[item.rarity].color}"><span class="cr-icon">${iconOf(item)}${runesHtml(item)}</span><span>${item.name}<small>${worn ? 'worn' : 'in the bag'}</small></span></button>`)
       .join('');
     const ask = picked
-      ? `<p>Put <b>${d.icon} ${d.name}</b>, level ${v.level(k)}, into <b>${picked.item.name}</b>? It stays there for good: it can’t be changed or taken out.</p><button type="button" class="spell-act go" data-inscribe>Put it in</button>`
-      : `<p>Which one should carry <b>${d.icon} ${d.name}</b>, level ${v.level(k)}? Wear it, and one key casts the spell, with no letters. You keep the spell too.</p>`;
-    const spells = v.known.filter((s) => this.carriers(s.key).length).map((s) => `<button type="button" class="worn-spell${s.key === k ? ' on' : ''}" data-copyspell="${s.key}" style="--c:${colorOf(s.key)}">${SPELLBOOK[s.key].icon} ${SPELLBOOK[s.key].name} <small>${s.level}</small></button>`).join('');
+      ? `<p>Put <b>${pics(d.icon)} ${d.name}</b>, level ${v.level(k)}, into <b>${picked.item.name}</b>? It stays there for good: it can’t be changed or taken out.</p><button type="button" class="spell-act go" data-inscribe>Put it in</button>`
+      : `<p>Which one should carry <b>${pics(d.icon)} ${d.name}</b>, level ${v.level(k)}? Wear it, and one key casts the spell, with no letters. You keep the spell too.</p>`;
+    const spells = v.known.filter((s) => this.carriers(s.key).length).map((s) => `<button type="button" class="worn-spell${s.key === k ? ' on' : ''}" data-copyspell="${s.key}" style="--c:${colorOf(s.key)}">${pics(SPELLBOOK[s.key].icon)} ${SPELLBOOK[s.key].name} <small>${s.level}</small></button>`).join('');
     return `<div class="worn-spells"><b>1. The spell</b><div>${spells}</div></div><p class="spell-how"><b>2. The thing that holds it</b></p><div class="carriers">${cells}</div><div class="copy-ask" style="--c:${colorOf(k)}">${ask}<button type="button" class="spell-act" data-uncopy>Back</button></div>`;
   }
 
@@ -271,7 +272,7 @@ export class SpellPanel {
     const v = this.view!;
     if (!v.worn.length) return '';
     const chips = v.worn
-      .map(({ key: k, level, awake, active }) => `<button type="button" class="worn-spell${awake || active ? ' on' : ''}" data-wake="${k}" style="--c:${colorOf(k)}" ${active ? 'disabled' : ''} title="${active ? 'Among your lit spells already' : awake ? 'Awake: click to put it to sleep' : 'Asleep: click to wake it'}">${SPELLBOOK[k].icon} ${SPELLBOOK[k].name} <small>${active ? 'lit' : level}</small></button>`)
+      .map(({ key: k, level, awake, active }) => `<button type="button" class="worn-spell${awake || active ? ' on' : ''}" data-wake="${k}" style="--c:${colorOf(k)}" ${active ? 'disabled' : ''} title="${active ? 'Among your lit spells already' : awake ? 'Awake: click to put it to sleep' : 'Asleep: click to wake it'}">${pics(SPELLBOOK[k].icon)} ${SPELLBOOK[k].name} <small>${active ? 'lit' : level}</small></button>`)
       .join('');
     return `<div class="worn-spells"><b>In your artifacts</b> <small>${v.worn.filter((s) => s.awake).length} awake, room for ${v.artifactRoom} · one key casts them, no letters</small><div>${chips}</div></div>`;
   }
@@ -300,7 +301,7 @@ export class SpellPanel {
       const on = this.isActive(k);
       const gift = this.gift(k);
       const cls = `${v.level(k) ? '' : ' no'}${on ? ' on' : ''}${this.sel === k ? ' sel' : ''}${this.arm === k ? ' arm' : ''}${this.arm && on ? ' swap' : ''}`;
-      return `<button type="button" class="wheel-spell${cls}" data-spell="${k}" style="--c:${colorOf(k)};${place}" aria-label="${d.name}" aria-pressed="${on}"><span class="ic">${d.icon}</span><span class="nm">${d.name}</span>${this.levels(k)}${v.level(k) ? `<span class="kl">${d.letters}</span>` : ''}${gift ? `<span class="price">${gift.price} gold</span>` : ''}</button>`;
+      return `<button type="button" class="wheel-spell${cls}" data-spell="${k}" style="--c:${colorOf(k)};${place}" aria-label="${d.name}" aria-pressed="${on}"><span class="ic">${pics(d.icon)}</span><span class="nm">${d.name}</span>${this.levels(k)}${v.level(k) ? `<span class="kl">${d.letters}</span>` : ''}${gift ? `<span class="price">${gift.price} gold</span>` : ''}</button>`;
     }).join('');
     return `<div class="wheel"><svg viewBox="0 0 100 100" aria-hidden="true">${schools}${beams}</svg><div class="wheel-god"><b>${this.active + v.worn.filter((s) => s.awake).length} of ${v.limit}</b></div>${spells}</div>`;
   }
@@ -337,7 +338,7 @@ export class SpellPanel {
     const says = (n: number) => `${d.describe(n)}${chargeTime(k, n) ? ` · charges ${chargeTime(k, n)} s` : ''}`;
     const lines = `<li class="${l ? 'have' : ''}"><b>${l ? `Now, level ${l}` : 'Level 1'}</b>${says(l || 1)}</li>${l && l < top ? `<li><b>Next, level ${l + 1}</b>${says(l + 1)}</li>` : ''}${top > (l || 1) + (l ? 1 : 0) ? `<li><b>In the end, level ${top}</b>${says(top)}</li>` : ''}`;
     return `<aside class="spell-info" style="--c:${colorOf(k)}">
-        <h3>${d.icon} ${d.name}</h3>${lettersHtml(d.letters)}
+        <h3>${pics(d.icon)} ${d.name}</h3>${lettersHtml(d.letters)}
         <p>${d.description}${d.mana && !d.manaGrows ? ` ${d.mana} mana.` : ''}</p>
         <ul>${lines}</ul>
         ${top < MAX_SPELL_LEVEL ? `<p class="only">${SCHOOLS[d.school].name} isn’t the ${HEROES[v.hero].name}’s speciality: it stays at level 1.</p>` : ''}

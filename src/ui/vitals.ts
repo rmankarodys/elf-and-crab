@@ -1,4 +1,6 @@
 /** Health and mana in the bottom corners: a glass body that fills with blood, and a brain that fills with mana. */
+import { ico } from '../icons';
+import { write } from './icon';
 
 const BODY =
   'M50,3 C58.5,3 63.5,10 63.5,19 C63.5,26 61,31 58,34.5 C58,37 58.5,39 60,41 C64,44 70,45 76,47 C87,49 91,57 91,67 C92.5,79 95,87 96.5,99 C97.5,106 100,112 100.5,119 C101,128 96.5,133 92.5,131 C89,129 88,123 87.5,117 C85,107 80.5,98 78,87 C77,82 76.5,78 76,75 C75.5,86 70.5,94 70,103 C71,112 74,120 74.5,131 C75,148 70,158 70.5,170 C71,181 67,189 66.5,197 C70,200 73.5,204 71,207 C66,208.5 59.5,208.5 55.5,207 C53.5,203 55,196 54.5,188 C54,174 52.8,160 52,149 C51.6,144 51,141.5 50,141 C49,141.5 48.4,144 48,149 C47.2,160 46,174 45.5,188 C45,196 46.5,203 44.5,207 C40.5,208.5 34,208.5 29,207 C26.5,204 30,200 33.5,197 C33,189 29,181 29.5,170 C30,158 25,148 25.5,131 C26,120 29,112 30,103 C29.5,94 24.5,86 24,75 C23.5,78 23,82 22,87 C19.5,98 15,107 12.5,117 C12,123 11,129 7.5,131 C3.5,133 -1,128 -0.5,119 C0,112 2.5,106 3.5,99 C5,87 7.5,79 9,67 C9,57 13,49 24,47 C30,45 36,44 40,41 C41.5,39 42,37 42,34.5 C39,31 36.5,26 36.5,19 C36.5,10 41.5,3 50,3 Z';
@@ -90,16 +92,15 @@ export class Vitals {
   setPlates(left: number): void {
     const el = this.body.el.querySelector<HTMLElement>('.plates')!;
     el.hidden = left <= 0;
-    el.textContent = `🪨 ${Math.ceil(left)}`;
+    write(el, `${ico('spells/stoneSkin')} ${Math.ceil(left)}`);
     this.body.el.classList.toggle('stone', left > 0);
   }
 
   /** Second Chance: seconds it still holds (0: it's off). */
   setChance(left: number): void {
     const el = this.body.el.querySelector<HTMLElement>('.chance')!;
-    const text = left > 0 ? `🕊️ ${Math.ceil(left)}` : '';
-    if (el.textContent === text) return;
-    el.textContent = text;
+    const text = left > 0 ? `${ico('spells/secondChance')} ${Math.ceil(left)}` : '';
+    write(el, text);
     el.hidden = !text;
     this.body.el.classList.toggle('blessed', !!text);
   }

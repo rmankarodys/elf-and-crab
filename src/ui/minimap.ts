@@ -1,3 +1,4 @@
+import { drawIcon } from './icon';
 import { TILE, type WalkMap } from '../game/walkmap';
 
 /** Tiles within this many metres of the hero or the familiar get revealed. */
@@ -279,10 +280,7 @@ export class Minimap {
       ctx.globalAlpha = 1 - pulse;
       ctx.stroke();
       ctx.globalAlpha = 1;
-      ctx.font = `${13 * mark}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(ping.icon, sx(ping.x), sz(ping.z));
+      drawIcon(ctx, ping.icon, sx(ping.x), sz(ping.z), 18 * mark);
     }
     const h = marks.hero;
     if (h.facing !== undefined) {

@@ -3,6 +3,7 @@
  * (the hero hitting what the familiar just stunned, slowed, yanked…), the familiar's pings, and
  * the highlights shown at the merchant's camp. Pure rules, unit tested; Game applies them.
  */
+import { ico } from '../icons';
 import type { FamiliarKind } from './familiars';
 
 // ── The power meter ─────────────────────────────────────────────────────────────────────────────
@@ -77,11 +78,11 @@ export interface UltimateDef {
 }
 
 export const ULTIMATES: Record<FamiliarKind, UltimateDef> = {
-  crab: { name: 'King Crab', icon: '👑', description: 'Grow giant! Slam the ground every second: foes nearby are stunned and hurt.', seconds: 6 },
-  capybara: { name: 'Hot Spring Flood', icon: '🌊', description: 'A huge warm pool: foes in it slow down and calm, the hero heals in it.', seconds: 8 },
-  wolf: { name: 'Moon Pack', icon: '🌕', description: 'Three spirit wolves hunt the foes nearby, and the hero shoots faster.', seconds: 8 },
-  goldfish: { name: 'Tidal Wave', icon: '🌊', description: 'A great wave rolls ahead: knocks foes back, hurts and slows them.', seconds: 1.2 },
-  iguana: { name: 'Jade Dragon', icon: '🐉', description: 'A roar roots every foe around, and the hero gets a 3-hit jade shield.', seconds: 3 },
+  crab: { name: 'King Crab', icon: ico('familiar/king-crab'), description: 'Grow giant! Slam the ground every second: foes nearby are stunned and hurt.', seconds: 6 },
+  capybara: { name: 'Hot Spring Flood', icon: ico('familiar/hot-spring'), description: 'A huge warm pool: foes in it slow down and calm, the hero heals in it.', seconds: 8 },
+  wolf: { name: 'Moon Pack', icon: ico('familiar/moon-pack'), description: 'Three spirit wolves hunt the foes nearby, and the hero shoots faster.', seconds: 8 },
+  goldfish: { name: 'Tidal Wave', icon: ico('familiar/great-wave'), description: 'A great wave rolls ahead: knocks foes back, hurts and slows them.', seconds: 1.2 },
+  iguana: { name: 'Jade Dragon', icon: ico('familiar/jade-dragon'), description: 'A roar roots every foe around, and the hero gets a 3-hit jade shield.', seconds: 3 },
 };
 
 /** The numbers behind each ultimate. */
@@ -150,10 +151,10 @@ export type PingKind = 'look' | 'danger' | 'loot' | 'hearts';
 export const PING_KINDS: PingKind[] = ['look', 'danger', 'loot', 'hearts']; // index = wire code
 
 export const PINGS: Record<PingKind, { icon: string; label: string; color: number }> = {
-  look: { icon: '👀', label: 'Look here!', color: 0x8fd8ff },
-  danger: { icon: '⚠️', label: 'Danger!', color: 0xff6a5a },
-  loot: { icon: '🎁', label: 'Loot here!', color: 0xffd36b },
-  hearts: { icon: '❤️', label: '', color: 0xff8fb0 },
+  look: { icon: ico('signals/look'), label: 'Look here!', color: 0x8fd8ff },
+  danger: { icon: ico('signals/danger'), label: 'Danger!', color: 0xff6a5a },
+  loot: { icon: ico('signals/loot'), label: 'Loot here!', color: 0xffd36b },
+  hearts: { icon: ico('signals/hearts'), label: '', color: 0xff8fb0 },
 };
 
 export const PING = {
@@ -190,10 +191,10 @@ export function emptyStats(): FamiliarStats {
 /** The title the familiar earned this level: for its best stat (weighted so each is about as easy to top). */
 export function highlightTitle(s: FamiliarStats): { title: string; icon: string } {
   const scores: [number, string, string][] = [
-    [s.saves * 4, 'Shield Hero', '🛡️'],
-    [s.combos * 2, 'Combo Master', '⚡'],
+    [s.saves * 4, 'Shield Hero', ico('powerups/shield')],
+    [s.combos * 2, 'Combo Master', ico('schools/lightning')],
     [s.stuns, 'Stun Star', '💫'],
-    [s.gold / 15, 'Treasure Hunter', '🪙'],
+    [s.gold / 15, 'Treasure Hunter', ico('items/gold')],
     [s.ultimates * 5, 'Big Moment', '🌟'],
   ];
   const best = scores.reduce((a, b) => (b[0] > a[0] ? b : a));

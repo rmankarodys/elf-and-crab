@@ -1,3 +1,6 @@
+import { glyph } from './frame';
+import { ico } from '../icons';
+import { GOLD, write } from './icon';
 import type { Best } from '../game/highscore';
 import type { InputMode } from '../player/controls';
 import type { PowerUpType } from '../game/powerups';
@@ -37,9 +40,10 @@ export class Hud {
   private readonly team: TeamPops;
   private meterKey = -1;
   private readonly qr: HTMLCanvasElement;
+  /** The familiar that's playing, and the one whose tablet went away. */
+  private friend: FamiliarKind | null = null;
+  private lost: FamiliarKind | null = null;
   private readonly codeEl: HTMLElement;
-  private readonly linkEl: HTMLElement;
-  private readonly inviteStatus: HTMLElement;
   private maxHealth: number;
   private readonly startPrompt: HTMLElement;
 
@@ -56,7 +60,7 @@ export class Hud {
          <div class="right">
            <span class="familiar-badge fam-meter" data-familiar hidden title="Familiar connected"><span>🦀</span></span>
            <span class="muted" data-muted hidden>🔇</span>
-           <div class="gold" data-gold title="Gold">🪙 0</div>
+           <div class="gold" data-gold title="Gold">${GOLD} 0</div>
            <div class="score" data-score>0</div>
          </div>
        </div>
@@ -85,8 +89,6 @@ export class Hud {
     this.team = new TeamPops(root);
     this.qr = root.querySelector('[data-qr]')!;
     this.codeEl = root.querySelector('[data-code]')!;
-    this.linkEl = root.querySelector('[data-link]')!;
-    this.inviteStatus = root.querySelector('[data-istatus]')!;
     // Its own layer (not inside the HUD bar), so it sits above the touch controls.
     root.insertAdjacentHTML(
       'beforeend',
@@ -124,7 +126,7 @@ export class Hud {
     this.overlay.hidden = !paused;
     if (paused) this.setStartPrompt(false);
     else this.hud.hidden = false;
-    if (paused && inGame) this.menu.card('Paused', 'The monsters will wait. Probably.', 'Resume');
+    if (paused && inGame) this.menu.card('Paused', this.lost ? `${FAMILIARS[this.lost].name} disconnected. The code to come back is <strong>${this.inviteCode}</strong>.` : 'The monsters will wait. Probably.', 'Resume', true);
   }
 
   /** Back to the title: nothing of the run is left on the screen. */
@@ -197,30 +199,44 @@ export class Hud {
   setInviteCode(code: string): void {
     const link = `${location.origin}${location.pathname}?join=${code}`;
     this.codeEl.textContent = code;
-    this.linkEl.textContent = link.replace(/^https?:\/\//, '');
     this.qr.hidden = false;
-    void QRCode.toCanvas(this.qr, link, { width: 112, margin: 1, color: { dark: '#1a1005', light: '#ffd36e' } });
+    void QRCode.toCanvas(this.qr, link, { width: 172, margin: 2, color: { dark: '#1a1005', light: '#ffffff' } });
+    // (On this computer's own address a tablet would look for the game on itself.)
+    this.overlay.querySelector('[data-invite-how]')!.textContent = /^(localhost|127\.|\[?::1)/.test(location.hostname)
+      ? 'This game runs only on this computer, so a tablet can’t reach it yet. Another window can.'
+      : 'Scan this with a tablet or phone, or type the code there.';
   }
 
   setInviteStatus(status: ConnStatus, familiarConnected: boolean, kind: FamiliarKind | null): void {
+    this.menu.crab = !kind || kind === 'crab';
     const def = kind ? FAMILIARS[kind] : null;
     this.familiarBadge.hidden = !def;
     if (def) {
       this.familiarBadge.querySelector('span')!.textContent = def.emoji;
       this.familiarBadge.title = `${def.name} familiar — its power meter`;
     }
-    this.inviteStatus.classList.toggle('ok', familiarConnected);
-    this.inviteStatus.textContent = familiarConnected
-      ? def
-        ? `${def.emoji} Your ${def.name.toLowerCase()} familiar is here!`
-        : 'Familiar connected — choosing a creature…'
-      : status === 'open'
-        ? 'Waiting for a familiar to join…'
+    if (familiarConnected) this.lost = null;
+    else this.lost ??= this.friend; // (it was here a moment ago)
+    this.friend = familiarConnected ? kind : null;
+    const face = (k: FamiliarKind, cls = '') => `<div class="ec-face ${cls}" style="background-image:url(${import.meta.env.BASE_URL}${FAMILIARS[k].art})"></div>`;
+    const lines = (title: string, more: string) => `<b>${title}</b><p>${more}</p>`;
+    const html = def
+      ? face(kind!) + lines(`${glyph('check')} ${def.name}`, 'is ready to go with you.')
+      : familiarConnected
+        ? face('crab', 'none') + lines('A friend is here', 'They are choosing a familiar…')
         : status === 'unavailable'
-          ? 'Multiplayer unavailable right now — solo works fine.'
-          : status === 'reconnecting'
-            ? 'Reconnecting…'
-            : 'Connecting to the server… (can take a minute to wake up)';
+          ? lines('Playing together isn’t possible now', 'You can still play alone.')
+          : status !== 'open'
+            ? lines(status === 'reconnecting' ? 'Reconnecting…' : 'Getting your code…', 'It can take a minute.')
+            : this.lost
+              ? face(this.lost, 'none') + lines(`${glyph('off')} ${FAMILIARS[this.lost].name} disconnected`, 'The same code brings them back.')
+              : face('crab', 'none') + lines('Waiting for a friend', 'The game starts when you say so.');
+    this.menu.setFriend(html, def ? `Start with ${def.name}` : 'Start alone');
+  }
+
+  /** The code a familiar joins (or comes back) with. */
+  get inviteCode(): string {
+    return this.codeEl.textContent ?? '';
   }
 
   setMuted(muted: boolean): void {
@@ -242,8 +258,7 @@ export class Hud {
   }
 
   setGold(gold: number): void {
-    const t = `🪙 ${gold}`;
-    if (this.gold.textContent !== t) this.gold.textContent = t;
+    write(this.gold, `${ico('items/gold')} ${gold}`);
   }
 
   /** The "Start" prompt before the first wave: a button on touch screens, a hint for Enter with a mouse (the pointer is locked). */
@@ -265,14 +280,14 @@ export class Hud {
   }
 
   showVictory(score: number, seconds: number, isBest: boolean): void {
+    this.overlay.hidden = false; // (first: what's hidden can't take the focus)
     const m = Math.floor(seconds / 60);
     const s = Math.floor(seconds % 60).toString().padStart(2, '0');
     this.menu.card('Victory!', `The Ash King has fallen. You cleared all seven rooms in <strong>${m}:${s}</strong> with <strong>${score}</strong> points${isBest ? ' — a new best!' : '.'}`, 'Play again');
-    this.overlay.hidden = false;
   }
 
   showGameOver(wave: number, score: number, isBest: boolean): void {
-    this.menu.card(isBest && score > 0 ? 'New best!' : 'Overwhelmed', `You held out until wave <strong>${wave}</strong> with <strong>${score}</strong> points.`, 'Try again');
     this.overlay.hidden = false;
+    this.menu.card(isBest && score > 0 ? 'New best!' : 'Overwhelmed', `You held out until wave <strong>${wave}</strong> with <strong>${score}</strong> points.`, 'Try again');
   }
 }

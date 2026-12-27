@@ -277,7 +277,7 @@ stronger gear, and chests far off the path hold more. Guardians always drop a ra
 ## The familiar
 
 The second player opens the game on a tablet with a QR code or room code and picks a creature. It bites monsters it
-touches, casts two spells and fetches loot.
+touches, casts two spells and fetches loot. If the tablet loses the connection, the same code brings the familiar back just as it was.
 
 | Creature | Spells | Ultimate |
 | --- | --- | --- |
@@ -380,6 +380,11 @@ round, though arrows fly over them.
 
 *Landmarks:* the Violet Geode, the Singing Crystal, the Moon Geode. *Quests:* the Shy Light, the Singing Crystals, the Runaway Cart.
 
+**A place to go into** (optional, as in the Woodland):
+
+- ⛏️ **The Lost Mine:** a timbered mouth in the rock. Spiders have moved into its galleries. At the bottom, where the miners
+  stopped, wait their chest (120 experience, 80 gold and a health potion) and the Runaway Cart. Ride it out, familiar and all, to a second mouth further north.
+
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
 | Cave Spider | 22 | 12 | Fast; leaps at you, and spins webs on the ground that slow you (fire burns them away) | Earth 30% |
@@ -399,6 +404,10 @@ A grid of pale stone halls lined with burial niches, with chapels and candles. S
 two skeletons climb out.
 
 *Landmarks:* the Grave Obelisk, the Weeping Obelisk, the Bone Obelisk. *Quests:* the Knight Who Would Not Rest, the Gambler, the Last Flame.
+
+**A place to go into** (optional): 🕯️ **The Catacombs**, older graves under the Crypt, behind a pillared front with a skull over the
+door. It is pitch dark down there: the flame you carry from the brazier (the Last Flame) is all you see by, and the dead sleep in the
+side chambers. A lamp once lit stays lit, and the dead shy away from its light.
 
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
@@ -420,6 +429,10 @@ wakes raises the alarm and wakes sleeping packs nearby.
 
 *Landmarks:* the War Banner, the Chieftain's Standard, the Blood Banner. *Quests:* Cages of the War Camp, What's for Dinner, Their Own Catapult.
 
+**A place to go into** (optional): 🍲 **The Orc Kitchen**, a log house with a smoking chimney. Dreamcaps and fire peppers grow in the larder
+behind the pot, and the cook goes to and fro between them. If he sees you he throws you out and takes back what you picked; what is in
+the pot stays in. Run into a hanging pan and he goes to see who's there; each side room has a back way into the larder.
+
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
 | Orc Scout | 40 | 12 | Fast: stabs, then backs off; throws a bola round your legs that slows you for 1.6 s (a ring warns you) | Air 20% |
@@ -438,6 +451,9 @@ Wide caverns under ankle-deep water, with waterfalls, old pillars and floating w
 machines among the ruins.
 
 *Landmarks:* the Drowned Beacon, the Old Lamp Tower, the Tide Beacon. *Quests:* Gone Fishing, the Goblin's Race, the Old Waterworks.
+
+**A place to go into** (optional): 🔧 **The Pump House**, brick, with cogs over the door. Turn the pipes in one room and the next runs dry and its
+sluice goes up: three rooms, each with more pipes. Behind the great wheel a second door lets you out further north.
 
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
@@ -461,6 +477,9 @@ Dark stone halls with glowing pits of lava. You walk round the pits, but arrows 
 
 *Landmarks:* the Great Forge Stack, the Ember Chimney, the Smelter Stack. *Quests:* Build a Golem, Runaway Embers, the Floor Is Lava.
 
+**A place to go into** (optional): 🗿 **The Golem Workshop**, a cave with runes over its mouth and half-made golems about. The pieces lie on
+the benches. The golem you build first breaks open the buried way out, further north, then comes with you.
+
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
 | Wind Elemental | 65 | 8 | Its gusts hurt little but throw you far. Now and then it whirls itself up: weapons slide off, until earth magic brings it down | Air 80%, lightning 40% |
@@ -475,6 +494,10 @@ elementals at two thirds and at one third of its health. *At half health* it get
 ### 7. The Ash King's Lair
 
 *Quests, in the quiet halls on the way:* Draw a Star Beast, the Dwarves' Door, the Stone Watcher.
+
+**A place to go into** (optional): ⚒️ **The Dwarves' Vault**, behind two gold-banded pillars. The Dwarves' Door is inside, and behind it stand three
+treasures. Take one, and cages drop over the others: Forge-King's Gauntlets (12% damage, 6% critical), Dragonfire Mail (12% armour,
+25 health) or the Emberstone Crown (24 mana, 1.4 mana a second).
 
 A long approach to one vast round hall, with black glass spires, pools and falls of lava, and a circle of runes. No other
 monsters wait here.
@@ -524,7 +547,7 @@ level's quests and their rewards, and lets you pick another to follow.
   (50 if freed after the battle), and the next merchant thanks you, with up to a quarter off.
 
 **Side quests** (levels 2–7, three to a level counting the two above; all optional, none can be lost for good). What each asks
-of you and what it changes: [`docs/side-quests.md`](docs/side-quests.md). Rewards are the same every run: 140–400 experience,
+of you and what it changes: [`docs/requirements/side-quests.md`](docs/requirements/side-quests.md). Rewards are the same every run: 140–400 experience,
 and for most an item of its own, gold, a friend for the rest of the level (the Shy Light, your golem), or a weaker guardian.
 
 ## Difficulty and progress

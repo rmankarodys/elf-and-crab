@@ -1,11 +1,12 @@
 /**
- * Quests (docs/quests.md): optional, per-run stories inside a level. Pure data and rules, unit
+ * Quests (docs/requirements/quests.md): optional, per-run stories inside a level. Pure data and rules, unit
  * tested; Game runs them and draws them, the familiar's tablet mirrors them.
  *
  * Q01 The Lantern Fox (the Woodland): a lost fox kit waits near the start. It follows the familiar
  * (or the hero, playing solo) home to its den under the Hollow Oak, but hides whenever a monster is
  * awake close by. Home safe, its family opens their burrow: a tunnel to the guardian's hall.
  */
+import { ico } from '../icons';
 import type { Level } from '../world/levelgen';
 import type { LevelTheme } from '../world/levelgen';
 import { mulberry32 } from '../util/rng';
@@ -181,7 +182,7 @@ export interface FoxInput {
 
 export type FoxEvent = 'found' | 'spooked' | 'calmed' | 'home' | 'closed';
 
-/** Q01's state machine (docs/quests.md §4, State transitions). */
+/** Q01's state machine (docs/requirements/quests.md §4, State transitions). */
 export class FoxQuest {
   state: FoxState = 'waiting';
   /** Seconds without a threat while hiding. */
@@ -240,13 +241,13 @@ export function foxTrackerLine(state: FoxState, metres: number): { text: string;
     case 'waiting':
       return null;
     case 'following':
-      return { text: `🦊 Lead the kit home to the Hollow Oak · ${Math.round(metres)} m`, done: false };
+      return { text: `${ico('quests/fox')} Lead the kit home to the Hollow Oak · ${Math.round(metres)} m`, done: false };
     case 'hiding':
-      return { text: '🦊 The kit is hiding — clear the monsters near it!', done: false };
+      return { text: `${ico('quests/fox')} The kit is hiding — clear the monsters near it!`, done: false };
     case 'home':
-      return { text: '🦊 Home safe! The burrow leads to the guardian', done: true };
+      return { text: `${ico('quests/fox')} Home safe! The burrow leads to the guardian`, done: true };
     case 'closed':
-      return { text: '🦊 The kit found its own way home', done: true };
+      return { text: `${ico('quests/fox')} The kit found its own way home`, done: true };
   }
 }
 
@@ -350,7 +351,7 @@ export interface CampInput {
 
 export type CampEvent = { e: 'found' } | { e: 'unlatched'; cage: number } | { e: 'alarm'; seconds: number } | { e: 'moved'; count: number } | { e: 'done' };
 
-/** Q03's state machine (docs/quests.md §6, State transitions). */
+/** Q03's state machine (docs/requirements/quests.md §6, State transitions). */
 export class CampQuest {
   status: CampStatus = 'unknown';
   readonly cages: [CageState, CageState, CageState] = ['shut', 'shut', 'shut'];
@@ -435,13 +436,13 @@ export function campTrackerLine(q: Pick<CampQuest, 'status' | 'cages' | 'alarmLe
   if (q.status === 'unknown') return null;
   if (q.status === 'done') {
     const late = q.freedLate ? `, ${q.freedLate} after the battle` : '';
-    return { text: `🔓 ${q.freedDirect} freed${late} — the merchant will hear of it`, done: true };
+    return { text: `${ico('quests/cages')} ${q.freedDirect} freed${late} — the merchant will hear of it`, done: true };
   }
   if (q.alarmLeft > 0) return { text: `📯 The camp is raised! Free them in ${Math.ceil(q.alarmLeft)} s`, done: false };
   const open = q.cages.filter((c) => c === 'open').length;
   const moved = q.cages.filter((c) => c === 'moved').length;
   const horns = hornsDown < 3 ? ` · 📯 horns ${3 - hornsDown}/3` : ' · 📯 horns silenced';
-  return { text: `🔓 Free the caged folk ${open}/3${moved ? ` · ${moved} taken to the keep` : ''}${horns}`, done: false };
+  return { text: `${ico('quests/cages')} Free the caged folk ${open}/3${moved ? ` · ${moved} taken to the keep` : ''}${horns}`, done: false };
 }
 
 // ── Q02 The Knight Who Would Not Rest ───────────────────────────────────────────────────────────
@@ -528,7 +529,7 @@ export interface KnightInput {
 
 export type KnightEvent = 'found' | 'rune' | 'freed' | 'plundered' | 'left';
 
-/** Q02's state machine (docs/quests.md §5, State transitions). */
+/** Q02's state machine (docs/requirements/quests.md §5, State transitions). */
 export class KnightQuest {
   state: KnightState = 'sleeping';
   runes = 0;
@@ -589,14 +590,14 @@ export function knightTrackerLine(q: Pick<KnightQuest, 'state' | 'runes'>): { te
     case 'sleeping':
       return null;
     case 'bound':
-      return { text: '🔵 Free Sir Aldric (break 3 rune stones) — or take his blade (hold F)', done: false };
+      return { text: `${ico('quests/knight')} Free Sir Aldric (break 3 rune stones) — or take his blade (hold F)`, done: false };
     case 'freeing':
-      return { text: `🔵 Break Sir Aldric’s rune stones ${q.runes}/3`, done: false };
+      return { text: `${ico('quests/knight')} Break Sir Aldric’s rune stones ${q.runes}/3`, done: false };
     case 'freed':
-      return { text: '🔵 Sir Aldric is free — he’ll stand with you', done: true };
+      return { text: `${ico('quests/knight')} Sir Aldric is free — he’ll stand with you`, done: true };
     case 'plundered':
       return { text: '⚔️ You took Aldric’s Oath — the Necromancer stirs…', done: true };
     case 'left':
-      return { text: '🔵 Sir Aldric sleeps on', done: true };
+      return { text: `${ico('quests/knight')} Sir Aldric sleeps on`, done: true };
   }
 }

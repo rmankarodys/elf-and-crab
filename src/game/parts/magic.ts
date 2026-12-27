@@ -1,3 +1,4 @@
+import { ico } from '../../icons';
 import * as THREE from 'three';
 import { type Enemy } from '../enemies';
 import { ZONE_LIGHT } from '../zones';
@@ -99,7 +100,7 @@ export class Magic {
         // All of it mastered since: the books are worth gold instead.
         this.offer = null;
         this.g.inv.addGold(50 * this.books);
-        this.g.hud.toast(`📖 Nothing left to learn: +${50 * this.books} 🪙`, 0xffd24a);
+        this.g.hud.toast(`📖 Nothing left to learn: +${50 * this.books} ${ico('items/gold')}`, 0xffd24a);
         this.g.setBooks(0);
       }
     }
@@ -164,7 +165,7 @@ export class Magic {
   private canType(): boolean {
     if (this.g.state !== 'playing' || !this.g.player.isActive || this.g.panelOpen || this.g.phase === 'transition' || this.g.phase === 'shop') return false;
     if (this.g.bearLeft <= 0 && this.g.robotLeft <= 0) return true;
-    if (this.castHint <= 0) this.g.hud.toast(this.g.robotLeft > 0 ? '🤖 Hands on the levers: no spells' : '🐾 Paws can’t cast spells', 0x9a9a9a);
+    if (this.castHint <= 0) this.g.hud.toast(this.g.robotLeft > 0 ? `${ico('skills/steamrobot')} Hands on the levers: no spells` : `${ico('skills/werebear')} Paws can’t cast spells`, 0x9a9a9a);
     this.castHint = 1.5;
     return false;
   }
@@ -294,7 +295,7 @@ export class Magic {
   private canCast(k: SpellKey, paid: boolean): boolean {
     const d = SPELLBOOK[k];
     if (k === 'thunderbolt' && !this.strongestFoe()) {
-      this.g.hud.toast('🌩️ No monster in sight', 0xfff06a); // (nothing is spent, and the letters stay)
+      this.g.hud.toast(`${ico('spells/thunderbolt')} No monster in sight`, 0xfff06a); // (nothing is spent, and the letters stay)
       return false;
     }
     if ((k === 'skyDrop' || k === 'petrify' || k === 'flash') && !this.foesAround(SPELL_VALUES[k].radius[this.g.spellbook.power(k) - 1]).length) {
@@ -712,7 +713,7 @@ export class Magic {
     this.g.invulnerable = Math.max(this.g.invulnerable, V.safe);
     this.g.magicFx.revive(p.x, p.z, V.radius);
     this.g.events.push({ e: 'revive', x: q(p.x), z: q(p.z), r: V.radius });
-    this.g.hud.toast('🕊️ Second Chance!', ELEMENT_COLOR.light);
+    this.g.hud.toast(`${ico('spells/secondChance')} Second Chance!`, ELEMENT_COLOR.light);
     this.g.sfx.revive();
     this.g.shake = Math.max(this.g.shake, 0.5);
     for (const s of this.foesAround(V.radius)) {

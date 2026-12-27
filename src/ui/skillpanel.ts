@@ -1,3 +1,4 @@
+import { pics, GOLD, STAMINA } from './icon';
 import { menuIcon } from './menuIcons';
 import { HEROES, RACES, type HeroClass } from '../game/heroes';
 import { MAX_LEVEL, type LearnBlock } from '../game/progression';
@@ -88,7 +89,7 @@ export class SkillPanel {
     const first = v.level === 1 && v.points > 0;
     const head = `<div class="tree-head">
         <h2>${first ? 'Choose your first skill' : `${menuIcon('skills')} Skills`}</h2>
-        <span class="tree-who">${hero.icon} ${hero.name} · level ${v.level}${v.level >= MAX_LEVEL ? ' (max)' : ` · ${Math.round(v.progress * 100)}% to ${v.level + 1}`} · ${RACES[hero.race].perk}</span>
+        <span class="tree-who">${pics(hero.icon)} ${hero.name} · level ${v.level}${v.level >= MAX_LEVEL ? ' (max)' : ` · ${Math.round(v.progress * 100)}% to ${v.level + 1}`} · ${RACES[hero.race].perk}</span>
         ${kit ? `<span class="tree-points${v.points ? ' some' : ''}">${v.points} point${v.points === 1 ? '' : 's'} to spend</span>` : ''}
         <button type="button" class="bag-close" data-tree-close title="Close (T / Esc)">✕</button>
       </div>`;
@@ -97,7 +98,7 @@ export class SkillPanel {
       return;
     }
     const respec = v.respec.here
-      ? `<button type="button" class="tree-respec" data-respec ${v.respec.affordable && v.respec.anySpent ? '' : 'disabled'}>↺ Reset points · ${v.respec.cost} 🪙</button>`
+      ? `<button type="button" class="tree-respec" data-respec ${v.respec.affordable && v.respec.anySpent ? '' : 'disabled'}>↺ Reset points · ${v.respec.cost} ${GOLD}</button>`
       : `<span class="tree-respec-note">One point each level. The same skill can’t grow twice in a row.</span>`;
     this.el.innerHTML = `${head}<div class="skill-cards">${kit.map((id) => this.cardHtml(SKILLS[id], v)).join('')}</div><div class="tree-foot">${respec}</div>`;
   }
@@ -106,10 +107,10 @@ export class SkillPanel {
     const rank = v.rank(s.id);
     const block = v.block(s.id);
     const cd = s.cooldown.length ? s.cooldown[Math.max(0, Math.min(rank, s.levels.length) - 1)] : 0;
-    const cost = s.kind === 'passive' ? 'no stamina' : `${'⚡'.repeat(s.cost)} · ${cd} s`;
+    const cost = s.kind === 'passive' ? 'no stamina' : `${STAMINA.repeat(s.cost)} · ${cd} s`;
     const lines = s.levels.map((l, i) => `<li class="${i < rank ? 'have' : i === rank ? 'next' : ''}"><b>${i + 1}</b><span>${l}</span></li>`).join('');
     return `<button type="button" class="skill-card ${s.kind}${rank ? ' has' : ''}${block ? '' : ' open'}" data-skill="${s.id}" ${block ? 'disabled' : ''}>
-        <span class="skill-top"><span class="skill-icon">${s.icon}</span><span class="skill-name">${s.name}<small>${KIND[s.kind]} · ${cost}</small></span></span>
+        <span class="skill-top"><span class="skill-icon">${pics(s.icon)}</span><span class="skill-name">${s.name}<small>${KIND[s.kind]} · ${cost}</small></span></span>
         <span class="skill-text">${s.description}</span>
         <ul>${lines}</ul>
         <span class="skill-act">${block ? WHY[block] : rank ? `Raise to level ${rank + 1}` : 'Learn'}</span>

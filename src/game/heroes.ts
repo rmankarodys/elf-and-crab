@@ -3,6 +3,7 @@
  * type it's best with — and the weapon types themselves: the weapon in hand decides how a hero
  * attacks. Pure data, unit tested; Game and the rig apply it.
  */
+import { ico } from '../icons';
 import { profileKey } from './profiles';
 import type { WeaponType } from './items';
 
@@ -68,7 +69,7 @@ export const HEROES: Record<HeroClass, HeroDef> = {
   elf: {
     name: 'Elf Archer',
     race: 'elf',
-    icon: '🏹',
+    icon: ico('heroes/elf'),
     blurb: 'Quick and deadly with a bow.',
     hp: 100,
     armor: 0,
@@ -79,7 +80,7 @@ export const HEROES: Record<HeroClass, HeroDef> = {
   knight: {
     name: 'Knight',
     race: 'human',
-    icon: '🛡️',
+    icon: ico('heroes/knight'),
     blurb: 'The toughest; best with one-handed blades.',
     hp: 150,
     armor: 0.25,
@@ -90,7 +91,7 @@ export const HEROES: Record<HeroClass, HeroDef> = {
   mage: {
     name: 'Mage',
     race: 'human',
-    icon: '🔮',
+    icon: ico('heroes/mage'),
     blurb: 'Fragile, more mana; best with a staff.',
     hp: 85,
     armor: 0,
@@ -101,7 +102,7 @@ export const HEROES: Record<HeroClass, HeroDef> = {
   barbarian: {
     name: 'Barbarian',
     race: 'human',
-    icon: '🪓',
+    icon: ico('heroes/barbarian'),
     blurb: 'Tough; best with two-handed weapons.',
     hp: 125,
     armor: 0.1,
@@ -112,7 +113,7 @@ export const HEROES: Record<HeroClass, HeroDef> = {
   beastmaster: {
     name: 'Beast Master',
     race: 'elf',
-    icon: '🐺',
+    icon: ico('heroes/beastmaster'),
     blurb: 'Wolves and a bear fight beside you; best with two-handed weapons.',
     hp: 105,
     armor: 0.05,
@@ -123,7 +124,7 @@ export const HEROES: Record<HeroClass, HeroDef> = {
   gnomewarrior: {
     name: 'Gnome Warrior',
     race: 'gnome',
-    icon: '⛰️',
+    icon: ico('heroes/gnomewarrior'),
     blurb: 'Small, armoured and stubborn; swings a two-handed axe in one hand.',
     hp: 140,
     armor: 0.2,
@@ -134,7 +135,7 @@ export const HEROES: Record<HeroClass, HeroDef> = {
   gnomemechanic: {
     name: 'Gnome Mechanic',
     race: 'gnome',
-    icon: '🔧',
+    icon: ico('heroes/gnomemechanic'),
     blurb: 'Builds things that fight for him; best with one-handed weapons, like his wrench.',
     hp: 110,
     armor: 0.05,

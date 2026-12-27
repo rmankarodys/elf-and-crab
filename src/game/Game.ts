@@ -1,3 +1,4 @@
+import { ico } from '../icons';
 import { HeroPortrait } from '../ui/heroPortrait';
 import { QuestPanel } from '../ui/questpanel';
 import { arrowTurn, trackedQuest } from './questLog';
@@ -12,7 +13,7 @@ import * as THREE from 'three';
 import { Dungeon } from '../world/dungeon';
 import { generateLevel, mapTint, type Level } from '../world/levelgen';
 import { Ahead } from '../world/ahead';
-import { type AnnexKind } from '../world/annexes';
+import { ANNEX_NAMES, hasChest, inSight, type AnnexKind } from '../world/annexes';
 import { Race } from '../quests/flood';
 import { FIRE_HEAL, FIRE_REACH, OUTPOST_CALLS, OUTPOST_ICONS, OUTPOST_NAMES } from '../world/outposts';
 import { ROOMS, runLabel, type RunPhase } from '../world/rooms';
@@ -27,7 +28,7 @@ import { Globs, PROJECTILES, PROJECTILE_KINDS, type GlobImpact } from './globs';
 import { Effects } from './effects';
 import { Companion, type Minder } from './companion';
 import { FamiliarBadge } from './famBadge';
-import { CARD_IDS, FAMILIAR_MODES, Growth, HELP, LITTLE_STEP } from './famlife';
+import { type FamiliarMode, CARD_IDS, FAMILIAR_MODES, Growth, HELP, LITTLE_STEP } from './famlife';
 import { ELEMENTAL_ATTACKS, HEALING, HERO, MONSTER_SHOTS, POISON, VICTORY_SCORE_PER_HP } from './balance';
 import { BUBBLE_HITS, TONGUE_BOSS_FLINCH, WARD, FAMILIARS, FAMILIAR_KINDS, HOWL_BOSS_FLINCH, HOWL_RAPID_SECONDS, JET, POUNCE_DAMAGE, inJet, SPELLS, SPELL_IDS, SPRING_SLOW, type FamiliarKind, type SpellId } from './familiars';
 import { SpringPools, ZONE_FIRE, ZONE_LIGHT, ZONE_POISON, ZONE_SPRING, ZONE_WEB, type ZoneTuple } from './zones';
@@ -280,6 +281,8 @@ export class Game {
   interactHeld = false;
   /** Team play (teamplay.ts): the familiar's power meter, combos, pings, and what it did (this level, this run). */
   private readonly meter = new PowerMeter();
+  /** The familiar whose tablet lost the connection. */
+  private away: { kind: FamiliarKind; mode: FamiliarMode } | null = null;
   private readonly combos = new ComboTracker();
   private readonly pingLimit = new PingLimiter();
   private readonly pings = new PingMarkers();
@@ -451,6 +454,7 @@ export class Game {
     familiars.iguana.onStep = (strength) => this.sfx.footstep(strength * 0.35);
     familiars.wolf.onStep = (strength) => this.sfx.scuttle(strength * 0.6);
     addEventListener('keydown', (e) => {
+      if (this.hud.menu.open && ['KeyM', 'KeyI', 'KeyJ', 'KeyT', 'KeyR'].includes(e.code)) return; // (nothing opens behind the pause card)
       if (e.code === 'KeyM' && !e.repeat && !this.hud.actionBar.rebinding) this.minimap.toggle();
       else if (e.code === 'KeyU' && !e.repeat && !this.hud.actionBar.rebinding) this.hud.setMuted(this.sfx.toggleMute());
       else if (e.code === 'KeyI' && !e.repeat && !this.hud.actionBar.rebinding) this.gear.toggleBag();
@@ -616,7 +620,7 @@ export class Game {
     this.hud.fade.set(true, room);
     if (import.meta.env.DEV && new URLSearchParams(location.search).has('camp')) this.skipToGate();
     if (import.meta.env.DEV) this.quests.skipToQuest(new URLSearchParams(location.search).get('quest'));
-    if (import.meta.env.DEV) for (const kind of ['oak', 'mill', 'den'] as const) if (new URLSearchParams(location.search).has(kind)) this.quests.skipToPlace(kind);
+    if (import.meta.env.DEV) for (const kind of Object.keys(ANNEX_NAMES) as AnnexKind[]) if (new URLSearchParams(location.search).has(kind)) this.quests.skipToPlace(kind);
     this.invulnerable = 0;
     this.playTime = 0;
     this.dungeon.setExitOpen(false);
@@ -1403,7 +1407,7 @@ export class Game {
         this.shieldByFam = helps = true;
         this.effects.burst(p.x, 1.2, p.z, new THREE.Color(POWER_UPS.shield.color), 24, 5, 0.12);
         this.effects.ring(p.x, p.z, POWER_UPS.shield.color, 1.8);
-        this.hud.toast('🐚 Shell Shield!', POWER_UPS.shield.color);
+        this.hud.toast(`${ico('familiar/shell')} Shell Shield!`, POWER_UPS.shield.color);
         this.sfx.powerUp();
         break;
       case 'spring':
@@ -1432,7 +1436,7 @@ export class Game {
         this.shieldByFam = helps = true;
         this.effects.burst(p.x, 1.2, p.z, WATER_BLUE, 28, 5, 0.12);
         this.effects.ring(p.x, p.z, WATER_BLUE, 1.8);
-        this.hud.toast(`🫧 Bubble Shield! (${BUBBLE_HITS} hits)`, 0x8fd4ff);
+        this.hud.toast(`${ico('familiar/bubble')} Bubble Shield! (${BUBBLE_HITS} hits)`, 0x8fd4ff);
         this.sfx.bubble();
         break;
       case 'jet': {
@@ -1488,7 +1492,7 @@ export class Game {
         helps = true;
         this.effects.ring(p.x, p.z, JADE, spell.radius);
         this.effects.burst(p.x, 1, p.z, new THREE.Color(JADE), 24, 4, 0.1);
-        this.hud.toast('💚 Jade Ward!', JADE);
+        this.hud.toast(`${ico('familiar/ward')} Jade Ward!`, JADE);
         this.sfx.spring();
         break;
       case 'howl': {
@@ -1506,7 +1510,7 @@ export class Game {
         this.powers.add('rapid', HOWL_RAPID_SECONDS);
         const p = this.player.position;
         this.effects.burst(p.x, 1.1, p.z, new THREE.Color(POWER_UPS.rapid.color), 16, 4, 0.1);
-        this.hud.toast(`🌕 War Howl! ${POWER_UPS.rapid.icon} ${POWER_UPS.rapid.label}`, POWER_UPS.rapid.color);
+        this.hud.toast(`${ico('familiar/howl')} War Howl! ${POWER_UPS.rapid.icon} ${POWER_UPS.rapid.label}`, POWER_UPS.rapid.color);
         this.sfx.howl();
         break;
       }
@@ -1562,9 +1566,9 @@ export class Game {
       }
       if (!z.healed && this.health < this.maxHealth && Math.hypot(p.x - z.x, p.z - z.z) <= z.r) {
         z.healed = true;
-        if (this.health < this.maxHealth * SAVE_HEALTH) this.famSave('♨️');
+        if (this.health < this.maxHealth * SAVE_HEALTH) this.famSave(ico('familiar/spring'));
         this.heal(HEALING.spring);
-        this.hud.toast(`♨️ +${HEALING.spring} HP`, 0x8fe8f5);
+        this.hud.toast(`${ico('familiar/spring')} +${HEALING.spring} HP`, 0x8fe8f5);
         this.effects.burst(p.x, 1.2, p.z, new THREE.Color(0xff4d5e), 14, 4, 0.12);
         this.sfx.powerUp();
         this.events.push({ e: 'heal', x: q(p.x), z: q(p.z) });
@@ -1633,7 +1637,8 @@ export class Game {
       const kind = this.companion.kind;
       this.poof(kind);
       this.companion.disappear();
-      this.hud.toast(`${FAMILIARS[kind].emoji} ${FAMILIARS[kind].name} left`, FAMILIARS[kind].color);
+      this.away = { kind, mode: this.companion.life.mode };
+      this.hud.toast(`${FAMILIARS[kind].emoji} ${FAMILIARS[kind].name} disconnected · code to come back: ${this.hud.inviteCode}`, FAMILIARS[kind].color);
     }
     this.hud.setInviteStatus('open', connected, this.companion.kind);
   }
@@ -1691,14 +1696,17 @@ export class Game {
     const life = this.companion.life;
     if ((this.companion.kind === cmd.kind && life.mode === cmd.mode) || (this.companion.kind && running && !this.practice)) return;
     if (this.companion.kind) this.poof(this.companion.kind);
+    // The same one, back after losing the connection: as hurt or as tired as it was.
+    const back = this.away?.kind === cmd.kind && this.away.mode === cmd.mode;
+    this.away = null;
     const p = this.player.position;
     life.mode = cmd.mode;
     this.companion.appear(cmd.kind, p.x + 2, p.z + 2);
     this.growFamiliar(cmd.kind);
-    life.restore();
+    if (!back) life.restore();
     this.poof(cmd.kind);
     const def = FAMILIARS[cmd.kind];
-    this.hud.toast(`${def.emoji} ${def.name} joined!`, def.color);
+    this.hud.toast(`${def.emoji} ${def.name} ${back ? 'is back' : 'joined'}!`, def.color);
     this.sfx.powerUp();
     this.hud.setInviteStatus('open', true, cmd.kind);
   }
@@ -1826,7 +1834,7 @@ export class Game {
       const out = annex.doors[quest.prize ? annex.doors.length - 1 : 0].in;
       this.minimap.update(dt, {
         hero: { x: p.x, z: p.z, facing: this.player.motion.facing }, familiar: c.present ? c.position : null,
-        exit: { ...out, open: true }, chests: quest.prize ? [] : [annex.prize], goal: quest.prize ? (annex.window && !quest.view ? annex.window : out) : annex.prize, pings: this.pings.list(),
+        exit: { ...out, open: true }, chests: quest.prize || !hasChest(annex.kind) ? [] : [annex.prize], goal: quest.prize ? (annex.window && !quest.view ? annex.window : out) : annex.prize, pings: this.pings.list(),
       });
       return;
     }
@@ -1836,7 +1844,7 @@ export class Game {
       exit: e ? { ...e, open: this.dungeon.exitTarget === 1 } : null,
       chests: this.level.chests,
       boss: bossHall && this.enemies.guardianAlive ? bossHall : null,
-      landmarks: [...this.level.landmarks, ...this.quests.places.filter((pl) => pl.annex.kind === 'mill').map((pl) => pl.annex.doors[0].out), ...this.quests.sides.map((s) => s.plot)],
+      landmarks: [...this.level.landmarks, ...this.quests.places.filter((pl) => inSight(pl.annex.kind)).flatMap((pl) => pl.annex.doors.map((d) => d.out)), ...this.quests.sides.map((s) => s.plot)],
       tent: this.dungeon.tentAt,
       shrine: this.dungeon.shrineAt,
       quests: this.questMarks,
@@ -2136,7 +2144,7 @@ export class Game {
     this.sinceHurt = 0;
     if (this.powers.has('shield')) {
       // The shield takes the hit instead (a Bubble Shield holds for a second one).
-      if (this.shieldByFam) this.famSave('🐚');
+      if (this.shieldByFam) this.famSave(ico('familiar/shell'));
       this.shieldHits--;
       if (this.shieldHits <= 0) this.powers.end('shield');
       this.invulnerable = 0.8;
@@ -2187,7 +2195,7 @@ export class Game {
     const before = Math.ceil(this.health);
     if (!this.wardSaved && this.health < this.maxHealth * SAVE_HEALTH) {
       this.wardSaved = true;
-      this.famSave('💚');
+      this.famSave(ico('familiar/ward'));
     }
     this.health = Math.min(this.maxHealth, this.health + WARD.heal * dt);
     if (Math.ceil(this.health) !== before) this.hud.setHealth(this.health);
@@ -2218,7 +2226,7 @@ export class Game {
   private levelUp(): void {
     const lv = this.leveling.level;
     const p = this.player.position;
-    this.banner(`⭐ Level ${lv}${this.leveling.canLearn(this.heroClass) ? (this.mode === 'touch' ? ' · tap + on a skill' : ' · Shift + a skill’s key') : ''}`);
+    this.banner(`${ico('items/star')} Level ${lv}${this.leveling.canLearn(this.heroClass) ? (this.mode === 'touch' ? ' · tap + on a skill' : ' · Shift + a skill’s key') : ''}`);
     this.effects.ring(p.x, p.z, 0xffd36b, 3.2);
     this.effects.burst(p.x, 1.2, p.z, new THREE.Color(0xffd36b), 34, 5, 0.12);
     this.events.push({ e: 'ring', x: q(p.x), z: q(p.z), r: 3.2, c: 0xffd36b });
@@ -2508,7 +2516,7 @@ export class Game {
     if (how === 'mastered') {
       this.inv.addGold(50);
       this.hud.setGold(this.inv.gold);
-      text = `${d.icon} ${d.name} is mastered: +50 🪙`;
+      text = `${d.icon} ${d.name} is mastered: +50 ${ico('items/gold')}`;
     } else if (how === 'raised') text = `${d.icon} ${d.name} · level ${this.spellbook.level(k)}`;
     else text = `${d.icon} Learned ${d.name} · ${d.letters}`;
     this.banner(text);

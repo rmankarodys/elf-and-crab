@@ -1,3 +1,4 @@
+import { write } from './icon';
 import type { Player } from '../player/controls';
 import { joystickVector } from './joystick';
 
@@ -64,7 +65,7 @@ export class TouchControls {
 
   /** The quick button shows the hero's first skill. */
   setQuickIcon(icon: string): void {
-    this.root.querySelector('.tbtn.dash')!.textContent = icon;
+    write(this.root.querySelector('.tbtn.dash')!, icon);
   }
 
   private bindMove(zone: HTMLElement): void {

@@ -1,3 +1,4 @@
+import { ico } from '../../icons';
 import * as THREE from 'three';
 import { type Enemy } from '../enemies';
 import { keyLabel } from '../abilities';
@@ -69,7 +70,7 @@ export class Skills {
     if (this.g.cooldowns.of(id) > 0 || this.g.player.dashing || (this.g.phase === 'ready' && !this.g.practice && id !== 'roll')) return;
     const free = id === 'leap' && this.rampage > 0;
     if (!free && this.g.resources.stamina < def.cost) {
-      this.g.hud.toast('⚡ Not enough stamina', grey);
+      this.g.hud.toast(`${ico('items/stamina')} Not enough stamina`, grey);
       return;
     }
     if (!this.startSkill(id, rank - 1)) return;
@@ -223,7 +224,7 @@ export class Skills {
       case 'wildroar': {
         const bear = this.g.bearLeft > 0;
         if (!bear && !this.g.pack.standing.length) {
-          this.g.hud.toast('📣 No animals to call', 0x9a9a9a);
+          this.g.hud.toast(`${ico('skills/wildroar')} No animals to call`, 0x9a9a9a);
           return false;
         }
         this.act('Roar');
@@ -289,7 +290,7 @@ export class Skills {
     const radius = blastRadius(mana);
     const foes = this.g.magic.foesAround(radius);
     if (!foes.length) {
-      this.g.hud.toast('🔮 No monster close enough', 0x9ab8ff);
+      this.g.hud.toast(`${ico('skills/manablast')} No monster close enough`, 0x9ab8ff);
       return false;
     }
     this.g.resources.spendMana(this.g.resources.mana);
@@ -340,7 +341,7 @@ export class Skills {
       return;
     }
     if (this.g.resources.stamina < def.cost) {
-      this.g.hud.toast('⚡ Not enough stamina', grey);
+      this.g.hud.toast(`${ico('items/stamina')} Not enough stamina`, grey);
       return;
     }
     if (!this.g.resources.spendMana(Math.round(manaCost(k, this.g.spellbook.power(k)) * (1 - V.saves[r])))) {
@@ -776,7 +777,7 @@ export class Skills {
     }
     const fell = this.g.pack.hurt(a, scaledDamage(amount));
     this.g.effects.burst(a.x, 0.9, a.z, new THREE.Color(0xc05a4a), fell ? 18 : 7, 3, 0.1);
-    if (fell) this.g.hud.toast(a.kind === 'bear' ? '🐻 Your bear has fallen' : `🐺 A wolf has fallen: back in ${SKILL_VALUES.wolfpack.back} s`, 0xff8a8a);
+    if (fell) this.g.hud.toast(a.kind === 'bear' ? `${ico('skills/bear')} Your bear has fallen` : `${ico('skills/wolfpack')} A wolf has fallen: back in ${SKILL_VALUES.wolfpack.back} s`, 0xff8a8a);
   }
 
   // ── The Gnome Mechanic's machines (turrets.ts, steamRobot.ts) ───────────────────────────────
@@ -805,7 +806,7 @@ export class Skills {
         this.g.magic.spellFx(t.x, t.z, broken ? 0xff7a3a : 0xd9d4cc, broken ? 1.4 : 0, broken ? 26 : 12);
         if (broken) {
           this.g.sfx.shatter();
-          this.g.hud.toast('🛠️ Your turret is broken', 0xff8a8a);
+          this.g.hud.toast(`${ico('skills/turret')} Your turret is broken`, 0xff8a8a);
         }
       },
     );
@@ -869,7 +870,7 @@ export class Skills {
     this.g.sfx.clang();
     if (this.robotHealth > 0) return;
     this.setRobot(false, true);
-    this.g.hud.toast('🤖 Your robot is broken', 0xff8a8a);
+    this.g.hud.toast(`${ico('skills/steamrobot')} Your robot is broken`, 0xff8a8a);
   }
 
   /** Spare Parts: a fallen monster may leave scrap. */
@@ -893,7 +894,7 @@ export class Skills {
       this.robotHealth = Math.min(health, this.robotHealth + health * V.mend[r]);
       this.g.elf.setRobot(true, this.robotHealth / health);
     }
-    this.g.hud.toast('⚙️ Scrap: +1 ⚡', 0xffb347);
+    this.g.hud.toast(`${ico('skills/spareparts')} Scrap: +1 ${ico('items/stamina')}`, 0xffb347);
     this.g.magic.spellFx(x, z, 0xffb347, 0, 14);
     this.g.sfx.clang();
   }

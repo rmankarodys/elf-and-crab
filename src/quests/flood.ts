@@ -1,3 +1,4 @@
+import { ico } from '../icons';
 import * as THREE from 'three';
 import { beam, box, ease, either, near, ownMatte, part, q2, ring, SideQuest, thing, Treads, tube, type QuestEvent, type Spot, type Step, weld } from './kit';
 import type { QuestPlot } from '../world/plots';
@@ -78,7 +79,7 @@ export class Race extends SideQuest {
       if (!i.pressed || !near(i.hero, this.plot, 3.4)) return [];
       this.clock = -3;
       this.gate = this.run = 0;
-      return [{ e: 'toast', text: '🏁 Ready…' }, { e: 'note', n: 1 }];
+      return [{ e: 'toast', text: `${ico('quests/race')} Ready…` }, { e: 'note', n: 1 }];
     }
     const out: QuestEvent[] = [];
     const was = this.clock;
@@ -91,7 +92,7 @@ export class Race extends SideQuest {
       }
       return out;
     }
-    if (was < 0) out.push({ e: 'banner', text: '🏁 Go!' }, { e: 'note', n: 6 });
+    if (was < 0) out.push({ e: 'banner', text: `${ico('quests/race')} Go!` }, { e: 'note', n: 6 });
     // It sets off with a stumble, and goes a little easier on whoever has lost a few times.
     const pace = RACE.goblin * Math.max(0.8, 1 - this.tries * 0.05);
     if (this.clock > 0.7) this.run = Math.min(this.length, this.run + pace * i.dt);
@@ -214,7 +215,7 @@ export class Fishing extends SideQuest {
       case 'wait':
         if (i.pressed && this.t > 0.4) {
           this.go('idle');
-          return [{ e: 'toast', text: '🎣 Too soon! Wait until the float goes under' }];
+          return [{ e: 'toast', text: `${ico('quests/fishing')} Too soon! Wait until the float goes under` }];
         }
         if (this.t < this.due) return [];
         this.go('bite');
@@ -226,11 +227,11 @@ export class Fishing extends SideQuest {
           this.pulling = false;
           this.due = 1.2;
           this.go('fight');
-          return [{ e: 'toast', text: '🎣 Got it! Reel while it rests, let go when it pulls' }];
+          return [{ e: 'toast', text: `${ico('quests/fishing')} Got it! Reel while it rests, let go when it pulls` }];
         }
         if (this.t < ROD.bite) return [];
         this.go('idle');
-        return [{ e: 'toast', text: '🎣 It got away. Try again' }];
+        return [{ e: 'toast', text: `${ico('quests/fishing')} It got away. Try again` }];
       case 'fight': {
         const wild = this.caught * 0.28; // (the boot hardly pulls, the big one does)
         if (this.t > this.due) {
@@ -250,7 +251,7 @@ export class Fishing extends SideQuest {
         this.reeled = Math.max(0, this.reeled);
         if (this.taut >= 1) {
           this.go('idle');
-          return [{ e: 'sound', name: 'pop' }, { e: 'toast', text: '🎣 Snap! Let go when it pulls' }];
+          return [{ e: 'sound', name: 'pop' }, { e: 'toast', text: `${ico('quests/fishing')} Snap! Let go when it pulls` }];
         }
         if (this.reeled < 1) return [];
         const out: QuestEvent[] = [{ e: 'toast', text: CATCH[this.caught] }, { e: 'note', n: 4 + this.caught }, { e: 'burst', ...this.float, color: 0x9fe8ff }];
@@ -308,21 +309,38 @@ export class Fishing extends SideQuest {
   }
 }
 
-/** Q16 The Old Waterworks: step on a plate to turn its pipe; lead the water across to the great wheel. */
-const N = 3;
+/**
+ * Q16 The Old Waterworks, in the Pump House: step on a plate to turn its pipe; lead the water across to
+ * the drain. Then the room beyond runs dry and its sluice goes up. Three rooms, each with more pipes.
+ */
 const STEP = 3.3;
 /** Sides: 0 north, 1 east, 2 south, 3 west. A pipe joins two: straight 0–2, elbow 0–1, turned clockwise. */
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 export const pipeSides = (bent: boolean, turn: number): [number, number] => [turn % 4, (turn + (bent ? 1 : 2)) % 4];
 
-/** Which plates the water reaches (from the west side of the middle row), and whether it gets out east. */
-export function flow(bent: readonly boolean[], turns: readonly number[]): { wet: number[]; through: boolean } {
+/** One room's pipes: how many, the rows the water comes in at (west) and has to go out at (east), and ways it might run. */
+interface Pool {
+  cols: number;
+  rows: number;
+  from: number;
+  to: number;
+  ways: number[][];
+}
+export const POOL: Pool[] = [
+  { cols: 2, rows: 2, from: 1, to: 0, ways: [[2, 0, 1], [2, 3, 1]] },
+  { cols: 3, rows: 2, from: 0, to: 1, ways: [[0, 3, 4, 5], [0, 1, 4, 5], [0, 1, 2, 5], [0, 3, 4, 1, 2, 5]] },
+  { cols: 3, rows: 3, from: 1, to: 1, ways: [[3, 0, 1, 4, 5], [3, 6, 7, 4, 5], [3, 4, 1, 2, 5], [3, 4, 7, 8, 5], [3, 0, 1, 2, 5], [3, 6, 7, 8, 5], [3, 0, 1, 4, 7, 8, 5], [3, 6, 7, 4, 1, 2, 5]] },
+];
+
+/** Which plates the water reaches, and whether it gets out east where it should. */
+export function flow(pool: Pool, bent: readonly boolean[], turns: readonly number[]): { wet: number[]; through: boolean } {
+  const { cols, rows } = pool;
   const wet: number[] = [];
-  let [c, r, from] = [0, 1, 3];
+  let [c, r, from] = [0, pool.from, 3];
   for (;;) {
-    if (c === N && r === 1) return { wet, through: true };
-    if (c < 0 || r < 0 || c >= N || r >= N) return { wet, through: false };
-    const k = r * N + c;
+    if (c === cols && r === pool.to) return { wet, through: true };
+    if (c < 0 || r < 0 || c >= cols || r >= rows) return { wet, through: false };
+    const k = r * cols + c;
     const s = pipeSides(bent[k], turns[k]);
     if (!s.includes(from) || wet.includes(k)) return { wet, through: false };
     wet.push(k);
@@ -333,62 +351,92 @@ export function flow(bent: readonly boolean[], turns: readonly number[]): { wet:
   }
 }
 
-/** Ways across that wind about (plates in order, from the west). */
-const WAYS = [[3, 0, 1, 4, 5], [3, 6, 7, 4, 5], [3, 4, 1, 2, 5], [3, 4, 7, 8, 5], [3, 0, 1, 2, 5], [3, 6, 7, 8, 5], [3, 0, 1, 4, 7, 8, 5], [3, 6, 7, 4, 1, 2, 5]];
+/** One room's pipes as they lie, for `seed`: never right to begin with. */
+function lay(pool: Pool, seed: number): { bent: boolean[]; turns: number[] } {
+  const { cols, rows, ways } = pool;
+  const way = ways[seed % ways.length];
+  const dir = (a: number, b: number) => DIRS.findIndex(([x, z]) => x === (b % cols) - (a % cols) && z === Math.floor(b / cols) - Math.floor(a / cols));
+  const bent: boolean[] = [];
+  const turns = Array.from({ length: cols * rows }, (_, k) => {
+    const at = way.indexOf(k);
+    const sides = at < 0 ? [] : [at ? dir(k, way[at - 1]) : 3, at < way.length - 1 ? dir(k, way[at + 1]) : 1];
+    bent[k] = at < 0 ? (seed + k) % 2 === 0 : (sides[0] + sides[1]) % 2 === 1;
+    const right = at < 0 ? 0 : [0, 1, 2, 3].find((t) => pipeSides(bent[k], t).every((d) => sides.includes(d)))!;
+    return (right + 1 + ((seed >> k % 5) + k) % 3) % 4;
+  });
+  while (flow(pool, bent, turns).through) turns[way[0]] = (turns[way[0]] + 1) % 4;
+  return { bent, turns };
+}
+
+/** How far north of a room's middle its sluice is, and the middle of what it holds back. */
+const SLUICE = 9;
+const BEYOND = 18;
 
 export class Pipes extends SideQuest {
-  bent: boolean[] = [];
-  turns: number[];
-  private readonly treads = new Treads();
-  private readonly plates: { group: THREE.Group; pipe: THREE.Group; mat: THREE.MeshStandardMaterial; shown: number }[] = [];
-  private readonly centres: Spot[] = [];
+  /** Each room's pipes. */
+  readonly pools: { bent: boolean[]; turns: number[]; centres: Spot[]; treads: Treads }[] = [];
+  /** So many rooms' water runs. */
+  solved = 0;
+  private readonly plates: { pipe: THREE.Group; mat: THREE.MeshStandardMaterial; shown: number }[][] = [];
+  private readonly gates: { bars: THREE.Group; flood: THREE.Mesh; solids: { x: number }[] }[] = [];
   private readonly wheel: THREE.Group;
   private readonly water = ownMatte(0x3ab6e8, 0.7);
 
   constructor(plot: QuestPlot) {
     super(plot);
-    // (The puzzle comes from where it lies: the same on both screens.)
-    const seed = Math.abs(Math.round(plot.x * 7 + plot.z * 13));
-    const way = WAYS[seed % WAYS.length];
-    const sides = (k: number): [number, number] => {
-      const at = way.indexOf(k);
-      const dir = (a: number, b: number) => DIRS.findIndex(([x, z]) => x === (b % N) - (a % N) && z === Math.floor(b / N) - Math.floor(a / N));
-      return [at ? dir(k, way[at - 1]) : 3, at < way.length - 1 ? dir(k, way[at + 1]) : 1];
-    };
-    const right = Array.from({ length: N * N }, (_, k) => {
-      this.bent[k] = way.includes(k) ? (sides(k)[0] + sides(k)[1]) % 2 === 1 : (seed + k) % 2 === 0;
-      if (!way.includes(k)) return 0;
-      const s = sides(k);
-      return [0, 1, 2, 3].find((t) => pipeSides(this.bent[k], t).every((d) => s.includes(d)))!;
+    // (The puzzles come from where they lie: the same on both screens.)
+    const seed = Math.abs(Math.round(plot.x * 7 + plot.z * 13 + plot.path[0].z));
+    POOL.forEach((pool, n) => {
+      const mid = plot.spots[n];
+      const { bent, turns } = lay(pool, seed + n * 5);
+      const at = (c: number, r: number): Spot => ({ x: mid.x + (c - (pool.cols - 1) / 2) * STEP, z: mid.z + (r - (pool.rows - 1) / 2) * STEP });
+      const centres = turns.map((_, k) => at(k % pool.cols, Math.floor(k / pool.cols)));
+      this.pools.push({ bent, turns, centres, treads: new Treads() });
+      this.plates.push(centres.map((p, k) => {
+        const mat = ownMatte(0x9a7a4a, 0);
+        const pipe = new THREE.Group();
+        const arm = (d: number) => {
+          const a = part(box(0.5, 0.34, 1.3), mat, DIRS[d][0] * 0.62, 0.3, DIRS[d][1] * 0.62);
+          if (d % 2) a.rotation.y = Math.PI / 2;
+          return a;
+        };
+        const s = pipeSides(bent[k], 0);
+        pipe.add(...weld(arm(s[0]), arm(s[1]), part(tube(0.36, 0.36, 0.4, 10), mat, 0, 0.3, 0)));
+        this.put(thing(part(box(2.5, 0.16, 2.5), 0x59645f, 0, 0.06, 0), pipe), p);
+        return { pipe, mat, shown: turns[k] };
+      }));
+      // Where the water comes from, and the drain it has to reach.
+      const [from, to] = [at(-0.9, pool.from), at(pool.cols - 0.1, pool.to)];
+      this.put(thing(part(box(1.2, 1.5, 1.6), 0x4c5753, 0, 0.75, 0), part(box(1.1, 0.36, 0.5), this.water, 0.85, 0.3, 0)), from);
+      this.put(thing(...weld(part(tube(0.85, 0.95, 0.5, 12), 0x4c5753, 0, 0.25, 0), part(tube(0.62, 0.62, 0.04, 12), 0x0c1418, 0, 0.52, 0), part(box(1.3, 0.06, 0.1), 0xc09040, 0, 0.56, 0), part(box(0.1, 0.06, 1.3), 0xc09040, 0, 0.56, 0))), to);
+      this.solids.push({ ...from, radius: 0.9 }, { ...to, radius: 0.9 });
+      // The sluice, and the water it holds back.
+      const bars = new THREE.Group();
+      bars.add(...weld(...[-2.4, -1.6, -0.8, 0, 0.8, 1.6, 2.4].map((x) => part(box(0.62, 2.6, 0.22), 0x6a5a40, x, 1.3, 0)), part(box(6, 0.24, 0.34), 0x3a3b40, 0, 0.6, 0), part(box(6, 0.24, 0.34), 0x3a3b40, 0, 2.1, 0)));
+      this.put(thing(bars), { x: mid.x, z: mid.z - SLUICE });
+      const flood = new THREE.Mesh(new THREE.PlaneGeometry(18, n === 2 ? 16 : 14).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1f7f9c, emissive: 0x0d4a60, emissiveIntensity: 0.6, transparent: true, opacity: 0.82, roughness: 0.15 }));
+      this.put(flood, { x: mid.x, z: mid.z - BEYOND - (n === 2 ? 1 : 0) }, 1.1);
+      const solids = [-2.2, 0, 2.2].map((x) => ({ x: mid.x + x, z: mid.z - SLUICE, radius: 1.25 }));
+      this.solids.push(...solids);
+      this.gates.push({ bars, flood, solids });
     });
-    this.turns = right.map((t, k) => (t + 1 + ((seed >> k % 5) + k) % 3) % 4);
-    if (flow(this.bent, this.turns).through) this.turns[way[0]] = (this.turns[way[0]] + 1) % 4;
-    for (let k = 0; k < N * N; k++) {
-      const p = this.at(((k % N) - 1) * STEP, (Math.floor(k / N) - 1) * STEP);
-      this.centres.push(p);
-      const mat = ownMatte(0x9a7a4a, 0);
-      const pipe = new THREE.Group();
-      const arm = (d: number) => {
-        const a = part(box(0.5, 0.34, 1.3), mat, DIRS[d][0] * 0.62, 0.3, DIRS[d][1] * 0.62);
-        if (d % 2) a.rotation.y = Math.PI / 2;
-        return a;
-      };
-      const s = pipeSides(this.bent[k], 0);
-      pipe.add(...weld(arm(s[0]), arm(s[1]), part(tube(0.36, 0.36, 0.4, 10), mat, 0, 0.3, 0)));
-      const group = thing(part(box(2.5, 0.16, 2.5), 0x59645f, 0, 0.06, 0), pipe);
-      this.put(group, p);
-      this.plates.push({ group, pipe, mat, shown: this.turns[k] });
-    }
-    // Where the water comes from, and the wheel it's for.
-    this.put(thing(part(box(1.2, 1.5, 1.6), 0x4c5753, 0, 0.75, 0), part(box(2, 0.36, 0.5), this.water, 1.2, 0.3, 0)), this.at(-6.3, 0));
-    this.solids.push({ ...this.at(-6.3, 0), radius: 0.9 });
-    const spokes: THREE.Mesh[] = [part(new THREE.TorusGeometry(1.4, 0.13, 6, 20), 0x7a5430)];
-    for (let k = 0; k < 8; k++) spokes.push(part(box(0.7, 0.5, 0.08).translate(0, 1.4, 0).rotateZ((k * Math.PI) / 4), 0x8b6238), part(box(0.1, 1.4, 0.1).translate(0, 0.7, 0).rotateZ((k * Math.PI) / 4), 0x6a4626));
+    const spokes: THREE.Mesh[] = [part(new THREE.TorusGeometry(2.1, 0.16, 6, 24), 0x7a5430)];
+    for (let k = 0; k < 10; k++) spokes.push(part(box(0.9, 0.6, 0.6).translate(0, 2.1, 0).rotateZ((k * Math.PI) / 5), 0x8b6238), part(box(0.13, 2.1, 0.13).translate(0, 1.05, 0).rotateZ((k * Math.PI) / 5), 0x6a4626));
     this.wheel = new THREE.Group();
-    this.wheel.position.y = 1.5;
+    this.wheel.position.y = 2;
     this.wheel.add(...weld(...spokes));
-    this.put(thing(this.wheel, part(box(0.3, 1.7, 0.3), 0x4c5753, 0, 0.8, -0.5)), this.at(6.2, 0));
-    this.solids.push({ ...this.at(6.2, 0), radius: 1.1 });
+    const at = plot.path[0];
+    this.put(thing(this.wheel, part(box(0.4, 2.2, 0.4), 0x4c5753, 0, 1.1, -0.7), part(tube(0.2, 0.2, 1.4, 8).rotateX(Math.PI / 2), 0x3a3b40, 0, 2, -0.2)), at);
+    this.solids.push({ ...at, radius: 1.6 });
+  }
+
+  override get next(): Spot {
+    return this.plot.spots[Math.min(this.solved, POOL.length - 1)];
+  }
+
+  private open(n: number): void {
+    this.solved = n;
+    for (let k = 0; k < n; k++) this.unblock(this.gates[k].solids);
   }
 
   step(i: Step): QuestEvent[] {
@@ -398,39 +446,57 @@ export class Pipes extends SideQuest {
       this.stage = 1;
     }
     const out: QuestEvent[] = [];
-    for (const k of this.treads.step(i, this.centres, 0.95)) {
-      const before = flow(this.bent, this.turns).wet.length;
-      this.turns[k] = (this.turns[k] + 1) % 4;
-      const f = flow(this.bent, this.turns);
+    const n = this.solved;
+    const [pool, { bent, turns, centres, treads }] = [POOL[n], this.pools[n]];
+    for (const k of treads.step(i, centres, 0.95)) {
+      const before = flow(pool, bent, turns).wet.length;
+      turns[k] = (turns[k] + 1) % 4;
+      const f = flow(pool, bent, turns);
       out.push({ e: 'sound', name: 'clang' });
-      if (f.through) return this.win(...out, { e: 'sound', name: 'splash' }, { e: 'burst', ...this.at(6.2, 0), color: 0x7fdcff, big: true });
+      if (f.through) {
+        const mid = this.plot.spots[n];
+        this.open(n + 1);
+        out.push({ e: 'sound', name: 'splash' }, { e: 'sound', name: 'door' }, { e: 'burst', x: mid.x, z: mid.z - SLUICE + 1.5, color: 0x7fdcff, big: true });
+        if (this.solved === POOL.length) return this.win(...out);
+        return [...out, { e: 'note', n: 6 + n }, { e: 'toast', text: `${ico('quests/pipes')} The next room runs dry. Its sluice goes up!` }];
+      }
       if (f.wet.length > before) out.push({ e: 'note', n: f.wet.length });
     }
     return out;
   }
 
   tuple(): number[] {
-    return [...this.turns];
+    return [this.solved, ...this.pools.flatMap((p) => p.turns)];
   }
   read(t: readonly number[]): void {
-    this.turns = t.slice(0, N * N);
+    if (t[0] !== this.solved) this.open(t[0]);
+    let i = 1;
+    for (const p of this.pools) for (let k = 0; k < p.turns.length; k++) p.turns[k] = t[i++];
   }
   draw(dt: number, time: number): void {
-    const { wet } = flow(this.bent, this.turns);
-    this.plates.forEach((p, k) => {
-      let d = (this.turns[k] - p.shown) % 4;
-      if (d < 0) d += 4;
-      p.shown += d * (1 - Math.exp(-12 * dt));
-      p.pipe.rotation.y = -p.shown * (Math.PI / 2);
-      const on = wet.includes(k);
-      p.mat.color.setHex(on ? 0x3ab6e8 : 0x9a7a4a);
-      p.mat.emissive.setHex(on ? 0x2a9ad0 : 0);
-      p.mat.emissiveIntensity = on ? 0.6 + Math.sin(time * 5 - wet.indexOf(k)) * 0.2 : 0;
+    this.plates.forEach((plates, n) => {
+      const { bent, turns } = this.pools[n];
+      const wet = n <= this.solved ? flow(POOL[n], bent, turns).wet : [];
+      plates.forEach((p, k) => {
+        let d = (turns[k] - p.shown) % 4;
+        if (d < 0) d += 4;
+        p.shown += d * (1 - Math.exp(-12 * dt));
+        p.pipe.rotation.y = -p.shown * (Math.PI / 2);
+        const on = wet.includes(k);
+        p.mat.color.setHex(on ? 0x3ab6e8 : 0x9a7a4a);
+        p.mat.emissive.setHex(on ? 0x2a9ad0 : 0);
+        p.mat.emissiveIntensity = on ? 0.6 + Math.sin(time * 5 - wet.indexOf(k)) * 0.2 : 0;
+      });
+    });
+    this.gates.forEach((g, n) => {
+      const open = n < this.solved;
+      g.bars.position.y = ease(g.bars.position.y, open ? 2.7 : 0, dt, 2.5);
+      g.flood.position.y = ease(g.flood.position.y, open ? -0.3 : 1.1 + Math.sin(time * 1.3 + n) * 0.04, dt, 1.2);
+      g.flood.visible = g.flood.position.y > 0;
     });
     if (this.stage === 2) this.wheel.rotation.z -= dt * 1.6;
   }
   line(): string {
-    return this.stage === 2 ? 'The great wheel turns again' : 'Step on the plates to turn the pipes';
+    return this.stage === 2 ? 'The great wheel turns again. There’s a way out behind it' : `Step on the plates to turn the pipes: lead the water to the drain · room ${this.solved + 1} of 3`;
   }
 }
-

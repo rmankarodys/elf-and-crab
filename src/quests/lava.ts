@@ -1,3 +1,4 @@
+import { ico } from '../icons';
 import * as THREE from 'three';
 import { box, ease, either, glow, matte, near, ownMatte, part, q2, ring, SideQuest, thing, tube, type QuestEvent, type Spot, type Step, weld } from './kit';
 import type { QuestPlot } from '../world/plots';
@@ -132,6 +133,8 @@ export class LavaFloor extends SideQuest {
 
 /** Q18 Build a Golem: three pieces of six make one. What you build it of is what it does. */
 export const GOLEM = { pieces: 3, speed: 6.5, every: 2.6, reach: 3.4, blow: 9 };
+/** So many blows open the way out. */
+const BREAK = 3;
 const STUFF_COLOR = [0x8b8078, 0xff6a20, 0x6fd8ff];
 const STUFF_NAME = ['🪨 a boulder: heavy fists', '🔥 an ember core: it burns', '💎 a crystal: it dazzles'];
 
@@ -148,6 +151,10 @@ export class Golem extends SideQuest {
   private seen = 0;
   private swing = 0;
   private hero: Spot = { x: 0, z: 0 };
+  /** Blows struck at the fallen rock before the way out (BREAK: it's open). */
+  broke = 0;
+  private readonly rubble: THREE.Mesh[] = [];
+  private readonly fallen: { x: number }[];
   private readonly pieces: THREE.Group[] = [];
   private readonly body: THREE.Group;
   private readonly mats = [ownMatte(0x4a4240), ownMatte(0x4a4240), ownMatte(0x4a4240)];
@@ -165,6 +172,17 @@ export class Golem extends SideQuest {
       const o = thing(part(s === 2 ? new THREE.OctahedronGeometry(0.5) : new THREE.IcosahedronGeometry(0.5, 0), m, 0, 0.5, 0), glow(STUFF_COLOR[s], 2.4, 0.45));
       this.pieces.push(this.put(o, p));
     });
+    // The back way, buried.
+    const way = plot.path[0];
+    for (let k = 0; k < 11; k++) {
+      const r = 0.75 + ((k * 7) % 5) * 0.13;
+      const rock = part(new THREE.IcosahedronGeometry(r, 0), k % 2 ? 0x4c454a : 0x5c5258, -2.7 + ((k * 3.1) % 5.4), r * 0.7 + (k > 6 ? 1.2 : 0), ((k * 5) % 3) * 0.6 - 0.6);
+      rock.rotation.set(k, k * 2, k * 3);
+      this.rubble.push(rock);
+    }
+    this.put(thing(...this.rubble), way);
+    this.fallen = [-2.2, 0, 2.2].map((x) => ({ x: way.x + x, z: way.z, radius: 1.35 }));
+    this.solids.push(...(this.fallen as (Spot & { radius: number })[]));
     const [low, mid, top] = this.mats;
     const legs = [-1, 1].map((s) => part(box(0.5, 0.75, 0.55), low, s * 0.42, 0.38, 0));
     const chest = part(new THREE.IcosahedronGeometry(0.85, 0).scale(1.15, 0.9, 0.85), mid, 0, 1.35, 0);
@@ -204,6 +222,7 @@ export class Golem extends SideQuest {
       return out;
     }
     if (this.stage === 0 && near(i.hero, this.plot, this.plot.r + 2)) this.stage = 1;
+    if (this.built.length === GOLEM.pieces) return this.dig(i);
     if (this.hand < 0)
       this.plot.spots.forEach((p, k) => {
         if (this.hand >= 0 || this.taken & (1 << k) || !(near(i.hero, p, 1.4))) return;
@@ -216,20 +235,52 @@ export class Golem extends SideQuest {
       this.built.push(this.hand);
       out.push({ e: 'sound', name: 'land' }, { e: 'note', n: this.built.length * 2 }, { e: 'burst', x: this.plot.x, z: this.plot.z, color: STUFF_COLOR[this.hand] });
       this.hand = -1;
-      if (this.built.length === GOLEM.pieces) return this.win(...out);
+      // (What moves it isn't fire, stone or crystal. Nobody says what.)
+      if (this.built.length === GOLEM.pieces) out.push({ e: 'burst', x: this.plot.x, z: this.plot.z, color: 0x3a1d5c, big: true }, { e: 'sound', name: 'powerUp' }, { e: 'toast', text: `${ico('quests/golem')} Something dark slips into the stone… and it opens its eyes` });
     }
     return out;
   }
 
+  override get next(): Spot {
+    return this.built.length === GOLEM.pieces ? this.plot.path[0] : this.plot;
+  }
+
+  /** Its first deed: to the fallen rock, and through it. */
+  private dig(i: Step): QuestEvent[] {
+    const to = { x: this.plot.path[0].x, z: this.plot.path[0].z + 2.7 };
+    const d = Math.hypot(to.x - this.x, to.z - this.z);
+    if (d > 0.1) {
+      const s = Math.min(d, GOLEM.speed * 0.6 * i.dt) / d;
+      this.x += (to.x - this.x) * s;
+      this.z += (to.z - this.z) * s;
+      this.t = 0;
+      return [];
+    }
+    this.t += i.dt;
+    if (this.t < 0.9) return [];
+    this.t = 0;
+    this.blows++;
+    this.crack(this.broke + 1);
+    const out: QuestEvent[] = [{ e: 'sound', name: 'rocks' }, { e: 'burst', ...this.plot.path[0], color: 0x8b8078, big: this.broke === BREAK }];
+    return this.broke < BREAK ? out : this.win(...out, { e: 'sound', name: 'door' });
+  }
+
+  private crack(n: number): void {
+    this.broke = n;
+    if (n >= BREAK) this.unblock(this.fallen);
+  }
+
   tuple(): number[] {
-    return [this.taken, this.hand, q2(this.x), q2(this.z), this.blows, q2(this.hero.x), q2(this.hero.z), ...this.built];
+    return [this.taken, this.hand, q2(this.x), q2(this.z), this.blows, q2(this.hero.x), q2(this.hero.z), this.broke, ...this.built];
   }
   read(t: readonly number[]): void {
     [this.taken, this.hand, this.x, this.z, this.blows] = t;
     this.hero = { x: t[5], z: t[6] };
-    this.built = t.slice(7);
+    if (t[7] !== this.broke) this.crack(t[7]);
+    this.built = t.slice(8);
   }
   draw(dt: number, time: number): void {
+    this.rubble.forEach((r, k) => (r.visible = this.broke < BREAK && k % BREAK >= this.broke));
     // The piece in hand floats over the hero.
     let shown = false;
     this.pieces.forEach((o, k) => {
@@ -266,6 +317,7 @@ export class Golem extends SideQuest {
   }
   line(): string {
     if (this.stage === 2) return 'Your golem walks with you';
+    if (this.built.length === GOLEM.pieces) return 'It walks to the fallen rock…';
     return this.hand >= 0 ? `Bring it to the ring · ${this.built.length} of 3` : `Build a golem: 🪨 strong, 🔥 burning or 💎 dazzling · ${this.built.length} of 3`;
   }
 }

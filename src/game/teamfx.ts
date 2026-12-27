@@ -1,8 +1,10 @@
+import { iconIndex } from '../icons';
+import { drawIcon } from '../ui/icon';
 import * as THREE from 'three';
 import { glowTexture } from '../util/glow';
 import { PING, PINGS, ULT, type PingKind } from './teamplay';
 
-/** An emoji drawn on a canvas, as a sprite texture. */
+/** An emoji or a painted icon drawn on a canvas, as a sprite texture. */
 function emojiTexture(emoji: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
@@ -10,8 +12,9 @@ function emojiTexture(emoji: string): THREE.CanvasTexture {
   ctx.font = '96px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(emoji, 64, 70);
   const tex = new THREE.CanvasTexture(c);
+  if (iconIndex(emoji) < 0) ctx.fillText(emoji, 64, 70);
+  else drawIcon(ctx, emoji, 64, 64, 124, () => (tex.needsUpdate = true));
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }

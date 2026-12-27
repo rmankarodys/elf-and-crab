@@ -1,3 +1,4 @@
+import { ico } from '../icons';
 import { FAMILIARS, SPELLS, type FamiliarKind } from './familiars';
 
 /**
@@ -130,16 +131,16 @@ export function cardFace(id: CardId, kind: FamiliarKind): { icon: string; name: 
   const spell = SPELLS[FAMILIARS[kind].spells[id === 'second' ? 1 : 0]];
   switch (id) {
     case 'bite':
-      return { icon: '💪', name: 'Stronger', text: `+${pct}% damage` };
+      return { icon: ico('cards/bite'), name: 'Stronger', text: `+${pct}% damage` };
     case 'first':
     case 'second':
       return { icon: spell.icon, name: spell.name, text: `Ready ${pct}% sooner` };
     case 'health':
-      return { icon: '❤️', name: 'Tougher', text: `+${pct}% health` };
+      return { icon: ico('cards/health'), name: 'Tougher', text: `+${pct}% health` };
     case 'speed':
-      return { icon: '👟', name: 'Faster', text: `+${pct}% speed` };
+      return { icon: ico('cards/speed'), name: 'Faster', text: `+${pct}% speed` };
     case 'ultimate':
-      return { icon: '⚡', name: 'Power', text: `Ultimate fills ${pct}% faster` };
+      return { icon: ico('cards/ultimate'), name: 'Power', text: `Ultimate fills ${pct}% faster` };
   }
 }
 

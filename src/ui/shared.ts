@@ -1,3 +1,5 @@
+import { ico } from '../icons';
+import { pics, GOLD, STAR, write } from './icon';
 import { POWER_UPS, type PowerUpType } from '../game/powerups';
 import { ROOMS } from '../world/rooms';
 import { enemyName } from '../game/enemies';
@@ -52,11 +54,11 @@ export function highlightsHtml(c: { name: string; emoji: string; heading: string
   const row = (icon: string, label: string, n: number) => `<div class="hl-row${n ? '' : ' none'}"><span>${icon}</span><span>${label}</span><b>${n}</b></div>`;
   return `<div class="hl-card">
       <div class="hl-head"><span class="hl-emoji">${c.emoji}</span><div><small>${c.heading}</small><h3>${c.name}’s highlights</h3></div></div>
-      <div class="hl-title">${c.icon} ${c.title}</div>
+      <div class="hl-title">${pics(c.icon)} ${c.title}</div>
       ${row('💫', 'Foes stunned, calmed or slowed', c.stuns)}
-      ${row('🛡️', 'Saves', c.saves)}
-      ${row('⚡', 'Combos', c.combos)}
-      ${row('🪙', 'Gold picked up', c.gold)}
+      ${row(pics(ico('powerups/shield')), 'Saves', c.saves)}
+      ${row(pics(ico('schools/lightning')), 'Combos', c.combos)}
+      ${row(GOLD, 'Gold picked up', c.gold)}
       ${row('🌟', 'Ultimates', c.ultimates)}
       <div class="hl-hint">tap to close</div>
     </div>`;
@@ -76,14 +78,14 @@ export function questTrackerHtml(lines: readonly { text: string; done: boolean }
       const since = doneSince.get(l.text) ?? doneSince.set(l.text, now).get(l.text)!;
       return now - since < DONE_SHOWN;
     })
-    .map((l) => `<div class="quest-line${l.done ? ' done' : ''}">${l.text}</div>`)
+    .map((l) => `<div class="quest-line${l.done ? ' done' : ''}">${pics(l.text)}</div>`)
     .join('');
 }
 
 /** The party's level and experience: a star with the level, and a thin bar to the next. */
 export function xpBarHtml(level: number, progress: number, max: number): string {
   const pct = level >= max ? 100 : Math.max(0, Math.min(100, progress * 100));
-  return `<div class="xp${level >= max ? ' maxed' : ''}" title="Party level ${level}${level >= max ? ' (max)' : ''}"><span class="xp-level">⭐ ${level}</span><div class="xp-track"><div class="xp-fill" style="width:${pct}%"></div></div></div>`;
+  return `<div class="xp${level >= max ? ' maxed' : ''}" title="Party level ${level}${level >= max ? ' (max)' : ''}"><span class="xp-level">${STAR} ${level}</span><div class="xp-track"><div class="xp-fill" style="width:${pct}%"></div></div></div>`;
 }
 
 export function powerChipsHtml(list: { type: PowerUpType; remaining: number }[]): string {
@@ -93,7 +95,7 @@ export function powerChipsHtml(list: { type: PowerUpType; remaining: number }[])
       const color = cssColor(def.color);
       const pct = Math.min(100, (remaining / def.duration) * 100);
       const low = remaining < 3 ? ' low' : '';
-      return `<div class="chip${low}" style="--c:${color}" title="${def.label}"><span>${def.icon}</span><b>${Math.ceil(remaining)}</b><i style="width:${pct}%"></i></div>`;
+      return `<div class="chip${low}" style="--c:${color}" title="${def.label}"><span>${pics(def.icon)}</span><b>${Math.ceil(remaining)}</b><i style="width:${pct}%"></i></div>`;
     })
     .join('');
 }
@@ -133,14 +135,14 @@ export class Popups {
   }
 
   banner(text: string): void {
-    this.bannerEl.textContent = text;
+    write(this.bannerEl, text);
     restartAnimation(this.bannerEl, 'show');
     clearTimeout(this.bannerTimer);
     this.bannerTimer = window.setTimeout(() => this.bannerEl.classList.remove('show'), 1800);
   }
 
   toast(text: string, color: number): void {
-    this.toastEl.textContent = text;
+    write(this.toastEl, text);
     this.toastEl.style.color = cssColor(color);
     restartAnimation(this.toastEl, 'show');
     clearTimeout(this.toastTimer);
@@ -171,7 +173,7 @@ export class BossBar {
     if (!boss) return;
     this.fill.style.width = `${Math.max(0, (boss.hp / boss.max) * 100)}%`;
     const label = `${boss.name.includes('Bear') ? '🐻' : '👑'} ${boss.name}${boss.r ? `  —  🛡 ${boss.r}` : ''}`;
-    if (this.name.textContent !== label) this.name.textContent = label;
+    write(this.name, label);
   }
 }
 

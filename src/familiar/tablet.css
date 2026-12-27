@@ -1,0 +1,114 @@
+/* The familiar's screen, often a child's (rules in docs/requirements/interface.md). Colours and buttons come from ui/frame.css. */
+
+/* At the bottom: two abilities and the ultimate, then the four signals. --s: how big an ability is. */
+.pad {
+  --s: clamp(72px, 15vmin, 112px);
+  position: fixed; z-index: 12; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); padding: 0 calc(18px + env(safe-area-inset-right, 0px)) 0 calc(18px + env(safe-area-inset-left, 0px));
+  display: grid; justify-items: center; gap: 16px; pointer-events: none;
+}
+.fam-little .pad { --s: clamp(80px, 19vmin, 150px); }
+.pad button { pointer-events: auto; touch-action: none; padding: 0; }
+.abils { display: flex; gap: clamp(14px, 3vw, 30px); align-items: center; margin-bottom: 24px; }
+.fam-little .abils { margin-bottom: 0; }
+.abils > div { display: contents; }
+.pad .tb {
+  position: relative; width: var(--s); height: var(--s); border-radius: 24%; border: 5px solid var(--gold); background: radial-gradient(circle at 50% 35%, #24687a, #0c2834);
+  box-shadow: 0 0 0 4px #160f0a, 0 9px 0 2px #0a1a20; display: grid; place-items: center; transition: transform 0.08s;
+}
+.pad .tb:active { transform: translateY(6px); }
+.pad .tb.ult { border-radius: 50%; }
+.tb-icon { font-size: calc(var(--s) * 0.5); line-height: 1; }
+.tb-icon x-ico { width: 1.25em; height: 1.25em; vertical-align: middle; }
+.tb:not(.ready) .tb-icon { filter: grayscale(0.8) brightness(0.75); }
+.tb b { position: absolute; bottom: -35px; font: 400 16px/1 var(--title); white-space: nowrap; text-shadow: 0 1px 4px #000, 0 0 3px #000; }
+.fam-little .tb b { display: none; }
+/* What's left to wait fills up like a clock. */
+.tb .wipe { position: absolute; inset: 0; border-radius: 20%; background: conic-gradient(#0000 var(--p, 100%), #04121ab8 0); display: grid; place-items: center; font: 400 calc(var(--s) * 0.3) / 1 var(--title); text-shadow: 0 2px 5px #000; }
+.tb.ult .wipe { border-radius: 50%; }
+.fam-little .wipe { font-size: 0; }
+.pad .tb.ult.ready { border-color: #fff3b8; box-shadow: 0 0 0 4px #160f0a, 0 0 0 10px var(--gold), 0 9px 0 10px #0a1a20; }
+.ult.ready .tb-icon { transform: scale(1.18) rotate(-6deg); }
+/* A foe is close: this one helps now. */
+.pad .tb.now { box-shadow: 0 0 0 4px #160f0a, 0 0 0 12px var(--mint), 0 9px 0 12px #0a1a20; }
+.tb.now::after { content: ''; position: absolute; top: -52px; border: 16px solid transparent; border-top: 24px solid var(--mint); filter: drop-shadow(0 0 2px #000); }
+.sig { display: flex; gap: 12px; }
+.pad .sig button { width: 60px; height: 60px; border-radius: 50%; border: 4px solid var(--line); box-shadow: 0 0 0 3px #160f0a; background: #0c2834; font-size: 30px; line-height: 1; }
+.pad .sig button:active { transform: scale(0.92); border-color: var(--gold); }
+.sig x-ico { width: 1.2em; height: 1.2em; vertical-align: middle; }
+
+/* The top: the hero's health and its own at the left; on a phone the line in the middle goes under them, beside the map. */
+.fam-hud { align-items: flex-start; }
+@media (max-width: 720px) { .fam-hud { flex-wrap: wrap; } .fam-hud .mid { order: 3; width: 100%; padding-right: 126px; box-sizing: border-box; } .fam-hud .wave { font-size: 13px; } }
+
+@media (max-width: 420px) { .fam-hud .gold, .fam-hud .score { display: none; } }
+.fam-hud .gold { white-space: nowrap; }
+/* (What pops up stays clear of the big buttons.) */
+.pad:not([hidden]) ~ .toast { bottom: 34%; }
+@media (orientation: portrait) and (min-height: 700px) { .pad:not([hidden]) ~ .toast { bottom: 46%; } }
+
+/* Its own health, under the hero's. */
+.ec-face { width: 96px; height: 96px; box-sizing: border-box; flex: none; border-radius: 50%; border: 4px solid #ffbf36; box-shadow: 0 0 0 3px #160f0a; background: #164351 50% 42% / 150%; }
+.ec-face.none { filter: grayscale(1) brightness(0.6); }
+.fam-life { display: flex; align-items: center; pointer-events: none; }
+.fam-life .ec-face { width: 50px; height: 50px; border-width: 3px; z-index: 1; }
+.fl-bar { position: relative; width: clamp(96px, 18vw, 180px); height: 24px; margin-left: -8px; border-radius: 0 12px 12px 0; background: #071a22; border: 3px solid #160f0a; overflow: hidden; }
+.fl-bar i { position: absolute; inset: 0; width: calc(var(--p, 1) * 100%); background: linear-gradient(#9cf07a, #4fae3a); transition: width 0.15s; }
+.fl-bar b { position: absolute; inset: 0; display: grid; place-items: center; font: 800 13px/1 'Nunito Sans', system-ui, sans-serif; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+.fam-little .fl-bar b { font-size: 0; }
+.fam-life.low .fl-bar i { background: linear-gradient(#ff9a7a, #d8433a); }
+.fam-life.down .fl-bar i { background: linear-gradient(#ffe39a, #d69a2c); }
+.fam-life.down .fl-bar { width: auto; min-width: 180px; padding: 0 120px 0 130px; }
+.fam-little .fam-life.down .fl-bar { padding: 0; }
+.fam-life.down .ec-face { filter: grayscale(0.8); }
+.fam-life.hit { animation: seal-shake 0.4s; }
+
+/* Nothing to do: paused, or the line is down. The game's own buttons at the top stay in reach. */
+.rest { position: fixed; inset: 0; z-index: 16; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 20px; background: #03101ab8; text-align: center; }
+.rest-pic { width: min(300px, 50vw, 60vh); aspect-ratio: 1.25; background: center / contain no-repeat; }
+.rest-pic.ec-face { width: min(150px, 34vh); height: auto; aspect-ratio: 1; background-size: 150%; background-position: 50% 42%; }
+.rest p { font: 400 26px/1.25 var(--title); }
+.resting .fam-hud, .resting .bag-btn { z-index: 17; }
+
+/* Joining and choosing. */
+.fam-overlay { padding: 0; cursor: default; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.fam-overlay.first { background: linear-gradient(rgba(7, 14, 20, 0.45), rgba(7, 14, 20, 0.45)), var(--landing-art) 50% 45% / cover no-repeat, #10141f; }
+.fam-overlay .ec-wrap { width: 100%; height: 100%; }
+.fam-overlay .ec-panel:not(.compact) { width: min(1000px, 100%); }
+.fam-solo { margin-top: 14px !important; text-align: center; }
+.ec a { color: var(--mint); display: inline-block; padding: 10px 6px; }
+.ec-tabs { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.kinds { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+.ec .kind { position: relative; display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 0; padding: 0 0 10px; overflow: hidden; border-radius: 16px; border: 4px solid var(--line); background: #103340; font: 400 19px/1.2 var(--title); }
+.kind b { font-weight: 400; }
+.kind .pic { width: 100%; aspect-ratio: 0.95; background: center 30% / cover; }
+.kind .ic { font-size: 30px; line-height: 1.15; display: flex; gap: 8px; }
+.kind .ec-g { display: none; position: absolute; right: 6px; top: 6px; width: 30px; height: 30px; box-sizing: border-box; padding: 5px; border-radius: 50%; background: var(--gold); color: var(--ink); border: 2px solid var(--ink); }
+.ec .kind[aria-pressed='true'] { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 0 0 14px #ffbf3699; }
+.kind[aria-pressed='true'] .ec-g { display: block; }
+.kind-about { margin-top: 12px !important; font-size: 14px; text-align: center; }
+
+/* Upright: the ultimate under the two abilities. */
+@media (orientation: portrait) and (max-width: 900px) and (min-height: 700px) {
+  .abils { display: grid; grid-template-columns: auto auto; justify-items: center; gap: 34px 40px; }
+  .fam-little .abils { gap: 20px 34px; }
+  .abils .ult { grid-column: 1 / -1; }
+  .grow { bottom: calc(440px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 720px) { .kinds { grid-template-columns: repeat(3, 1fr); gap: 8px; } .ec .kind { font-size: 16px; } .kind .ic { font-size: 24px; gap: 4px; } .kind .pic { aspect-ratio: 1.2; } .grow button { width: 118px; } }
+/* A phone on its side: abilities left, signals right, the middle free. */
+@media (max-height: 460px) {
+  .pad { grid-auto-flow: column; justify-content: space-between; align-items: end; }
+  .pad, .fam-little .pad { --s: 76px; }
+  .abils { margin: 0; gap: 16px; }
+  .tb b { display: none; }
+  .sig { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pad .sig button { width: 56px; height: 56px; }
+  .grow { bottom: auto; top: calc(110px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); }
+  .kinds { gap: 8px; }
+  .ec .kind { grid-template-columns: auto auto; font-size: 16px; padding-bottom: 4px; }
+  .kind .pic { grid-column: 1 / -1; aspect-ratio: auto; height: 19vh; }
+  .kind .ic { font-size: 20px; gap: 2px; }
+  .ec-tabs { margin-bottom: 8px; }
+}
+@media (max-width: 420px) { .ec-tabs { flex-wrap: nowrap; gap: 6px; } .ec .ec-tabs .ec-btn { font-size: 14px; padding: 5px 9px 9px; white-space: nowrap; } }
+@media (max-width: 340px) { .sig { gap: 8px; } .kind .ic { display: none; } .ec .kind { font-size: 13px; } .ec .ec-tabs .ec-btn { font-size: 12.5px; padding: 5px 5px 9px; } .tb b { font-size: 13px; } }

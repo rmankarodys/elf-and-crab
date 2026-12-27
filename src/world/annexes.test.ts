@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { placeFoxQuest } from '../game/quests';
-import { annexAt, DOOR_REACH } from './annexes';
+import { placeCampQuest, placeFoxQuest, placeKnightQuest } from '../game/quests';
+import { ANNEX_HOMES, annexAt, DOOR_REACH, hasChest, type AnnexKind } from './annexes';
 import { generateLevel } from './levelgen';
 import { ROOMS } from './rooms';
 
@@ -9,9 +9,8 @@ const SEEDS = [1, 2, 3, 5, 42, 77, 1234, 99991, 3141592, 4000000000];
 const levels = SEEDS.map((seed) => generateLevel(wood, seed));
 
 describe('the Woodland’s places', () => {
-  it('has all three in every level, and none anywhere else', () => {
+  it('has all three in every level', () => {
     for (const l of levels) expect(l.annexes!.map((a) => a.kind)).toEqual(['oak', 'mill', 'den']);
-    for (const r of ROOMS.slice(1)) expect(generateLevel(r, 5).annexes).toBeUndefined();
   });
 
   it('leaves the forest where it was', () => {
@@ -78,4 +77,98 @@ describe('the Woodland’s places', () => {
       expect(den.doors[0].in.z - den.doors[1].in.z).toBeGreaterThan(60);
     }
   });
+});
+
+describe('the Lost Mine', () => {
+  const cave = ROOMS[1];
+  const caves = [...SEEDS, ...Array.from({ length: 20 }, (_, i) => 500 + i * 7919)].map((seed) => generateLevel(cave, seed));
+  const dist = (p: { x: number; z: number }, q: { x: number; z: number }) => Math.hypot(p.x - q.x, p.z - q.z);
+
+  it('lies under every Crystal Cave, the same for the same seed', () => {
+    for (const l of caves) expect(l.annexes?.map((a) => a.kind), `${l.seed}`).toEqual(['mine']);
+    expect(generateLevel(cave, 77).annexes).toEqual(generateLevel(cave, 77).annexes);
+  });
+
+  it('is walked from its first mouth to the chest, the cart and the second mouth, and only entered by them', () => {
+    for (const l of caves) {
+      const m = l.map;
+      const a = l.annexes![0];
+      const from = (p: { x: number; z: number }) => {
+        const f = m.distanceField(p.x, p.z);
+        return (q: { x: number; z: number }) => f[m.row(q.z) * m.cols + m.col(q.x)];
+      };
+      const [outside, inside] = [from(l.start), from(a.doors[0].inTo)];
+      for (const p of [...a.rooms, a.prize, ...a.quest!.path, ...a.doors.flatMap((d) => [d.in, d.inTo])]) {
+        expect(inside(p), `${l.seed}`).toBeGreaterThanOrEqual(0);
+        expect(outside(p), `${l.seed}`).toBe(-1);
+        expect(annexAt(l, p.x, p.z)).toBe(a);
+      }
+      for (const p of a.packs) expect(m.clear(p.x, p.z, 0.8), `${l.seed} ${p.kinds}`).toBe(true);
+      for (const p of a.quest!.path) expect(m.clear(p.x, p.z, 1.5), `${l.seed} rails`).toBe(true);
+    }
+  });
+
+  it('opens in a rock face, clear of the level’s own business, and lets out further north', () => {
+    for (const l of caves) {
+      const m = l.map;
+      const field = m.distanceField(l.start.x, l.start.z);
+      const [down, up] = l.annexes![0].doors;
+      expect(down.out.z - up.out.z, `${l.seed}`).toBeGreaterThan(40);
+      for (const d of [down, up]) {
+        expect(field[m.row(d.outTo.z) * m.cols + m.col(d.outTo.x)], `${l.seed}`).toBeGreaterThan(0);
+        expect(m.isFloor(m.col(d.out.x), m.row(d.out.z) - 1), `${l.seed}`).toBe(false);
+        for (const [door, to] of [[d.out, d.outTo], [d.in, d.inTo]]) expect(dist(door, to)).toBeGreaterThan(DOOR_REACH + 0.6);
+        for (const p of l.props) expect(dist(p, d.outTo), `${l.seed} ${p.kind}`).toBeGreaterThan(p.r + 0.6);
+        for (const c of l.chests) expect(dist(c, d.outTo), `${l.seed} chest`).toBeGreaterThan(3);
+        for (const q of l.quests!) if (q.kind !== 'minecart') expect(dist(q, d.outTo), `${l.seed} ${q.kind}`).toBeGreaterThan(q.r);
+      }
+    }
+  });
+});
+
+describe('the places of levels 3 to 7', () => {
+  const dist = (p: { x: number; z: number }, q: { x: number; z: number }) => Math.hypot(p.x - q.x, p.z - q.z);
+  const seeds = [...SEEDS, ...Array.from({ length: 20 }, (_, i) => 500 + i * 7919)];
+  const places: [AnnexKind, string, number][] = [['catacombs', 'flame', 1], ['kitchen', 'stew', 1], ['pumps', 'pipes', 2], ['workshop', 'golem', 2], ['vault', 'plates', 1]];
+  for (const [kind, quest, doors] of places)
+    it(`${kind}: in every level, with its quest; walked end to end, entered only by its doors, clear of all else`, () => {
+      const room = ROOMS.find((r) => r.feature === ANNEX_HOMES[kind])!;
+      expect(generateLevel(room, 77).annexes).toEqual(generateLevel(room, 77).annexes);
+      expect(hasChest(kind)).toBe(false);
+      for (const seed of seeds) {
+        const l = generateLevel(room, seed);
+        const m = l.map;
+        expect(l.annexes?.map((a) => a.kind), `${seed}`).toEqual([kind]);
+        const a = l.annexes![0];
+        expect(a.quest!.kind).toBe(quest);
+        expect(l.quests).toContain(a.quest);
+        expect(a.doors).toHaveLength(doors);
+        const from = (p: { x: number; z: number }) => {
+          const f = m.distanceField(p.x, p.z);
+          return (q: { x: number; z: number }) => f[m.row(q.z) * m.cols + m.col(q.x)];
+        };
+        const [outside, inside] = [from(l.start), from(a.doors[0].inTo)];
+        for (const p of [...a.rooms, a.prize, a.quest!, ...a.quest!.spots, ...a.quest!.path, ...a.doors.flatMap((d) => [d.in, d.inTo])]) {
+          expect(inside(p), `${seed} ${JSON.stringify(p)}`).toBeGreaterThanOrEqual(0);
+          expect(outside(p), `${seed}`).toBe(-1);
+          expect(annexAt(l, p.x, p.z)).toBe(a);
+        }
+        for (const p of a.packs) expect(m.clear(p.x, p.z, 0.8), `${seed} ${p.kinds}`).toBe(true);
+        const knight = placeKnightQuest(l, room, seed);
+        const camp = placeCampQuest(l, room, seed);
+        const others = [...(knight ? [knight.tomb, ...knight.stones] : []), ...(camp ? [...camp.cages, ...camp.horns] : []), ...l.chests];
+        for (const d of a.doors) {
+          expect(outside(d.outTo), `${seed}`).toBeGreaterThan(0);
+          expect(m.clear(d.outTo.x, d.outTo.z, 0.8), `${seed}`).toBe(true);
+          expect(m.isFloor(m.col(d.out.x), m.row(d.out.z) - 1), `${seed}`).toBe(false);
+          for (const [door, to] of [[d.out, d.outTo], [d.in, d.inTo]]) expect(dist(door, to)).toBeGreaterThan(DOOR_REACH + 0.6);
+          for (const p of l.props) expect(dist(p, d.outTo), `${seed} ${p.kind}`).toBeGreaterThan(p.r + 0.6);
+          for (const p of others) expect(dist(p, d.outTo), `${seed}`).toBeGreaterThan(3);
+          for (const q of l.quests!) if (q !== a.quest) expect(dist(q, d.outTo), `${seed} ${q.kind}`).toBeGreaterThan(q.r);
+        }
+        if (doors > 1) expect(a.doors[0].out.z - a.doors[1].out.z, `${seed}`).toBeGreaterThan(40);
+        // (The dead in the Crypt still lie in coffins.)
+        for (const i of l.ambushes) expect(l.props[i]?.kind, `${seed}`).toBe('sarcophagus');
+      }
+    });
 });

@@ -149,7 +149,7 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
     });
     // (Quests keep their feet dry: each on a low island.)
     for (const p of level.quests ?? []) each((x, z, i) => (h.at[i] += (0.5 - h.at[i]) * (1 - THREE.MathUtils.smoothstep(Math.hypot(x - p.x, z - p.z), p.r, p.r + 3))));
-  } else for (const s of [...spots, ...(level.quests ?? []).map((p): [number, number, number, number] => [p.x, p.z, p.r + 1, 6])]) level_(...s);
+  } else for (const s of [...spots, ...(level.quests ?? []).filter((p) => !level.annexes?.some((a) => a.quest === p)).map((p): [number, number, number, number] => [p.x, p.z, p.r + 1, 6])]) level_(...s);
   // (An outpost lies as high as the gate that leads to it.)
   if (level.outpost && level.exit) level_(level.outpost.x, level.outpost.z, level.outpost.r + (level.outpost.kind === 'dock' ? 34 : 6), 10, land.islands ? 0.6 : heightIn(h, level.exit.x, level.exit.z)); // (out of the water, where the level lies under it)
   if (level.outpost) level_(level.outpost.gate.x, level.outpost.gate.z - 8, 15, 8, heightIn(h, level.outpost.x, level.outpost.z)); // (and what's seen of the next level through its way on)

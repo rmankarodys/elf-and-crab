@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Annex } from '../world/annexes';
+import { hasChest, type Annex } from '../world/annexes';
 import { solid } from '../world/hills';
 import { mulberry32 } from '../util/rng';
 import { glowTexture } from '../util/glow';
@@ -65,7 +65,7 @@ export class PlaceSite {
       this.group.add(sprite);
       this.marks.push({ sprite, what });
     };
-    mark('prize', annex.prize.x, 1.9, annex.prize.z, annex.kind === 'den' ? 0xffc45a : 0xffd34d);
+    if (annex.kind === 'den' || hasChest(annex.kind)) mark('prize', annex.prize.x, 1.9, annex.prize.z, annex.kind === 'den' ? 0xffc45a : 0xffd34d);
     if (annex.window) mark('view', annex.window.x, 2.4, annex.window.z, 0xcfe8ff);
     this.group.visible = false;
   }

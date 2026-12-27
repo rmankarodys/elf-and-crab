@@ -8,16 +8,17 @@
  * A hero may know more spells than it can have active; the active ones are changed at the god of
  * magic's statue.
  */
+import { ico } from '../icons';
 import type { HeroClass } from './heroes';
 
 export type School = 'fire' | 'water' | 'air' | 'lightning' | 'earth' | 'light';
 export const SCHOOLS: Record<School, { name: string; icon: string }> = {
-  fire: { name: 'Fire', icon: '🔥' },
-  water: { name: 'Water', icon: '💧' },
-  air: { name: 'Air', icon: '🌪️' },
-  lightning: { name: 'Lightning', icon: '⚡' },
-  earth: { name: 'Earth', icon: '⛰️' },
-  light: { name: 'Light', icon: '☀️' },
+  fire: { name: 'Fire', icon: ico('schools/fire') },
+  water: { name: 'Water', icon: ico('schools/water') },
+  air: { name: 'Air', icon: ico('schools/air') },
+  lightning: { name: 'Lightning', icon: ico('schools/lightning') },
+  earth: { name: 'Earth', icon: ico('schools/earth') },
+  light: { name: 'Light', icon: ico('schools/light') },
 };
 
 /** Kinds of damage: weapon hits and skills are physical, magic is one of the elements. */
@@ -136,7 +137,7 @@ const chill = (v: { slow: number[]; freeze: number[] }, l: number) => (v.slow[l 
 export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   fireEnchant: {
     name: 'Fire Enchant',
-    icon: '🔥',
+    icon: ico('spells/fireEnchant'),
     school: 'fire',
     element: 'fire',
     letters: 'Z',
@@ -146,7 +147,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   iceEnchant: {
     name: 'Ice Enchant',
-    icon: '❄️',
+    icon: ico('spells/iceEnchant'),
     school: 'water',
     element: 'ice',
     letters: 'X',
@@ -156,7 +157,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   electricEnchant: {
     name: 'Electric Enchant',
-    icon: '⚡',
+    icon: ico('spells/electricEnchant'),
     school: 'lightning',
     element: 'electric',
     letters: 'B',
@@ -166,7 +167,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   fireball: {
     name: 'Fireball',
-    icon: '☄️',
+    icon: ico('spells/fireball'),
     school: 'fire',
     element: 'fire',
     letters: 'ZZ',
@@ -176,7 +177,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   meteor: {
     name: 'Meteor',
-    icon: '🌋',
+    icon: ico('spells/meteor'),
     school: 'fire',
     element: 'fire',
     letters: 'ZZZZ',
@@ -187,7 +188,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   tidalWave: {
     name: 'Tidal Wave',
-    icon: '🌊',
+    icon: ico('spells/tidalWave'),
     school: 'water',
     element: 'ice',
     letters: 'XX',
@@ -197,7 +198,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   overcharge: {
     name: 'Overcharge',
-    icon: '🔋',
+    icon: ico('spells/overcharge'),
     school: 'lightning',
     element: 'electric',
     letters: 'BB',
@@ -207,7 +208,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   thunderbolt: {
     name: 'Thunderbolt',
-    icon: '🌩️',
+    icon: ico('spells/thunderbolt'),
     school: 'lightning',
     element: 'electric',
     letters: 'BBBB',
@@ -217,7 +218,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   haste: {
     name: 'Haste',
-    icon: '💨',
+    icon: ico('spells/haste'),
     school: 'air',
     element: 'air',
     letters: 'CC',
@@ -227,7 +228,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   gust: {
     name: 'Gust',
-    icon: '🌬️',
+    icon: ico('spells/gust'),
     school: 'air',
     element: 'air',
     letters: 'C',
@@ -237,7 +238,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   skyDrop: {
     name: 'Sky Drop',
-    icon: '🌪️',
+    icon: ico('spells/skyDrop'),
     school: 'air',
     element: 'air',
     letters: 'CCCC',
@@ -247,7 +248,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   stoneSkin: {
     name: 'Stone Skin',
-    icon: '🪨',
+    icon: ico('spells/stoneSkin'),
     school: 'earth',
     element: 'earth',
     letters: 'V',
@@ -257,7 +258,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   rockWall: {
     name: 'Rock Wall',
-    icon: '🧱',
+    icon: ico('spells/rockWall'),
     school: 'earth',
     element: 'earth',
     letters: 'VV',
@@ -267,7 +268,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   petrify: {
     name: 'Petrify',
-    icon: '🗿',
+    icon: ico('spells/petrify'),
     school: 'earth',
     element: 'earth',
     letters: 'VVVV',
@@ -277,7 +278,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   flash: {
     name: 'Flash',
-    icon: '🔆',
+    icon: ico('spells/flash'),
     school: 'light',
     element: 'light',
     letters: 'N',
@@ -287,7 +288,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   healingCircle: {
     name: 'Healing Circle',
-    icon: '💛',
+    icon: ico('spells/healingCircle'),
     school: 'light',
     element: 'light',
     letters: 'NN',
@@ -297,7 +298,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   secondChance: {
     name: 'Second Chance',
-    icon: '🕊️',
+    icon: ico('spells/secondChance'),
     school: 'light',
     element: 'light',
     letters: 'NNNN',
@@ -307,7 +308,7 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
   storm: {
     name: 'Storm',
-    icon: '⛈️',
+    icon: ico('spells/storm'),
     school: 'water',
     element: 'ice',
     letters: 'XXXX',

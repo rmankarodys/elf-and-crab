@@ -1,3 +1,5 @@
+import { iconIndex } from '../icons';
+import { drawIcon } from '../ui/icon';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Point } from './combat';
@@ -467,25 +469,31 @@ function beamGeometry(): THREE.BufferGeometry {
 }
 
 /** A name floating over a pickup (null without a DOM, in tests). */
-function label(text: string, color: number): THREE.Sprite | null {
+function label(full: string, color: number): THREE.Sprite | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 640;
   canvas.height = 64;
   const ctx = canvas.getContext('2d')!;
+  // (A painted icon goes before the words.)
+  const icon = iconIndex(full) >= 0 ? full[0] : '';
+  const text = icon ? full.slice(1).trim() : full;
+  const room = icon ? 58 : 0;
   ctx.font = '800 38px system-ui, sans-serif';
   // (A long name is written smaller.)
   const wide = ctx.measureText(text).width;
-  if (wide > 610) ctx.font = `800 ${Math.floor((38 * 610) / wide)}px system-ui, sans-serif`;
+  if (wide > 610 - room) ctx.font = `800 ${Math.floor((38 * (610 - room)) / wide)}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 9;
   ctx.lineJoin = 'round';
   ctx.strokeStyle = 'rgba(12, 8, 16, 0.92)';
-  ctx.strokeText(text, 320, 34);
+  const x = 320 + room / 2;
+  ctx.strokeText(text, x, 34);
   ctx.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
-  ctx.fillText(text, 320, 34);
+  ctx.fillText(text, x, 34);
   const map = new THREE.CanvasTexture(canvas);
+  if (icon) drawIcon(ctx, icon, x - Math.min(wide, 610 - room) / 2 - 34, 32, 56, () => (map.needsUpdate = true));
   map.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
   s.scale.set(6, 0.6, 1);

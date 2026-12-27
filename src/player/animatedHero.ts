@@ -46,7 +46,7 @@ function shortLegs(source: THREE.AnimationClip, legs: number): THREE.AnimationCl
 }
 
 /**
- * A hero delivered as an animated model (docs/hero-model-spec.md, prepared by
+ * A hero delivered as an animated model (docs/requirements/hero-model-spec.md, prepared by
  * scripts/models/prepare-hero.mjs): rigid parts on bones, with clips Idle / Walk / Run / Attack and
  * optionally Skill / Jump / Hit / Death / Victory. Locomotion blends by speed (played backwards when
  * backing off); the attack and the skill play over it; a hit, death and victory are played from

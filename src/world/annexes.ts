@@ -1,18 +1,26 @@
-import { placeFoxQuest } from '../game/quests';
+import { ico } from '../icons';
+import { placeCampQuest, placeFoxQuest, placeKnightQuest } from '../game/quests';
 import { FLOOR, TILE, WalkMap } from '../game/walkmap';
 import { mulberry32 } from '../util/rng';
 import type { Level, LevelTheme, Pack } from './levelgen';
+import type { QuestKind, QuestPlot } from './plots';
 
 /**
  * Places to go into off a level: caves and buildings. Each lies in the level's own map, far south of
  * it, so everything outside stays as it was left while the party is in, and the tablet, which
  * rebuilds the level from its seed, has them too. The only way between is through their doors.
  */
-export type AnnexKind = 'oak' | 'mill' | 'den';
-export const ANNEX_KINDS: AnnexKind[] = ['oak', 'mill', 'den'];
+export type AnnexKind = 'oak' | 'mill' | 'den' | 'mine' | 'catacombs' | 'kitchen' | 'pumps' | 'workshop' | 'vault';
+const WOODLAND: AnnexKind[] = ['oak', 'mill', 'den'];
 
-export const ANNEX_NAMES: Record<AnnexKind, string> = { oak: 'Under the Great Oak', mill: 'The Old Mill', den: 'The Fox Den' };
-export const ANNEX_ICONS: Record<AnnexKind, string> = { oak: '🌳', mill: '🐺', den: '🦊' };
+export const ANNEX_NAMES: Record<AnnexKind, string> = { oak: 'Under the Great Oak', mill: 'The Old Mill', den: 'The Fox Den', mine: 'The Lost Mine', catacombs: 'The Catacombs', kitchen: 'The Orc Kitchen', pumps: 'The Pump House', workshop: 'The Golem Workshop', vault: 'The Dwarves’ Vault' };
+export const ANNEX_ICONS: Record<AnnexKind, string> = { oak: ico('places/oak'), mill: ico('places/mill'), den: ico('places/den'), mine: ico('places/mine'), catacombs: ico('places/catacombs'), kitchen: ico('places/kitchen'), pumps: ico('places/pumps'), workshop: ico('places/workshop'), vault: ico('places/vault') };
+/** The level each is in (rooms.ts: feature). */
+export const ANNEX_HOMES: Record<AnnexKind, LevelTheme['feature']> = { oak: 'woodland', mill: 'woodland', den: 'woodland', mine: 'crystals', catacombs: 'brazier', kitchen: 'throne', pumps: 'puddles', workshop: 'lava', vault: 'dragonlair' };
+/** Those with a chest of their own at the end (in the others, their side quest gives the reward). */
+export const hasChest = (kind: AnnexKind): boolean => kind === 'oak' || kind === 'mill' || kind === 'mine';
+/** Those whose doors stand open in the level, for all to see (the others are under a landmark). */
+export const inSight = (kind: AnnexKind): boolean => kind !== 'oak' && kind !== 'den';
 
 export interface Spot {
   x: number;
@@ -44,6 +52,8 @@ export interface Annex {
   window: Spot | null;
   /** What can't be walked through in there. */
   blocks: (Spot & { r: number })[];
+  /** The side quest played in there (src/quests). */
+  quest?: QuestPlot;
 }
 
 /** Step this close to a doorway to go through. */
@@ -82,22 +92,29 @@ function millSite(level: Level, foxPath: readonly Spot[]): Spot | null {
   return best;
 }
 
-/** Lays the Woodland's places out south of `level`. */
+/** Lays the level's places out south of it. */
 export function withAnnexes(level: Level, theme: Pick<LevelTheme, 'feature' | 'layout'>): Level {
+  switch (theme.feature) {
+    case 'crystals': return withMine(level);
+    case 'brazier': return withCatacombs(level, theme);
+    case 'throne': return withKitchen(level, theme);
+    case 'puddles': return withPumps(level);
+    case 'lava': return withWorkshop(level);
+    case 'dragonlair': return withVault(level);
+    default: return withWoodlandPlaces(level, theme);
+  }
+}
+
+/** More ground south of `level`, all rock, and what to dig places out of it with. */
+function ground(level: Level) {
   const old = level.map;
   const south = old.originZ + old.rows * TILE;
   const map = new WalkMap(old.cols, old.rows + GAP + DEEP, old.originX, old.originZ, new Uint8Array(old.cols * (old.rows + GAP + DEEP)));
   map.tiles.set(old.tiles);
   const rng = mulberry32(level.seed ^ 0xa44e);
   const jitter = (n: number) => (rng() - 0.5) * 2 * n;
-  const annexes: Annex[] = [];
-  let props = level.props;
-
-  /** A plot of its own; positions in it are given from the middle of its north edge. */
-  const plot = (kind: AnnexKind) => {
-    const i = ANNEX_KINDS.indexOf(kind);
-    const wide = (old.cols * TILE) / 3;
-    const x0 = old.originX + i * wide;
+  /** A plot of its own, `wide` m from `x0`; positions in it are given from the middle of its north edge. */
+  const plot = (x0: number, wide: number) => {
     const z0 = south + GAP * TILE;
     // (In line with the tiles.)
     const cx = map.centre(map.col(x0 + wide / 2), 0).x;
@@ -137,6 +154,16 @@ export function withAnnexes(level: Level, theme: Pick<LevelTheme, 'feature' | 'l
     while (map.isFloor(c, r + 1)) r++;
     return { x: map.centre(c, r).x, z: map.originZ + (r + 1) * TILE - 0.5 };
   };
+  return { map, rng, jitter, plot, pack, mouth };
+}
+
+/** The Woodland's three, side by side. */
+function withWoodlandPlaces(level: Level, theme: Pick<LevelTheme, 'feature' | 'layout'>): Level {
+  const { map, rng, jitter, plot: stake, pack, mouth } = ground(level);
+  const wide = (map.cols * TILE) / WOODLAND.length;
+  const plot = (kind: AnnexKind) => stake(map.originX + WOODLAND.indexOf(kind) * wide, wide);
+  const annexes: Annex[] = [];
+  let props = level.props;
 
   // ── Under the Great Oak: a warren in the roots, and the queen of the beetles at the end of it.
   const oak = level.landmarks.find((l) => l.name === 'the Great Oak');
@@ -240,4 +267,244 @@ export function withAnnexes(level: Level, theme: Pick<LevelTheme, 'feature' | 'l
     });
   }
   return { ...level, map, props, annexes };
+}
+
+/** Points about `step` m apart on a smooth line through `points`. */
+function winding(points: readonly Spot[], step: number): Spot[] {
+  const dense: Spot[] = [];
+  for (let i = 0; i + 1 < points.length; i++) {
+    const [p, a, b, q] = [points[Math.max(0, i - 1)], points[i], points[i + 1], points[Math.min(points.length - 1, i + 2)]];
+    for (let k = 0; k < 40; k++) {
+      const t = k / 40;
+      const at = (u: number, v: number, w: number, x: number) => 0.5 * (2 * v + (w - u) * t + (2 * u - 5 * v + 4 * w - x) * t * t + (3 * v - u - 3 * w + x) * t * t * t);
+      dense.push({ x: at(p.x, a.x, b.x, q.x), z: at(p.z, a.z, b.z, q.z) });
+    }
+  }
+  const end = points[points.length - 1];
+  const out: Spot[] = [dense[0]];
+  for (const p of dense) if (Math.hypot(p.x - out[out.length - 1].x, p.z - out[out.length - 1].z) >= step) out.push(p);
+  if (Math.hypot(end.x - out[out.length - 1].x, end.z - out[out.length - 1].z) < step / 2) out.pop();
+  return [...out, end];
+}
+
+/** A rock face (or a wall) looking south with open ground before it, near `wanted` (z), far from `others` and clear of `avoid`: where a mine could open. */
+function rockFace(level: Level, wanted: number, others: readonly Spot[], avoid: readonly Spot[] = []): Spot | null {
+  const { map, start, chests, landmarks, halls } = level;
+  const field = map.distanceField(start.x, start.z);
+  const plots = level.quests ?? [];
+  const least = (list: readonly Spot[], p: Spot) => list.reduce((d, q) => Math.min(d, Math.hypot(q.x - p.x, q.z - p.z)), Infinity);
+  let best: Spot | null = null;
+  let most = -Infinity;
+  for (let r = 4; r < map.rows - 6; r++)
+    for (let c = 4; c < map.cols - 4; c++) {
+      if (!map.isFloor(c, r) || field[r * map.cols + c] < 0) continue;
+      let fits = true;
+      for (let i = -2; i <= 2 && fits; i++) {
+        fits = !map.isFloor(c + i, r - 1) && !map.isFloor(c + i, r - 2);
+        for (let k = 0; k < 4 && fits; k++) fits = Math.abs(i) > 1 || map.isFloor(c + i, r + k);
+      }
+      if (!fits) continue;
+      const at = map.centre(c, r);
+      const front = { x: at.x, z: at.z + 2.6 };
+      const free = Math.min(
+        least(others, at) - 45, least(avoid, front) - 7, least(chests, front) - 6, least(landmarks, front) - 9, least(level.packs, front) - 9,
+        ...halls.filter((h) => h.kind === 'boss' || h.kind === 'start').map((h) => Math.hypot(h.x - at.x, h.z - at.z) - h.r - 8),
+        ...(level.exit ? [Math.hypot(level.exit.x - at.x, level.exit.z - at.z) - 20] : []),
+        ...plots.map((q) => Math.hypot(q.x - front.x, q.z - front.z) - q.r - 6),
+      );
+      const score = Math.min(0, free) * 25 - Math.abs(at.z - wanted) * 0.4;
+      if (score > most) [most, best] = [score, { x: at.x, z: at.z - 0.6 }];
+    }
+  return best;
+}
+
+/**
+ * The Lost Mine under the Crystal Cave: walked down from its first mouth, past the spiders that have
+ * moved in, to the face where the miners stopped; ridden out again, on the rails, to a second mouth
+ * further north.
+ */
+function withMine(level: Level): Level {
+  const [middle, half] = [0, -level.map.originZ];
+  const down = rockFace(level, middle + half * 0.42, []);
+  const up = down && rockFace(level, middle - half * 0.2, [down]);
+  if (!down || !up) return level;
+  const { map, rng, jitter, plot, pack, mouth } = ground(level);
+  const { box, at, dig, tunnel } = plot(-60, 120);
+  const s = rng() < 0.5 ? -1 : 1;
+  const rooms = [
+    { ...at(s * (34 + jitter(2)), 89), r: 6 },
+    { ...at(s * (29 + jitter(2)), 68 + jitter(1)), r: 9 },
+    { ...at(s * (13 + jitter(1)), 50 + jitter(1)), r: 7.5 },
+    { ...at(s * 16, 27), r: 10.5 }, // the face
+    { ...at(-s * 32, 88), r: 6 }, // the way out
+  ];
+  rooms.forEach((r) => dig(r, r.r));
+  for (let i = 0; i < 3; i++) tunnel(rooms[i], rooms[i + 1], 2.8);
+  const [first, hall, gallery, face, last] = rooms;
+  const path = winding([at(s * 9, 24), at(-s * 5, 13.5), at(-s * 28, 14), at(-s * 43, 31), at(-s * 29, 47), at(-s * 19, 60), at(-s * 36, 74), { x: last.x, z: last.z - 1 }], 1.2);
+  for (const p of path) dig(p, 3.1, 0);
+  const [inside, far] = [mouth(first), mouth(last)];
+  const door = (out: Spot, into: Spot) => ({ out, outTo: { x: out.x, z: out.z + 3.6 }, in: into, inTo: { x: into.x, z: into.z - 4 } });
+  const mine: Annex = {
+    kind: 'mine', box, rooms,
+    doors: [door(down, inside), door(up, far)],
+    // (The last lie about on the rails.)
+    packs: [pack(hall, ['spider', 'spider', 'spider', 'spider']), pack(gallery, ['spider', 'spider', 'spider']), pack(path[Math.round(path.length * 0.5)], ['ooze', 'ooze'], true)],
+    prize: { x: face.x + s * 4.5, z: face.z - 5.5 },
+    eggs: [], window: null, blocks: [],
+    quest: { kind: 'minecart', x: path[0].x, z: path[0].z, r: 4.5, spots: [], path },
+  };
+  return withPlace(level, map, mine);
+}
+
+/** `level` with `a` in it, its quest last, and nothing standing in front of its doors. */
+function withPlace(level: Level, map: WalkMap, a: Annex): Level {
+  const moved = new Map<number, number>();
+  const props = level.props.filter((p, i) => {
+    const keep = p.kind === 'landmark' || a.doors.every((d) => Math.hypot(p.x - d.out.x, p.z - d.out.z - 1.8) > 3.6 + p.r);
+    if (keep) moved.set(i, moved.size);
+    return keep;
+  });
+  // (The dead that lie in wait are known by their coffin's place in the list.)
+  const ambushes = level.ambushes.flatMap((i) => (moved.has(i) ? [moved.get(i)!] : []));
+  return { ...level, map, props, ambushes, annexes: [a], quests: [...(level.quests ?? []), a.quest!] };
+}
+
+/** A door in the south of a place, from the rock face `out`. */
+const southDoor = (out: Spot, into: Spot): AnnexDoor => ({ out, outTo: { x: out.x, z: out.z + 3.6 }, in: into, inTo: { x: into.x, z: into.z - 4 } });
+/** One in its north wall. */
+const northDoor = (out: Spot, into: Spot): AnnexDoor => ({ out, outTo: { x: out.x, z: out.z + 3.6 }, in: into, inTo: { x: into.x, z: into.z + 4 } });
+const questAt = (kind: QuestKind, p: Spot, r: number, spots: Spot[] = [], path: Spot[] = []): QuestPlot => ({ kind, x: p.x, z: p.z, r, spots, path });
+
+/**
+ * The Catacombs, older than the Crypt above: one brazier burns in the chapel, and four lamps stand
+ * cold in the burial chambers round it. There's no other light (src/quests/crypt.ts).
+ */
+function withCatacombs(level: Level, theme: Pick<LevelTheme, 'feature' | 'layout'>): Level {
+  const knight = placeKnightQuest(level, theme, level.seed);
+  const out = rockFace(level, -level.map.originZ * 0.25, [], knight ? [knight.tomb, ...knight.stones] : []);
+  if (!out) return level;
+  const { map, rng, plot, pack, mouth } = ground(level);
+  const { box, at, hall } = plot(-60, 120);
+  const s = rng() < 0.5 ? -1 : 1;
+  const wing = (x0: number, z0: number, x1: number, z1: number) => (s > 0 ? hall(x0, z0, x1, z1) : hall(-x1, z0, -x0, z1));
+  hall(-5, 84, 5, 92);
+  hall(-3, 70, 3, 84);
+  hall(-9, 54, 9, 70); // the chapel
+  wing(-23, 60, -9, 64);
+  wing(-39, 54, -23, 70);
+  hall(-3, 44, 3, 54);
+  hall(-9, 30, 9, 44);
+  wing(-23, 34, -9, 38);
+  wing(-39, 24, -23, 42);
+  wing(9, 34, 23, 38);
+  wing(23, 24, 39, 42);
+  const rooms = [{ ...at(0, 88), r: 5 }, { ...at(0, 62), r: 8 }, { ...at(-s * 31, 62), r: 8 }, { ...at(0, 37), r: 7 }, { ...at(-s * 31, 33), r: 8 }, { ...at(s * 31, 33), r: 8 }];
+  const lamps = [at(-s * 34, 62), at(0, 34), at(-s * 33, 30), at(s * 33, 30)];
+  return withPlace(level, map, {
+    kind: 'catacombs', box, rooms, doors: [southDoor(out, mouth(rooms[0]))],
+    packs: [pack(at(-s * 28, 66), ['skeleton', 'skeleton']), pack(at(-s * 28, 38), ['zombie', 'zombie']), pack(at(s * 28, 38), ['ghost', 'ghost'])],
+    prize: at(0, 62), eggs: [], window: null, blocks: [], quest: questAt('flame', at(0, 62), 5, lamps),
+  });
+}
+
+/** The Orc Kitchen: the pot, a larder behind it, and a scullery on either side with pans hanging in it. The cook is in (src/quests/camp.ts). */
+function withKitchen(level: Level, theme: Pick<LevelTheme, 'feature' | 'layout'>): Level {
+  const camp = placeCampQuest(level, theme, level.seed);
+  const out = rockFace(level, -level.map.originZ * 0.3, [], camp ? [...camp.cages, ...camp.horns] : []);
+  if (!out) return level;
+  const { map, plot, mouth } = ground(level);
+  const { box, at, hall } = plot(-60, 120);
+  hall(-5, 82, 5, 90);
+  hall(-13, 62, 13, 82);
+  hall(-3, 58, 3, 62);
+  hall(-11, 42, 11, 58); // the larder
+  for (const e of [0, 1]) {
+    const [a, b] = e ? [13, 17] : [-17, -13];
+    hall(a, 70, b, 76);
+    hall(e ? 17 : -29, 66, e ? 29 : -17, 80);
+    // (Out by the back, to the larder: whoever rings a pan needn't meet the cook in the door.)
+    hall(e ? 19 : -25, 48, e ? 25 : -19, 66);
+    hall(e ? 11 : -19, 48, e ? 19 : -11, 54);
+  }
+  const rooms = [{ ...at(0, 86), r: 5 }, { ...at(0, 72), r: 10 }, { ...at(0, 50), r: 8 }, { ...at(-23, 73), r: 6 }, { ...at(23, 73), r: 6 }];
+  return withPlace(level, map, {
+    kind: 'kitchen', box, rooms, doors: [southDoor(out, mouth(rooms[0]))], packs: [],
+    prize: at(0, 72), eggs: [], window: null, blocks: [],
+    // (Dreamcaps on the west shelves, peppers on the east; the pans.)
+    quest: questAt('stew', at(0, 72), 6, [at(-8, 56), at(-8, 46), at(-4, 44), at(8, 56), at(8, 46), at(4, 44)], [at(-26, 73), at(26, 73), at(10.5, 64.5)]),
+  });
+}
+
+/** Where the Pump House's three pools of pipes are, north of the first (m), and what each is made of. */
+const POOLS = [{ z: 0, cols: 2, rows: 2 }, { z: -18, cols: 3, rows: 2 }, { z: -36, cols: 3, rows: 3 }] as const;
+
+/** The Pump House: three rooms of pipes in a row, a sluice after each, and the great wheel at the end by the back door. */
+function withPumps(level: Level): Level {
+  const half = -level.map.originZ;
+  const out = rockFace(level, half * 0.4, []);
+  const back = out && rockFace(level, -half * 0.15, [out]);
+  if (!out || !back) return level;
+  const { map, plot, pack, mouth } = ground(level);
+  const { box, at, hall } = plot(-60, 120);
+  hall(-5, 86, 5, 94);
+  for (const p of POOLS) {
+    hall(-9, 72 + p.z, 9, 86 + p.z);
+    hall(-3, 68 + p.z, 3, 72 + p.z);
+  }
+  hall(-9, 16, 9, 32);
+  const rooms = [{ ...at(0, 90), r: 5 }, ...POOLS.map((p) => ({ ...at(0, 79 + p.z), r: 7 })), { ...at(0, 24), r: 7.5 }];
+  const first = at(0, 79);
+  return withPlace(level, map, {
+    kind: 'pumps', box, rooms, doors: [southDoor(out, mouth(rooms[0])), northDoor(back, at(0, 16.5))],
+    packs: [pack(at(0, 82), ['brawler', 'brawler'])],
+    prize: at(0, 24), eggs: [], window: null, blocks: [],
+    quest: questAt('pipes', first, 7, POOLS.map((p) => at(0, 79 + p.z)), [at(-6, 23)]),
+  });
+}
+
+/** The Golem Workshop: benches round a ring of runes, and a back door buried under fallen rock. */
+function withWorkshop(level: Level): Level {
+  const half = -level.map.originZ;
+  const out = rockFace(level, half * 0.35, []);
+  const back = out && rockFace(level, -half * 0.2, [out]);
+  if (!out || !back) return level;
+  const { map, rng, jitter, plot, pack, mouth } = ground(level);
+  const { box, at, dig, tunnel, hall } = plot(-60, 120);
+  const s = rng() < 0.5 ? -1 : 1;
+  const rooms = [{ ...at(s * (12 + jitter(2)), 90), r: 5.5 }, { ...at(s * 5, 74), r: 6 }, { ...at(0, 54), r: 13 }, { ...at(0, 22), r: 7 }];
+  rooms.forEach((r) => dig(r, r.r, r.r > 12 ? 0.05 : 0.12));
+  tunnel(rooms[0], rooms[1], 2.8);
+  tunnel(rooms[1], rooms[2], 3);
+  hall(-3, 22, 3, 46);
+  const mid = rooms[2];
+  const bench = (t: number, e: number): Spot => ({ x: mid.x + Math.sin(t) * 8.6 + Math.cos(t) * e, z: mid.z + Math.cos(t) * 8.6 - Math.sin(t) * e });
+  let r = map.row(rooms[3].z);
+  while (map.isFloor(map.col(rooms[3].x), r - 1)) r--;
+  const north = { x: map.centre(map.col(rooms[3].x), r).x, z: map.originZ + r * TILE + 0.5 };
+  return withPlace(level, map, {
+    kind: 'workshop', box, rooms, doors: [southDoor(out, mouth(rooms[0])), northDoor(back, north)],
+    packs: [pack(rooms[1], ['fire', 'fire'])],
+    prize: at(0, 54), eggs: [], window: null, blocks: [],
+    quest: questAt('golem', mid, 6, [Math.PI / 2, -Math.PI / 2, s * 2.3].flatMap((t) => [bench(t, -1), bench(t, 1)]), [at(0, 37)]),
+  });
+}
+
+/** The Dwarves' Vault: the hall of the three plates, their door, and behind it what they left. */
+function withVault(level: Level): Level {
+  const out = rockFace(level, -level.map.originZ * 0.3, []);
+  if (!out) return level;
+  const { map, plot, mouth } = ground(level);
+  const { box, at, hall } = plot(-Math.min(60, -level.map.originX), Math.min(120, -level.map.originX * 2));
+  hall(-5, 84, 5, 92);
+  hall(-3, 80, 3, 84);
+  hall(-11, 62, 11, 80);
+  hall(-3, 54, 3, 62);
+  hall(-11, 34, 11, 54);
+  const rooms = [{ ...at(0, 88), r: 5 }, { ...at(0, 70), r: 9 }, { ...at(0, 44), r: 9 }];
+  return withPlace(level, map, {
+    kind: 'vault', box, rooms, doors: [southDoor(out, mouth(rooms[0]))], packs: [],
+    prize: at(0, 40), eggs: [], window: null, blocks: [],
+    quest: questAt('plates', at(0, 67), 9, [at(-6, 42), at(0, 39), at(6, 42)]),
+  });
 }

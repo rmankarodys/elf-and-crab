@@ -9,7 +9,7 @@ import { glowTexture } from '../util/glow';
 import { sleepHidden } from '../util/matrices';
 
 /**
- * Side quests: each is one small game of its own (docs/quests.md: no two neighbours ask you to do the
+ * Side quests: each is one small game of its own (docs/requirements/quests.md: no two neighbours ask you to do the
  * same thing). A quest is one class with its rules (`step`, on the hero's browser), what the tablet
  * needs to know (`tuple` / `read`) and how it looks (`draw`, the same on both). None can be lost for
  * good, none has to be done, and what each gives is the same every run.
@@ -29,6 +29,8 @@ export interface Step {
   wild: boolean;
   /** The familiar, if someone plays it. */
   fam: Spot | null;
+  /** It's a little one trotting after the hero by itself: what it treads on doesn't count. */
+  trots?: boolean;
   /** The interact key: held, and pressed just now. */
   held: boolean;
   pressed: boolean;
@@ -78,6 +80,8 @@ export abstract class SideQuest {
   readonly solids: (Spot & { radius: number })[] = [];
   /** Where the hero is carried right now (the mine cart). */
   carry: (Spot & { yaw: number }) | null = null;
+  /** What the hero chose to be given (else its usual reward, index.ts). */
+  prize: QuestInfo['item'] | null = null;
   /** Drawn on the familiar's screen (some things only the familiar sees). */
   forFamiliar = false;
 
@@ -97,6 +101,10 @@ export abstract class SideQuest {
   abstract read(t: readonly number[]): void;
   abstract draw(dt: number, time: number): void;
   abstract line(): string;
+  /** Where it goes on right now: the arrow points there. */
+  get next(): Spot {
+    return this.plot;
+  }
   /** What F does here, and how far along it is (0–1). */
   prompt(_hero: Spot): { text: string; progress?: number } | null {
     return null;
@@ -111,6 +119,11 @@ export abstract class SideQuest {
     o.position.set(p.x, y, p.z);
     this.group.add(o);
     return o;
+  }
+
+  /** What stood in the way at these is gone: they block nobody any more. */
+  protected unblock(list: readonly { x: number }[]): void {
+    for (const s of list) s.x = 1e6;
   }
 
   protected win(...more: QuestEvent[]): QuestEvent[] {
@@ -139,7 +152,7 @@ export class Treads {
       for (const [who, at] of [['h', i.hero], ['f', i.fam]] as const) {
         const key = `${who}${k}`;
         if (near(at, p, r)) {
-          if (!this.on.has(key)) out.push(k);
+          if (!this.on.has(key) && !(who === 'f' && i.trots)) out.push(k);
           this.on.add(key);
         } else if (!near(at, p, r + 0.3)) this.on.delete(key);
       }

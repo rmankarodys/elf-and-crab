@@ -1,3 +1,4 @@
+import { ico } from '../icons';
 import type { Point } from './combat';
 
 /** The familiar creatures a second player can pick, and their spells. Pure data + math; unit tested. */
@@ -108,16 +109,16 @@ export interface SpellDef {
 }
 
 export const SPELLS: Record<SpellId, SpellDef> = {
-  burst: { name: 'Magic Burst', icon: '✨', cooldown: 2.8, radius: 5.5, duration: 2.5, description: 'Stuns every enemy around you.' },
-  shell: { name: 'Shell Shield', icon: '🐚', cooldown: 4.4, radius: 0, duration: 0, description: 'The hero gets a bubble that blocks the next hit.' },
-  spring: { name: 'Soothing Spring', icon: '♨️', cooldown: 4, radius: 3, duration: 6, description: 'A warm pool: enemies in it slow down, the hero heals a heart in it.' },
-  calm: { name: 'Calm Aura', icon: '🌸', cooldown: 3.2, radius: 7, duration: 5, description: 'Enemies near you stop chasing and wander off.' },
-  pounce: { name: 'Pounce', icon: '🐾', cooldown: 2, radius: 0, duration: 0.35, description: 'Leap the way you are heading, hitting every enemy on the way.' },
-  bubble: { name: 'Bubble Shield', icon: '🫧', cooldown: 5.6, radius: 0, duration: 0, description: 'The hero gets a bubble that blocks the next 2 hits.' },
-  jet: { name: 'Water Jet', icon: '💦', cooldown: 3.2, radius: 0, duration: 3, description: 'A blast of water ahead knocks enemies back and slows them.' },
-  tongue: { name: 'Tongue Lash', icon: '👅', cooldown: 3.6, radius: 9, duration: 1.5, description: 'Yanks the nearest enemy to you and stuns it; bosses just flinch.' },
-  ward: { name: 'Jade Ward', icon: '💚', cooldown: 5.6, radius: 4, duration: 5, description: 'A jade circle around the hero: heals, and slows enemies in it.' },
-  howl: { name: 'War Howl', icon: '🌕', cooldown: 5.6, radius: 8, duration: 3, description: 'Enemies around you panic and flee; the hero gets Haste for a while.' },
+  burst: { name: 'Magic Burst', icon: ico('familiar/burst'), cooldown: 2.8, radius: 5.5, duration: 2.5, description: 'Stuns every enemy around you.' },
+  shell: { name: 'Shell Shield', icon: ico('familiar/shell'), cooldown: 4.4, radius: 0, duration: 0, description: 'The hero gets a bubble that blocks the next hit.' },
+  spring: { name: 'Soothing Spring', icon: ico('familiar/spring'), cooldown: 4, radius: 3, duration: 6, description: 'A warm pool: enemies in it slow down, the hero heals a heart in it.' },
+  calm: { name: 'Calm Aura', icon: ico('familiar/calm'), cooldown: 3.2, radius: 7, duration: 5, description: 'Enemies near you stop chasing and wander off.' },
+  pounce: { name: 'Pounce', icon: ico('familiar/pounce'), cooldown: 2, radius: 0, duration: 0.35, description: 'Leap the way you are heading, hitting every enemy on the way.' },
+  bubble: { name: 'Bubble Shield', icon: ico('familiar/bubble'), cooldown: 5.6, radius: 0, duration: 0, description: 'The hero gets a bubble that blocks the next 2 hits.' },
+  jet: { name: 'Water Jet', icon: ico('familiar/jet'), cooldown: 3.2, radius: 0, duration: 3, description: 'A blast of water ahead knocks enemies back and slows them.' },
+  tongue: { name: 'Tongue Lash', icon: ico('familiar/tongue'), cooldown: 3.6, radius: 9, duration: 1.5, description: 'Yanks the nearest enemy to you and stuns it; bosses just flinch.' },
+  ward: { name: 'Jade Ward', icon: ico('familiar/ward'), cooldown: 5.6, radius: 4, duration: 5, description: 'A jade circle around the hero: heals, and slows enemies in it.' },
+  howl: { name: 'War Howl', icon: ico('familiar/howl'), cooldown: 5.6, radius: 8, duration: 3, description: 'Enemies around you panic and flee; the hero gets Haste for a while.' },
 };
 
 /** Soothing Spring: enemies inside move at this fraction of their speed (60% slower). */

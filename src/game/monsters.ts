@@ -464,7 +464,7 @@ export class Monster implements Enemy {
   private windupLen = 1;
   /** Rings turn a little with each one in a chain (a spiral). */
   private spin = 0;
-  /** Fewer raised at once than its kind allows (the Necromancer with Sir Aldric there: docs/quests.md Q02). */
+  /** Fewer raised at once than its kind allows (the Necromancer with Sir Aldric there: docs/requirements/quests.md Q02). */
   summonCap: number | null = null;
   /** The hero's last position and smoothed velocity (for leading shots). */
   private readonly lastTarget = new THREE.Vector2(NaN, NaN);

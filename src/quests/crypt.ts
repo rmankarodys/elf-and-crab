@@ -1,3 +1,4 @@
+import { ico } from '../icons';
 import * as THREE from 'three';
 import { beam, box, ease, glow, matte, near, part, q2, ring, SideQuest, thing, Treads, tube, type QuestEvent, type Spot, type Step, weld } from './kit';
 import type { QuestPlot } from '../world/plots';
@@ -11,6 +12,7 @@ export class LastFlame extends SideQuest {
   /** Bit k: lamp k burns. */
   lit = 0;
   private wasWild = false;
+  private pulse = 0;
   private readonly who: [Spot | null, Spot | null] = [null, null];
   private readonly lamps: { fire: THREE.Group; beam: THREE.Sprite }[] = [];
   private readonly carried: THREE.Group[] = [];
@@ -47,7 +49,7 @@ export class LastFlame extends SideQuest {
       if (!at) return void (this.fuel[w] = 0);
       const had = this.fuel[w];
       let left = Math.max(0, had - i.dt / FLAME.burns - (w === 0 && gust && had ? FLAME.gust : 0));
-      if (had && !left) out.push({ e: 'sound', name: 'fizzle' }, { e: 'toast', text: '🕯️ The flame went out. Back to a fire' });
+      if (had && !left) out.push({ e: 'sound', name: 'fizzle' }, { e: 'toast', text: `${ico('quests/flame')} The flame went out. Back to a fire` });
       if (near(at, this.plot, FLAME.reach) || this.plot.spots.some((p, k) => this.lit & (1 << k) && near(at, p, FLAME.reach))) {
         if (!left) out.push({ e: 'sound', name: 'whoosh' });
         left = 1;
@@ -62,10 +64,24 @@ export class LastFlame extends SideQuest {
         out.push({ e: 'note', n: this.count + 1 }, { e: 'burst', ...p, color: 0xffa040 }, { e: 'foes', ...p, r: 12, do: 'scare', s: 4 });
       });
     });
+    // A lit lamp is a safe place: nothing dead comes near it.
+    this.pulse += i.dt;
+    if (this.pulse > 0.7) {
+      this.pulse = 0;
+      this.plot.spots.forEach((p, k) => {
+        if (this.lit & (1 << k) && near(i.hero, p, 9)) out.push({ e: 'foes', ...p, r: 8, do: 'scare', s: 1.2 });
+      });
+    }
     if (this.count < this.plot.spots.length) return out;
     this.fuel = [0, 0];
-    // By the old lamps' light the dead remember they are at rest.
-    return this.win(...out, ...this.plot.spots.map((p): QuestEvent => ({ e: 'foes', ...p, r: 24, do: 'calm', s: 40 })));
+    // By the old lamps' light the dead remember they are at rest: down here, and round the door above.
+    return this.win(...out, ...this.plot.spots.map((p): QuestEvent => ({ e: 'foes', ...p, r: 24, do: 'calm', s: 40 })), { e: 'foes', x: this.plot.x, z: this.plot.z, r: 60, do: 'calm', s: 90 });
+  }
+
+  /** How bright it is round `at`: by the flames carried there, 0–1. */
+  light(at: Spot): number {
+    if (this.stage === 2) return 1;
+    return Math.max(0.14, ...this.fuel.map((f, w) => (f && near(this.who[w], at, 9) ? 0.4 + f * 0.6 : 0)));
   }
 
   tuple(): number[] {
@@ -96,7 +112,7 @@ export class LastFlame extends SideQuest {
     });
   }
   line(): string {
-    if (this.stage === 2) return 'The crypt’s lamps burn again';
+    if (this.stage === 2) return 'The old lamps burn again';
     const f = Math.max(...this.fuel);
     return f > 0 ? `Carry the flame to a cold lamp · ${Math.ceil(f * FLAME.burns)} s · ${this.count} of 4` : `Take fire from the brazier · ${this.count} of 4 lamps lit`;
   }
@@ -211,21 +227,21 @@ export class Gambler extends SideQuest {
           return [{ e: 'sound', name: 'pop' }];
         }
         this.go('pick');
-        return [{ e: 'toast', text: '💀 “Well? Where is it?”' }];
+        return [{ e: 'toast', text: `${ico('quests/cups')} “Well? Where is it?”` }];
       }
       case 'pick': {
         if (!here) return [];
         if (i.pressed && near(i.hero, this.at(0, 1), 3.4)) {
-          if (cheat) return this.win({ e: 'toast', text: '🎩 It was in his hat! “…All right. You win.”' }, { e: 'sound', name: 'coin' });
-          return [{ e: 'toast', text: '💀 “My hat? Search it. Not this time!”' }];
+          if (cheat) return this.win({ e: 'toast', text: `${ico('quests/cups')} It was in his hat! “…All right. You win.”` }, { e: 'sound', name: 'coin' });
+          return [{ e: 'toast', text: `${ico('quests/cups')} “My hat? Search it. Not this time!”` }];
         }
         if (!picks.length) return [];
         const cup = this.slots.indexOf(picks[0]);
         this.lifted = cup;
         this.go('reveal');
-        if (cup !== this.coin) return [{ e: 'sound', name: 'fizzle' }, { e: 'toast', text: cheat ? '💀 “Ha! Empty. Were you watching the coin… or me?”' : '💀 “Empty! Watch closer.”' }];
+        if (cup !== this.coin) return [{ e: 'sound', name: 'fizzle' }, { e: 'toast', text: cheat ? `${ico('quests/cups')} “Ha! Empty. Were you watching the coin… or me?”` : `${ico('quests/cups')} “Empty! Watch closer.”` }];
         this.round++;
-        return [{ e: 'sound', name: 'coin' }, { e: 'note', n: 4 + this.round }, { e: 'toast', text: this.round === 2 ? '💀 “Again! Last one. Keep an eye on me.”' : '💀 “Lucky. Faster now!”' }];
+        return [{ e: 'sound', name: 'coin' }, { e: 'note', n: 4 + this.round }, { e: 'toast', text: this.round === 2 ? `${ico('quests/cups')} “Again! Last one. Keep an eye on me.”` : `${ico('quests/cups')} “Lucky. Faster now!”` }];
       }
       case 'reveal':
         if (this.t < 1.6) return [];
