@@ -38,7 +38,7 @@ goes one way. From the first glade to the Ash King it is roughly 3.5 km on foot 
       ▲  the old sluice
       ⚓ The River Dock        a quay on the river
    4  THE ORC FORT            palisades, watchtowers and a great keep
-      ▲  the orcs' stockade (map: over the Great Bridge)
+      ▲  the orcs' stockade over the Great Bridge
       ⛪ The Old Chapel        graves under a night sky
    3  THE CRYPT               pale stone halls
       ▲  a broken wall
@@ -113,10 +113,11 @@ the wood from side to side along the bottom of a valley.
 the trees at the Old Mill. Keep the mill on its north bank. From high above, three crowns stand out in a sunlit
 clearing, one white, one gold and one ember-red. At ground level, spread the three oaks along the route so each
 still marks a different third of the level.
-**Planned:** in the game all three oaks still have the same autumn colours. They will get these three crowns.
-**Planned:** the river will be the Woodland's east edge, in place of the thick woods there now. It can't be crossed: you
+In the game the Great Oak is white, the Hollow Oak gold and the Ember Oak ember-red.
+
+The river is the Woodland's east edge and flows north. It can't be crossed: you
 can wade in a few steps, then you stop. No foes come out of it for now. Trees stand along the bank, with three or four open
-views, one of them near the Old Mill where the brook joins. (The brook already flows east.)
+views, one of them near the Old Mill where the brook joins. Thick woods line the far bank.
 
 - **Lives here:** forest beasts and living plants. The Crystal Bear holds a glade in the north.
 - **Landmarks:** the Great Oak, the Hollow Oak, the Ember Oak.
@@ -164,15 +165,16 @@ The map shows the burial chambers through a cutaway. The party still enters thro
 - **Place to go into:** 🕯️ **The Catacombs**, older graves beneath the Crypt, in complete darkness.
 
 **The way on: ⛪ The Old Chapel.** The Crypt's stairs come out under a night sky. The chapel's front and bell tower still stand, but
-its far end has fallen in. Monks tend the graves, and people driven from their homes sleep in tents. The orcs' stockade
-rises to the north.
+its far end has fallen in. Monks tend the graves, and people driven from their homes sleep in tents. To the north the
+Great Bridge crosses a ravine full of mist, and the orcs' stockade rises on its far rim.
 
-**Map.** The chapel stands on a narrow spur above the mist. From the graves, the party can see red banners
-on the opposite rim. The **Great Bridge**, a long stone viaduct on tall arches, spans the ravine from the chapel
+**Map.** The chapel stands on a narrow spur above the mist. Red banners hang
+on the opposite rim, seen through the night haze from halfway across. The **Great Bridge**, a long stone viaduct on tall arches, spans the ravine from the chapel
 to the fort's outer stockade. The crossing belongs to the transition into level 4. It adds no new outpost or gate.
-**Planned:** the ravine and the bridge are not in the game yet. There, the stockade gate stands at the chapel's north end,
-and its banners are plum. They will turn red. The crossing is a quiet walk without
-foes. Whoever falls off starts again at the Old Chapel.
+The old dwarves built it. Halfway over, two of their stone kings keep watch from a wider court; one has lost his head.
+The chapel folk's lanterns light the southern half, the orcs' torches and red banners the northern half.
+The crossing is a quiet walk without foes. Here and there the low walls have fallen. Whoever steps off starts again
+by the fire at the Old Chapel, unhurt. The stockade gate opens once the hero and the familiar are both across.
 
 ### 4. The Orc Fort
 
@@ -195,7 +197,7 @@ side, with a dim, pine-covered bank beyond it, and drains into an old sluice to 
 **Map.** The quay sits on a quieter reach between cascades. South of the dock, a colossal weathered stone
 head lies on its side in the water. Moss covers its brow and the current runs through its carved beard.
 This is the **Fallen King**. North of the dock, the sluice marks the way into the mountain.
-**Planned:** the Fallen King is not in the game yet. He is a dwarf king: the old dwarves once ruled this far south.
+He is a dwarf king: the old dwarves once ruled this far south. His stone hammer lies in the shallows further north.
 
 ### 5. The Flooded Hall
 

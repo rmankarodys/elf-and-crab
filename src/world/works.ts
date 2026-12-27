@@ -24,6 +24,12 @@ export class Kit {
     return this.add(new THREE.BoxGeometry(w, h, d), color, x, y, z, rx, ry, rz);
   }
 
+  /** Something built already, colours and all. */
+  addBuilt(geo: THREE.BufferGeometry): this {
+    this.parts.push(geo);
+    return this;
+  }
+
   build(): THREE.BufferGeometry {
     return mergeGeometries(this.parts);
   }
@@ -42,7 +48,8 @@ const BRASS = 0xd9a548;
 // ── The throne hall ─────────────────────────────────────────────────────────────────────────────
 
 const PLUM = 0x5b1f4c;
-const PLUM_DARK = 0x3d1434;
+/** The horde's banners. */
+const [BANNER, BANNER_DARK] = [0xa31c22, 0x6a1016];
 const GOLD = 0xd8a83a;
 const IVORY = 0xe6d9ba;
 
@@ -91,13 +98,13 @@ export function bannerGeometry(): THREE.BufferGeometry {
     s.moveTo(-w / 2, 0).lineTo(w / 2, 0).lineTo(w / 2, -h).lineTo(0, -h - dip).lineTo(-w / 2, -h).closePath();
     return new THREE.ShapeGeometry(s);
   };
-  k.add(cloth(2.3, 3.7, 0.8), GOLD, 0, 0, 0.1).add(cloth(2.05, 3.6, 0.7), PLUM, 0, 0, 0.13).add(cloth(1.5, 3.2, 0.5), PLUM_DARK, 0, -0.15, 0.15);
+  k.add(cloth(2.3, 3.7, 0.8), GOLD, 0, 0, 0.1).add(cloth(2.05, 3.6, 0.7), BANNER, 0, 0, 0.13).add(cloth(1.5, 3.2, 0.5), BANNER_DARK, 0, -0.15, 0.15);
   k.box(2.7, 0.16, 0.16, WOOD_DARK, 0, 0.05, 0.12);
   const flat = (points: [number, number][], color: number, z: number) => k.add(new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)))), color, 0, -1.9, z);
   flat([[-0.36, 0.3], [-0.42, -0.05], [-0.2, -0.3], [-0.17, -0.6], [0.17, -0.6], [0.2, -0.3], [0.42, -0.05], [0.36, 0.3], [0, 0.42]], IVORY, 0.18);
   for (const s of [-1, 1]) {
     flat([[s * 0.32, 0.28], [s * 0.72, 0.42], [s * 0.7, 0.95], [s * 0.52, 0.6], [s * 0.22, 0.38]], GOLD, 0.17);
-    flat([[s * 0.09, 0], [s * 0.3, 0.1], [s * 0.26, -0.14]], PLUM_DARK, 0.2);
+    flat([[s * 0.09, 0], [s * 0.3, 0.1], [s * 0.26, -0.14]], BANNER_DARK, 0.2);
   }
   return k.build();
 }

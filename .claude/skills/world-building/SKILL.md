@@ -127,6 +127,8 @@ The world should answer the player:
 
 - Generator: `src/world/levelgen.ts` (pure, seeded — never `Math.random` there). Halls, corridors,
   `decorate()` for props, `populate()` for packs, `treasureRooms()`, `exitAlcove()`.
+- The Woodland's river: `src/world/river.ts` (`pastBank`, `inRiver`, `wading`). It's closed ground while the level is laid
+  out, so nothing is put in it; `openShallows` opens the wading strip last. Anything scattered with `randomFloor` must skip it.
 - Drawing: `src/world/dungeon.ts` (`buildProp` per `PropKind`, `buildFeature` per theme, chunks
   and `nearOnly` culling — keep far things undrawn).
 - Themes and numbers: `src/world/rooms.ts` (pool, guardian, escort, foes, layout, shapes).

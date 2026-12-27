@@ -1,5 +1,6 @@
 import { FLOOR, TILE, WALL, WalkMap } from '../game/walkmap';
 import { mulberry32 } from '../util/rng';
+import { APRON, makeBridge, SPAN, type Bridge } from './bridge';
 import type { Level } from './levelgen';
 
 /**
@@ -39,6 +40,8 @@ export interface Outpost {
   /** The tiles of its floor (indices in the map), and those of the way in, which shuts behind the party. */
   floor: number[];
   passage: number[];
+  /** The Old Chapel's way on: over the ravine. */
+  bridge?: Bridge;
 }
 
 /** The river at the dock: how far east of the fire its shore is, and how far north and south it runs (m). */
@@ -51,7 +54,7 @@ export function inWater(o: Outpost | undefined, x: number, z: number): boolean {
 
 const RADIUS = 27;
 /** Rows of tiles added north of the level to hold it. */
-const ROWS = 42;
+const SQUARE_ROWS = 42;
 /** How close to the fire it heals, and how much of your health a second. */
 export const FIRE_REACH = 8;
 export const FIRE_HEAL = 0.2;
@@ -60,6 +63,7 @@ export const FIRE_HEAL = 0.2;
 export function withOutpost(level: Level, kind: OutpostKind): Level {
   const { exit, map: old } = level;
   if (!exit) return level;
+  const ROWS = kind === 'chapel' ? SQUARE_ROWS + SPAN + APRON : SQUARE_ROWS;
   const rng = mulberry32(level.seed ^ 0x0077);
   const map = new WalkMap(old.cols, old.rows + ROWS, old.originX, old.originZ - ROWS * TILE, new Uint8Array(old.cols * (old.rows + ROWS)));
   map.tiles.set(old.tiles, ROWS * old.cols);
@@ -84,8 +88,16 @@ export function withOutpost(level: Level, kind: OutpostKind): Level {
   const inner = map.row(z + RADIUS * 0.9);
   for (let r = inner; r < map.row(exit.z + 0.1); r++) for (let c = c0 - 1; c <= c0 + 1; c++) if (!floor.has(r * map.cols + c)) add(c, r, passage);
   // The way on.
-  const gateRow = map.row(z - RADIUS - 5);
-  for (let r = gateRow; r < map.row(z); r++) for (let c = c0 - 1; c <= c0 + 1; c++) add(c, r, floor);
+  const head = map.row(z - RADIUS - 5);
+  for (let r = head; r < map.row(z); r++) for (let c = c0 - 1; c <= c0 + 1; c++) add(c, r, floor);
+  let gateRow = head;
+  let bridge: Bridge | undefined;
+  if (kind === 'chapel') {
+    bridge = makeBridge(map, c0, head, rng() < 0.5, floor);
+    gateRow = head - SPAN - APRON;
+    for (let r = gateRow; r < head - SPAN; r++) for (let c = c0 - 4; c <= c0 + 4; c++) if (r > gateRow + 2 || Math.abs(c - c0) <= 1) add(c, r, floor);
+    for (let r = head; r < head + 2; r++) for (let c = c0 - 2; c <= c0 + 2; c++) add(c, r, floor);
+  }
   const outpost: Outpost = {
     kind, x, z, r: RADIUS,
     gate: { x, z: map.originZ + gateRow * TILE },
@@ -93,6 +105,7 @@ export function withOutpost(level: Level, kind: OutpostKind): Level {
     shrine: { x: x + 13, z: z - 4 },
     floor: [...floor, ...passage],
     passage: [...passage],
+    ...(bridge ? { bridge } : {}),
   };
   // The road: in at one gate, round the fire, out at the other, with paths to the stalls. Trodden bare in the square.
   const line = (p: Spot, q: Spot) => {

@@ -209,6 +209,8 @@ export interface Snapshot {
   lvl?: number;
   /** The party is in the outpost beyond the exit gate. */
   op?: 1;
+  /** The outpost's way on, shut at first (the Great Bridge's far gate), is open. */
+  wo?: 1;
   /** The next level and its seed, to build ahead of time. */
   nx?: [number, number];
   rw: number;

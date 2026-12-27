@@ -218,6 +218,10 @@ export class FamiliarGame {
     this.pointers.elf.el = root.querySelector<HTMLElement>('.edge-arrow.elf')!;
     this.pointers.boss.el = root.querySelector<HTMLElement>('.edge-arrow.boss')!;
     this.hud.onStart = () => this.sfx.unlock();
+    this.hud.onSetting = (c) => {
+      this.sfx.unlock();
+      if (c === 'sound') this.sfx.coin();
+    };
     this.hud.onChoose = (kind, mode) => this.session.send({ type: 'choose', kind, mode });
     this.hud.onGrow = (i) => {
       this.session.send({ type: 'grow', i });
@@ -594,6 +598,7 @@ export class FamiliarGame {
       this.minimap.forget(o.floor);
     }
     if (s.op && !this.dungeon.inOutpost) this.dungeon.enterOutpost();
+    if (s.wo) this.dungeon.openWay();
     if (s.nx && !this.ahead && ROOMS[s.nx[0]]) this.ahead = new Ahead(ROOMS[s.nx[0]], generateLevel(ROOMS[s.nx[0]], s.nx[1]), 1024);
     this.ahead?.step(dt, this.dungeon, this.renderer, this.scene, this.camera);
   }
@@ -877,6 +882,7 @@ export class FamiliarGame {
     const bossT = bossKind ? s.slimes.find((t) => SLIME_KIND_CODES[t[1]] === bossKind) : undefined;
     this.pointers.boss.at = bossT ? (this.pointers.boss.at ?? new THREE.Vector3()).set(bossT[2], 2, bossT[3]) : null;
     this.elf.group.position.set(h.x, h.y ?? 0, h.z);
+    this.elf.group.rotation.x = Math.min(0.9, Math.max(0, -(h.y ?? 0)) * 0.12); // (falling off the bridge)
     this.elf.setGuarded(h.v === 0);
     this.elf.setAura(h.u ?? 0);
     this.elf.setEnchant(h.en ?? 0);
@@ -954,6 +960,7 @@ export class FamiliarGame {
     body.group.rotation.y = f.h;
     body.group.rotation.z = f.d === undefined ? 0 : downRoll(little, this.time);
     this.badge.show(f.x, f.y, f.z, f.hp / f.mx, f.d ?? null, this.time, s.ult && kind === 'crab' ? s.ult[1] : 1);
+    body.knockedOut = f.d !== undefined;
     body.update(dt, f.s, f.y > 0.05);
     this.famRing.position.set(f.x, 0.06, f.z);
     this.famRing.scale.setScalar(1 + Math.sin(this.time * 4) * 0.08);

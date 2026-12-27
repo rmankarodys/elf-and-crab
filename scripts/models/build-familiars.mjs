@@ -1,4 +1,6 @@
 /**
+ * RETIRED: these are the old familiars; the new ones come from Blender (art/familiars-new-look).
+ *
  * Builds the familiars as GLBs, after their card art (public/art/): the crab, the capybara, the
  * wolf and the fishbowl, each with the green cape and silver leaf clasp, and a circlet with a teal
  * gem. Rounded, smooth-shaded parts for the cartoon (toon + outline) look.
@@ -14,6 +16,10 @@ import * as THREE from 'three';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Model, deform, limb, taperTube, toGLB, tube } from './kit.mjs';
+
+// Retired: running this would put the old models back.
+console.error('Retired: this makes the OLD familiars and would overwrite the new ones. Their source is art/familiars-new-look/blender-source.');
+process.exit(1);
 
 const OUT = process.argv[2] ?? 'public/models';
 const smooth = { smooth: true };

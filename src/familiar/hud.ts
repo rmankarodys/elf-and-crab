@@ -1,5 +1,7 @@
 import { ico } from '../icons';
-import { glyph, ribbon } from '../ui/frame';
+import { Sheet, glyph, ribbon } from '../ui/frame';
+import { settingsRows, showSettings, workSettings } from '../ui/settings';
+import { onSettings, type Channel } from '../game/settings';
 import { pics, GOLD, STAR, write } from '../ui/icon';
 import { POWER_CODES } from '../net/snapshot';
 import type { Snapshot } from '../net/snapshot';
@@ -72,6 +74,8 @@ export class FamiliarHud {
   private readonly life: HTMLElement;
   private readonly grow: HTMLElement;
   private readonly pad: HTMLElement;
+  /** A setting was changed: a moment to hear it. */
+  onSetting?: (c: Channel) => void;
   /** Over everything while there's nothing to do: the hero paused, or the line is down. */
   private readonly rest: HTMLElement;
   private restKey = '';
@@ -136,6 +140,7 @@ export class FamiliarHud {
            <button type="button" class="role-badge parade-btn" data-f-riddle-try hidden title="Try a rune seal">🔮</button>
            <button type="button" class="role-badge parade-btn" data-f-parade hidden>👾 Monsters</button>
            <button type="button" class="role-badge" data-f-change title="Change creature">🐾 ${code}</button>
+           <button type="button" class="role-badge fs-btn" data-f-settings title="Settings" aria-label="Settings">${glyph('gear')}</button>
            <button type="button" class="role-badge fs-btn" data-f-fullscreen title="Full screen" aria-label="Full screen" hidden>${FS_ICON}</button>
            <div class="gold" data-f-gold title="Gold">${GOLD} 0</div>
            <div class="score" data-f-score>0</div>
@@ -208,6 +213,14 @@ export class FamiliarHud {
       e.stopPropagation();
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ping]');
       if (b && !this.isBlocked) this.onPing?.(b.dataset.ping as PingKind);
+    });
+    const sheet = new Sheet(root, 'settings-panel', () => sheet.close());
+    sheet.draw('Settings', settingsRows());
+    workSettings(sheet.el, (c) => this.onSetting?.(c));
+    onSettings(() => showSettings(sheet.el));
+    root.querySelector('[data-f-settings]')!.addEventListener('click', () => sheet.open());
+    addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && sheet.isOpen) sheet.close();
     });
     this.changeBtn = root.querySelector('[data-f-change]')!;
     this.overlay = root.querySelector('.fam-overlay')!;

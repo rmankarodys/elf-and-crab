@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { TILE } from '../game/walkmap';
 import { mulberry32 } from '../util/rng';
 import type { Level, LevelTheme } from './levelgen';
+import { pastBank, RIVER_WIDTH } from './river';
 
 /**
  * Hills and valleys. The game itself is played on a flat map (walking, aiming, arrows and monsters never
@@ -39,6 +40,8 @@ export interface Hills {
   originZ: number;
   /** The height at every corner of the tiles, row by row. */
   at: Float32Array;
+  /** How high the river's water stands. */
+  water?: number;
 }
 
 /** Smooth noise, −1 … 1, its bumps `wide` m apart. */
@@ -58,7 +61,9 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
   const land = LAND[layout];
   if (!land) return null;
   const { map } = level;
-  const [cols, rows] = [map.cols + 1, map.rows + 1];
+  const { river } = level;
+  // (The river's far bank lies beyond the map.)
+  const [cols, rows] = [map.cols + 1 + (river ? 26 : 0), map.rows + 1];
   const h: Hills = { cols, rows, originX: map.originX, originZ: map.originZ, at: new Float32Array(cols * rows) };
   const rng = mulberry32(level.seed ^ 0x4111);
   const [big, small] = [rolling(rng, land.wide), rolling(rng, land.wide * 0.45)];
@@ -101,6 +106,21 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
         if (d < best) [best, y] = [d, bed[k]];
       });
       h.at[i] += (y - h.at[i]) * (1 - THREE.MathUtils.smoothstep(best, 3, 20));
+    });
+  }
+
+  // The river lies lower than all the land beside it; its bed falls away from the bank.
+  if (river) {
+    const shore = river.bank.filter((_, i) => i % 5 === 0).map((p) => heightIn(h, p.x - 4, p.z));
+    const mouth = level.brook?.at(-1);
+    const water = (h.water = Math.min(shore.reduce((a, b) => a + b, 0) / shore.length - 1.8, mouth ? heightIn(h, mouth.x, mouth.z) - 0.15 : Infinity));
+    each((x, z, i) => {
+      const off = pastBank(river, x, z);
+      if (off < -34) return;
+      const { smoothstep } = THREE.MathUtils;
+      if (off < 0) h.at[i] = Math.max(water + 0.15, h.at[i] + (water + 0.15 - h.at[i]) * (1 - smoothstep(-off, 1, 34)));
+      else if (off < RIVER_WIDTH - 5) h.at[i] = water + 0.15 - 0.25 * Math.min(off, 7.2);
+      else h.at[i] = water - 1.65 + 2 * smoothstep(off, RIVER_WIDTH - 5, RIVER_WIDTH + 1) + 1.6 * smoothstep(off, RIVER_WIDTH, RIVER_WIDTH + 16);
     });
   }
 
@@ -153,6 +173,12 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
   // (An outpost lies as high as the gate that leads to it.)
   if (level.outpost && level.exit) level_(level.outpost.x, level.outpost.z, level.outpost.r + (level.outpost.kind === 'dock' ? 34 : 6), 10, land.islands ? 0.6 : heightIn(h, level.exit.x, level.exit.z)); // (out of the water, where the level lies under it)
   if (level.outpost) level_(level.outpost.gate.x, level.outpost.gate.z - 8, 15, 8, heightIn(h, level.outpost.x, level.outpost.z)); // (and what's seen of the next level through its way on)
+  // (Both rims of the ravine lie as high as the bridge; what's down in it is drawn below them.)
+  const over = level.outpost?.bridge;
+  if (over) {
+    const y = heightIn(h, level.outpost!.x, level.outpost!.z);
+    each((_x, z, i) => (h.at[i] += (y - h.at[i]) * (1 - THREE.MathUtils.smoothstep(Math.max(over.to - z, z - over.from), 8, 24))));
+  }
   for (const p of upright) level_(p.x, p.z, p.r + 1.5, 4);
   if (level.annexes?.length) {
     // The mill stands level with the brook; caves are flat (their doors on even ground).
@@ -214,6 +240,11 @@ export function hillAt(x: number, z: number): number {
 /** How far the land at (x, z) rises above the level's own zero (still water stands there). */
 export function landAt(x: number, z: number): number {
   return current ? heightIn(current, x, z) : 0;
+}
+
+/** How high the river's water stands above the level's own zero. */
+export function riverAt(): number {
+  return current?.water ?? 0;
 }
 
 /** Heights are measured from here on: where whoever the camera follows stands. */

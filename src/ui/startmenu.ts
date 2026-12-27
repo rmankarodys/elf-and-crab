@@ -1,4 +1,4 @@
-import { cameraPushOn, setCameraPush } from '../game/cameraPush';
+import type { Channel } from '../game/settings';
 import { keyLabel, loadKeys } from '../game/abilities';
 import { SPELLS } from '../game/familiars';
 import { ULTIMATES } from '../game/teamplay';
@@ -12,13 +12,14 @@ import { loadProgress, type Progress } from '../game/progress';
 import { KITS, SKILLS } from '../game/skills';
 import { normalizeCode } from '../net/protocol';
 import { ROOMS } from '../world/rooms';
+import { settingsRows, showSettings, workSettings } from './settings';
 
 /**
  * The menu. `home`: the title over the painting, and where to go from there. `setup`: the hero by the fire
  * (heroStage.ts), and a card with the player's name, the difficulty, the level to start in and Play. Besides
- * them: how to play, playing together, the players kept, and the card of a paused or finished run.
+ * them: how to play, playing together, the players kept, the settings (from the title or a paused run), and the card of a paused or finished run.
  */
-export type Screen = 'home' | 'setup' | 'who' | 'help' | 'together' | 'pause';
+export type Screen = 'home' | 'setup' | 'who' | 'help' | 'together' | 'settings' | 'pause';
 const HELP = ['basics', 'hero', 'familiar', 'controls'] as const;
 type HelpTab = (typeof HELP)[number];
 
@@ -35,6 +36,8 @@ export interface MenuEvents {
   profile(): void;
   /** Sound off, or on again. */
   mute(): void;
+  /** A setting was changed: a moment to hear it. */
+  setting(c: Channel): void;
 }
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -55,7 +58,7 @@ export const KEYBOARD: [string, string][] = [
   [key('I', 'T', 'R', 'J'), 'Bag, skills, spells, quests'],
   [key('Shift', '1–4'), 'Raise that skill after a level-up'],
   [key('M'), 'Map · mouse wheel zooms'],
-  [key('Esc'), 'Pause · <kbd>U</kbd> sound off'],
+  [key('Esc'), 'Pause · <kbd>U</kbd> everything silent'],
 ];
 export const THUMBS: [string, string][] = [
   ['Left thumb', 'Move'],
@@ -114,6 +117,8 @@ export class StartMenu {
   /** The card is a paused run's, not a finished one's. */
   private going = false;
   private cardTitle = '';
+  /** The settings were opened from the pause card. */
+  private fromCard = false;
   /** The familiar is the crab (or nobody plays one): it naps on the pause card. */
   crab = true;
   private readonly el: HTMLElement;
@@ -131,6 +136,7 @@ export class StartMenu {
           ${btn('data-go="together"', `${glyph('people')}<span>Play Together</span>`, 'coop')}
           ${btn('data-go="who"', `${glyph('shield')}<span>Players</span>`)}
           ${btn('data-go="help"', `${glyph('book')}<span>How to Play</span>`)}
+          ${btn('data-go="settings"', `${glyph('gear')}<span>Settings</span>`)}
           <p class="home-who"><span data-me></span><span data-best hidden></span><span data-trophies hidden></span></p>
         </div>
         <button type="button" class="home-sound" data-mute></button>
@@ -183,13 +189,20 @@ export class StartMenu {
         </div></div>
       </section>
 
+      <section class="screen framed settings" data-screen="settings" hidden>
+        <div class="ec ec-wrap"><div class="ec-panel compact" role="dialog" aria-modal="true" aria-label="Settings">${ribbon('Settings')}
+          <div class="ec-body" data-settings>${settingsRows(true)}</div>
+          <div class="ec-acts">${btn('data-settings-back', 'Back')}</div>
+        </div></div>
+      </section>
+
       <section class="screen pause" data-screen="pause" hidden>
         <div class="ec ec-wrap"><div class="ec-panel compact" role="dialog" aria-modal="true" aria-labelledby="card-title" tabindex="-1" data-frame>${ribbon('', 'id="card-title" data-title')}
           <div class="sleeper" data-sleeper aria-hidden="true"><img src="${import.meta.env.BASE_URL}art/sleep.webp" alt="" /><b>zZZ</b></div>
           <div class="ec-body" data-card><p class="ec-lede" data-message></p>
             <div class="ec-rows"><button type="button" class="ec-btn primary" data-resume>${glyph('play')}<span></span></button>
               <div class="ec-two"><button type="button" class="ec-btn" data-keys>${glyph('key')}Controls</button><button type="button" class="ec-btn" data-leave>${glyph('home')}Main Menu</button></div>
-              <button type="button" class="ec-btn" data-push></button></div>
+              <button type="button" class="ec-btn" data-go="settings">${glyph('gear')}Settings</button></div>
           </div>
           <div class="ec-body" data-sure hidden><p class="ec-lede">This run will be over. Its score still counts.</p>
             <div class="ec-rows"><button type="button" class="ec-btn primary" data-stay>Keep playing</button><button type="button" class="ec-btn danger" data-leave>Leave the run</button></div>
@@ -224,6 +237,7 @@ export class StartMenu {
     code.addEventListener('input', () => (this.q('[data-join-note]').hidden = true));
     addEventListener('keydown', (e) => this.key(e));
     this.setMuted(false);
+    workSettings(this.q('[data-settings]'), (c) => this.on.setting(c));
     this.draw();
   }
 
@@ -233,6 +247,11 @@ export class StartMenu {
 
   get open(): boolean {
     return !this.el.hidden;
+  }
+
+  /** The card of a run is up, or the settings opened from it: the run stays in view behind. */
+  get overRun(): boolean {
+    return this.screen === 'pause' || (this.screen === 'settings' && this.fromCard);
   }
 
   /** The level the next run starts in. */
@@ -251,6 +270,7 @@ export class StartMenu {
     this.managing = false;
     if (!activeProfile()) this.fresh = true;
     const from = this.screen;
+    if (screen === 'settings') this.fromCard = from === 'pause';
     this.screen = screen;
     this.draw();
     if (!this.open || screen === 'pause') return;
@@ -273,16 +293,9 @@ export class StartMenu {
     this.cardTitle = title;
     this.q('[data-message]').innerHTML = message;
     this.q('[data-resume] span').textContent = button;
-    this.drawPush();
     this.show('pause');
     // (A finished run: not on the button, or a player still tapping Space for a dash would start the next one unseen.)
     this.q(going ? '[data-resume]' : '[data-frame]').focus({ preventScroll: true });
-  }
-
-  private drawPush(): void {
-    const on = cameraPushOn();
-    const b = this.q('[data-push]');
-    b.textContent = `Camera shake: ${on ? 'on' : 'off'}`;
   }
 
   /** Which hero is drawn at this spot of the window (the stage knows). */
@@ -315,6 +328,7 @@ export class StartMenu {
     const has = (name: string) => t.closest<HTMLElement>(`[data-${name}]`)?.getAttribute(`data-${name}`) ?? null;
     let v: string | null;
     if ((v = has('go')) !== null) this.show(v as Screen);
+    else if (has('settings-back') !== null) this.closeSettings();
     else if (has('keys') !== null) this.on.keys();
     else if (has('mute') !== null) this.on.mute();
     else if ((v = has('help-tab')) !== null) {
@@ -328,10 +342,6 @@ export class StartMenu {
       this.play();
     }
     else if (has('resume') !== null) this.on.play();
-    else if (has('push') !== null) {
-      setCameraPush(!cameraPushOn());
-      this.drawPush();
-    }
     else if (has('leave') !== null) this.leave();
     else if (has('stay') !== null) this.stay();
     else if ((v = has('hero')) !== null) this.pickHero(v as HeroClass);
@@ -377,7 +387,8 @@ export class StartMenu {
       if (this.renaming) {
         this.renaming = 0;
         this.draw();
-      } else this.show('home');
+      } else if (this.screen === 'settings') this.closeSettings();
+      else this.show('home');
       return;
     }
     if (!this.open || e.repeat || e.target instanceof HTMLInputElement || document.querySelector('.keys-panel:not([hidden])')) return;
@@ -393,7 +404,8 @@ export class StartMenu {
       if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) this.play();
       if (e.code === 'Escape') this.show('home');
     } else if (e.code === 'Escape') {
-      if (this.removing) this.keep();
+      if (this.screen === 'settings') this.closeSettings();
+      else if (this.removing) this.keep();
       else if (this.screen !== 'pause') this.show('home');
       else if (this.leaving) this.stay();
     }
@@ -484,8 +496,15 @@ export class StartMenu {
     this.q('[data-manage]').focus();
   }
 
-  /** Sound is off, or on. */
+  /** Back to where they were opened: the title, or the pause card. */
+  private closeSettings(): void {
+    this.show(this.fromCard ? 'pause' : 'home');
+    if (this.screen === 'pause') this.q('[data-card] [data-go="settings"]').focus({ preventScroll: true });
+  }
+
+  /** Everything is silent, or not (called after every change of the settings). */
   setMuted(muted: boolean): void {
+    showSettings(this.q('[data-settings]'));
     const b = this.q('[data-mute]');
     b.innerHTML = glyph(muted ? 'mute' : 'sound');
     b.setAttribute('aria-pressed', String(muted));
@@ -506,7 +525,7 @@ export class StartMenu {
 
   private draw(): void {
     for (const s of this.el.querySelectorAll<HTMLElement>('[data-screen]')) s.hidden = s.dataset.screen !== this.screen;
-    this.el.dataset.at = this.screen;
+    this.el.dataset.at = this.overRun ? 'pause' : this.screen;
     const me = activeProfile();
     const { wins } = this.progress;
     this.q('[data-trophies]').hidden = !wins.length;

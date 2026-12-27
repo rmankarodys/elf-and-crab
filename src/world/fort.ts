@@ -99,7 +99,9 @@ export function planFort(level: Level): FortPlan {
 
 // ── What they look like ─────────────────────────────────────────────────────────────────────────
 
-const [PLUM, PLUM_LIGHT, GOLD] = [0x5b1f4c, 0x7a2a64, 0xd8a83a];
+const [PLUM, GOLD] = [0x5b1f4c, 0xd8a83a];
+/** The horde's banners, as on the stockade (outpostGates.ts). */
+const [BANNER, BANNER_LIGHT] = [0xa31c22, 0xc8282c];
 const TIP = 0x9a7048;
 
 /** Built things and what glows in them, one shape each. */
@@ -114,12 +116,12 @@ function skull(k: Kit, x: number, y: number, z: number, s: number): void {
   for (const e of [-1, 1]) k.add(lump(0.13 * s), 0x1a0f12, x + e * 0.2 * s, y, z + 0.42 * s).add(new THREE.ConeGeometry(0.13 * s, 0.9 * s, 5), 0xb89a6a, x + e * 0.62 * s, y + 0.3 * s, z, 0, 0, -e * 0.7);
 }
 
-/** A torn plum banner hanging from (x, y), seen from both sides. */
+/** A torn red banner hanging from (x, y), seen from both sides. */
 function rags(k: Kit, x: number, y: number, z: number, w: number, h: number): void {
   k.box(w + 0.4, 0.14, 0.14, BARK_DARK, x, y, z);
   for (let i = 0; i < 4; i++) {
     const long = h * [0.95, 0.8, 1, 0.72][i];
-    k.box(w / 4, long, 0.06, i % 2 ? PLUM : PLUM_LIGHT, x + (i - 1.5) * (w / 4), y - long / 2, z);
+    k.box(w / 4, long, 0.06, i % 2 ? BANNER : BANNER_LIGHT, x + (i - 1.5) * (w / 4), y - long / 2, z);
   }
 }
 
@@ -156,12 +158,12 @@ export function watchtower(): FortWork {
     k.box(0.54, 1 + rng() * 0.3, 0.1, i % 2 ? PLANK : PLANK_DARK, at, deck + 0.6, s * 1.75);
     k.box(0.1, 1 + rng() * 0.3, 0.54, i % 2 ? PLANK_DARK : PLANK, s * 1.75, deck + 0.6, at);
   }
-  for (const x of [-0.95, 0.95]) k.add(cyl(0.48, 0.48, 0.1, 9), PLUM, x, deck + 0.55, 1.87, Math.PI / 2).add(lump(0.16), GOLD, x, deck + 0.55, 1.95);
+  for (const x of [-0.95, 0.95]) k.add(cyl(0.48, 0.48, 0.1, 9), BANNER, x, deck + 0.55, 1.87, Math.PI / 2).add(lump(0.16), GOLD, x, deck + 0.55, 1.95);
   skull(k, 0, deck + 0.75, 1.95, 0.8);
   // The roof, and a pennant over it.
   k.add(new THREE.ConeGeometry(2.75, 1.7, 4), HIDE_DARK, 0, deck + 3.45, 0, 0, Math.PI / 4).add(new THREE.ConeGeometry(2.1, 1.35, 4), HIDE, 0, deck + 3.75, 0, 0, Math.PI / 4);
   beam(k, [0, deck + 4, 0], [0, deck + 6.2, 0], 0.06, BARK_DARK);
-  k.box(1.3, 0.55, 0.05, PLUM_LIGHT, 0.68, deck + 5.8, 0).box(0.6, 0.28, 0.05, PLUM, 1.6, deck + 5.85, 0);
+  k.box(1.3, 0.55, 0.05, BANNER_LIGHT, 0.68, deck + 5.8, 0).box(0.6, 0.28, 0.05, BANNER, 1.6, deck + 5.85, 0);
   // A ladder up the back, and a fire bowl on the deck.
   for (const x of [-0.3, 0.3]) beam(k, [x, 0, -2.3], [x, deck + 0.8, -1.85], 0.06, BARK);
   for (let y = 0.5; y < deck; y += 0.55) k.box(0.6, 0.07, 0.07, PLANK, 0, y, -2.3 + (y / (deck + 0.8)) * 0.45);

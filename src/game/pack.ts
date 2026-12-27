@@ -47,6 +47,8 @@ export interface Around<F extends Prey> {
   clear(a: Point, b: Point): boolean;
   /** The next step round the walls to the hero. */
   way(from: Point, radius: number): Point | null;
+  /** Moves `p` back from an edge it would fall off. */
+  keepOn?(p: Point): void;
 }
 
 /** A health bar over an animal: the back, and what's left of it. */
@@ -223,6 +225,7 @@ export class Animal {
     if (p.mode === 2) p.act = 1;
     pushOutOfCircles(p, D.radius, around.obstacles);
     clampToArena(p, D.radius);
+    around.keepOn?.(p);
     this.draw(dt, around.time, haste > 0);
     return landed;
   }

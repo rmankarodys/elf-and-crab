@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { solid } from '../world/hills';
+import { magicLeft, magicSize } from './familiarMagic';
 import { attachAtPivot, bounds, loadParts, take } from './rig';
 import { mergeParts, toonify } from './toon';
 
+const UP = new THREE.Vector3(0, 1, 0);
 /** Seconds the crab's claw attack takes. */
 const CRAB_ATTACK = 0.45;
 
@@ -13,7 +15,7 @@ interface Limb {
 }
 
 /**
- * The magical crab (public/models/crab.glb, built by scripts/models/build-familiars.mjs), rigged in
+ * The magical crab (public/models/crab.glb, from Blender: art/familiars-new-look), rigged in
  * code and drawn in the cartoon style (toon shading + outlines): legs, claws and
  * pincers are re-parented under pivots at their hips/shoulders and animated procedurally. Front faces local +Z; it walks along local ±X
  * (sideways, like a real crab). The group's origin sits at its feet.
@@ -24,7 +26,10 @@ export class Crab {
   private readonly legs: Limb[] = [];
   private readonly arms: Limb[] = [];
   private readonly pincers: Limb[] = [];
-  private readonly magic: THREE.Object3D[] = [];
+  private readonly magic: { mesh: THREE.Mesh; centre: THREE.Vector3 }[] = [];
+  /** Its magic goes out while it's knocked out. */
+  knockedOut = false;
+  private left = 1;
   /** Called on each scuttle step while moving; `strength` 0..1 follows speed. */
   onStep?: (strength: number) => void;
   private walkPhase = 0;
@@ -76,12 +81,12 @@ export class Crab {
         mat.emissiveIntensity = 0.7;
         mesh.material = mat;
         mesh.castShadow = false;
-        this.magic.push(mesh);
+        this.magic.push({ mesh, centre: bounds(mesh).getCenter(new THREE.Vector3()) });
       }
       this.body.add(mesh);
     }
     toonify(this.group, /pupil|shine|smile|gem|circlet|magic_|clasp|spike/);
-    mergeParts(this.group, this.magic);
+    mergeParts(this.group, this.magic.map((m) => m.mesh));
   }
 
   /** Snap both claws shut (used when the crab attacks). */
@@ -124,9 +129,16 @@ export class Crab {
       const snap = attacking ? (t < 0.45 ? 0 : 1) : idle; // wide open on the way up, shut on the slam
       p.pivot.rotation.z = -p.side * (snap * 0.55 - (attacking && t < 0.45 ? 0.25 : 0));
     }
-    this.magic.forEach((m, i) => {
-      m.position.y = Math.sin(this.time * 1.8 + i) * 0.12;
-      m.rotation.y = this.time * 0.8;
+    this.left = magicLeft(this.left, this.knockedOut, dt);
+    const size = magicSize(this.left);
+    const turn = this.time * 0.8;
+    this.magic.forEach(({ mesh, centre }, i) => {
+      mesh.visible = size > 0.01;
+      mesh.scale.setScalar(Math.max(0.01, size));
+      mesh.rotation.y = turn;
+      // (Its shape is given from the crab's feet: keep each flame's own middle where it is as it shrinks.)
+      mesh.position.copy(centre).applyAxisAngle(UP, turn).multiplyScalar(1 - size);
+      mesh.position.y += Math.sin(this.time * 1.8 + i) * 0.12;
     });
   }
 }

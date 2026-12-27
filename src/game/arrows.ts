@@ -73,6 +73,8 @@ function glowColor(pierce: boolean, enchant: number, i: number): number {
 export class Arrows {
   readonly group = new THREE.Group();
   private readonly arrows: Arrow[] = [];
+  /** Is it the river there? (Arrows fly on over it.) */
+  overWater: (x: number, z: number) => boolean = () => false;
   /** Who is there to be shot at. */
   private marks: readonly Enemy[] = [];
   /** Fireballs that burst against a wall (or ran out) on the last update. */
@@ -243,7 +245,7 @@ export class Arrows {
         }
       }
       const wallT = arenaExit(p.x, p.z, bx, bz);
-      if (wallT !== null && wallT < bestT) {
+      if (wallT !== null && wallT < bestT && !this.overWater(bx, bz)) {
         bestT = wallT;
         hitSlime = null;
         solid = true;

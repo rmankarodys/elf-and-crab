@@ -32,7 +32,9 @@ export class HeroPortrait {
     const [pw, ph] = [Math.round(w * dpr), Math.round(h * dpr)];
     if (to.width !== pw || to.height !== ph) [to.width, to.height] = [pw, ph];
     const parent = hero.parent;
-    const at = { p: hero.position.clone(), q: hero.quaternion.clone(), v: hero.visible };
+    // (The angles as they are: read back from a quaternion they may come as half turns about x and z, and
+    // whoever then sets one of them alone turns the hero upside down.)
+    const at = { p: hero.position.clone(), r: hero.rotation.clone(), v: hero.visible };
     const size = renderer.getSize(new THREE.Vector2());
     const shadows = renderer.shadowMap.autoUpdate;
     this.scene.add(hero);
@@ -59,7 +61,7 @@ export class HeroPortrait {
     if (parent) parent.add(hero);
     else this.scene.remove(hero);
     hero.position.copy(at.p);
-    hero.quaternion.copy(at.q);
+    hero.rotation.copy(at.r);
     hero.visible = at.v;
   }
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../util/rng';
+import { gateBars, greatBridge } from './greatBridge';
 import { warCampGate } from './outpostGates';
 import {
   BARK, BARK_DARK, HIDE, HIDE_DARK, HIDE_LIGHT, IRON, MOSS, PLANK, PLANK_DARK, bareTree, beam, boulder, cyl, fieldTent, greatFire, guards, lanterns, lump,
@@ -137,17 +138,19 @@ function candleShrine(rng: () => number): { body: THREE.BufferGeometry; lit: THR
   return { body: k.build(), lit: lit.build() };
 }
 
-/** The Old Chapel, between the Crypt and the Orc Fort: where its stairs come out under the open sky, the chapel folk keep the graves and the last candles. */
+/** The Old Chapel, between the Crypt and the Orc Fort: where its stairs come out under the open sky, the chapel folk keep the graves and the last candles. The way on is over the Great Bridge. */
 export function oldChapel(o: Outpost, seed: number): OutpostWorks {
   const rng = mulberry32(seed ^ 0xc4a9);
   const y = yard(o);
   const { put, light, fire, person } = y;
   const gz = o.gate.z - o.z;
+  const bridge = o.bridge!;
+  const rim = bridge.from - o.z;
 
   greatFire(y, rng, STONE[1]);
   put(pavedRing(rng, STONE), 0, 0);
   put(paving(rng, o.r + 1, 6.8, 3.2, STONE), 0, 0);
-  put(paving(rng, -6.8, gz + 6, 3.2, STONE), 0, 0);
+  put(paving(rng, -6.8, rim, 3.2, STONE), 0, 0);
 
   // The way up out of the Crypt: a broken arch.
   const arch = new Kit();
@@ -201,9 +204,11 @@ export function oldChapel(o: Outpost, seed: number): OutpostWorks {
   put(gate.rock, 0, gz - 0.2, 0, 0, [-5.3, 2, 0.6], [5.3, 2, 0.6]);
   light(gate.glow, 0, gz - 0.2, 0, 0xff8a30);
   fire(0, 2.4, gz + 2, 0, 28, 17, 0, 0xff9040);
+  y.works.bars = { geo: gateBars(), x: o.x, z: o.gate.z + 0.2 };
+  greatBridge(bridge, o, y, mulberry32(seed ^ 0xb21d));
   y.works.dark = { geo: gate.dark, x: o.x, z: o.gate.z - 0.2 };
 
-  guards(y, [2.3, o.r - 1.9, 0.12], [3.7, gz + 3.6, 0.3]);
+  guards(y, [2.3, o.r - 1.9, 0.12], [3.7, rim + 3.6, 0.3]);
   person('monk', 'stand', -7.4, -8.6, 0.5);
   person('monk', 'walk', 8.6, -3, 0, [8.4, 8]);
   person('hauler', 'stand', 17.4, 5, -2.2);

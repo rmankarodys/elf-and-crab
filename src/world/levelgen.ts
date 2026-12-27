@@ -5,6 +5,8 @@
  * Pure and deterministic: the same theme and seed always give the same level, so the familiar's
  * tablet rebuilds it from the seed alone. Unit tested.
  */
+import { inRavine } from './bridge';
+import { inRiver, makeRiver, pastBank, VIEW, WADE, type River } from './river';
 import { groupSize, type PackGroup } from './groups';
 import { withPlots, type QuestPlot } from './plots';
 import { withAnnexes, type Annex } from './annexes';
@@ -107,6 +109,8 @@ export interface Level {
   /** Woods: the footpaths through them, and the shallow brook across (points a metre or two apart). */
   trails?: Spot[][];
   brook?: Spot[];
+  /** The river along the Woodland's east side (river.ts). */
+  river?: River;
   outpost?: Outpost;
   /** Caves and buildings to go into (annexes.ts). */
   annexes?: Annex[];
@@ -127,7 +131,20 @@ const BLOCKING: Record<PropKind, number> = { tree: 0.7, ancient: 1.7, boulder: 1
 export function generateLevel(theme: LevelTheme, seed: number): Level {
   let level = withPlots(layOut(theme, seed), theme);
   if (theme.annexes && theme.layout !== 'practice') level = withAnnexes(level, theme);
-  return theme.outpost && theme.layout !== 'practice' ? withOutpost(level, theme.outpost) : level;
+  if (theme.outpost && theme.layout !== 'practice') level = withOutpost(level, theme.outpost);
+  openShallows(level);
+  return level;
+}
+
+/** Last of all, once everything has its place on dry land: the river's edge can be waded into. */
+function openShallows({ map: m, river }: Level): void {
+  if (!river) return;
+  for (let r = 0; r < m.rows; r++)
+    for (let c = 1; c < m.cols - 1; c++) {
+      const p = m.centre(c, r);
+      const off = pastBank(river, p.x, p.z);
+      if (off >= 0 && off < WADE && m.isFloor(c - 1, r)) m.tiles[r * m.cols + c] = FLOOR;
+    }
 }
 
 function layOut(theme: LevelTheme, seed: number): Level {
@@ -156,16 +173,25 @@ function layOut(theme: LevelTheme, seed: number): Level {
 }
 
 /** The woods on the map: green, with their footpaths, brook, trees and boulders (null: a level without). */
-export function mapTint(level: Level): ((c: number, r: number) => string | null) | null {
-  const { map: m, trails, brook } = level;
-  if (!trails) return null;
+export function mapTint(level: Level): ((c: number, r: number, wall?: boolean) => string | null) | null {
+  const { map: m, trails, brook, river } = level;
+  const bridge = level.outpost?.bridge;
+  if (!trails) {
+    if (!bridge) return null;
+    // (The drop beside the bridge.)
+    return (c, r, wall) => (bridge.holes.has(r * m.cols + c) || (wall && inRavine(bridge, m.centre(c, r).z)) ? 'rgba(74, 98, 132, 0.8)' : null);
+  }
   const marks = new Map<number, string>();
   const mark = (p: Spot, color: string) => marks.set(m.row(p.z) * m.cols + m.col(p.x), color);
   for (const p of level.props) mark(p, p.kind === 'boulder' ? 'rgba(150, 150, 140, 0.9)' : 'rgba(52, 92, 40, 0.92)');
   for (const p of trails.flat()) mark(p, 'rgba(206, 172, 118, 0.95)');
   for (const p of brook ?? []) for (const dz of [-0.9, 0.9]) mark({ x: p.x, z: p.z + dz }, 'rgba(92, 164, 200, 0.95)');
   const inside = level.annexes?.length ? m.row(level.annexes[0].box.z0) : Infinity;
-  return (c, r) => (r >= inside ? 'rgba(176, 138, 96, 0.9)' : marks.get(r * m.cols + c) ?? 'rgba(118, 156, 84, 0.88)');
+  return (c, r, wall) => {
+    const p = m.centre(c, r);
+    if (inRiver(river, p.x, p.z)) return wall ? 'rgba(52, 118, 164, 0.95)' : 'rgba(92, 164, 200, 0.95)';
+    return wall ? null : r >= inside ? 'rgba(176, 138, 96, 0.9)' : marks.get(r * m.cols + c) ?? 'rgba(118, 156, 84, 0.88)';
+  };
 }
 
 /** How far (m) from the nearest of `line`'s points `p` is. */
@@ -187,6 +213,8 @@ class Gen {
   /** Woods: footpaths and a brook (nothing grows on them). */
   trails: Spot[][] = [];
   brook: Spot[] = [];
+  /** Woods: the river on the east side. (Closed ground until all is laid out: nothing is put in it.) */
+  river: River | undefined;
 
   constructor(map: WalkMap, rng: () => number) {
     this.map = map;
@@ -679,7 +707,8 @@ class Gen {
   /**
    * The Woodland: one open wood from edge to edge, to cross any way you like. Glades lie among the
    * trees, two footpaths wind north from one landmark to the next, a shallow brook runs across, and
-   * the only things to walk round are trees, boulders and a scatter of small thickets.
+   * the only things to walk round are trees, boulders and a scatter of small thickets. A river is its
+   * east edge; the brook runs into it.
    */
   forest(theme: LevelTheme, seed: number): Level {
     const m = this.map;
@@ -687,11 +716,14 @@ class Gen {
     const waves = Array.from({ length: 4 }, () => this.rng() * 6.3);
     const ragged = (t: number, k: number) => 6 + 3 * Math.sin(t / 17 + waves[k]) + 2 * Math.sin(t / 7.3 + waves[k] * 2.7);
     const { x: ox, z: oz } = { x: m.originX, z: m.originZ };
+    // The east edge is the river (on past both ends of the wood, as far as anyone sees).
+    const river = (this.river = makeRiver(this.halfW - 17, -this.halfH - 100, this.halfH + 24, [waves[1], waves[1] * 2.7]));
+    const dry = (x: number, z: number, room: number) => pastBank(river, x, z) < -room;
     for (let r = 0; r < m.rows; r++)
       for (let c = 0; c < m.cols; c++) {
         const p = m.centre(c, r);
         const [x, z] = [p.x - ox, p.z - oz];
-        if (x > ragged(z, 0) && 2 * this.halfW - x > ragged(z, 1) && z > ragged(x, 2) && 2 * this.halfH - z > ragged(x, 3)) this.set(c, r, FLOOR);
+        if (x > ragged(z, 0) && dry(p.x, p.z, 0) && z > ragged(x, 2) && 2 * this.halfH - z > ragged(x, 3)) this.set(c, r, FLOOR);
       }
     // Glades.
     const start: Hall = { x: this.range(-30, 30), z: this.halfH - 26, r: 12, shape: 'circle', kind: 'start' };
@@ -705,7 +737,7 @@ class Gen {
       const r = Math.round(this.range(7, 12));
       const x = this.range(-this.halfW + 14, this.halfW - 14);
       const z = this.range(-this.halfH + 62, this.halfH - 40);
-      if (this.fits(halls, x, z, r, 6)) halls.push({ x, z, r, shape: 'circle', kind: 'normal' });
+      if (dry(x, z, r + 4) && this.fits(halls, x, z, r, 6)) halls.push({ x, z, r, shape: 'circle', kind: 'normal' });
     }
     // A footpath past the three landmarks to the guardian, and one up the other side.
     const past = (h: Hall): Spot => ({ x: h.x - Math.sign(h.x) * 7, z: h.z });
@@ -722,12 +754,19 @@ class Gen {
       const free = Math.min(...halls.map((h) => nearest(line, h) - h.r * (marks.includes(h) ? 1 : 0.4)));
       if (free > room) [room, this.brook] = [free, line];
     }
+    this.brook = this.brook.filter((p) => dry(p.x, p.z, -1));
+    // Views over the water: where the brook joins it, and one in each third of the way (not on top of each other).
+    river.views = [this.brook[this.brook.length - 1].z];
+    for (const k of [0.6, 0.05, -0.55]) {
+      const z = k * this.halfH + this.range(-18, 18);
+      if (river.views.every((v) => Math.abs(v - z) > 45)) river.views.push(z);
+    }
     // Thickets: small tangles of brush and trees, wide apart, with plenty of room to pass on every side.
     const thickets: { x: number; z: number; r: number }[] = [];
     for (let tries = 0; tries < 1700 && thickets.length < 54; tries++) {
       const [x, z, r] = [this.range(-this.halfW + 22, this.halfW - 22), this.range(-this.halfH + 26, this.halfH - 22), this.range(2.5, 5.5)];
       if (halls.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + r + 5) || thickets.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + r + 11)) continue;
-      if (nearest(this.brook, { x, z }) < r + 5 || this.trails.some((t) => nearest(t, { x, z }) < r + 4)) continue;
+      if (!dry(x, z, r + 9) || nearest(this.brook, { x, z }) < r + 5 || this.trails.some((t) => nearest(t, { x, z }) < r + 4)) continue;
       thickets.push({ x, z, r });
       const [a, b] = [this.rng() * 6.3, this.rng() * 6.3];
       for (let rr = m.row(z - 8); rr <= m.row(z + 8); rr++)
@@ -801,6 +840,7 @@ class Gen {
       const r = BLOCKING[kind];
       if (boss && Math.hypot(boss.x - x, boss.z - z) < boss.r + 14) gap += 0.8; // (room for a fight)
       if (!m.clear(x, z, r + 1.6)) return false;
+      if (kind !== 'boulder' && pastBank(this.river, x, z) > -20 && this.river!.views.some((v) => Math.abs(v - z) < VIEW)) return false; // (a view over the river)
       if (keepClear.some((k) => Math.hypot(k.x - x, k.z - z) < k.r + r)) return false;
       for (let dx = -8; dx <= 8; dx += 8) for (let dz = -8; dz <= 8; dz += 8) for (const p of squares.get(key(x + dx, z + dz)) ?? []) if (Math.hypot(p.x - x, p.z - z) < p.r + r + gap) return false;
       if (lines.some((l) => nearest(l, { x, z }) < r + 1.7)) return false;
@@ -1096,6 +1136,6 @@ class Gen {
     this.props.forEach((p, i) => {
       if (p.kind === 'sarcophagus' && Math.hypot(p.x - start.x, p.z - start.z) > 40 && this.rng() < 0.5) ambushes.push(i);
     });
-    return { seed, map: this.map, halls, start, exit, packs, props: this.props, chests, landmarks, ambushes, ...(this.trails.length ? { trails: this.trails, brook: this.brook } : {}) };
+    return { seed, map: this.map, halls, start, exit, packs, props: this.props, chests, landmarks, ambushes, ...(this.trails.length ? { trails: this.trails, brook: this.brook, river: this.river } : {}) };
   }
 }

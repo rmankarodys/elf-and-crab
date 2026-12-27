@@ -1,38 +1,48 @@
 import { Music } from './music';
+import { loudness, onSettings } from './settings';
 
 /** Tiny WebAudio synth for all game sound — effects, ambience — and the music (music.ts). */
 export class Sfx {
   /** Background music (room themes, boss music). */
   readonly music = new Music();
   private ctx: AudioContext | null = null;
+  /** Everything but the music goes through here; the music through `musicOut`. */
   private master: GainNode | null = null;
+  private musicOut: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private fireGain: GainNode | null = null;
   private firePan: StereoPannerNode | null = null;
   private fireLevel = 0;
-  private muted = false;
+
+  constructor() {
+    onSettings(() => this.level());
+  }
 
   /** Must be called from a user gesture (browsers block audio until then). */
   unlock(): void {
     if (!this.ctx) {
       this.ctx = new AudioContext();
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 1;
+      this.musicOut = this.ctx.createGain();
+      this.master.gain.value = loudness('sound');
+      this.musicOut.gain.value = loudness('music');
       this.master.connect(this.ctx.destination);
+      this.musicOut.connect(this.ctx.destination);
       const len = this.ctx.sampleRate * 2;
       this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       this.startAmbience();
-      this.music.attach(this.ctx, this.master, this.noise);
+      this.music.attach(this.ctx, this.musicOut, this.noise);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
   }
 
-  toggleMute(): boolean {
-    this.muted = !this.muted;
-    if (this.ctx && this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : 1, this.ctx.currentTime, 0.05);
-    return this.muted;
+  /** As loud as the settings say. */
+  private level(): void {
+    if (!this.ctx) return;
+    this.master?.gain.setTargetAtTime(loudness('sound'), this.ctx.currentTime, 0.05);
+    this.musicOut?.gain.setTargetAtTime(loudness('music'), this.ctx.currentTime, 0.05);
   }
 
   /**
@@ -323,6 +333,12 @@ export class Sfx {
   /** Bubble Shield: a few bubbly pops. */
   bubble(): void {
     [0, 1, 2, 3].forEach((i) => this.tone('sine', 500 + i * 180, 900 + i * 220, 0.08, 0.07, i * 0.07));
+  }
+
+  /** A step in the river: a small slosh. */
+  wade(strength: number): void {
+    this.hiss(0.22, 0.05 * strength, 1100, 'bandpass');
+    this.tone('sine', 260 + Math.random() * 120, 520, 0.09, 0.012 * strength);
   }
 
   /** Water Jet: a gushing splash. */

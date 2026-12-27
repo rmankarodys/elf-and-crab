@@ -8,10 +8,12 @@ import { Magic } from './parts/magic';
 import { Quests } from './parts/quests';
 import { Skills } from './parts/skills';
 import { DOOR_FADE, DOOR_TOTAL, PLAYER_RADIUS, type Volley, ONE_ARROW, AIM_ASSIST_ANGLE, TOUCH_AIM_ASSIST_ANGLE, AIM_ASSIST_RANGE, WATER_BLUE, jadeRing, JADE } from './parts/shared';
+import { across, FALL_TIME, fallen, inRavine, keepOn, offEdge } from '../world/bridge';
 import { standAt } from '../world/hills';
 import * as THREE from 'three';
 import { Dungeon } from '../world/dungeon';
 import { generateLevel, mapTint, type Level } from '../world/levelgen';
+import { inRiver, wading } from '../world/river';
 import { Ahead } from '../world/ahead';
 import { ANNEX_NAMES, hasChest, inSight, type AnnexKind } from '../world/annexes';
 import { Race } from '../quests/flood';
@@ -68,6 +70,7 @@ import { Leveling, MAX_LEVEL, XP_AT_ROOM, levelProgress, respecCost } from './pr
 import { Cooldowns, KITS, SKILLS, SKILL_VALUES, fromTheFront, type SkillId } from './skills';
 import { SkillPanel, type SkillView } from '../ui/skillpanel';
 import { SkillPick, type SkillChoice } from '../ui/skillpick';
+import { onSettings, silent, toggleSilence } from './settings';
 import { MUSIC_ZONES, ZonePicker, type MusicZone } from './songs';
 import { FOX_STATES, KNIGHT, KNIGHT_STATES, KnightQuest, type KnightPlan } from './quests';
 import { KnightSite } from './knight';
@@ -78,6 +81,8 @@ import { afterFirstHit, LOOK_FIREBALL, LOOK_RIVET, type ArrowHit } from './arrow
 import type { HeroLink } from '../net/client';
 import { POWER_CODES, q, type GameEvent, type Snapshot, WORDS } from '../net/snapshot';
 
+/** How much of the hero's speed the river takes where it's deepest. */
+const WADE_SLOW = 0.4;
 const STEP = 1 / 60; // fixed simulation step
 const MAX_FRAME = 0.1; // clamp long frames (tab switches) so physics doesn't explode
 const FIRE_INTERVAL = 0.36;
@@ -341,7 +346,7 @@ export class Game {
     this.shadowSize = mode === 'touch' ? 1024 : 2048;
     this.level = this.makeLevel(0);
     this.dungeon = new Dungeon(this.scene, ROOMS[0], this.level, this.shadowSize);
-    this.arena = { wallHeight: this.dungeon.cameraWall, obstacles: this.dungeon.obstacles };
+    this.arena = { wallHeight: this.dungeon.cameraWall, obstacles: this.dungeon.obstacles, water: (x, z) => inRiver(this.level.river, x, z), drop: (_x, z) => inRavine(this.level.outpost?.bridge, z) };
     this.enemies = new Enemies();
     this.companion = new Companion(familiars);
     this.scene.add(this.famBadge.group);
@@ -387,11 +392,16 @@ export class Game {
         profile: () => this.hud.setBest(loadBest()),
         mute: () => {
           this.sfx.unlock();
-          this.hud.setMuted(this.sfx.toggleMute());
+          toggleSilence();
+        },
+        setting: (c) => {
+          this.sfx.unlock();
+          if (c === 'sound') this.sfx.coin();
         },
       },
       () => this.pressStart(),
     );
+    onSettings(() => this.hud.setMuted(silent()));
     this.minimap = new Minimap(root);
     this.bagPanel = new InventoryPanel(root, 'hero');
     this.bagPanel.onAction = (req) => this.gear.applyInv(req, false);
@@ -455,7 +465,8 @@ export class Game {
     this.player.onQuickSkill = () => this.useSlot(0);
     this.hud.actionBar.onLearn = (slot) => this.learnSlot(slot);
     this.hud.actionBar.onUse = (slot) => this.useSlot(slot);
-    elf.onStep = (strength) => this.sfx.footstep(strength);
+    elf.onStep = (strength) => (this.player.wade < 1 ? this.sfx.wade(strength) : this.sfx.footstep(strength));
+    this.arrows.overWater = (x, z) => inRiver(this.level.river, x, z);
     familiars.crab.onStep = (strength) => this.sfx.scuttle(strength);
     familiars.capybara.onStep = (strength) => this.sfx.footstep(strength * 0.4);
     familiars.goldfish.onStep = (strength) => this.sfx.scuttle(strength * 0.5);
@@ -464,7 +475,7 @@ export class Game {
     addEventListener('keydown', (e) => {
       if (this.hud.menu.open && ['KeyM', 'KeyI', 'KeyJ', 'KeyT', 'KeyR'].includes(e.code)) return; // (nothing opens behind the pause card)
       if (e.code === 'KeyM' && !e.repeat && !this.hud.actionBar.rebinding) this.minimap.toggle();
-      else if (e.code === 'KeyU' && !e.repeat && !this.hud.actionBar.rebinding) this.hud.setMuted(this.sfx.toggleMute());
+      else if (e.code === 'KeyU' && !e.repeat && !this.hud.actionBar.rebinding) toggleSilence();
       else if (e.code === 'KeyI' && !e.repeat && !this.hud.actionBar.rebinding) this.gear.toggleBag();
       else if (e.code === 'KeyJ' && !e.repeat && !this.hud.actionBar.rebinding) this.toggleQuests();
       else if (e.code === 'KeyT' && !e.repeat && !this.hud.actionBar.rebinding) this.toggleSkills();
@@ -688,6 +699,8 @@ export class Game {
     this.enemies.alarms = 0;
     this.minimap?.setLevel(this.level.map, mapTint(this.level));
     this.crossing = null;
+    this.fall = null;
+    this.onBridge = this.gateHint = false;
     this.quests.viewLeft = 0;
     this.quests.showWhere();
     this.warmed = false;
@@ -729,6 +742,7 @@ export class Game {
       if (this.phase === 'cleared' && this.dungeon.reachedOutpost(p.x, p.z)) this.reachOutpost();
       return;
     }
+    this.updateBridge(dt);
     if (!this.headless) this.ahead?.step(dt, this.dungeon, this.renderer, this.scene, this.camera);
     if (Math.hypot(p.x - o.x, p.z - o.z) > FIRE_REACH) return;
     if (!this.warmed) {
@@ -740,6 +754,70 @@ export class Game {
       }
     }
     if (this.health < this.maxHealth) this.heal(this.maxHealth * FIRE_HEAL * dt);
+  }
+
+  /** Seconds since the hero stepped off the bridge (null: they haven't). */
+  private fall: number | null = null;
+  private onBridge = false;
+  private gateHint = false;
+
+  /** The Great Bridge: whoever steps off it starts again by the chapel's fire, none the worse; its far gate opens once everyone is over. */
+  private updateBridge(dt: number): void {
+    const o = this.level.outpost!;
+    const { bridge } = o;
+    if (!bridge) return;
+    const p = this.player.position;
+    const c = this.companion;
+    const back = { x: o.x, z: o.z + 6 };
+    if (this.fall !== null) {
+      this.fall += dt;
+      this.player.sunk = fallen(this.fall);
+      if (this.fall >= FALL_TIME + 0.1) {
+        this.fall = null;
+        this.arrows.clear();
+        this.player.spawn(back.x, back.z, 0);
+        this.pack.regroup(p);
+        this.dungeon.update(this.time, 0, p);
+        this.hud.fade.set(false);
+        this.hud.toast('You fell off the bridge! Back at the Old Chapel, safe and sound', 0xbfd4ff);
+      } else if (this.fall >= FALL_TIME - DOOR_FADE) this.hud.fade.set(true);
+    } else if (!this.player.dashing && offEdge(bridge, p)) {
+      this.fall = 0;
+      this.sfx.whoosh();
+    } else if (!this.onBridge && inRavine(bridge, p.z)) {
+      this.onBridge = true;
+      this.banner('🌉 The Great Bridge');
+    }
+
+    const kind = c.kind;
+    if (kind && c.present) {
+      const at = c.position;
+      if (c.falling !== null) {
+        if (c.falling >= FALL_TIME) {
+          c.appear(kind, back.x + 1.6, back.z + 1.4);
+          const text = `${FAMILIARS[kind].emoji} ${FAMILIARS[kind].name} fell off the bridge! Back at the Old Chapel`;
+          this.hud.toast(text, FAMILIARS[kind].color);
+          this.events.push({ e: 'toast', t: text, c: FAMILIARS[kind].color });
+        }
+      } else if (c.trots || !c.able) keepOn(bridge, at);
+      else if (!c.aloft && offEdge(bridge, at)) {
+        c.falling = 0;
+        this.sfx.whoosh();
+      }
+    }
+
+    if (!this.dungeon.wayShut || this.fall !== null || !across(bridge, p)) return;
+    if (kind && c.present && !across(bridge, c.position)) {
+      if (!this.gateHint && Math.hypot(p.x - o.gate.x, p.z - o.gate.z) < 10) {
+        this.gateHint = true;
+        this.hud.toast(`The gate opens once ${FAMILIARS[kind].name} is over the bridge too`, 0xffd9a0);
+      }
+      return;
+    }
+    this.dungeon.openWay();
+    this.sfx.door();
+    this.hud.toast('The orcs’ gate is opening…', 0xffb070);
+    this.events.push({ e: 'toast', t: 'The orcs’ gate is opening…', c: 0xffb070 });
   }
 
   // ── Team play: the familiar's meter, ultimates, combos, pings, highlights (teamplay.ts) ───────
@@ -975,7 +1053,7 @@ export class Game {
     }
     this.sfx.music.play(this.state === 'playing' || this.state === 'won' ? this.room : -1, this.musicZone);
     this.sfx.music.update();
-    if (!this.headless && this.hud.menu.open && this.hud.menu.screen !== 'pause') this.drawMenu(real);
+    if (!this.headless && this.hud.menu.open && !this.hud.menu.overRun) this.drawMenu(real);
     else if (!this.headless) {
       // Walls and trees between the camera and the elf fade out.
       this.dungeon.fadeBetween(this.camera.position, this.player.position, real);
@@ -1046,7 +1124,7 @@ export class Game {
     this.magic.showMana();
     this.magic.showSpells();
     this.showCooldowns();
-    this.player.update(dt, !panel && !this.crossing);
+    this.player.update(dt, !panel && !this.crossing && this.fall === null);
     this.playTime += dt;
     this.invulnerable = Math.max(0, this.invulnerable - dt);
     this.elf.setGuarded(this.invulnerable > 0);
@@ -1093,6 +1171,7 @@ export class Game {
     this.companion.body?.group.scale.setScalar(this.crabScale);
     this.rest(dt);
     this.player.speedScale = (1 + this.heroGear.moveSpeed) * (this.powers.has('swift') ? 1.35 : 1) * (1 + this.magic.haste) * (1 + this.quests.fleet); // gear, Swiftness, Haste
+    this.player.wade = 1 - WADE_SLOW * wading(this.level.river, this.player.position.x, this.player.position.z);
     this.skills.updatePack(dt);
     this.skills.updateMechanic(dt);
 
@@ -1761,7 +1840,7 @@ export class Game {
       t: q(this.time),
       state,
       ...(this.practice ? { practice: 1 } : {}),
-      hero: { c: HERO_CLASSES.indexOf(this.heroClass), wt: WEAPON_TYPES.indexOf(this.weaponType() ?? ('' as WeaponType)), x: q(p.x), z: q(p.z), f: q(m.facing), s: q(m.speed), m: q(m.moveYaw), a: m.aiming ? 1 : 0, d: m.dashing ? 1 : 0, v: this.invulnerable > 0 ? 0 : 1, ...(this.player.hop > 0.02 ? { y: q(this.player.hop) } : {}), ...(m.ail ? { st: m.ail } : {}), ...(this.skills.auraColor ? { u: this.skills.auraColor } : {}), ...(this.magic.enchants.size ? { en: this.magic.enchantBits } : {}), ...(this.ward > 0 ? { w: 1 } : {}), ...(this.magic.plates ? { sk: this.magic.plates } : {}), ...(this.charging ? { cg: [SPELL_KEYS.indexOf(this.charging.key), q(this.charging.share)] as [number, number] } : {}), ...(this.magic.chanceLeft > 0 ? { ch: 1 as const } : {}), ...(this.bearLeft > 0 ? { wb: 1 as const } : {}), ...(this.kingLeft > 0 ? { mk: 1 as const } : {}), ...(this.robotLeft > 0 ? { rb: q(this.skills.robotHealth / SKILL_VALUES.steamrobot.health) } : {}), ...(this.skills.stored.length ? { rs: this.skills.storedColors } : {}) },
+      hero: { c: HERO_CLASSES.indexOf(this.heroClass), wt: WEAPON_TYPES.indexOf(this.weaponType() ?? ('' as WeaponType)), x: q(p.x), z: q(p.z), f: q(m.facing), s: q(m.speed), m: q(m.moveYaw), a: m.aiming ? 1 : 0, d: m.dashing ? 1 : 0, v: this.invulnerable > 0 ? 0 : 1, ...(this.player.hop > 0.02 || this.player.sunk ? { y: q(this.player.hop - this.player.sunk) } : {}), ...(m.ail ? { st: m.ail } : {}), ...(this.skills.auraColor ? { u: this.skills.auraColor } : {}), ...(this.magic.enchants.size ? { en: this.magic.enchantBits } : {}), ...(this.ward > 0 ? { w: 1 } : {}), ...(this.magic.plates ? { sk: this.magic.plates } : {}), ...(this.charging ? { cg: [SPELL_KEYS.indexOf(this.charging.key), q(this.charging.share)] as [number, number] } : {}), ...(this.magic.chanceLeft > 0 ? { ch: 1 as const } : {}), ...(this.bearLeft > 0 ? { wb: 1 as const } : {}), ...(this.kingLeft > 0 ? { mk: 1 as const } : {}), ...(this.robotLeft > 0 ? { rb: q(this.skills.robotHealth / SKILL_VALUES.steamrobot.health) } : {}), ...(this.skills.stored.length ? { rs: this.skills.storedColors } : {}) },
       fam: c.kind
         ? { k: FAMILIAR_KINDS.indexOf(c.kind), x: q(c.position.x), z: q(c.position.z), h: q(c.facing), s: q(c.speed), y: q(c.height), hp: Math.ceil(c.life.health), mx: c.life.max, m: FAMILIAR_MODES.indexOf(c.life.mode), ...(c.life.up ? {} : { d: q(c.life.waking) }) }
         : null,
@@ -1776,7 +1855,7 @@ export class Game {
       lvl: this.level.seed,
       phase: this.phase,
       card: this.phase === 'transition' && this.doorSwitched && !this.onward ? this.room : -1,
-      ...(this.dungeon.inOutpost ? { op: 1 as const } : {}),
+      ...(this.dungeon.inOutpost ? { op: 1 as const, ...(this.dungeon.wayShut ? {} : { wo: 1 as const }) } : {}),
       ...(this.ahead ? { nx: [this.aheadRoom, this.ahead.level.seed] as [number, number] } : {}),
       ...(this.riddle
         ? { rid: { ...riddleWire(this.riddle), n: this.sealSolved, t: SEAL_RIDDLES, m: this.sealMisses } }
@@ -2134,7 +2213,7 @@ export class Game {
 
   /** A hit on the hero, travelling along (dirX, dirZ); false if it was dodged, blocked or shielded off. */
   private hurtPlayer(amount: number, dirX: number, dirZ: number, knock = 16): boolean {
-    if (this.crossing) return false; // (halfway through a door)
+    if (this.crossing || this.fall !== null) return false; // (halfway through a door, or off the bridge)
     const p = this.player.position;
     if (Math.random() < RACES[HEROES[this.heroClass].race].evasion) {
       this.invulnerable = Math.max(this.invulnerable, 0.35);

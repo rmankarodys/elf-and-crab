@@ -1,3 +1,4 @@
+import { keepOn } from '../../world/bridge';
 import { ico } from '../../icons';
 import * as THREE from 'three';
 import { type Enemy } from '../enemies';
@@ -731,7 +732,7 @@ export class Skills {
     const obstacles = this.g.dungeon.obstacles.filter((o) => !o.low);
     const blows = pack.update(
       dt,
-      { hero: p, foes, obstacles, time: this.g.time, clear, way: (from, r) => this.g.enemies.wayToHero(from.x, from.z, r) },
+      { hero: p, foes, obstacles, time: this.g.time, clear, way: (from, r) => this.g.enemies.wayToHero(from.x, from.z, r), keepOn: (a) => keepOn(this.g.level.outpost?.bridge, a) },
       (w) => this.g.magic.spellFx(w.x, w.z, 0x9fc4ff, 1.2, 14),
       (b) => this.roarAt(b.x, b.z, 2.6, 0x8fd05a, true),
     );

@@ -17,6 +17,7 @@ The spells and their numbers are in [`GAME.md`](../../GAME.md#magic).
 8. **Resists** need a physical reason.
 9. **Every magical effect in the world**, quests included, needs an energy source, someone or something in control, and a reason
    it ends. Ask the user when one is unclear. Answers so far: [`side-quests.md`](side-quests.md#magic-how-each-effect-works).
+   The magic round each familiar is its own: it goes out while the familiar is knocked out, and comes back when it wakes (user, 2026-12-27).
 
 ## Artifacts and scrolls
 

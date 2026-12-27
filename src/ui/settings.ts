@@ -1,0 +1,61 @@
+import { cameraPushOn, setCameraPush } from '../game/cameraPush';
+import { CHANNELS, setChannel, settings, type Channel } from '../game/settings';
+import { glyph } from './frame';
+
+const NAMES: Record<Channel, string> = { music: 'Music', sound: 'Sound' };
+
+const flip = (attr: string, name: string) => `<button type="button" class="switch" role="switch" ${attr} aria-label="${name}"><i></i><span></span></button>`;
+const turn = (b: HTMLElement, on: boolean) => {
+  b.setAttribute('aria-checked', String(on));
+  b.querySelector('span')!.textContent = on ? 'On' : 'Off';
+};
+
+/** Every setting, a row each. `hero`: with those only the hero's screen has (the tablet's camera never shakes). */
+export const settingsRows = (hero = false): string =>
+  `<div class="ec-rows">${CHANNELS.map(
+    (c) => `<div class="ec-row set-row" data-set="${c}"><b>${NAMES[c]}</b>
+      ${flip(`data-set-on="${c}"`, NAMES[c])}
+      <label>${glyph('sound')}<input type="range" min="0" max="100" step="5" data-set-volume="${c}" aria-label="${NAMES[c]} volume" /><output></output></label></div>`,
+  ).join('')}${hero ? `<div class="ec-row set-row"><b>Camera</b>${flip('data-set-push', 'Camera shake')}<p>Shakes a little at big blows</p></div>` : ''}</div>`;
+
+/** Shows the settings as they are now. */
+export function showSettings(el: HTMLElement): void {
+  for (const c of CHANNELS) {
+    const row = el.querySelector<HTMLElement>(`[data-set="${c}"]`);
+    if (!row) continue;
+    const { on, volume } = settings()[c];
+    turn(row.querySelector<HTMLElement>('.switch')!, on);
+    const slider = row.querySelector('input')!;
+    slider.value = String(volume);
+    slider.style.setProperty('--p', `${volume}%`);
+    row.querySelector('output')!.textContent = `${volume}%`;
+    row.classList.toggle('off', !on);
+  }
+  const push = el.querySelector<HTMLElement>('[data-set-push]');
+  if (push) turn(push, cameraPushOn());
+}
+
+/** Makes the rows in `el` work. `heard`: something was changed (time for a sound to judge it by). */
+export function workSettings(el: HTMLElement, heard: (c: Channel) => void): void {
+  el.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('[data-set-push]')) {
+      setCameraPush(!cameraPushOn());
+      showSettings(el);
+      return;
+    }
+    const c = (e.target as HTMLElement).closest<HTMLElement>('[data-set-on]')?.dataset.setOn as Channel | undefined;
+    if (!c) return;
+    setChannel(c, { on: !settings()[c].on });
+    heard(c);
+  });
+  const slide = (e: Event) => {
+    const box = e.target as HTMLInputElement;
+    const c = box.dataset?.setVolume as Channel | undefined;
+    if (!c) return;
+    // (Moving the slider of something that's off turns it on.)
+    setChannel(c, { volume: Number(box.value), on: true });
+    if (e.type === 'change') heard(c);
+  };
+  el.addEventListener('input', slide);
+  el.addEventListener('change', slide);
+}

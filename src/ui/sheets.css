@@ -55,6 +55,8 @@
 .bagger .ec-box > h3 { margin-bottom: 12px; }
 .bagger .doll { display: grid; grid-template: 'helmet hero amulet' 'armor hero cape' 'gloves hero ring' 'belt hero ring2' 'boots hero offhand' / 58px minmax(0, 1fr) 58px; grid-auto-rows: 58px; gap: 8px; }
 .doll .cell { height: 58px; }
+/* (What's worn sits in smaller places than the bag's: its picture fills them.) */
+.doll .cell .item-art { width: 100%; height: 100%; }
 .doll-hero { grid-area: hero; width: 100%; height: 100%; min-height: 0; border-radius: 10px; pointer-events: none; }
 .under { display: flex; justify-content: center; gap: 26px; margin: 12px 0 10px; font-size: 14px; }
 .under > span { display: grid; justify-items: center; gap: 4px; } .under span span { display: flex; gap: 8px; }

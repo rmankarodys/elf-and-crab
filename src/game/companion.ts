@@ -1,3 +1,4 @@
+import { fallen } from '../world/bridge';
 import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
 import { angleDelta, sidewaysHeading } from '../player/crab';
@@ -76,6 +77,8 @@ export class Companion {
   private lost = 0;
   private clock = 0;
   private _kind: FamiliarKind | null = null;
+  /** Seconds since it stepped off the bridge (null: it hasn't). */
+  falling: number | null = null;
   private leap: { from: THREE.Vector3; to: THREE.Vector3; t: number; hit: Set<Enemy> } | null = null;
   private _height = 0;
 
@@ -108,6 +111,11 @@ export class Companion {
     return this.life.mode === 'little';
   }
 
+  /** Jumping (a pounce). */
+  get aloft(): boolean {
+    return this.leap !== null;
+  }
+
   /** Turns at once to face a spot. */
   face(p: Point): void {
     this.heading = Math.atan2(p.x - this.position.x, p.z - this.position.z);
@@ -134,6 +142,7 @@ export class Companion {
   appear(kind: FamiliarKind, x: number, z: number): void {
     if (this.body) this.body.group.visible = false;
     this._kind = kind;
+    this.falling = null;
     this.position.set(x, 0, z);
     this.velocity.set(0, 0, 0);
     this.hasTarget = false;
@@ -204,6 +213,17 @@ export class Companion {
       return result;
     }
     body.group.rotation.z = 0;
+    body.knockedOut = false;
+    if (this.falling !== null) {
+      this.falling += dt;
+      this._height = -fallen(this.falling);
+      this.queued = [];
+      this.hasTarget = false;
+      this.velocity.set(0, 0, 0);
+      body.group.position.set(this.position.x, this._height, this.position.z);
+      body.update(dt, 0, true);
+      return result;
+    }
 
     // Spells requested since last step.
     for (const id of this.queued) {
@@ -280,6 +300,7 @@ export class Companion {
     g.position.set(this.position.x, 0, this.position.z);
     g.rotation.y = this.heading;
     g.rotation.z = roll;
+    body.knockedOut = true;
     body.update(dt, 0, false);
   }
 

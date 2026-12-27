@@ -18,7 +18,7 @@ playing his crab familiar on a tablet.
 | Space | Dash (invulnerable while dashing) |
 | Scroll | Zoom |
 | M | The big map: everything explored so far, over the game (touch: tap the small map) |
-| U | Mute |
+| U | Silence everything, and back |
 | Esc | Pause |
 
 On phones and tablets (touch-first devices) the game shows on-screen controls instead:
@@ -34,7 +34,9 @@ Aim assist is wider on touch.
 - **Music:** every level can have four songs: normal, fight, boss and quest. Drop them into `src/music/` as
   `<level>-<zone>.mp3` (`1-normal.mp3`, `1-fight.mp3`…); silence at the ends is skipped, they loop, and all play equally
   loud. Without a fight or quest song the normal one plays on; without a boss song, or any, the level keeps its theme
-  composed in code. **U** mutes everything.
+  composed in code. **U** silences everything.
+- **Settings:** music and sound on or off, and the volume of each, on both screens, and camera shake on the hero's (`src/game/settings.ts`, `src/ui/settings.ts`);
+  kept in the browser, for the device rather than the profile.
 - **Feedback:** damage numbers over every hit, camera shake on heavy hits and slams, a brief freeze on big blows.
 - **Performance:** models are compressed at build time and level art loads one level ahead (first load ~5 MB). If a
   device keeps dropping below ~40 fps the game lowers its resolution, then turns shadows off.
@@ -244,7 +246,8 @@ guard both ends, a glimpse of the next level shows through the way on, and the
 The others are made the same way: the **Miners' Post** (Cave → Crypt), the **Old Chapel** (→ Orc Fort), the **River Dock**
 (→ Flooded Hall), the **Dwarf Forge** (→ Lava Chamber) and the **Last Watch** (→ the Ash King).
 (`src/world/outposts.ts`: the ground plan; `huntersCamp.ts`, `minersPost.ts`, `oldChapel.ts`, `riverDock.ts`, `dwarfForge.ts`,
-`lastWatch.ts`: what stands there, made with `outpostKit.ts`; `outpostGates.ts`: the later ways on; `OUTPOST_LAND` in
+`lastWatch.ts`: what stands there, made with `outpostKit.ts`; `outpostGates.ts`: the later ways on;
+`bridge.ts` and `greatBridge.ts`: the Great Bridge after the Old Chapel, its ground plan and its stones; `OUTPOST_LAND` in
 `dungeon.ts`: their own ground, walls and air; `src/player/folk.ts`: its people;
 `ahead.ts`: the next level made ready. For trying it out in development: `/?camp` starts at the open gate, `/?camp=2` … `/?camp=6` at the later levels'.)
 
@@ -574,9 +577,9 @@ URL; free instances sleep when idle and take ~30-60 s to wake). The GitHub Pages
 - `src/quests/` — the side quests. `weld()` in `kit.ts` joins pieces that never move into one mesh: use it for new ones.
 - `src/world/rooms.ts` — the six rooms and the run's progression; `src/world/dungeon.ts` builds a room: instanced floor
   tiles and wall bricks, gates and doors, pillars, its centrepiece, torches.
-- `src/player/elf.ts`, `src/player/crab.ts`, `src/player/beasts.ts` — the hero and the familiars (the iguana is an imported
-  Blender model, renamed and simplified by `node scripts/models/prepare-iguana.mjs`)
-  (`public/models/`; the familiars are built by `node scripts/models/build-familiars.mjs`). They're static, unrigged
+- `src/player/elf.ts`, `src/player/crab.ts`, `src/player/beasts.ts` — the hero and the familiars (`public/models/`; the
+  familiars are made in Blender: source and how to rebuild them in `art/familiars-new-look/`; the magic round each goes out while
+  it's knocked out, `src/player/familiarMagic.ts`). They're static, unrigged
   meshes, so `src/player/rig.ts` groups their named parts under pivots and the classes animate them in code. The elf
   is built by `scripts/models/build-elf.mjs` (`node scripts/models/build-elf.mjs`; shapes and the GLB writer in
   `scripts/models/kit.mjs`), and drawn in a cartoon style — toon shading and outlines (`src/player/toon.ts`), like the familiars.

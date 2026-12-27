@@ -56,8 +56,11 @@ If the hero's health runs out, the run is over. Hero level, skills, spells and g
 | I / T / R / J | Bag / skills / spells / quests |
 | Shift + 1–4 | Raise that skill after a level-up |
 | M | Big map (orange dots are your quests) |
-| U | Sound off |
+| U | Silence everything, and back |
 | Esc | Pause |
+
+**Settings** (on the title screen, on the pause card, and behind the gear on the tablet): music and sound, each on or off and with
+its own volume, and on the hero's screen whether the camera shakes at big blows. They are kept on that device.
 
 On touch screens, the left thumb moves, the right thumb looks around, and buttons do the rest.
 
@@ -363,11 +366,12 @@ Monsters live with their own kind, and each group has its own way of fighting:
 ### 1. The Woodland
 
 The biggest level (280 m wide, 520 m long): an open forest by day, to cross any way you like: oaks, pines and birches, a few giant ancient trees, sunny glades, two
-footpaths, a shallow brook, thickets and mossy boulders. Sunbeams, flowers, reeds and lilies. Gusts of wind run through the wood and bow
+footpaths, a shallow brook, thickets and mossy boulders. A broad river, flowing north, is its east edge: you can wade in a few steps (slower the deeper
+you go), then it's too deep. Arrows fly on over it. The brook runs into it, and the trees stand back there and in a few other places for a view. Sunbeams, flowers, reeds and lilies. Gusts of wind run through the wood and bow
 the trees, ferns and grass one after another. Butterflies, bees at the flowers, dragonflies over the brook, beetles and ladybirds; little birds fly
 up, grasshoppers leap aside and deer bolt when you come near. (Elsewhere: moths round the lamps, dragonflies over the Flooded Hall.)
 
-*Landmarks:* the Great Oak, the Hollow Oak, the Ember Oak. *Quests:* the Lantern Fox, and one in each of its three places.
+*Landmarks:* the Great Oak (white), the Hollow Oak (gold), the Ember Oak (red). *Quests:* the Lantern Fox, and one in each of its three places.
 
 **Places to go into** (optional; step into the doorway and everyone comes along, and the forest stays as you left it):
 
@@ -539,9 +543,12 @@ through the way out. The gate closes behind you, so there's no going back.
 - ⛏️ **The Miners' Post**, between the Crystal Cave and the Crypt: lodgings, a shaft and rails in a great cavern. Its miners dug
   for crystals and broke through into the Crypt's old wall.
 - ⛪ **The Old Chapel**, between the Crypt and the Orc Fort: the Crypt's stairs come out under a night sky. Monks keep the
-  graves and the last candles, and people driven from their homes sleep in tents. The orcs' stockade stands to the north.
+  graves and the last candles, and people driven from their homes sleep in tents. The way on is the **Great Bridge**, the old
+  dwarves' viaduct over a misty ravine: about 20 seconds' walk with no foes. Its low walls have a few gaps. Step off, and you
+  (only you) are back by the chapel's fire, unhurt. The orcs' gate at the far end opens once everyone is across. Wolves, the
+  bear and a familiar trotting along by itself never fall.
 - ⚓ **The River Dock**, between the Orc Fort and the Flooded Hall: boathouses, a barge at the quay, a river light, and the old
-  sluice the water runs into.
+  sluice the water runs into. South of the quay the **Fallen King**, a dwarf king's great stone head, lies in the river.
 - ⚒️ **The Dwarf Forge**, between the Flooded Hall and the Lava Chamber: a dry hall of the old dwarves, with a great furnace, a
   trip hammer, and two stone kings before the deep door.
 - 🏰 **The Last Watch**, between the Lava Chamber and the Ash King's Lair: a battered tower with its beacon still burning, in

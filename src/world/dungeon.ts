@@ -1,5 +1,8 @@
+import { pastBank, RIVER_WIDTH, wading } from './river';
 import { MOUTH } from './lostMine';
-import { landAt, makeHills, setHills, type Hills } from './hills';
+import { inRavine, type Bridge } from './bridge';
+import { MIST, MIST_DEEP } from './greatBridge';
+import { landAt, makeHills, riverAt, setHills, type Hills } from './hills';
 import * as THREE from 'three';
 import { setWalkMap, type Circle } from '../game/combat';
 import { TILE, type WalkMap } from '../game/walkmap';
@@ -29,7 +32,7 @@ import { SHRINE_RADIUS, Shrine } from './shrine';
 import { ROOMS, type RoomDef } from './rooms';
 import { gatehouse, keepTower, planFort, seenFromAfar, watchtower, type FortWork } from './fort';
 import { bannerGeometry, boardwalkGeometry, boilerGeometry, carpetGeometry, gantryGeometry, pipesGeometry, throneGeometry, wheelGeometry, worksMaterial } from './works';
-import { basaltMaterial, clearTo, fallingLeaves, groundMaterial, keepFoot, lavaFallMaterial, masonryMaterial, meadowGrass, surfaceUniforms, waterMaterial, type SurfaceUniforms } from './surface';
+import { basaltMaterial, clearTo, fallingLeaves, groundMaterial, keepFoot, lavaFallMaterial, level, riverMaterial, masonryMaterial, meadowGrass, surfaceUniforms, waterMaterial, type SurfaceUniforms } from './surface';
 
 export const GATE_HALF_WIDTH = 2.2;
 const GATE_HEIGHT = 4;
@@ -196,6 +199,24 @@ function forestTile(rng: () => number, d: number, x: number, z: number, o: Fores
   }
 }
 
+/** The three landmark oaks: white, gold and ember-red. */
+const OAKS: Record<string, { leaves: number[]; glow: number; light: number }> = {
+  'the Great Oak': { leaves: [0xf4f0e6, 0xe6e2da, 0xf6dfe2], glow: 0xfff4e0, light: 0.42 },
+  'the Hollow Oak': { leaves: [0xf0b428, 0xe0982a, 0xf6cc4a], glow: 0xffd060, light: 0.22 },
+  'the Ember Oak': { leaves: [0xc8321e, 0xa82418, 0xe0522a], glow: 0xff7a48, light: 0.16 },
+};
+
+/** Nothing of `sheet` (level ground) is left over the ravine. */
+function cutAway(sheet: THREE.Mesh, b: Bridge): void {
+  const [p, index] = [sheet.geometry.getAttribute('position'), sheet.geometry.index!];
+  const left: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const tri = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    if (!inRavine(b, sheet.position.z + tri.reduce((sum, v) => sum + p.getZ(v), 0) / 3)) left.push(...tri);
+  }
+  sheet.geometry.setIndex(left);
+}
+
 export class Dungeon {
   readonly group = new THREE.Group();
   readonly room: RoomDef;
@@ -307,7 +328,7 @@ export class Dungeon {
     setFloor(this.map, caves, false);
     this.findEdges();
     setFloor(this.map, caves, true);
-    this.surface = surfaceUniforms(level.map, level.trails, level.brook);
+    this.surface = surfaceUniforms(level.map, level.trails, level.brook, level.river);
     this.keep = room.feature === 'throne' ? (level.halls.find((h) => h.kind === 'boss') ?? null) : null;
     if (this.keep) this.surface.uKeep.value.set(this.keep.x, this.keep.z, this.keep.r);
     this.light = shadowMapSize <= 1024;
@@ -420,6 +441,7 @@ export class Dungeon {
     top(this.exitBars);
     top(this.exitPortal);
     top(this.gateHome);
+    top(this.wayBars);
     top(this.tent?.group ?? null);
     top(this.shrine?.group ?? null);
     top(this.beacon);
@@ -444,7 +466,7 @@ export class Dungeon {
     const e = this.level.exit;
     const home = this.gateHome?.position;
     const o = this.level.outpost;
-    if (o) return this.inOutpost && Math.abs(x - o.gate.x) < 3 && z < o.gate.z + 1.7;
+    if (o) return this.inOutpost && !this.wayShut && Math.abs(x - o.gate.x) < 3 && z < o.gate.z + 1.7;
     if (home) return this.exitOpen > 0.95 && Math.abs(x - home.x) < GATE_HALF_WIDTH && Math.abs(z - home.z) < 0.9;
     return !!e && this.exitTarget === 1 && Math.abs(x - e.x) < GATE_HALF_WIDTH && z < e.z + 1.6;
   }
@@ -465,6 +487,18 @@ export class Dungeon {
       this.gatePosts = [-1, 1].map((k) => ({ x: x + k * (GATE_HALF_WIDTH + 0.7), z, radius: 0.8 }));
       this.obstacles.push(...this.gatePosts);
     }
+  }
+
+  /** Is the outpost's way on still shut? (At the end of the Great Bridge: until everyone is over.) */
+  wayShut = false;
+  private wayBars: THREE.Mesh | null = null;
+  private wayPosts: Circle[] = [];
+
+  /** The way on opens: its bars sink into the ground. */
+  openWay(): void {
+    if (!this.wayShut) return;
+    this.wayShut = false;
+    for (const p of this.wayPosts) this.obstacles.splice(this.obstacles.indexOf(p), 1);
   }
 
   /** Has whoever stands at (x, z) come through the open gate into the outpost? */
@@ -639,6 +673,7 @@ export class Dungeon {
       f.sprite.material.opacity = 0.35 + 0.65 * Math.max(0, Math.sin(t * 3 + f.seed * 5));
     }
     this.life?.update(focus, time, dt);
+    this.wake(focus, dt);
     if (this.waterSheet) this.waterSheet.position.y = 0.22 + Math.sin(time * 0.8) * 0.015;
     for (const g of this.glints) g.sprite.material.opacity = Math.max(0, Math.sin(time * 1.3 + g.seed * 3)) ** 3 * 0.8;
     for (const w of this.wheels) if (!w.mill) w.obj.rotation.z = time * w.speed;
@@ -697,6 +732,7 @@ export class Dungeon {
       this.gateHome.position.y = -GATE_BURIED * (1 - Math.min(1, this.exitOpen * 1.03));
     }
     if (this.exitBars) this.exitBars.position.y = this.level.outpost ? -this.barsUp * (GATE_HEIGHT + 0.3) : this.barsUp * (GATE_HEIGHT - 0.3); // (there's no wall over it to go up into: it sinks)
+    if (this.wayBars && !this.wayShut) this.wayBars.position.y = Math.max(-6, this.wayBars.position.y - dt * 3.2);
     if (this.exitVeil) this.exitVeil.material.opacity = this.exitOpen * 0.75;
     if (this.exitPortal) (this.exitPortal.material as THREE.MeshBasicMaterial).opacity = this.exitOpen * (0.75 + Math.sin(time * 4) * 0.1);
     if (this.exitLight) {
@@ -777,6 +813,68 @@ export class Dungeon {
     return masonryMaterial([1.5, 0.72], new THREE.Color(0x120c0c), 1.1, 0, this.surface);
   }
 
+  /** The river along the Woodland, in lengths drawn when near, and the rings round whoever wades in it. */
+  private buildRiver(): void {
+    const { river } = this.level;
+    if (!river) return;
+    const mat = riverMaterial(this.surface);
+    const [across, along] = [8, 20];
+    for (let from = 0; from + 1 < river.bank.length; from += along) {
+      const part = river.bank.slice(from, from + along + 1);
+      const [at, color, index]: number[][] = [[], [], []];
+      const mid = part[Math.floor(part.length / 2)];
+      part.forEach((p, j) => {
+        for (let i = 0; i <= across; i++) {
+          at.push(p.x + (i / across) * RIVER_WIDTH - mid.x, 0, p.z - mid.z);
+          color.push(i / across, 0, 0);
+          const k = j * (across + 1) + i;
+          if (j + 1 < part.length && i < across) index.push(k, k + across + 1, k + 1, k + 1, k + across + 1, k + across + 2);
+        }
+      });
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(at.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+      geo.setIndex(index);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(mid.x, riverAt(), mid.z);
+      mesh.receiveShadow = true;
+      mesh.renderOrder = 1;
+      this.group.add(mesh);
+      this.nearOnly.push([mesh, 100]);
+    }
+    const ring = new THREE.RingGeometry(0.8, 1, 28).rotateX(-Math.PI / 2);
+    for (let i = 0; i < 6; i++) {
+      const mesh = new THREE.Mesh(ring, level(new THREE.MeshBasicMaterial({ color: 0xdcf6f4, transparent: true, opacity: 0, depthWrite: false })));
+      mesh.renderOrder = 2;
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+      this.wakes.push({ mesh, age: 9 });
+    }
+  }
+  private readonly wakes: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; age: number }[] = [];
+  private lastWake = { x: 0, z: 0, t: 0 };
+
+  /** Rings spread from someone wading at `at`: often while they move, now and then while they stand. */
+  private wake(at: { x: number; z: number }, dt: number): void {
+    if (!this.wakes.length) return;
+    const w = this.lastWake;
+    w.t += dt;
+    if (wading(this.level.river, at.x, at.z) > 0 && (w.t > 1.6 || Math.hypot(at.x - w.x, at.z - w.z) > 0.8)) {
+      const ring = this.wakes.reduce((a, b) => (b.age > a.age ? b : a));
+      ring.age = 0;
+      ring.mesh.position.set(at.x, riverAt() + 0.03, at.z);
+      Object.assign(w, { x: at.x, z: at.z, t: 0 });
+    }
+    for (const r of this.wakes) {
+      const { mesh } = r;
+      const k = Math.min(1, (r.age += dt) / 1.1);
+      mesh.visible = k < 1;
+      mesh.scale.setScalar(0.35 + k * 1.3);
+      mesh.material.opacity = 0.55 * (1 - k);
+    }
+  }
+
   /** How many tiles from wall tile (c, r) to the nearest floor (1 = right next to it), up to 3. */
   private depth(c: number, r: number): number {
     for (let d = 1; d <= 3; d++)
@@ -789,10 +887,12 @@ export class Dungeon {
   private buildFloor(): void {
     const m = this.map;
     const { floor, ground, outdoor } = this.room;
+    const bridge = this.level.outpost?.bridge;
     const [w, d] = [m.cols * TILE + 80, m.rows * TILE + 80];
     const beyond = outdoor ? new THREE.Color(0x1c2f12) : new THREE.Color(0x0e0c10);
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, d, w / TILE, d / TILE).rotateX(-Math.PI / 2), groundMaterial(ground, hsl(floor.h, floor.s, floor.l), beyond, this.surface));
     sheet.position.set(m.originX + (m.cols * TILE) / 2, 0, m.originZ + (m.rows * TILE) / 2);
+    if (bridge) cutAway(sheet, bridge);
     sheet.renderOrder = 1; // (painted last of the solid things: what they hide needn't be worked out)
     sheet.receiveShadow = true;
     this.group.add(sheet);
@@ -801,10 +901,13 @@ export class Dungeon {
     const own = o && OUTPOST_LAND[o.kind]?.ground;
     if (!own) return;
     const mat = groundMaterial(own.of, hsl(own.h, own.s, own.l), new THREE.Color(own.beyond), this.surface);
+    // (The orcs' rim is bare red earth.)
+    const red = bridge && groundMaterial('earth', hsl(0.045, 0.34, 0.24), new THREE.Color(own.beyond), this.surface);
     const south = o.z + 30; // (where the level begins)
-    for (const [x0, x1, z0, z1] of [[o.x - 48, o.x + 48, o.gate.z - 8, south], [o.x - 3, o.x + 3, south, this.level.exit!.z - 0.4]]) {
+    const lands = bridge ? [[o.x - 100, o.x + 100, bridge.from, south], [o.x - 100, o.x + 100, o.gate.z - 8, bridge.to]] : [[o.x - 48, o.x + 48, o.gate.z - 8, south]];
+    for (const [x0, x1, z0, z1] of [...lands, [o.x - 3, o.x + 3, south, this.level.exit!.z - 0.4]]) {
       if (z1 <= z0) continue;
-      const own = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.round((x1 - x0) / TILE), Math.max(1, Math.round((z1 - z0) / TILE))).rotateX(-Math.PI / 2), mat);
+      const own = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.round((x1 - x0) / TILE), Math.max(1, Math.round((z1 - z0) / TILE))).rotateX(-Math.PI / 2), red && z1 <= bridge.to ? red : mat);
       own.position.set((x0 + x1) / 2, 0.025, (z0 + z1) / 2);
       own.receiveShadow = true;
       this.group.add(own);
@@ -840,8 +943,11 @@ export class Dungeon {
     const v = new THREE.Vector3();
     const s = new THREE.Vector3();
     const c = new THREE.Color();
+    // (The river's far bank lies beyond the map.)
+    const { river } = this.level;
+    const cols = m.cols + (river ? 26 : 0);
     for (let cr = 0; cr < m.rows; cr += CHUNK)
-      for (let cc = 0; cc < m.cols; cc += CHUNK) {
+      for (let cc = 0; cc < cols; cc += CHUNK) {
         const blocks: THREE.Matrix4[] = [];
         const blockColors: THREE.Color[] = [];
         const caps: THREE.Matrix4[] = [];
@@ -859,15 +965,17 @@ export class Dungeon {
         const columns: THREE.Matrix4[] = [];
         const columnColors: THREE.Color[] = [];
         for (let r = cr; r < Math.min(cr + CHUNK, m.rows); r++)
-          for (let col = cc; col < Math.min(cc + CHUNK, m.cols); col++) {
+          for (let col = cc; col < Math.min(cc + CHUNK, cols); col++) {
             if (m.isFloor(col, r)) continue;
             const p = m.centre(col, r);
             if (annexAt(this.level, p.x, p.z)) continue; // (buildAnnexes)
             if (mines.some((o) => Math.abs(p.x - o.x) < MOUTH.wide && p.z < o.z && p.z > o.z - MOUTH.deep)) continue; // (a mouth brings its own rock)
-            const d = this.depth(col, r);
+            const off = pastBank(river, p.x, p.z);
+            if (off > -0.5 && off < RIVER_WIDTH + 0.5) continue;
+            const d = off > 0 ? 1 + Math.floor((off - RIVER_WIDTH) / TILE) : col < m.cols ? this.depth(col, r) : 99;
             // (The way on, at an outpost's far end, brings its own rock.)
             const o = outpost;
-            if (inWater(o, p.x, p.z)) continue;
+            if (inWater(o, p.x, p.z) || inRavine(o?.bridge, p.z)) continue;
             const own = land && o && p.z < o.z + o.r + 1 && Math.abs(p.x - o.x) < o.r + 12 ? land : null;
             const [wall, style, H] = own ? [own, own.style, own.high] : [levelWall, levelStyle, this.wallHeight];
             if (o && ((Math.abs(p.x - o.gate.x) < 13 && p.z < o.gate.z + 5) || (Math.abs(p.x - o.gate.x) < 7 && p.z < o.gate.z + 11))) continue;
@@ -1098,6 +1206,25 @@ export class Dungeon {
       this.group.add(river);
       this.nearOnly.push([river, 95]);
     }
+    if (w.bars) {
+      this.wayShut = true;
+      const { x, z } = w.bars;
+      this.wayBars = place(w.bars.geo, mat, x, z, 0);
+      this.wayBars.castShadow = this.wayBars.receiveShadow = true;
+      this.wayPosts = [-3, -1.5, 0, 1.5, 3].map((dx) => ({ x: x + dx, z, radius: 0.9 }));
+      this.obstacles.push(...this.wayPosts);
+    }
+    if (w.mist) {
+      // Layers of it, thicker the deeper; nothing shows through the last.
+      const { x0, x1, z0, z1 } = w.mist;
+      const flat = new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2);
+      for (const [y, opacity] of [[-MIST_DEEP, 1], [-MIST_DEEP * 0.72, 0.5], [-MIST_DEEP * 0.45, 0.28]]) {
+        const sheet = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ color: MIST, transparent: opacity < 1, opacity, depthWrite: opacity === 1, toneMapped: false }));
+        sheet.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
+        this.group.add(sheet);
+        this.nearOnly.push([sheet, (z1 - z0) / 2 + 45]);
+      }
+    }
     if (w.ash) {
       const flake = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xf0e4dc, depthWrite: false, transparent: true });
       const dice = mulberry32(this.level.seed ^ 0xa54);
@@ -1241,17 +1368,18 @@ export class Dungeon {
    * A landmark: unique, tall and lit, in the level's look (a giant oak, a geode, an obelisk, a war
    * banner, a lamp tower, a forge stack), with a glow on top seen from afar.
    */
-  private buildLandmark(obj: THREE.Group, rng: () => number): void {
+  private buildLandmark(obj: THREE.Group, rng: () => number, name?: string): void {
     const room = this.room;
     const mat = (color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.85, ...extra });
     let glowColor = 0xffe0a0;
     let top = 14;
     switch (room.feature) {
       case 'woodland': {
-        // A giant oak in autumn colours, standing out from the green woods.
+        // A giant oak, standing out from the green woods: each of the three has a crown of its own colour.
+        const look = OAKS[name ?? ''] ?? OAKS['the Ember Oak'];
         const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.2, 11, 9).translate(0, 5.5, 0), grown(mat(0x6a3e1e), 'bark'));
         obj.add(trunk);
-        const leaves = [0xe0702a, 0xd9a03a, 0xc04a2a].map((c) => grown(mat(c), 'leaf', this.surface));
+        const leaves = look.leaves.map((c) => grown(mat(c, { emissive: c, emissiveIntensity: look.light }), 'leaf', this.surface)); // (bright from below, too)
         for (let i = 0; i < 6; i++) {
           const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), leaves[i % 3]);
           blob.scale.setScalar(3.4 + rng() * 1.6);
@@ -1260,7 +1388,7 @@ export class Dungeon {
           blob.rotation.set(rng() * 3, rng() * 3, rng() * 3);
           obj.add(blob);
         }
-        glowColor = 0xffc36b;
+        glowColor = look.glow;
         top = 17;
         break;
       }
@@ -1522,7 +1650,7 @@ export class Dungeon {
         }
         break;
       case 'landmark':
-        this.buildLandmark(obj, rng);
+        this.buildLandmark(obj, rng, p.name);
         break;
       case 'stalagmite': {
         const rock = this.once('stalagRock', () => new THREE.MeshStandardMaterial({ color: room.stone, roughness: 1, flatShading: true }));
@@ -1676,6 +1804,7 @@ export class Dungeon {
     const spot = (margin: number) => m.randomFloor(rng, margin);
     switch (room.feature) {
       case 'woodland': {
+        this.buildRiver();
         // Long grass and drifting leaves round wherever we're looking; mushrooms and flowers.
         this.group.add(meadowGrass(this.light ? 3500 : 9000, this.surface), fallingLeaves(110, this.surface));
         this.life = new ForestLife(this.level, this.light, this.surface);
@@ -1689,6 +1818,7 @@ export class Dungeon {
         const flowerGeo = new THREE.OctahedronGeometry(0.12, 0);
         for (let i = 0; i < 260; i++) {
           const p = spot(1.5);
+          if (pastBank(this.level.river, p.x, p.z) > -1) continue; // (not in the river)
           const bit = new THREE.Group();
           if (i % 2 === 0) {
             const cap = new THREE.Mesh(capGeo, capMat);
@@ -1860,7 +1990,7 @@ export class Dungeon {
         const a = rng() * 6.3;
         const d = p.r + 0.5 + rng() * 1.6;
         const [x, z, k] = [p.x + Math.sin(a) * d, p.z + Math.cos(a) * d, 0.75 + rng() * 0.6];
-        if (near(x, z, 2.4) || !this.map.floorAt(x, z)) continue;
+        if (near(x, z, 2.4) || !this.map.floorAt(x, z) || pastBank(this.level.river, x, z) > -1) continue;
         const key = `${Math.floor(x / 24)}:${Math.floor(z / 24)}`;
         const m = new THREE.Matrix4().compose(fv.set(x, 0, z), fq.setFromEuler(fe.set(0, rng() * 6, 0)), fs.set(k, k, k));
         squares.set(key, [...(squares.get(key) ?? []), m]);

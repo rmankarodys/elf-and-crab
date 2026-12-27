@@ -1,3 +1,4 @@
+import { pastBank, VIEW } from './river';
 import * as THREE from 'three';
 import { swayStem, type Wind } from './natural';
 import { INSECTS, insectMaterial, Startled } from './insects';
@@ -257,11 +258,11 @@ export class ForestLife {
     const big = level.props.filter((p) => p.r > 0.2);
     const taken = (x: number, z: number, room: number) => big.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + room) || (level.annexes ?? []).some((a) => a.doors.some((d) => Math.hypot(d.out.x - x, d.out.z - z) < (a.kind === 'mill' ? 6 : 3)));
     const mill = level.annexes?.find((a) => a.kind === 'mill')?.doors[0].out;
-    this.free = (x, z) => z < cave && m.clear(x, z, 0.8) && !(mill && Math.hypot(mill.x - 1.5 - x, mill.z - 3 - z) < 8) && !big.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + 0.5) ** 2);
+    this.free = (x, z) => z < cave && pastBank(level.river, x, z) < -1 && m.clear(x, z, 0.8) && !(mill && Math.hypot(mill.x - 1.5 - x, mill.z - 3 - z) < 8) && !big.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + 0.5) ** 2);
     const spot = (): { x: number; z: number } => {
       for (;;) {
         const p = m.randomFloor(rng, 1.5);
-        if (p.z < cave) return p;
+        if (p.z < cave && pastBank(level.river, p.x, p.z) < -1) return p;
       }
     };
     const paths = (x: number, z: number) => Math.min(...trails.map((t) => nearest(t, x, z)), nearest(brook, x, z));
@@ -276,7 +277,7 @@ export class ForestLife {
       for (let k = 0, n = 10 + Math.floor(rng() * 18); k < n; k++) {
         const [a, r] = [rng() * 6.3, Math.sqrt(rng()) * wide];
         const [x, z] = [at.x + Math.sin(a) * r, at.z + Math.cos(a) * r * 0.7];
-        if (!m.floorAt(x, z) || paths(x, z) < 1.9 || taken(x, z, 0.3)) continue;
+        if (!m.floorAt(x, z) || pastBank(level.river, x, z) > -1.6 || paths(x, z) < 1.9 || taken(x, z, 0.3)) continue;
         flowers.push({ x, z, size: 0.8 + rng() * 0.65, turn: rng() * 6, color: new THREE.Color(colors[rng() < 0.75 ? 0 : 1]) });
       }
     }
@@ -299,6 +300,16 @@ export class ForestLife {
         if (rng() < 0.14) (rng() < 0.5 ? blooms : pads).push({ x: p.x, y: 0.07, z: p.z + side * (0.7 + rng() * 0.4), size: 0.75 + rng() * 0.5, turn: rng() * 6, color: new THREE.Color(rng() < 0.5 ? 0xffc2dc : 0xffffff) });
       }
     });
+    // The river: reeds in clumps along its edge, in the water and out, thinner where there's a view.
+    for (const p of level.river?.bank ?? []) {
+      if (!m.floorAt(p.x - 1, p.z) || p.z > cave) continue;
+      const view = level.river!.views.some((v) => Math.abs(v - p.z) < VIEW - 3);
+      const thick = 0.5 + 0.5 * Math.sin(p.z / 6.5) * Math.sin(p.z / 15.1 + 1);
+      for (let k = 0; k < 5; k++) {
+        const [x, z] = [p.x - 0.7 + rng() * 2, p.z + (rng() - 0.5) * 2.2];
+        if (rng() < (view ? 0.07 : thick * 0.75) && !taken(x, z, 0.4) && nearest(brook, x, z) > 2.5) rushes.push({ x, z, size: 0.9 + rng() * 0.6, turn: rng() * 6, color: white });
+      }
+    }
     lay(reeds(), rushes, 60, true);
     lay(lily(false), pads, 50);
     lay(lily(true), blooms, 50);

@@ -1,0 +1,75 @@
+--- a/src/player/beasts.ts
++++ b/src/player/beasts.ts
+@@ -32,6 +32,9 @@
+   private readonly legs: { pivot: THREE.Group; phase: number; front: boolean }[] = [];
+   private readonly cape: THREE.Group | null;
+   private readonly tail: THREE.Group | null;
++  /** Its magic: `charm_<i>_…` parts move on their own, `trail_…` parts only with the ring they all hang on. */
++  private readonly ring = new THREE.Group();
++  private readonly charms: THREE.Group[] = [];
+   private phase = 0;
+   private time = 0;
+   private bite = 0;
+@@ -74,6 +77,23 @@
+     const cb = box(capeMeshes);
+     this.cape = capeMeshes.length ? attachAtPivot(this.body, ORIGIN, new THREE.Vector3(0, cb.max.y, cb.max.z), capeMeshes) : null;
+ 
++    const magic = grab((n) => /^(charm|trail)_/.test(n));
++    if (magic.length) {
++      // Everything turns about the middle of the magic, on the animal's own centre line.
++      const hub = box(magic).getCenter(new THREE.Vector3()).setX(0).setZ(0);
++      this.ring.position.copy(hub);
++      this.ring.rotation.x = MAGIC[attack].tilt;
++      this.body.add(this.ring);
++      for (const m of magic) m.castShadow = false;
++      const still = magic.filter((m) => m.name.startsWith('trail'));
++      if (still.length) attachAtPivot(this.ring, hub, hub, still);
++      for (let i = 0; ; i++) {
++        const own = magic.filter((m) => m.name.startsWith(`charm_${i}_`));
++        if (!own.length) break;
++        this.charms.push(attachAtPivot(this.ring, hub, box(own).getCenter(new THREE.Vector3()), own));
++      }
++    }
++
+     for (const mesh of parts.values()) this.body.add(mesh);
+     toonify(this.group, NO_OUTLINE);
+     // See-through layers draw after what's inside them: the fish, then the water, then the glass.
+@@ -121,6 +141,7 @@
+     const headDip = style === 'headbutt' ? 0.6 : style === 'lunge' ? 0.45 : 0.3;
+     this.head.position.z = (this.head.userData.baseZ ??= this.head.position.z) + strike * headReach;
+     this.head.rotation.set(strike * headDip - windup * 0.25 + Math.sin(this.time * 1.5) * 0.04, Math.sin(this.time * 0.7) * 0.12 * (1 - move), 0);
++    this.stirMagic(dt, strike, move);
+     if (this.cape) this.cape.rotation.x = -(0.18 * move + Math.sin(this.time * 6) * 0.03 * move + (airborne ? 0.3 : 0) + 0.25 * strike);
+     if (this.tail) {
+       const sway = Math.sin(this.time * (4 + speed)) * (0.15 + 0.25 * move);
+@@ -129,8 +150,30 @@
+       this.tail.rotation.x = -0.35 * strike * (style === 'whip' ? 0 : 1);
+     }
+   }
++
++  /** Moves the magic round it; a strike stirs it up. */
++  private stirMagic(dt: number, strike: number, move: number): void {
++    const { axis, turn } = MAGIC[this.attack];
++    this.ring.rotation[axis] += dt * turn * (1 + strike * 4);
++    this.charms.forEach((c, i) => {
++      if (this.attack === 'lunge') {
++        // Ghost fire: every tongue flickers, streams back at a run and flares as it bites.
++        c.scale.set(1, 1 + Math.sin(this.time * 9 + i * 1.9) * 0.1 + Math.sin(this.time * 5.3 + i) * 0.08 + strike * 0.7, 1);
++        c.rotation.x = Math.sin(this.time * 4 + i * 1.3) * 0.12 - 0.35 * move;
++      } else if (this.attack === 'headbutt') c.rotation.z = Math.sin(this.time * 2 + i * 2) * 0.25 - this.ring.rotation.z; // acorns stay upright
++      else if (this.attack === 'hop') c.rotation.y = Math.sin(this.time * 7 + i * 2) * 0.12; // a swimming wriggle
++      else c.rotation.x = Math.sin(this.time * 1.9 + i * 1.3) * 0.6; // leaves tumble
++    });
++  }
+ }
+ 
++/** How each one's magic moves: turning about the upright axis (y) or like a wheel (z), rad/s, and how far the ring leans. */
++const MAGIC: Record<AttackStyle, { axis: 'y' | 'z'; turn: number; tilt: number }> = {
++  lunge: { axis: 'y', turn: 0, tilt: 0 }, // the wolf's ghost fire stays in its coat
++  headbutt: { axis: 'z', turn: -1.1, tilt: 0 }, // the capybara juggles
++  hop: { axis: 'y', turn: 1.5, tilt: 0.3 }, // the light fish race, low in front and high behind
++  whip: { axis: 'y', turn: 1.2, tilt: 0 }, // leaves whirl round the iguana's feet
++};
+ /** How each four-legged familiar attacks. */
+ type AttackStyle = 'lunge' | 'headbutt' | 'hop' | 'whip';
+ /** Seconds an attack animation takes. */

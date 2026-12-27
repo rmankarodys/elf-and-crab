@@ -1,5 +1,5 @@
 import { AIL } from './alive';
-import { landAt } from '../world/hills';
+import { landAt, riverAt } from '../world/hills';
 import * as THREE from 'three';
 import { clampToArena, insideArena, pushOutOfCircles, type Circle } from '../game/combat';
 import type { Elf, ElfMotion } from './elf';
@@ -30,6 +30,10 @@ const NO_KEYS = new Set<string>();
 export interface Arena {
   wallHeight: number;
   obstacles: readonly Circle[];
+  /** Is it the river there? (Nothing to see through or over.) */
+  water?: (x: number, z: number) => boolean;
+  /** Is it a drop there? (Nothing to see through or over, either.) */
+  drop?: (x: number, z: number) => boolean;
 }
 
 const TOUCH_LOOK_SENSITIVITY = 0.006;
@@ -163,6 +167,9 @@ export class Player {
     else this.launch(Math.sin(this.facing), Math.cos(this.facing), distance, time, 0, lean);
   }
 
+  /** How far the hero has fallen (m): off a bridge. */
+  sunk = 0;
+
   /** Moves the hero `distance` m along (dirX, dirZ) in `time` s, up to `hop` m off the ground on the way. */
   launch(dirX: number, dirZ: number, distance: number, time: number, hop = 0, lean = false): void {
     this.thrust = { x: dirX, z: dirZ, speed: distance / time, t: time, time, hop, lean };
@@ -249,6 +256,9 @@ export class Player {
     this.slowFactor = Math.min(this.slowTimer > 0 ? this.slowFactor : 1, factor);
   }
 
+  /** Share of the speed left when wading (1 on land). */
+  wade = 1;
+
   /** What else ails the hero (AIL bits), for how they carry themselves. */
   ail = 0;
 
@@ -269,6 +279,7 @@ export class Player {
     this.facing = yaw + Math.PI;
     this.aimTimer = 0;
     this.thrust = null;
+    this.sunk = 0;
     this.slowTimer = 0;
     this.slowFactor = 1;
     this.cameraDistance = this.distance;
@@ -310,7 +321,7 @@ export class Player {
       this.velocity.set(thrust.x, 0, thrust.z).multiplyScalar(dt > 0 ? thrust.speed * Math.min(1, thrust.t / dt) : 0);
     } else {
       const slow = this.slowTimer > 0 ? this.slowFactor : 1;
-      const speed = wlen > 0 ? (WALK_SPEED * this.speedScale * magnitude * slow) / wlen : 0;
+      const speed = wlen > 0 ? (WALK_SPEED * this.speedScale * this.wade * magnitude * slow) / wlen : 0;
       const blend = 1 - Math.exp(-(wlen > 0 ? START_RATE : STOP_RATE) * dt);
       this.velocity.x += (wx * speed - this.velocity.x) * blend;
       this.velocity.z += (wz * speed - this.velocity.z) * blend;
@@ -339,8 +350,8 @@ export class Player {
     this.facing += clamp(angleDelta(this.facing, want), -step, step);
 
     const g = this.elf.group;
-    g.position.copy(pos).y = this.hop;
-    g.rotation.y = this.facing;
+    g.position.copy(pos).y = this.hop - this.sunk;
+    g.rotation.set(Math.min(0.9, this.sunk * 0.12), this.facing, 0);
     const m = this.motion;
     // The legs go as fast as the hero really gets on: against a wall they slow down and stop.
     const share = dt > 0 && groundSpeed > 0.3 ? ((pos.x - fromX) * this.velocity.x + (pos.z - fromZ) * this.velocity.z) / (groundSpeed * groundSpeed * dt) : 1;
@@ -365,7 +376,7 @@ export class Player {
 
     // Don't let the walls block the view: pull in if the camera would end up behind a wall
     // (outside the arena and below the wall top). Ease back out afterwards.
-    const { wallHeight } = this.arena;
+    const { wallHeight, water, drop } = this.arena;
     let allowed = this.distance;
     const ground = landAt(this.position.x, this.position.z);
     const steps = 20;
@@ -374,9 +385,10 @@ export class Player {
       const x = this.target.x + dx * d;
       const y = this.target.y + dy * d;
       const z = this.target.z + dz * d;
-      const outside = !insideArena(x, z, 0.5);
+      const wet = !!water?.(x, z);
+      const outside = !wet && !drop?.(x, z) && !insideArena(x, z, 0.5);
       // (Nor a hill between it and the hero.)
-      if ((outside && y < wallHeight + 0.5) || y < landAt(x, z) - ground + 0.9) {
+      if ((outside && y < wallHeight + 0.5) || y < (wet ? riverAt() : landAt(x, z)) - ground + 0.9) {
         allowed = Math.max(2.5, (this.distance * (i - 1)) / steps);
         break;
       }

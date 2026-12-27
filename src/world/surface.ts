@@ -1,3 +1,4 @@
+import { pastBank, RIVER_WIDTH, type River } from './river';
 import { lieLevel } from './hills';
 import * as THREE from 'three';
 import { TILE, type WalkMap } from '../game/walkmap';
@@ -109,16 +110,23 @@ function fromLines(map: WalkMap, lines: readonly (readonly { x: number; z: numbe
 }
 
 /** `trails` and `brook`: the Woodland's footpaths and the stream across it. */
-export function surfaceUniforms(map: WalkMap, trails: readonly (readonly { x: number; z: number }[])[] = [], brook: readonly { x: number; z: number }[] = []): SurfaceUniforms {
+export function surfaceUniforms(map: WalkMap, trails: readonly (readonly { x: number; z: number }[])[] = [], brook: readonly { x: number; z: number }[] = [], river?: River): SurfaceUniforms {
   const inside = distances(map, 'wall');
   const outside = distances(map, 'floor');
   const [path, water] = [fromLines(map, trails), fromLines(map, [brook])];
+  // The river's edge is painted like the brook's. (Beyond the map, on its far bank, all is dry: the last column stands for it.)
+  if (river)
+    for (let i = 0; i < water.length; i++) {
+      const p = map.centre(i % map.cols, Math.floor(i / map.cols));
+      water[i] = i % map.cols === map.cols - 1 ? 8 : Math.min(water[i], Math.max(0, 2 - pastBank(river, p.x, p.z)));
+    }
   const data = new Uint8Array(map.cols * map.rows * 4);
   for (let i = 0; i < inside.length; i++) {
     data[i * 4] = (inside[i] / 8) * 255;
     data[i * 4 + 1] = (outside[i] / 8) * 255;
     data[i * 4 + 2] = (path[i] / 8) * 255;
     data[i * 4 + 3] = (water[i] / 8) * 255;
+    if (river && i % map.cols === map.cols - 1) data.set([255, 0, 255], i * 4); // (open grass)
   }
   const edge = new THREE.DataTexture(data, map.cols, map.rows, THREE.RGBAFormat);
   edge.magFilter = edge.minFilter = THREE.LinearFilter;
@@ -438,6 +446,53 @@ export function waterMaterial(u: SurfaceUniforms): THREE.MeshStandardMaterial {
     }`,
   );
   const compile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    compile.call(mat, shader, renderer);
+    lieLevel(shader);
+  };
+  return mat;
+}
+
+/**
+ * The river: a strip whose vertex colours say how far across it a point is (r: 0 at the near bank … 1 at the far one).
+ * It runs north, faster in the middle, clear at the edges and dark where it's deep, with foam along its banks.
+ */
+export function riverMaterial(u: SurfaceUniforms): THREE.MeshStandardMaterial {
+  const mat = painted(
+    { roughness: 0.14, metalness: 0.1, transparent: true, depthWrite: false, vertexColors: true },
+    'river',
+    u,
+    {},
+    '',
+    `{
+      vec2 p = vWorld.xz;
+      float w = vColor.r * ${RIVER_WIDTH.toFixed(1)};
+      float edge = min(w, ${RIVER_WIDTH.toFixed(1)} - w);
+      vec2 q = vec2(w, p.y);
+      float a = texture2D(uNoise, q * vec2(1.0, 0.45) / 17.0 + vec2(0.0, uTime * 0.045)).r;
+      float b = texture2D(uNoise, q * vec2(1.5, 0.5) / 11.0 + vec2(a * 0.12, uTime * 0.1)).r;
+      float deep = smoothstep(0.8, 6.5, edge + (a - 0.5) * 2.5);
+      vec3 col = mix(vec3(0.075, 0.22, 0.2), vec3(0.018, 0.115, 0.16), deep);
+      /* long streaks of light, carried along */
+      float lines = texture2D(uNoise, q * vec2(1.25, 0.4) / 12.0 + vec2((b - 0.5) * 0.16, uTime * 0.085)).g;
+      float light = 1.0 - smoothstep(0.0, 0.1, lines);
+      col += vec3(0.12, 0.25, 0.25) * light * (0.25 + 0.75 * a);
+      float spark = step(0.8, texture2D(uNoise, q / 5.3 + vec2(0.0, uTime * 0.12)).a) * smoothstep(0.58, 0.8, texture2D(uNoise, q.yx / 4.1 + vec2(uTime * 0.15, 0.0)).a);
+      glow += vec3(1.0, 0.93, 0.7) * spark * smoothstep(0.45, 0.65, b) * 0.7;
+      float foam = (1.0 - smoothstep(0.05, 0.42, abs(edge - 0.55 - 0.3 * a - 0.12 * sin(uTime * 1.3 + p.y * 0.7)))) * smoothstep(0.42, 0.6, b);
+      foam = max(foam, smoothstep(0.7, 0.8, b) * deep * 0.5);
+      col = mix(col, vec3(0.66, 0.82, 0.82), foam * 0.65);
+      diffuseColor = vec4(col, (mix(0.45, 0.93, deep) + 0.2 * foam) * smoothstep(0.0, 0.35, edge));
+    }`,
+  );
+  return level(mat);
+}
+
+/** Lies level at the land's zero (plus its own height), instead of following the hills. */
+export function level<T extends THREE.Material>(mat: T): T {
+  const compile = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey();
+  mat.customProgramCacheKey = () => key + '-level';
   mat.onBeforeCompile = (shader, renderer) => {
     compile.call(mat, shader, renderer);
     lieLevel(shader);

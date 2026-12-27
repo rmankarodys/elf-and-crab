@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../util/rng';
+import { fallenKing, kingsHammer, kingsWake } from './fallenKing';
 import { boardwalk, stores } from './minersPost';
 import { sluiceGate } from './outpostGates';
 import {
@@ -175,13 +176,20 @@ export function riverDock(o: Outpost, seed: number): OutpostWorks {
   log(quay, 40, 0.17, BARK, 0.95, 0.16, 0, Math.PI / 2);
   put(quay.build(), SHORE.x - 0.7, 0);
   const b = barge(rng);
-  put(b.body, 21.9, 6.4, 0.04);
-  light(b.lit, 21.9, 6.4, 0.04, 0xffc460);
-  fire(20.6, 1.9, 6.4, 0, 12, 11, 0);
+  put(b.body, 21.9, -1.4, 0.04);
+  light(b.lit, 21.9, -1.4, 0.04, 0xffc460);
+  fire(20.6, 1.9, -1.4, 0, 12, 11, 0);
   put(pier(rng, 9), SHORE.x - 0.4, -12.6);
   put(rowboat(), 21.4, -9.6, 0.5);
   put(rowboat(), 24.6, -15.6, -1.1);
   light(new Kit().add(cyl(0.13, 0.16, 0.36, 6), 0xffffff, 0, 2.95, 0).build(), SHORE.x + 8.2, -13.7, 0, 0xffc460);
+  // The Fallen King, upstream, his face to the quay; his hammer behind him. A boat lies by him, its lantern on his cheek.
+  put(fallenKing(seed), 34, 14.5, -Math.PI / 2 - 0.12);
+  put(kingsWake(seed), 34, 14.5, -Math.PI / 2 - 0.12);
+  put(kingsHammer(seed), 40, -13, -0.7);
+  put(rowboat(), 24.4, 19.6, 0.35);
+  light(new Kit().add(cyl(0.13, 0.16, 0.36, 6), 0xffffff, 0, 1.0, 0).build(), 23.9, 18.1, 0, 0xffc460);
+  fire(25.4, 2.2, 16.6, 0, 30, 18, 0);
   // The far bank, dim.
   const bank = new Kit();
   for (let i = 0; i < 16; i++) boulder(bank, rng, pick(rng, [0x4c5650, 0x3f4a48, 0x59625a]), rng() * 4, 0.6 + rng(), (i - 7.5) * 4.6, 2 + rng() * 1.6, 1.1);
@@ -201,7 +209,7 @@ export function riverDock(o: Outpost, seed: number): OutpostWorks {
   light(tower.lamp, 11.6, -19.4, 0, 0xffe08a);
   fire(11.6, 9.2, -19.4, 3.2, 30, 24, 0);
 
-  put(crane(), 14.6, 13.6, -0.15, 0, [0, 0, 1.3]);
+  put(crane(), 14.6, 5.6, -0.15, 0, [0, 0, 1.3]);
   put(stores(rng), 11, 17.4, -0.3, 0, [-0.8, 0.1, 0.7], [0.2, 0.2, 0.8], [1.1, 0, 0.5]);
   put(stores(rng), -20.6, 0.6, 1.4, 0, [-0.8, 0.1, 0.7], [0.2, 0.2, 0.8], [1.1, 0, 0.5]);
   put(dryingRack(rng), -8.8, 15.8, 0.35, 0, [-1.6, 0, 0.7], [0, 0, 0.7], [1.6, 0, 0.7]);

@@ -1,4 +1,6 @@
 /**
+ * RETIRED: these are the old familiars; the new ones come from Blender (art/familiars-new-look).
+ *
  * Prepares the Magical Iguana familiar (a Blender export) for the game:
  *   - renames its parts to the familiar rig's names (src/player/beasts.ts): legs leg_<x>_<z>*
  *     (x −1 left / 1 right, z −1 hind / 1 front), head_*, tail_*, cape_*, everything else body_*;
@@ -11,6 +13,10 @@ import { dedup, prune, simplify, weld } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import os from 'node:os';
 import path from 'node:path';
+
+// Retired: running this would put the old models back.
+console.error('Retired: this makes the OLD familiars and would overwrite the new ones. Their source is art/familiars-new-look/blender-source.');
+process.exit(1);
 
 const SRC = process.argv[2] ?? path.join(os.homedir(), 'Downloads/Magical_Iguana.glb');
 const OUT = 'public/models/iguana.glb';
