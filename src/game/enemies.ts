@@ -1,7 +1,7 @@
 import { ANGRY, HABITS, PACK, SWARM } from './habits';
 import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
-import { clampToArena, pushOutOfCircles, walkMap, type Circle } from './combat';
+import { clampToArena, keepSide, outOfReach, pushOutOfCircles, walkMap, type Circle } from './combat';
 import { BEASTS, Beast } from './beasts';
 import { ELEMENTALS, Elemental } from './elementals';
 import { MONSTERS, Monster } from './monsters';
@@ -73,9 +73,9 @@ export interface Summon {
 
 /**
  * Network form of any enemy: [id, kind, x, z, yaw, y, speed, act, mode, flash, stun, death, calm].
- * mode: 0 moving, 1 winding up, 2 attacking, 3 dazed or retreating. A 14th, `trait`: see BeastPose.
+ * mode: 0 moving, 1 winding up, 2 attacking, 3 dazed or retreating. A 14th, `trait`, and a 15th, `move`: see BeastPose.
  */
-export type EnemyTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+export type EnemyTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?];
 
 /** What the game needs from any enemy. */
 export interface Enemy {
@@ -643,6 +643,8 @@ export class Enemies {
       }
       if (s.alive && ((this.step + s.id) % THINK_EVERY === 0 || dt === 0)) {
         b.sees = map.raycast(s.x, s.z, target.x, target.z, Math.min(0.6, s.radius * 0.7)) === null;
+        // (To or from high ground, archers shoot; the rest go round by the ramp.)
+        if (!b.sees && s instanceof Monster && outOfReach(s, target)) b.sees = Math.hypot(s.x - target.x, s.z - target.z) < s.shoots && map.lineOfSight(s, target);
         b.waypoint = b.sees ? null : map.nextWaypoint(this.field, s.x, s.z, s.radius);
       }
       if (s.hp < b.hp) b.hurtAt = this.time;
@@ -703,7 +705,10 @@ export class Enemies {
       }
       s.prey = prey;
       const power = this.power(s);
+      const was = { x: s.x, z: s.z };
       for (const spit of s.update(dt, goal, this.all, obstacles)) spits.push(power < 1 || s.blind ? { ...spit, power, wild: s.blind } : spit);
+      const now = { x: s.x, z: s.z };
+      if (map.ledge && Math.hypot(now.x - was.x, now.z - was.z) < 2 && keepSide(now, was)) s.setPosition(now.x, now.z);
       if (s.strike) strikes.push({ ...s.strike, wild: s.blind, damage: s.strike.damage * power, from: { x: s.x, z: s.z, r: s.radius } });
       if (s.summon) {
         this.summon(s.summon.kind, s.x, s.z, s.summon.count, obstacles, b.pack, s.summon.small);

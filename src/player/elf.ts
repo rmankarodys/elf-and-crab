@@ -273,6 +273,11 @@ export class Elf {
     this.active?.setGuarded(on);
   }
 
+  /** On a rope: how much of him hangs on it (0 … 1), and which hand is up (radians). */
+  setClimb(hold: number, reach: number): void {
+    this.active?.setClimb(hold, reach);
+  }
+
   /** A heavy blow: the pose is held for a beat. */
   hold(seconds: number): void {
     this.active?.hold(seconds);

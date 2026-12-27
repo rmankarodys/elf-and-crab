@@ -1,4 +1,5 @@
-import { Sculpt, ball, block, drum, hoop, limb, skirt, spike, type V } from './sculpt';
+import * as THREE from 'three';
+import { Sculpt, hew, ball, block, drum, hoop, limb, skirt, spike, surface, type V } from './sculpt';
 import { LEATHER, LEATHER_DARK, STEEL, STEEL_DARK, WOOD, arms, belt, bow, cape, hood, legs, quiver, sword, type Limbs } from './figures';
 
 /** The Crypt's monsters, sculpted after the "Undead" art sheet. */
@@ -199,54 +200,110 @@ export function knight(): Sculpt {
   return s;
 }
 
-export function necromancer(): Sculpt {
+/** Cloth stretched between ribs (each from `a` to `b`), its edge sagging by `scoop` between the tips. Seen from both sides. */
+function fan(ribs: readonly (readonly [V, V])[], scoop: number): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const v = (p: V) => new THREE.Vector3(p[0], p[1], p[2]);
+  for (let i = 0; i < ribs.length - 1; i++) {
+    const [a, b, c, d] = [v(ribs[i][0]), v(ribs[i][1]), v(ribs[i + 1][0]), v(ribs[i + 1][1])];
+    const low = a.clone().add(c).multiplyScalar(0.5);
+    const mid = b.clone().add(d).multiplyScalar(0.5).lerp(low, scoop);
+    const n = c.clone().sub(a).cross(b.clone().sub(a)).normalize().multiplyScalar(0.012);
+    for (const side of [1, -1])
+      for (const tri of [[a, mid, b], [a, c, mid], [c, d, mid]]) for (const q of side > 0 ? tri.slice().reverse() : tri) pos.push(q.x + n.x * side, q.y + n.y * side, q.z + n.z * side);
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+}
+
+/** The master's skull: slanted sockets under a hard straight brow, a slit of cold light in each, a long toothy jaw. */
+function dreadSkull(s: Sculpt, at: V, r: number, spark: number): void {
+  const [x, y, z] = at;
+  const dome = limb([[x, y + r * 0.12, z - r * 0.45, r * 0.78, r * 0.72], [x, y + r * 0.1, z + r * 0.05, r, r * 0.88], [x, y + r * 0.03, z + r * 0.5, r * 0.82, r * 0.76]], { radial: 18, steps: 3 });
+  s.put('head', dome, (_, n) => (n.y < -0.5 ? SHADE : BONE));
+  s.put('head', limb([[x, y - r * 0.5, z + r * 0.42, r * 0.62, r * 0.42], [x, y - r * 1.08, z + r * 0.56, r * 0.42, r * 0.36]], { radial: 8, steps: 1, round: 0.3 }), (_, n) => (n.y < -0.4 ? SHADE : BONE));
+  for (const i of [-1.5, -0.5, 0.5, 1.5]) s.put('head', block([x + i * r * 0.2, y - r * 0.88, z + r * 0.93], [r * 0.05, r * 0.36, r * 0.06]), INK, { ink: false });
+  s.put('head', block([x, y - r * 0.7, z + r * 0.89], [r * 0.84, r * 0.05, r * 0.06]), INK, { ink: false });
+  s.put('head', spike([x, y - r * 0.44, z + r * 1.16], [x, y - r * 0.1, z + r * 1.24], r * 0.15, [0, 0, 0], 0.6, 4), INK, { ink: false });
+  s.both((k) => {
+    const on = (dx: number, dy: number, out = 0): V => {
+      const p = surface(dome, [x + k * dx * r, y + (dy + 0.13) * r, z], [k * 0.2, 0.05, 1]);
+      return [p.x, p.y, p.z + out * r];
+    };
+    s.put('head', limb([[...on(0.14, -0.02), r * 0.1, r * 0.1], [...on(0.42, 0.1), r * 0.12, r * 0.26], [...on(0.72, 0.28), r * 0.1, r * 0.1]], { radial: 10, steps: 3 }), INK, { ink: false });
+    s.put('head', limb([[...on(0.2, 0.0, 0.1), r * 0.04, r * 0.03], [...on(0.4, 0.09, 0.12), r * 0.05, r * 0.085], [...on(0.6, 0.2, 0.1), r * 0.04, r * 0.02]], { radial: 7, steps: 3 }), spark, { ink: false });
+    s.put('head', limb([[...on(0.04, 0.14, 0.03), r * 0.13, r * 0.09], [...on(0.42, 0.36, 0.05), r * 0.15, r * 0.12], [...on(0.8, 0.58, 0.02), r * 0.1, r * 0.08]], { radial: 7, steps: 2 }), BONE);
+  });
+}
+
+export const necromancer = (): Sculpt => hew(() => {
   const s = new Sculpt();
-  const [robe, dark, trim, soul] = [0x43414d, 0x2b2a33, 0x2a7684, 0x7df2b8];
-  s.put('body', limb([[0, 0.9, 0, 0.36, 0.3], [0, 1.4, 0, 0.34, 0.27], [0, 1.9, 0, 0.42, 0.3], [0, 2.1, 0, 0.26, 0.2]], { radial: 14 }), robe);
-  const gown = skirt(1.42, 0.32, 0.04, 0.86, 9, 0.2, { squash: 0.86 });
-  s.put('body', gown, (q) => (q.y < 0.32 ? dark : robe));
-  s.put('body', limb([[0, 1.98, 0.27, 0.11, 0.03], [0, 1.36, 0.33, 0.13, 0.03], [0, 0.7, 0.57, 0.18, 0.03], [0, 0.18, 0.78, 0.2, 0.03]], { radial: 8 }), trim);
-  belt(s, 1.42, 0.37, 0.12, { buckle: STEEL });
+  const [robe, dark, trim, soul, pale] = [0x35323f, 0x1f1d27, 0x1f7f8c, 0x4fe8a4, 0xc4ffe2];
+  const gold = 0xb99848;
+  s.put('body', limb([[0, 0.95, 0, 0.4, 0.33], [0, 1.4, 0, 0.32, 0.26], [0, 1.88, 0, 0.44, 0.31], [0, 2.1, 0, 0.26, 0.2]], { radial: 16 }), robe);
+  // A gown that spreads over the floor, torn; its teal lining shows between the rags.
+  s.put('body', skirt(1.46, 0.31, 0.03, 1.04, 11, 0.3, { squash: 0.9, z: -0.05 }), (q) => (q.y < 0.3 ? dark : robe));
+  s.put('body', skirt(1.2, 0.34, 0.05, 0.94, 11, 0.08, { squash: 0.9, z: -0.05 }), trim);
+  // Down the front: a teal panel between two dark edges.
+  s.put('body', limb([[0, 1.98, 0.28, 0.12, 0.03], [0, 1.4, 0.3, 0.12, 0.03], [0, 0.75, 0.62, 0.2, 0.03], [0, 0.14, 0.92, 0.29, 0.03]], { radial: 8 }), trim);
+  s.both((k) => s.put('body', limb([[k * 0.14, 1.96, 0.27, 0.035], [k * 0.14, 1.4, 0.3, 0.035], [k * 0.23, 0.75, 0.6, 0.045], [k * 0.33, 0.14, 0.88, 0.05]], { radial: 5 }), dark));
+  belt(s, 1.44, 0.36, 0.13, { buckle: gold });
   const o: Limbs = {
     hip: [0, 0, 0], knee: [0, 0, 0], foot: [0, 0, 0], leg: [0, 0, 0], boot: [0, 0], thigh: 0, shin: 0, shoe: 0,
-    shoulder: [0.4, 1.96, 0], elbow: [0.72, 1.6, 0.04], hand: [0.84, 1.36, 0.34], arm: [0.18, 0.18, 0.1], fist: 0.15, sleeve: robe, forearm: robe, glove: BONE,
+    shoulder: [0.4, 1.96, 0], elbow: [0.74, 1.62, 0.04], hand: [0.86, 1.36, 0.36], arm: [0.19, 0.18, 0.08], fist: 0.13, sleeve: robe, forearm: robe, glove: BONE,
   };
   arms(s, o);
   s.both((k) => {
-    // Wide sleeves, teal inside.
-    s.put(`forearm_${k}`, limb([[k * 0.72, 1.6, 0.04, 0.17, 0.17], [k * 0.78, 1.42, 0.16, 0.21, 0.26], [k * 0.8, 1.26, 0.26, 0.23, 0.32]], { radial: 10, round: 0.05 }), (_, n) => (n.y < -0.5 && n.z > 0 ? dark : robe));
-    s.put(`forearm_${k}`, hoop([k * 0.8, 1.27, 0.26], 0.225, 0.03, { turn: [0.25, 0, 0], squash: 1.3 }), trim);
+    // Great hanging sleeves, teal inside, their points trailing.
+    const cuff = limb([[k * 0.72, 1.64, 0.02, 0.18, 0.18], [k * 0.8, 1.44, 0.14, 0.24, 0.3], [k * 0.84, 1.24, 0.24, 0.28, 0.42]], { radial: 12, round: 0.04 });
+    s.put(`forearm_${k}`, cuff, (_, n) => (n.y < -0.5 && n.z > 0 ? dark : robe));
+    s.put(`forearm_${k}`, hoop([k * 0.84, 1.25, 0.25], 0.275, 0.04, { turn: [0.25, 0, 0], squash: 1.45 }), trim);
+    s.put(`forearm_${k}`, spike([k * 0.84, 1.3, 0.0], [k * 0.9, 0.66, -0.16], 0.24, [0, 0, 0], 0.5, 6), robe);
+    // Shoulders: teal, with one long bone horn each.
+    s.put(`arm_${k}`, ball([k * 0.44, 2.02, 0], [0.29, 0.19, 0.29], [0, 0, -k * 0.35], 12), trim);
+    s.put(`arm_${k}`, spike([k * 0.54, 2.1, 0], [k * 1.02, 2.5, -0.08], 0.11, [k * 0.08, -0.08, 0], 1, 6), BONE);
   });
-  for (const [x, z] of [[0.74, 0.5], [0.84, 0.56], [0.94, 0.5]]) s.put('forearm_1', limb([[x, 1.38, 0.42, 0.04], [x * 1.02, 1.48, z, 0.036], [x * 1.03, 1.6, z + 0.02, 0.03]], { radial: 5 }), BONE);
+  // The free hand: long bone fingers, spread to call the dead.
+  for (const [i, x] of [0.72, 0.82, 0.92, 1.02].entries()) s.put('forearm_1', limb([[0.86 + (x - 0.86) * 0.5, 1.4, 0.46, 0.05], [x, 1.5, 0.6, 0.042], [x + (x - 0.86) * 0.5, 1.72 - Math.abs(i - 1.5) * 0.05, 0.6, 0.012]], { radial: 5 }), BONE);
   s.bone('head', [0, 2.08, 0]);
-  hood(s, [0, 2.5, -0.02], 0.42, robe, dark, trim);
-  skull(s, [0, 2.44, 0.16], 0.35, soul);
-  s.put('head', spike([0, 2.92, -0.1], [0, 3.22, -0.5], 0.24, [0, 0.08, 0], 0.9), robe);
-  const r: V = [-0.84, 1.36, 0.36];
+  hood(s, [0, 2.52, -0.02], 0.44, robe, dark, trim);
+  dreadSkull(s, [0, 2.5, 0.17], 0.37, soul);
+  s.put('head', spike([0, 2.92, -0.12], [0, 3.12, -0.66], 0.28, [0, 0.12, 0], 0.9, 7), robe);
+  // His crown: a band pressed down over the hood, five points standing out from it.
+  s.put('head', hoop([0, 2.93, -0.03], 0.43, 0.05, { turn: [-0.2, 0, 0], squash: 1.05 }), gold);
+  for (const i of [-2, -1, 0, 1, 2]) {
+    const a = i * 0.62;
+    const [x, z] = [Math.sin(a), Math.cos(a)];
+    s.put('head', spike([x * 0.43, 2.93 + z * 0.08, -0.03 + z * 0.43], [x * 0.56, 3.3 - Math.abs(i) * 0.06, -0.06 + z * 0.5], 0.08, [0, 0, 0], 0.7, 4), gold);
+  }
+  // Behind his head: a high collar of teal cloth stretched over ribs.
+  const ribs = [-3, -2, -1, 0, 1, 2, 3].map((i): [V, V] => {
+    const a = Math.PI + i * 0.4;
+    return [[Math.sin(a) * 0.36, 1.92, Math.cos(a) * 0.26], [Math.sin(a) * 0.98, 3.12 - Math.abs(i) * 0.17, Math.cos(a) * 0.72 - 0.12]];
+  });
+  s.put('body', fan(ribs, 0.3), (_, n) => (n.z > 0 ? trim : robe));
+  for (const [a, b] of ribs) s.put('body', spike(a, [b[0] * 1.06, b[1] + 0.12, b[2] * 1.05], 0.065, [0, 0, 0], 1, 4), BONE);
+  // The staff: an orb of souls held in a claw, its fire curling up from it.
+  const r: V = [-0.86, 1.36, 0.38];
   s.bone('tool', r, 'forearm_-1');
-  s.put('tool', drum([r[0], 0.1, r[2] + 0.02], [r[0], 2.4, r[2]], 0.05, 0.055, 7), WOOD);
+  s.put('tool', drum([r[0], 0.08, r[2] + 0.02], [r[0], 2.42, r[2]], 0.055, 0.06, 7), LEATHER_DARK);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + 0.4;
-    s.put('tool', limb([[r[0], 2.34, r[2], 0.06], [r[0] + Math.sin(a) * 0.2, 2.5, r[2] + Math.cos(a) * 0.2, 0.05], [r[0] + Math.sin(a) * 0.17, 2.78, r[2] + Math.cos(a) * 0.17, 0.012]], { radial: 5 }), LEATHER_DARK);
+    const [x, z] = [Math.sin(a), Math.cos(a)];
+    s.put('tool', limb([[r[0], 2.34, r[2], 0.075], [r[0] + x * 0.27, 2.5, r[2] + z * 0.27, 0.06], [r[0] + x * 0.27, 2.76, r[2] + z * 0.27, 0.045], [r[0] + x * 0.15, 2.92, r[2] + z * 0.15, 0.008]], { radial: 5 }), LEATHER_DARK);
   }
-  s.put('tool', ball([r[0], 2.62, r[2]], 0.19, [0, 0, 0], 10), soul).put('tool', spike([r[0], 2.74, r[2]], [r[0] + 0.1, 3.12, r[2]], 0.12, [-0.12, 0, 0]), 0xb8ffdc);
-  s.put('body', ball([0.34, 1.32, 0.2], [0.1, 0.12, 0.08], [0, 0, 0], 8), LEATHER);
-  // A collar of bone, skulls at his belt, a crown over the hood, and a book on a chain.
-  for (let i = 0; i < 9; i++) {
-    const a = Math.PI * (0.62 + (i / 8) * 0.76);
-    s.put('body', spike([Math.sin(a) * 0.4, 2.0, Math.cos(a) * 0.32], [Math.sin(a) * 0.72, 2.5 - Math.abs(i - 4) * 0.05, Math.cos(a) * 0.6], 0.08, [0, 0, 0], 0.7, 4), i % 2 ? SHADE : BONE);
-  }
-  s.both((k) => s.put(`arm_${k}`, ball([k * 0.44, 2.04, 0], [0.25, 0.17, 0.25], [0, 0, -k * 0.3], 10), trim).put(`arm_${k}`, spike([k * 0.5, 2.12, 0], [k * 0.78, 2.42, -0.06], 0.08, [0, 0.03, 0], 1, 5), BONE));
-  for (const x of [-0.22, -0.02]) s.put('body', ball([x, 1.24, 0.36], [0.085, 0.09, 0.08], [0, 0, 0], 8), BONE).put('body', ball([x - 0.03, 1.25, 0.43], 0.02, [0, 0, 0], 5), INK, { ink: false }).put('body', ball([x + 0.03, 1.25, 0.43], 0.02, [0, 0, 0], 5), INK, { ink: false });
-  for (const [x, h] of [[-0.3, 0.2], [-0.15, 0.3], [0, 0.4], [0.15, 0.3], [0.3, 0.2]]) s.put('head', spike([x, 2.82 - Math.abs(x) * 0.35, 0.3], [x * 1.15, 2.86 + h - Math.abs(x) * 0.3, 0.34], 0.055, [0, 0, 0], 0.6, 4), 0xb79a5a);
-  s.put('body', block([-0.42, 1.12, 0.3], [0.24, 0.3, 0.1], [0.1, -0.4, 0.1]), 0x5a2430, { flat: true }).put('body', block([-0.42, 1.12, 0.31], [0.2, 0.26, 0.115], [0.1, -0.4, 0.1]), 0xe8dcb4, { flat: true });
+  s.put('tool', ball([r[0], 2.66, r[2]], 0.22, [0, 0, 0], 12), (q) => (q.y > 2.72 ? pale : soul));
+  s.bone('bob_0', [r[0], 2.86, r[2]], 'tool').bone('bob_1', [r[0], 3.2, r[2]], 'tool');
+  s.put('bob_0', limb([[r[0], 2.84, r[2], 0.15], [r[0] + 0.1, 3.04, r[2], 0.11], [r[0] - 0.05, 3.26, r[2] - 0.04, 0.07], [r[0] + 0.1, 3.46, r[2] - 0.06, 0.006]], { radial: 7 }), soul);
+  s.put('bob_1', limb([[r[0] - 0.22, 3.2, r[2], 0.055], [r[0] - 0.2, 3.32, r[2], 0.04], [r[0] - 0.12, 3.46, r[2], 0.005]], { radial: 6 }), pale);
+  // At his belt: the book of names.
+  s.put('body', block([-0.4, 1.16, 0.36], [0.28, 0.36, 0.12], [0.2, -0.4, 0.1]), 0x5a2430, { flat: true }).put('body', block([-0.4, 1.16, 0.37], [0.23, 0.31, 0.14], [0.2, -0.4, 0.1]), 0xe8dcb4, { flat: true });
   // Souls of the skeletons that shield him, going round and round.
   s.bone('ward', [0, 1.5, 0]);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
     const [x, z] = [Math.sin(a) * 1.35, Math.cos(a) * 1.35];
-    s.put('ward', ball([x, 1.5 + (i % 2) * 0.3, z], 0.15, [0, 0, 0], 8), 0xb8ffdc);
-    s.put('ward', limb([[x, 1.5 + (i % 2) * 0.3, z, 0.11], [Math.sin(a - 0.25) * 1.38, 1.52 + (i % 2) * 0.3, Math.cos(a - 0.25) * 1.38, 0.07], [Math.sin(a - 0.5) * 1.4, 1.58 + (i % 2) * 0.3, Math.cos(a - 0.5) * 1.4, 0.008]], { radial: 6 }), soul);
+    s.put('ward', ball([x, 1.5 + (i % 2) * 0.3, z], 0.15, [0, 0, 0], 6), 0xb8ffdc);
+    s.put('ward', limb([[x, 1.5 + (i % 2) * 0.3, z, 0.11], [Math.sin(a - 0.25) * 1.38, 1.52 + (i % 2) * 0.3, Math.cos(a - 0.25) * 1.38, 0.07], [Math.sin(a - 0.5) * 1.4, 1.58 + (i % 2) * 0.3, Math.cos(a - 0.5) * 1.4, 0.008]], { radial: 6 }), 0x7df2b8);
   }
   return s;
-}
+});

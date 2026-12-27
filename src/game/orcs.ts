@@ -1,4 +1,4 @@
-import { Sculpt, ball, block, crystal, drum, hoop, limb, skirt, spike, type V } from './sculpt';
+import { Sculpt, hew, ball, block, crystal, drum, hoop, limb, skirt, spike, type V } from './sculpt';
 import { LEATHER, LEATHER_DARK, STEEL, STEEL_DARK, WOOD, arms, axe, belt, bow, cape, hammer, hood, legs, mace, quiver, sword, type Limbs } from './figures';
 
 /** The Orc Fort's orcs, sculpted after the "Orcs" art sheet: heavy jaws, plum cloth, brown leather. */
@@ -207,43 +207,55 @@ export function shieldguard(): Sculpt {
   return s;
 }
 
-export function chieftain(): Sculpt {
+export const chieftain = (): Sculpt => hew(() => {
   const s = new Sculpt();
-  const [k0, bulk] = [1.52, 1.18];
-  const [red, redDark] = [0x74243c, 0x4c1628];
+  const [k0, bulk] = [1.52, 1.26];
+  const [red, redDark, fur, furDark, gold] = [0x7c2340, 0x4a1429, 0x7a5638, 0x4a3324, 0xd09c34];
   const o = { ...frame(k0, bulk), thigh: SKIN };
-  orcBody(s, o, k0, bulk, { cloth: 0x6b2a44, dark: redDark });
-  cape(s, 2.3, -0.3, 0.72, 1.95, red, redDark);
-  // The mantle over both shoulders, its clasp, and iron at the shoulder.
-  s.put('body', limb([[-0.86, 2.06, 0.02, 0.24, 0.3], [-0.45, 2.3, 0.06, 0.24, 0.36], [0, 2.3, 0.14, 0.2, 0.36], [0.45, 2.3, 0.06, 0.24, 0.36], [0.86, 2.06, 0.02, 0.24, 0.3]], { radial: 10, steps: 2 }), (_, n) => (n.y < -0.1 ? redDark : red));
-  s.put('body', ball([0, 2.2, 0.55], [0.15, 0.15, 0.08], [0, 0, 0], 10), 0xc4c8d2);
+  orcBody(s, o, k0, bulk, { cloth: 0x6b2a44, dark: redDark, collar: false });
+  // A great cloak, wide enough to frame him from the front.
+  cape(s, 2.3, -0.32, 0.98, 2.05, red, redDark);
+  // A bear's pelt over both shoulders, its tufts hanging all round, and the clasp that holds it.
+  s.put('body', limb([[-0.96, 2.04, 0, 0.25, 0.36], [-0.5, 2.3, 0.02, 0.25, 0.44], [0, 2.32, 0.08, 0.2, 0.42], [0.5, 2.3, 0.02, 0.25, 0.44], [0.96, 2.04, 0, 0.25, 0.36]], { radial: 8, steps: 2 }), (_, n) => (n.y < 0 ? furDark : fur));
+  for (let i = 0; i < 14; i++) {
+    const a = ((i + 0.5) / 14) * Math.PI * 2;
+    const [x, z] = [Math.sin(a), Math.cos(a)];
+    const y = 2.26 - Math.abs(x) * 0.24;
+    s.put('body', spike([x * 0.98, y, 0.04 + z * 0.4], [x * 1.3, y - 0.4 - (i % 2) * 0.12, 0.04 + z * 0.64], 0.25, [x * 0.06, 0.07, z * 0.06], 0.6, 3), i % 2 ? fur : furDark);
+  }
+  s.put('body', ball([0, 2.08, 0.62], [0.2, 0.2, 0.08], [0, 0, 0], 8), gold).put('body', ball([0, 2.08, 0.68], [0.12, 0.12, 0.06], [0, 0, 0], 6), 0x8e2438, { ink: false });
   s.both((k) => {
-    for (const z of [-0.2, 0.18]) s.put(`arm_${k}`, spike([k * 0.86, 2.18, z], [k * 1.2, 2.56, z], 0.12), IVORY);
+    // The pelt runs on over each shoulder, and moves with the arm.
+    s.put(`arm_${k}`, ball([k * 0.94, 2.08, 0], [0.5, 0.4, 0.5], [0, 0, -k * 0.5], 9), (_, n) => (n.y < 0 ? furDark : fur));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 5) * Math.PI;
+      const [x, z] = [Math.sin(a), Math.cos(a)];
+      s.put(`arm_${k}`, spike([k * (0.98 + x * 0.34), 2.06 - x * 0.1, z * 0.42], [k * (1.04 + x * 0.5), 1.62 - (i % 2) * 0.12, z * 0.56], 0.24, [k * x * 0.08, 0.07, z * 0.06], 0.6, 3), i % 2 ? fur : furDark);
+    }
+    // One big tusk standing out of the pelt on each side.
+    s.put(`arm_${k}`, limb([[k * 1.0, 2.26, 0, 0.16], [k * 1.32, 2.5, 0, 0.13], [k * 1.42, 2.98, 0.05, 0.01]], { radial: 7 }), IVORY);
+    // Iron plates on his bracers, a skull at each hip.
+    const [e, h] = [o.elbow, o.hand];
+    s.put(`forearm_${k}`, ball([k * (e[0] + h[0]) * 0.54, (e[1] + h[1]) / 2 + 0.03, (e[2] + h[2]) / 2 - 0.02], [0.14, 0.3, 0.26], [-0.45, 0, k * 0.1], 8), STEEL_DARK, { flat: true });
+    s.put('body', ball([k * 0.52, 1.2, 0.46], [0.15, 0.16, 0.14], [0, 0, 0], 7), IVORY);
+    for (const x of [-0.055, 0.055]) s.put('body', ball([k * 0.52 + x, 1.21, 0.59], 0.036, [0, 0, 0], 5), INK, { ink: false });
   });
   s.bone('head', [0, 2.34, 0.12]);
-  orcHead(s, [0, 2.76, 0.18], 0.4);
-  s.put('head', limb([[0, 2.98, 0.34, 0.17, 0.1], [0, 3.14, 0.06, 0.2, 0.1], [0, 3.0, -0.2, 0.16, 0.1]], { radial: 7 }), INK);
-  s.put('head', drum([0, 3.1, 0], [0, 3.32, -0.04], 0.12, 0.1, 8), red);
-  for (const [x, y, z] of [[0, 3.5, -0.62], [0.16, 3.28, -0.66], [-0.16, 3.26, -0.68], [0, 3.02, -0.72]]) s.put('head', spike([0, 3.32, -0.05], [x, y, z], 0.16, [0, 0.14, 0]), INK);
-  s.put('head', hoop([-0.62, 2.9, 0.06], 0.08, 0.02, { turn: [0, 0, Math.PI / 2] }), 0xd8a83a);
+  const [hy, hz, r0] = [2.76, 0.22, 0.45];
+  orcHead(s, [0, hy, hz], r0, { brow: 0x2f3d1c });
+  // The crown sits on his brow; his hair is tied up through it.
+  s.put('head', hoop([0, hy + r0 * 0.88, hz - 0.08], 0.4, 0.07), gold);
+  for (const i of [-3, -2, -1, 0, 1, 2, 3]) {
+    const a = i * 0.7;
+    const [x, z] = [Math.sin(a), Math.cos(a)];
+    s.put('head', spike([x * 0.4, hy + r0 * 0.9, hz - 0.08 + z * 0.4], [x * 0.52, hy + r0 * 0.9 + (i % 2 ? 0.24 : 0.36), hz - 0.08 + z * 0.52], 0.1, [0, 0, 0], 0.6, 3), gold);
+  }
+  s.put('head', ball([0, hy + r0 * 0.99, hz - 0.1], [0.34, 0.16, 0.34], [0, 0, 0], 8), INK);
+  s.put('head', drum([0, 3.26, 0.08], [0, 3.46, 0.03], 0.14, 0.12, 8), red);
+  s.put('head', limb([[0, 3.42, 0.04, 0.13], [0, 3.56, -0.12, 0.17], [0, 3.5, -0.42, 0.19], [0, 3.2, -0.66, 0.13], [0, 2.86, -0.72, 0.01]], { radial: 6 }), INK);
   const r: V = [-o.hand[0], o.hand[1], o.hand[2]];
   s.bone('tool', r, 'forearm_-1');
-  hammer(s, 'tool', r, 1.5, 0.5);
-  // An iron crown, war paint, teeth and trophies, plates on his arms, and the camp's colours on his back.
-  s.put('head', hoop([0, 3.06, 0.06], 0.36, 0.055), 0xc79a3a);
-  for (let i = 0; i < 7; i++) {
-    const a = ((i - 3) / 7) * Math.PI * 1.5;
-    s.put('head', spike([Math.sin(a) * 0.36, 3.06, 0.06 + Math.cos(a) * 0.36], [Math.sin(a) * 0.45, 3.36 - Math.abs(i - 3) * 0.03, 0.06 + Math.cos(a) * 0.45], 0.065, [0, 0, 0], 0.7, 3), 0xc79a3a);
-  }
-  s.both((k) => {
-    s.put('head', limb([[k * 0.1, 2.96, 0.56, 0.03], [k * 0.3, 2.66, 0.58, 0.036], [k * 0.34, 2.5, 0.5, 0.015]], { radial: 5 }), PAINT, { ink: false });
-    s.put(`forearm_${k}`, spike([k * 1.32, 1.5, 0.1], [k * 1.62, 1.62, 0.06], 0.09, [0, 0, 0], 1, 3), STEEL).put(`forearm_${k}`, spike([k * 1.36, 1.32, 0.2], [k * 1.64, 1.4, 0.2], 0.08, [0, 0, 0], 1, 3), STEEL);
-    // A skull at each hip.
-    s.put('body', ball([k * 0.5, 1.24, 0.42], [0.12, 0.13, 0.12], [0, 0, 0], 6), IVORY);
-    for (const e of [-0.045, 0.045]) s.put('body', ball([k * 0.5 + e, 1.25, 0.53], 0.03, [0, 0, 0], 5), INK, { ink: false });
-    s.put('body', limb([[k * 0.62, 1.2, -0.46, 0.035], [k * 0.7, 3.1, -0.62, 0.035]], { radial: 6, steps: 1 }), WOOD).put('body', spike([k * 0.7, 3.05, -0.62], [k * 0.71, 3.36, -0.63], 0.07, [0, 0, 0], 0.5, 4), STEEL);
-    s.put('body', limb([[k * 0.72, 2.98, -0.62, 0.05, 0.03], [k * 1.02, 2.8, -0.68, 0.2, 0.03], [k * 1.34, 2.72, -0.72, 0.02, 0.02]], { radial: 5, steps: 1 }), k > 0 ? PAINT : red);
-  });
-  teeth(s, 1.94, 0.34, 0.66, 5);
+  hammer(s, 'tool', r, 1.55, 0.62);
+  teeth(s, 1.72, 0.36, 0.62, 5);
   return s;
-}
+});

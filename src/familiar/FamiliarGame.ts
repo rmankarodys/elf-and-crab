@@ -1,5 +1,6 @@
+import { CLINGS } from '../world/rope';
 import { ico } from '../icons';
-import { hillAt, standAt } from '../world/hills';
+import { hillAt, ledgeAt, standAt } from '../world/hills';
 import { menuIcon } from '../ui/menuIcons';
 import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
@@ -115,6 +116,11 @@ export class FamiliarGame {
   private time = 0;
   /** Where the camera looks (eases after the familiar), and where it should be looking. */
   private readonly camFocus = new THREE.Vector3();
+  /** How far up high ground the camera is (it glides over the edges). */
+  private camUp = 0;
+  /** How far down the rope the camera has gone with the climbers (m, negative), and is to go. */
+  private camDown = 0;
+  private camDownTo = 0;
   private readonly camGoal = new THREE.Vector3();
   private camPlaced = false;
   /** Pillars, trees and crystals that fade out when they stand between the camera and the creature. */
@@ -598,7 +604,7 @@ export class FamiliarGame {
       this.minimap.forget(o.floor);
     }
     if (s.op && !this.dungeon.inOutpost) this.dungeon.enterOutpost();
-    if (s.wo) this.dungeon.openWay();
+    if (s.wo) this.dungeon.showRope();
     if (s.nx && !this.ahead && ROOMS[s.nx[0]]) this.ahead = new Ahead(ROOMS[s.nx[0]], generateLevel(ROOMS[s.nx[0]], s.nx[1]), 1024);
     this.ahead?.step(dt, this.dungeon, this.renderer, this.scene, this.camera);
   }
@@ -882,7 +888,9 @@ export class FamiliarGame {
     const bossT = bossKind ? s.slimes.find((t) => SLIME_KIND_CODES[t[1]] === bossKind) : undefined;
     this.pointers.boss.at = bossT ? (this.pointers.boss.at ?? new THREE.Vector3()).set(bossT[2], 2, bossT[3]) : null;
     this.elf.group.position.set(h.x, h.y ?? 0, h.z);
-    this.elf.group.rotation.x = Math.min(0.9, Math.max(0, -(h.y ?? 0)) * 0.12); // (falling off the bridge)
+    this.elf.group.rotation.x = h.cl ? 0 : Math.min(0.9, Math.max(0, -(h.y ?? 0)) * 0.12); // (falling off the bridge)
+    this.elf.setClimb(h.cl?.[0] ?? 0, h.cl?.[1] ?? 0);
+    this.camDownTo = h.cl ? Math.max(-7, h.y ?? 0) : 0;
     this.elf.setGuarded(h.v === 0);
     this.elf.setAura(h.u ?? 0);
     this.elf.setEnchant(h.en ?? 0);
@@ -917,7 +925,7 @@ export class FamiliarGame {
         this.slimes.set(id, v);
         this.scene.add(v.group);
       }
-      v.apply({ x: t[2], z: t[3], yaw: t[4], y: t[5], speed: t[6], act: t[7], mode: t[8], flash: t[9], stun: t[10], death: t[11], calm: t[12] ?? 0, trait: t[13] ?? 0 }, dt, this.time);
+      v.apply({ x: t[2], z: t[3], yaw: t[4], y: t[5], speed: t[6], act: t[7], mode: t[8], flash: t[9], stun: t[10], death: t[11], calm: t[12] ?? 0, trait: t[13] ?? 0, move: t[14] ?? 0 }, dt, this.time);
     }
     for (const [id, v] of this.slimes) {
       if (seen.has(id)) continue;
@@ -957,11 +965,12 @@ export class FamiliarGame {
     const body = this.bodies[kind];
     body.group.position.set(f.x, f.y, f.z);
     const little = FAMILIAR_MODES[f.m] === 'little';
-    body.group.rotation.y = f.h;
-    body.group.rotation.z = f.d === undefined ? 0 : downRoll(little, this.time);
+    body.group.rotation.set(f.r ? CLINGS : 0, f.h, 0, 'YXZ');
+    body.group.rotation.z = f.d === undefined || f.r ? 0 : downRoll(little, this.time);
     this.badge.show(f.x, f.y, f.z, f.hp / f.mx, f.d ?? null, this.time, s.ult && kind === 'crab' ? s.ult[1] : 1);
     body.knockedOut = f.d !== undefined;
-    body.update(dt, f.s, f.y > 0.05);
+    body.update(dt, f.s, f.y > 0.05 && !f.r);
+    this.famRing.visible = !f.r;
     this.famRing.position.set(f.x, 0.06, f.z);
     this.famRing.scale.setScalar(1 + Math.sin(this.time * 4) * 0.08);
 
@@ -1048,15 +1057,19 @@ export class FamiliarGame {
     // (Through a doorway: it doesn't glide across.)
     if (!this.camPlaced || this.camFocus.distanceTo(this.camGoal) > 40) {
       this.camFocus.copy(this.camGoal);
+      this.camUp = ledgeAt(this.camGoal.x, this.camGoal.z);
+      this.camDown = this.camDownTo;
       this.camPlaced = true;
     } else {
+      this.camDown += (this.camDownTo - this.camDown) * (1 - Math.exp(-FOLLOW_LAG * dt));
       this.camFocus.lerp(this.camGoal, 1 - Math.exp(-FOLLOW_LAG * dt));
+      this.camUp += (ledgeAt(this.camGoal.x, this.camGoal.z) - this.camUp) * (1 - Math.exp(-FOLLOW_LAG * dt));
     }
     // A bit further back on a tall (portrait) screen, so the sides aren't cramped.
     const d = FOLLOW_DISTANCE * (this.camera.aspect < 1 ? 1.35 : 1);
-    this.camera.position.set(this.camFocus.x, Math.sin(FOLLOW_PITCH) * d, this.camFocus.z + Math.cos(FOLLOW_PITCH) * d);
-    this.camera.lookAt(this.camFocus.x, 0.5, this.camFocus.z - 1);
-    standAt(this.camFocus.x, this.camFocus.z);
+    this.camera.position.set(this.camFocus.x, Math.sin(FOLLOW_PITCH) * d + this.camDown, this.camFocus.z + Math.cos(FOLLOW_PITCH) * d);
+    this.camera.lookAt(this.camFocus.x, 0.5 + this.camDown, this.camFocus.z - 1);
+    standAt(this.camFocus.x, this.camFocus.z, this.camUp);
   }
 
   /** Arrows at the screen edge toward the elf and the boss when they're off screen. */

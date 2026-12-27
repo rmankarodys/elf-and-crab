@@ -4,7 +4,7 @@ import { scaledHp } from './difficulty';
 import { clampToArena, insideArena, pushOutOfCircles, rangeIntent, type Circle } from './combat';
 import { steerMove } from './steer';
 import { resist } from './resists';
-import type { BeastPose } from './beastVisual';
+import { MOVE, type BeastPose } from './beastVisual';
 import { MonsterVisual } from './monsterVisual';
 import { ElementalVisual } from './elementalVisual';
 import { DragonVisual } from './dragonVisual';
@@ -418,6 +418,9 @@ export function createMonsterVisual(kind: MonsterKind): MonsterLook {
 let nextMonsterId = 300000; // separate from beast / elemental ids
 const GAP = 0.6; // seconds between one attack and the next
 
+/** How an attack shows in the body (BeastPose.move). */
+const moveOf = (a: Attack): number => (a.type === 'lunge' ? MOVE.charge : a.type === 'shoot' ? MOVE.shoot : a.type === 'area' && a.at === 'self' ? MOVE.slam : a.type === 'blink' ? MOVE.vanish : MOVE.usual);
+
 type Mode = 'chase' | 'windup' | 'attack' | 'recover' | 'retreat' | 'sink' | 'under' | 'rise' | 'stuck' | 'duck' | 'heap' | 'hop';
 
 /** The half of a slime: smaller, weaker, and it doesn't split again. */
@@ -694,7 +697,7 @@ export class Monster implements Enemy {
 
   tuple(): EnemyTuple {
     const o = this.pose;
-    return [this.id, ENEMY_KIND_LIST.indexOf(this.kind), q(o.x), q(o.z), q(o.yaw), q(o.y), q(o.speed), q(o.act), o.mode, q(o.flash), o.stun, q(o.death), o.calm, q(o.trait ?? 0)];
+    return [this.id, ENEMY_KIND_LIST.indexOf(this.kind), q(o.x), q(o.z), q(o.yaw), q(o.y), q(o.speed), q(o.act), o.mode, q(o.flash), o.stun, q(o.death), o.calm, q(o.trait ?? 0), o.move ?? 0];
   }
 
   private cancel(): void {
@@ -787,6 +790,7 @@ export class Monster implements Enemy {
     p.calm = this.blind ? 2 : this.calmTimer > 0 ? 1 : 0;
     p.mode = this.mode === 'windup' ? 1 : this.mode === 'attack' || (this.mode === 'recover' && p.act > 0) ? 2 : this.mode === 'retreat' || this.mode === 'stuck' ? 3 : 0;
     p.trait = this.trait(dt, target);
+    if (p.mode === 1 && this.current) p.move = moveOf(this.current);
     this.visual.apply(p, dt, this.time);
     this.slow = 1;
     return spits;
@@ -857,6 +861,11 @@ export class Monster implements Enemy {
   }
 
   /** Can attack `a` start now, at distance `dist`? */
+  /** How far it can hit somebody it can't walk straight to: with a shot, or something thrown (0: not at all). */
+  get shoots(): number {
+    return Math.max(0, ...this.def.attacks.map((a) => (a.type === 'shoot' || (a.type === 'area' && a.at === 'target') ? a.range : 0)));
+  }
+
   private ready(a: Attack, dist: number): boolean {
     switch (a.type) {
       case 'melee':

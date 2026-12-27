@@ -257,10 +257,11 @@ export const ROOMS: RoomDef[] = [
 /** ready: in the first level, waiting for the hero to start · fight · cleared (exit open) · shop (trading at the merchant's tent) · transition (walking through). */
 export type RunPhase = 'ready' | 'fight' | 'cleared' | 'shop' | 'transition';
 
-/** Top-of-screen label for where the run is. `foes`: monsters still alive in the level. */
-export function runLabel(room: number, foes: number, phase: RunPhase, bossName: string | null, outpost = false): string {
+/** Top-of-screen label for where the run is. `foes`: monsters still alive in the level; `rope`: the party has seen that the Great Bridge is broken. */
+export function runLabel(room: number, foes: number, phase: RunPhase, bossName: string | null, outpost = false, rope = false): string {
   const name = ROOMS[room]?.name ?? '';
   const camp = ROOMS[room]?.outpost;
+  if (camp && outpost && rope && phase === 'cleared') return `${OUTPOST_ICONS[camp]} ${OUTPOST_NAMES[camp]} · the bridge is broken: climb down the rope by the lantern`;
   if (camp && outpost && phase === 'cleared') return `${OUTPOST_ICONS[camp]} ${OUTPOST_NAMES[camp]} · rest and trade, then ${camp === 'chapel' ? 'cross the Great Bridge' : 'take the road'} north ↑`;
   if (camp && phase === 'cleared') return `${name} cleared — the gate north is open ↑`;
   if (phase === 'cleared') return ROOMS[room]?.hasExit ? `${name} cleared — the exit door is open ↑` : '👑 The Ash King is slain! Gather the spoils, then step through the golden gate';

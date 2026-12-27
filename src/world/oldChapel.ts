@@ -204,7 +204,7 @@ export function oldChapel(o: Outpost, seed: number): OutpostWorks {
   put(gate.rock, 0, gz - 0.2, 0, 0, [-5.3, 2, 0.6], [5.3, 2, 0.6]);
   light(gate.glow, 0, gz - 0.2, 0, 0xff8a30);
   fire(0, 2.4, gz + 2, 0, 28, 17, 0, 0xff9040);
-  y.works.bars = { geo: gateBars(), x: o.x, z: o.gate.z + 0.2 };
+  put(gateBars(), 0, gz + 0.2);
   greatBridge(bridge, o, y, mulberry32(seed ^ 0xb21d));
   y.works.dark = { geo: gate.dark, x: o.x, z: o.gate.z - 0.2 };
 

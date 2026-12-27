@@ -1,4 +1,5 @@
 /** Pure 2D (XZ-plane) geometry and rules for combat — no three.js, easy to test. */
+import { apart, crosses } from '../world/ledge';
 import { WalkMap, type Shape } from './walkmap';
 
 export interface Circle {
@@ -49,14 +50,14 @@ export function walkMap(): WalkMap {
   return currentMap;
 }
 
-/** True if (x, z) is on the floor, at least `margin` from any wall. */
+/** (High ground's edges are no walls: shots and the camera go over them.) True if (x, z) is on the floor, at least `margin` from any wall. */
 export function insideArena(x: number, z: number, margin = 0): boolean {
-  return margin > 0 ? currentMap.clear(x, z, margin) : currentMap.floorAt(x, z);
+  return margin > 0 ? currentMap.clear(x, z, margin, true) : currentMap.floorAt(x, z);
 }
 
-/** Keeps a circle out of the walls (sliding along them). Returns true if it was moved. */
-export function clampToArena(p: Point, radius: number): boolean {
-  return currentMap.clampCircle(p, radius);
+/** Keeps a circle out of the walls, and off the ledge's edges unless it's in the air `over` them (sliding along both). Returns true if it was moved. */
+export function clampToArena(p: Point, radius: number, over = false): boolean {
+  return currentMap.clampCircle(p, radius, over);
 }
 
 /** Fraction along A→B (A on the floor) just before it hits a wall, `margin` in from it; null if the way is clear. */
@@ -116,4 +117,17 @@ export function rangeIntent(distance: number, min: number, max: number): -1 | 0 
   if (distance > max) return 1;
   if (distance < min) return -1;
   return 0;
+}
+
+/** Is one of them up on high ground and the other below it, out of arm's reach? */
+export function outOfReach(a: Point, b: Point): boolean {
+  return apart(currentMap.ledge, a, b);
+}
+
+/** Puts `p` back where it was if it went over the ledge's edge since (too fast a step for its circle to be held). */
+export function keepSide(p: Point, from: Point): boolean {
+  if (!crosses(currentMap.ledge, from, p)) return false;
+  p.x = from.x;
+  p.z = from.z;
+  return true;
 }

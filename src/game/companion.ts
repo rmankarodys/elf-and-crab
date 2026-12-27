@@ -1,9 +1,11 @@
 import { fallen } from '../world/bridge';
+import { CLINGS } from '../world/rope';
 import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
 import { angleDelta, sidewaysHeading } from '../player/crab';
 import type { FamiliarBody } from '../player/beasts';
-import { clampToArena, pushOutOfCircles, type Circle, type Point } from './combat';
+import { aloft, JUMP, raised, stepsOff } from '../world/ledge';
+import { clampToArena, keepSide, outOfReach, pushOutOfCircles, walkMap, type Circle, type Point } from './combat';
 import type { Enemy } from './enemies';
 import type { FamiliarCommand } from '../net/protocol';
 import { downRoll } from './famBadge';
@@ -79,7 +81,9 @@ export class Companion {
   private _kind: FamiliarKind | null = null;
   /** Seconds since it stepped off the bridge (null: it hasn't). */
   falling: number | null = null;
-  private leap: { from: THREE.Vector3; to: THREE.Vector3; t: number; hit: Set<Enemy> } | null = null;
+  /** On the hero's back: where it holds on. */
+  ride: { x: number; y: number; z: number; yaw: number } | null = null;
+  private leap: { from: THREE.Vector3; to: THREE.Vector3; t: number; hit: Set<Enemy>; drop?: number } | null = null;
   private _height = 0;
 
   constructor(bodies: Record<FamiliarKind, FamiliarBody>) {
@@ -111,9 +115,18 @@ export class Companion {
     return this.life.mode === 'little';
   }
 
-  /** Jumping (a pounce). */
+  /** Jumping (a pounce, or down from high ground). */
   get aloft(): boolean {
     return this.leap !== null;
+  }
+
+  /** Off the hero's back, and down beside him at (x, z). */
+  hopOff(x: number, z: number): void {
+    if (!this._kind || !this.ride) return;
+    const { x: x0, y, z: z0 } = this.ride;
+    this.appear(this._kind, x0, z0);
+    this.leap = { from: new THREE.Vector3(x0, 0, z0), to: new THREE.Vector3(x, 0, z), t: 0, hit: new Set(), drop: y };
+    this._height = y;
   }
 
   /** Turns at once to face a spot. */
@@ -143,6 +156,7 @@ export class Companion {
     if (this.body) this.body.group.visible = false;
     this._kind = kind;
     this.falling = null;
+    this.ride = null;
     this.position.set(x, 0, z);
     this.velocity.set(0, 0, 0);
     this.hasTarget = false;
@@ -155,7 +169,7 @@ export class Companion {
     this.lost = 0;
     const g = this.bodies[kind].group;
     g.visible = true;
-    g.rotation.z = 0;
+    g.rotation.x = g.rotation.z = 0;
     g.position.copy(this.position);
   }
 
@@ -208,6 +222,20 @@ export class Companion {
     this.cooldowns.tick(dt);
     this.biteCooldown = Math.max(0, this.biteCooldown - dt);
     this.clock += dt;
+    if (this.ride) {
+      const { x, y, z, yaw } = this.ride;
+      this.position.set(x, 0, z);
+      this._height = y;
+      this.heading = yaw;
+      this.queued = [];
+      this.hasTarget = false;
+      this.velocity.set(0, 0, 0);
+      const g = body.group;
+      g.position.set(x, y, z);
+      g.rotation.set(CLINGS, yaw, 0, 'YXZ');
+      body.update(dt, 0, false);
+      return result;
+    }
     if (!this.life.up) {
       this.lieDown(body, dt);
       return result;
@@ -251,7 +279,7 @@ export class Companion {
     if (!this.leap) {
       let best = BITE_REACH;
       for (const s of slimes) {
-        if (!s.alive || s.hidden) continue;
+        if (!s.alive || s.hidden || outOfReach(s, this.position)) continue;
         const gap = Math.hypot(s.x - this.position.x, s.z - this.position.z) - s.radius - def.radius;
         if (gap < best) {
           best = gap;
@@ -360,6 +388,13 @@ export class Companion {
     this.position.addScaledVector(this.velocity, dt);
     pushOutOfCircles(this.position, radius, obstacles);
     clampToArena(this.position, radius);
+    keepSide(this.position, { x: fromX, z: fromZ });
+    const { ledge } = walkMap();
+    if (ledge && stepsOff(ledge, this.position, wantX, wantZ, radius)) {
+      const { x, z } = this.position;
+      this.leap = { from: this.position.clone(), to: new THREE.Vector3(x + ledge.gap.dx * JUMP.far, 0, z + ledge.gap.dz * JUMP.far), t: 0, hit: new Set(), drop: raised(ledge, x, z) };
+      return;
+    }
     // Velocity is what actually happened: sliding along a wall it faces along the wall, not into it.
     if (dt > 0) this.velocity.set((this.position.x - fromX) / dt, 0, (this.position.z - fromZ) / dt);
   }
@@ -374,14 +409,25 @@ export class Companion {
 
   private updateLeap(dt: number, slimes: readonly Enemy[], radius: number, obstacles: readonly Circle[], result: CompanionResult): void {
     const leap = this.leap!;
+    if (leap.drop) {
+      leap.t = Math.min(1, leap.t + dt / JUMP.time);
+      this.position.lerpVectors(leap.from, leap.to, leap.t);
+      this._height = aloft(walkMap().ledge, leap.t, leap.drop, 0, JUMP.arc, this.position.x, this.position.z);
+      if (leap.t < 1) return;
+      this.leap = null;
+      pushOutOfCircles(this.position, radius, obstacles);
+      clampToArena(this.position, radius);
+      return;
+    }
     const prev = { x: this.position.x, z: this.position.z };
     leap.t = Math.min(1, leap.t + dt / SPELLS.pounce.duration);
     this.position.lerpVectors(leap.from, leap.to, leap.t);
     clampToArena(this.position, radius);
+    keepSide(this.position, prev);
     this._height = Math.sin(leap.t * Math.PI) * LEAP_HEIGHT;
     // Everything along this step's stretch of the path gets hit once.
     for (const s of slimes) {
-      if (!s.alive || s.hidden || leap.hit.has(s)) continue;
+      if (!s.alive || s.hidden || leap.hit.has(s) || outOfReach(s, this.position)) continue;
       if (distanceToSegment(s, prev, this.position) <= s.radius + radius + POUNCE_WIDTH) {
         leap.hit.add(s);
         result.pounceHits.push(s);

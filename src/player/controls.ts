@@ -1,7 +1,9 @@
+import type { Climb } from '../world/rope';
 import { AIL } from './alive';
 import { landAt, riverAt } from '../world/hills';
 import * as THREE from 'three';
-import { clampToArena, insideArena, pushOutOfCircles, type Circle } from '../game/combat';
+import { clampToArena, insideArena, keepSide, pushOutOfCircles, walkMap, type Circle } from '../game/combat';
+import { aloft, JUMP, raised, stepsOff } from '../world/ledge';
 import type { Elf, ElfMotion } from './elf';
 import { angleDelta } from './crab';
 
@@ -90,7 +92,7 @@ export class Player {
   private aimTimer = 0;
   private aimFacing = 0;
   /** A skill moving the hero (a roll, a leap, a charge): steering waits until it's over. */
-  private thrust: { x: number; z: number; speed: number; t: number; time: number; hop: number; lean: boolean } | null = null;
+  private thrust: { x: number; z: number; speed: number; t: number; time: number; hop: number; lean: boolean; drop?: number } | null = null;
   /** The way the player is steering, in the world (zero: not). */
   readonly steer = { x: 0, z: 0 };
   private slowTimer = 0;
@@ -151,20 +153,40 @@ export class Player {
 
   /** Being moved by a skill (a dash, a leap, a charge): nothing hits the hero meanwhile. */
   get dashing(): boolean {
-    return this.thrust !== null || this.carried;
+    return this.thrust !== null || this.carried || this.rope !== null;
   }
 
   /** How high off the ground a leap has the hero. */
   get hop(): number {
     const t = this.thrust;
+    if (t?.drop) return aloft(walkMap().ledge, 1 - Math.max(0, t.t) / t.time, t.drop, 0, t.hop, this.position.x, this.position.z);
     return t ? Math.sin((1 - t.t / t.time) * Math.PI) * t.hop : 0;
   }
+
+  /** Jumping down from high ground: how far above the land under the hero the camera's idea of the ground is (it glides down with the hero). */
+  get gliding(): number {
+    return this.thrust?.drop ? this.hop : 0;
+  }
+
+  /** Set when the hero lands from a jump down; whoever shows it clears it. */
+  landed = false;
 
   /** A dash the way you're steering, or straight ahead if you aren't. `lean`: a lean instead of a roll. */
   dash(distance = DASH_DISTANCE, time = DASH_TIME, lean = true): void {
     const { x, z } = this.steer;
     if (x || z) this.launch(x, z, distance, time, 0, lean);
     else this.launch(Math.sin(this.facing), Math.cos(this.facing), distance, time, 0, lean);
+  }
+
+  /** On a rope (rope.ts): where he is, whatever the ground says. */
+  rope: Climb | null = null;
+  /** How the camera was tilted before he took hold of it. */
+  private tiltWas: number | null = null;
+
+  /** Comes down from `high` m up, straight ahead of the spot he starts at. */
+  dropIn(high: number, time: number): void {
+    this.launch(0, -1, 2, time);
+    this.thrust!.drop = high;
   }
 
   /** How far the hero has fallen (m): off a bridge. */
@@ -279,6 +301,10 @@ export class Player {
     this.facing = yaw + Math.PI;
     this.aimTimer = 0;
     this.thrust = null;
+    this.rope = null;
+    if (this.tiltWas !== null) this.pitch = this.tiltWas;
+    this.tiltWas = null;
+    this.elf.setClimb(0, 0);
     this.sunk = 0;
     this.slowTimer = 0;
     this.slowFactor = 1;
@@ -290,7 +316,33 @@ export class Player {
   /** How much of the wished-for speed the walls let through (0 … 1). */
   private headway = 1;
 
+  /** Hanging on the rope: no steps, no walls; the camera goes round to see him from outside, over his shoulder. */
+  private hang(dt: number, r: Climb): void {
+    this.position.set(r.x, 0, r.z);
+    this.sunk = -r.y;
+    this.velocity.set(0, 0, 0);
+    this.facing += angleDelta(this.facing, r.yaw) * (1 - Math.exp(-9 * dt));
+    this.elf.group.position.set(r.x, r.y, r.z);
+    this.elf.group.rotation.set(0, this.facing, 0);
+    this.elf.setClimb(r.hold, r.reach);
+    Object.assign(this.motion, { speed: r.over ? 0 : 2, moveYaw: this.facing, facing: this.facing, aiming: false, dashing: false });
+    this.elf.update(dt, this.motion);
+    this.tiltWas ??= this.pitch;
+    if (r.over) {
+      const k = 1 - Math.exp(-2.6 * dt);
+      this.yaw += angleDelta(this.yaw, r.yaw + Math.PI + 0.6) * k;
+      this.pitch += (0.3 - this.pitch) * k;
+      this.cameraDistance += (Math.min(this.distance, 9) - this.cameraDistance) * k;
+    }
+    this.target.copy(this.position).y += LOOK_HEIGHT - Math.min(this.sunk, 7.5);
+    this.pointCamera();
+  }
+
   update(dt: number, controlling: boolean): void {
+    if (this.rope) {
+      this.hang(dt, this.rope);
+      return;
+    }
     const k = controlling ? this.keys : NO_KEYS;
     this.aimTimer = Math.max(0, this.aimTimer - dt);
     this.slowTimer = Math.max(0, this.slowTimer - dt);
@@ -328,17 +380,28 @@ export class Player {
     }
 
     const pos = this.position;
+    const was = { x: pos.x, z: pos.z };
     const [knockX, knockZ] = [this.knock.x * dt, this.knock.z * dt];
     const [fromX, fromZ] = [pos.x + knockX, pos.z + knockZ];
     pos.x += (this.velocity.x + this.knock.x) * dt;
     pos.z += (this.velocity.z + this.knock.z) * dt;
     this.knock.multiplyScalar(Math.exp(-9 * dt));
     if (thrust && (thrust.t -= dt) <= 1e-6) {
+      this.landed = !!thrust.drop;
       this.thrust = null;
       this.velocity.multiplyScalar(0.3);
     }
     if (!this.thrust?.hop) pushOutOfCircles(pos, RADIUS, this.arena.obstacles); // (a leap clears rocks and pits)
-    clampToArena(pos, RADIUS);
+    const over = !!thrust?.drop;
+    clampToArena(pos, RADIUS, over);
+    if (!over) keepSide(pos, was);
+    // Out through the gap in the ledge's fence: down in a jump.
+    const { ledge } = walkMap();
+    if (!over && ledge && stepsOff(ledge, pos, this.velocity.x, this.velocity.z, RADIUS)) {
+      this.launch(ledge.gap.dx, ledge.gap.dz, JUMP.far, JUMP.time, JUMP.arc);
+      this.thrust!.drop = raised(ledge, pos.x, pos.z);
+      this.knock.set(0, 0, 0);
+    }
 
     // Face the last shot briefly, otherwise the direction of travel.
     const groundSpeed = Math.hypot(this.velocity.x, this.velocity.z);
@@ -378,7 +441,8 @@ export class Player {
     // (outside the arena and below the wall top). Ease back out afterwards.
     const { wallHeight, water, drop } = this.arena;
     let allowed = this.distance;
-    const ground = landAt(this.position.x, this.position.z);
+    const up = raised(walkMap().ledge, this.position.x, this.position.z) + this.gliding;
+    const ground = landAt(this.position.x, this.position.z) + this.gliding;
     const steps = 20;
     for (let i = 1; i <= steps; i++) {
       const d = (this.distance * i) / steps;
@@ -387,8 +451,9 @@ export class Player {
       const z = this.target.z + dz * d;
       const wet = !!water?.(x, z);
       const outside = !wet && !drop?.(x, z) && !insideArena(x, z, 0.5);
-      // (Nor a hill between it and the hero.)
-      if ((outside && y < wallHeight + 0.5) || y < (wet ? riverAt() : landAt(x, z)) - ground + 0.9) {
+      // (Nor a hill between it and the hero. High ground above the hero doesn't count: its timbers fade.)
+      const over = Math.max(0, raised(walkMap().ledge, x, z) - up);
+      if ((outside && y + up < wallHeight + 0.5) || y < (wet ? riverAt() : landAt(x, z) - over) - ground + 0.9) {
         allowed = Math.max(2.5, (this.distance * (i - 1)) / steps);
         break;
       }
@@ -398,8 +463,13 @@ export class Player {
         ? allowed
         : this.cameraDistance + (allowed - this.cameraDistance) * (1 - Math.exp(-3 * dt));
 
-    const d = this.cameraDistance;
-    this.camera.position.set(this.target.x + dx * d, this.target.y + dy * d, this.target.z + dz * d);
+    this.pointCamera();
+  }
+
+  /** Puts the camera its distance from what it looks at, the way it's turned. */
+  private pointCamera(): void {
+    const [d, cp] = [this.cameraDistance, Math.cos(this.pitch)];
+    this.camera.position.set(this.target.x + Math.sin(this.yaw) * cp * d, this.target.y + Math.sin(this.pitch) * d, this.target.z + Math.cos(this.yaw) * cp * d);
     this.camera.lookAt(this.target);
   }
 }

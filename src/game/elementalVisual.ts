@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { solid } from '../world/hills';
 import { applyReaction, Heft, type DeathStyle } from './reactions';
 import { assemble, crumble, moodTint, type Bone } from './sculpt';
-import { fire, golem, water, wind } from './elements';
+import { fire, golem, inferno, water, wind } from './elements';
 import { woodlandModel } from './woodland';
 import { glowTexture } from '../util/glow';
 import type { BeastPose } from './beastVisual';
@@ -25,7 +25,7 @@ const made = new Map<Look, { model: Bone[]; height: number }>();
 export function elementalModel(look: Look): { model: Bone[]; height: number } {
   let m = made.get(look);
   if (!m) {
-    const model = look === 'vine' || look === 'treant' ? woodlandModel(look) : (look === 'inferno' ? fire(true) : { fire, golem, water, wind }[look]()).build();
+    const model = look === 'vine' || look === 'treant' ? woodlandModel(look) : { fire, golem, inferno, water, wind }[look]().build();
     let height = 0;
     for (const b of model) if (b.paint) height = Math.max(height, (b.paint.computeBoundingBox(), b.paint.boundingBox!.max.y + b.at.y));
     made.set(look, (m = { model, height }));
@@ -65,6 +65,8 @@ export class ElementalVisual {
   /** Eased: how far it has wound up, and how far into its attack it is (0..1). */
   private wind = 0;
   private hit = 0;
+  /** The Inferno: swells, then claps its fists together. */
+  private readonly claps: boolean;
   /** Eased `trait`: the vine reaching out, the treant rooted. */
   private trait = 0;
 
@@ -72,6 +74,7 @@ export class ElementalVisual {
   constructor(kind: ElementalKind, height = ELEMENTAL_MODELS[kind].height, look: Look = kind) {
     this.kind = kind;
     this.glow = GLOW[look] ?? null;
+    this.claps = look === 'inferno';
     this.stride = Math.sqrt(2 / height);
     const m = elementalModel(look);
     this.group.add(this.body);
@@ -146,6 +149,8 @@ export class ElementalVisual {
     body.rotation.x = 0.08 * move - 0.14 * w + 0.24 * hit;
     body.rotation.z = stunned ? Math.sin(time * 9) * 0.1 : floats ? idle * 0.06 : s * 0.04 * move;
 
+    if (this.claps) this.clap(p.death > 0 ? 0 : w, p.death > 0 ? 0 : hit, time);
+
     const trait = p.death > 0 ? 0 : (p.trait ?? 0);
     this.trait = THREE.MathUtils.damp(this.trait, trait, 9, dt);
     if (kind === 'vine') this.lash(w, hit, p.death);
@@ -165,7 +170,7 @@ export class ElementalVisual {
     // Whorls turn at different paces, and faster as it gathers itself.
     for (const [i, o] of this.spins.entries()) o.rotation.y -= dt * (5 + i * 1.3 + p.speed + w * 14 + t * 22);
     for (const [i, f] of this.flames.entries()) {
-      f.scale.set(1, 0.9 + Math.abs(Math.sin(time * 7 + i * 1.7 + seed)) * 0.3 + w * 0.35, 1).multiplyScalar(kind === 'fire' ? 1 - 0.72 * t : 1);
+      f.scale.set(1, 0.9 + Math.abs(Math.sin(time * 7 + i * 1.7 + seed)) * 0.3 + w * (this.claps ? 0.9 : 0.35), 1).multiplyScalar(kind === 'fire' ? 1 - 0.72 * t : 1);
       f.rotation.set(-0.3 * move + Math.sin(time * 6 + i) * 0.06, 0, Math.sin(time * 5 + i * 2.1) * 0.1);
     }
     for (const [i, o] of this.bobs.entries()) o.joint.position.y = o.y + Math.sin(time * 2.4 + i * 2 + seed) * 0.09;
@@ -175,6 +180,22 @@ export class ElementalVisual {
     this.stars.visible = (stunned || p.calm > 1.5) && !stone && p.death === 0;
     this.stars.scale.setScalar(p.calm > 1.5 ? 1.7 : 1); // (blind: they swim before its eyes)
     if (this.stars.visible) this.stars.rotation.y = time * 4;
+  }
+
+  /** The Inferno: draws a breath and swells, arms flung wide, then claps both fists together in front. */
+  private clap(w: number, hit: number, time: number): void {
+    const { body } = this;
+    body.scale.setScalar(this.size * (1 + 0.1 * w - 0.03 * hit));
+    if (w < 0.01 && hit < 0.01) return;
+    const calm = 1 - Math.max(w, hit);
+    for (const k of [-1, 1]) {
+      const arm = this.joints.get(`arm_${k}`)!.rotation;
+      const swing = arm.x + 2.3 * w + 0.85 * hit; // (the walk's own share)
+      arm.set(swing * calm - 0.35 * w - 1.35 * hit, 0, k * (1.45 * w - 0.84 * hit + Math.sin(time * 29) * 0.03 * w));
+      this.turn(`forearm_${k}`, -0.25 * w - 0.1 * hit);
+    }
+    this.turn('head', -0.3 * w + 0.2 * hit);
+    body.rotation.x = -0.18 * w + 0.26 * hit;
   }
 
   /** The thorn vine: twists back with one long arm trailing, then whips it round across the front. */

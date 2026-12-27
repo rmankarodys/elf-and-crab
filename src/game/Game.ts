@@ -8,8 +8,9 @@ import { Magic } from './parts/magic';
 import { Quests } from './parts/quests';
 import { Skills } from './parts/skills';
 import { DOOR_FADE, DOOR_TOTAL, PLAYER_RADIUS, type Volley, ONE_ARROW, AIM_ASSIST_ANGLE, TOUCH_AIM_ASSIST_ANGLE, AIM_ASSIST_RANGE, WATER_BLUE, jadeRing, JADE } from './parts/shared';
-import { across, FALL_TIME, fallen, inRavine, keepOn, offEdge } from '../world/bridge';
-import { standAt } from '../world/hills';
+import { FALL_TIME, fallen, inRavine, keepOn, offEdge, type Bridge } from '../world/bridge';
+import { climbing, DROP_IN, hopOn, onBack, ROPE_REACH, ROPE_TIME, ropeSpot } from '../world/rope';
+import { ledgeAt, standAt } from '../world/hills';
 import * as THREE from 'three';
 import { Dungeon } from '../world/dungeon';
 import { generateLevel, mapTint, type Level } from '../world/levelgen';
@@ -45,7 +46,7 @@ import { reachRoom, recordWin } from './progress';
 import { SEAL_RIDDLES, riddleFor, type Riddle } from './riddles';
 import { ENEMY_KIND_LIST } from './enemyKinds';
 import type { FamiliarCommand } from '../net/protocol';
-import { pickAimTarget, walkMap } from './combat';
+import { pickAimTarget, walkMap, outOfReach } from './combat';
 import { fireAmbience } from './ambience';
 import { Hud } from '../ui/hud';
 import { Minimap } from '../ui/minimap';
@@ -700,7 +701,8 @@ export class Game {
     this.minimap?.setLevel(this.level.map, mapTint(this.level));
     this.crossing = null;
     this.fall = null;
-    this.onBridge = this.gateHint = false;
+    this.climb = null;
+    this.onBridge = false;
     this.quests.viewLeft = 0;
     this.quests.showWhere();
     this.warmed = false;
@@ -759,13 +761,16 @@ export class Game {
   /** Seconds since the hero stepped off the bridge (null: they haven't). */
   private fall: number | null = null;
   private onBridge = false;
-  private gateHint = false;
 
-  /** The Great Bridge: whoever steps off it starts again by the chapel's fire, none the worse; its far gate opens once everyone is over. */
+  /** The Great Bridge: whoever steps off it starts again by the chapel's fire, none the worse. It's broken near its far end: the way on is a rope over its side. */
   private updateBridge(dt: number): void {
     const o = this.level.outpost!;
     const { bridge } = o;
     if (!bridge) return;
+    if (this.climb) {
+      this.climbDown(dt, bridge);
+      return;
+    }
     const p = this.player.position;
     const c = this.companion;
     const back = { x: o.x, z: o.z + 6 };
@@ -806,18 +811,52 @@ export class Game {
       }
     }
 
-    if (!this.dungeon.wayShut || this.fall !== null || !across(bridge, p)) return;
-    if (kind && c.present && !across(bridge, c.position)) {
-      if (!this.gateHint && Math.hypot(p.x - o.gate.x, p.z - o.gate.z) < 10) {
-        this.gateHint = true;
-        this.hud.toast(`The gate opens once ${FAMILIARS[kind].name} is over the bridge too`, 0xffd9a0);
-      }
-      return;
+    if (this.fall === null && !this.dungeon.ropeShown && p.z < bridge.broken.z1 + 9) {
+      this.dungeon.showRope();
+      const text = 'The bridge has fallen in! A lantern burns a little way back';
+      this.hud.toast(text, 0xffd9a0);
+      this.events.push({ e: 'toast', t: text, c: 0xffd9a0 });
     }
-    this.dungeon.openWay();
-    this.sfx.door();
-    this.hud.toast('The orcs’ gate is opening…', 0xffb070);
-    this.events.push({ e: 'toast', t: 'The orcs’ gate is opening…', c: 0xffb070 });
+  }
+
+  /** On the way down the rope: for how long, and where the hero and the familiar were when he took hold. */
+  private climb: { t: number; from: { x: number; z: number }; fam: { x: number; z: number } } | null = null;
+  /** The next level starts with a fall from the rope's end. */
+  private dropsIn = false;
+
+  /** By the rope, free to take hold of it? */
+  get atRope(): boolean {
+    const bridge = this.dungeon.inOutpost && this.level.outpost?.bridge;
+    if (!bridge || this.climb || this.fall !== null || this.player.dashing) return false;
+    const at = ropeSpot(bridge);
+    return Math.hypot(this.player.position.x - at.x, this.player.position.z - at.z) < ROPE_REACH;
+  }
+
+  /** Over the edge: the familiar jumps on his back, and down they go. */
+  takeRope(): void {
+    const p = this.player.position;
+    const c = this.companion;
+    // (One left far behind, or just falling, is by his side for the jump.)
+    if (c.kind && (c.falling !== null || Math.hypot(c.position.x - p.x, c.position.z - p.z) > 12)) c.appear(c.kind, p.x + 1.6, p.z + 1.4);
+    this.dungeon.showRope();
+    this.climb = { t: 0, from: { x: p.x, z: p.z }, fam: { x: c.position.x, z: c.position.z } };
+    this.sfx.whoosh();
+  }
+
+  private climbDown(dt: number, bridge: Bridge): void {
+    const c = this.climb!;
+    const was = climbing(bridge, c.from, c.t);
+    c.t += dt;
+    const now = climbing(bridge, c.from, c.t);
+    this.player.rope = now;
+    const fam = this.companion;
+    if (fam.kind) fam.ride = hopOn(c.fam, onBack(now, FAMILIARS[fam.kind].radius), c.t);
+    if (was.hold === 1 && now.hold < 1) this.sfx.whoosh(); // (he lets go)
+    if (this.phase === 'cleared' && c.t >= ROPE_TIME - DOOR_FADE) {
+      this.gear.levelHighlights();
+      this.dropsIn = true;
+      this.enterDoor();
+    }
   }
 
   // ── Team play: the familiar's meter, ultimates, combos, pings, highlights (teamplay.ts) ───────
@@ -1064,7 +1103,7 @@ export class Game {
       this.push.step(real, this.shakeOffset);
       this.camera.position.add(this.shakeOffset);
       if (this.bagPanel.isOpen && this.bagPanel.picture) this.portrait.draw(this.renderer, this.elf.group, this.bagPanel.picture);
-      standAt(this.player.position.x, this.player.position.z);
+      standAt(this.player.position.x, this.player.position.z, ledgeAt(this.player.position.x, this.player.position.z) + this.player.gliding);
       this.renderer.render(this.scene, this.camera);
       this.camera.position.sub(this.shakeOffset);
     }
@@ -1125,6 +1164,18 @@ export class Game {
     this.magic.showSpells();
     this.showCooldowns();
     this.player.update(dt, !panel && !this.crossing && this.fall === null);
+    if (this.player.landed) {
+      this.player.landed = false;
+      this.effects.burst(this.player.position.x, 0.2, this.player.position.z, new THREE.Color(0xb09070), 12, 3, 0.14);
+      this.sfx.land();
+      this.events.push({ e: 'burst', x: q(this.player.position.x), z: q(this.player.position.z), c: 0xb09070, n: 12 });
+      if (this.dropsIn) this.companion.hopOff(this.player.position.x + 2, this.player.position.z + 0.6);
+      this.dropsIn = false;
+    }
+    if (this.dropsIn && this.phase !== 'cleared' && !this.climb && this.companion.kind) {
+      const { x, z } = this.player.position;
+      this.companion.ride = onBack({ x, y: this.player.hop, z, yaw: this.player.motion.facing }, FAMILIARS[this.companion.kind].radius);
+    }
     this.playTime += dt;
     this.invulnerable = Math.max(0, this.invulnerable - dt);
     this.elf.setGuarded(this.invulnerable > 0);
@@ -1299,12 +1350,12 @@ export class Game {
     const p = this.player.position;
     // Gentle aim assist toward the nearest foe in reach.
     const near = this.enemies.all
-      .filter((s) => s.alive && !s.hidden && Math.hypot(s.x - p.x, s.z - p.z) < range + s.radius + 1.5)
+      .filter((s) => s.alive && !s.hidden && Math.hypot(s.x - p.x, s.z - p.z) < range + s.radius + 1.5 && !outOfReach(p, s))
       .sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
     if (near) dir.set(near.x - p.x, 0, near.z - p.z).normalize();
     this.player.faceShot(dir);
     const struck = this.enemies.all
-      .filter((s) => s.alive && !s.hidden && inSwing(p.x, p.z, dir.x, dir.z, range, arc, s))
+      .filter((s) => s.alive && !s.hidden && inSwing(p.x, p.z, dir.x, dir.z, range, arc, s) && !outOfReach(p, s))
       .sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
     let enchant = this.magic.enchantBits;
     for (const s of struck) {
@@ -1366,7 +1417,7 @@ export class Game {
         continue;
       }
       this.famGrudges.set(s, t - dt);
-      if (s.harmless || s.touchDamage <= 0 || this.companion.height > 0.5 || !this.famLure(s)) continue;
+      if (s.harmless || s.touchDamage <= 0 || this.companion.height > 0.5 || outOfReach(s, c) || !this.famLure(s)) continue;
       if (Math.hypot(s.x - c.x, s.z - c.z) > s.radius + FAMILIARS[kind].radius + 0.25) continue;
       this.hurtFamiliar(s.touchDamage * this.enemies.power(s));
       s.onHitTarget();
@@ -1840,9 +1891,9 @@ export class Game {
       t: q(this.time),
       state,
       ...(this.practice ? { practice: 1 } : {}),
-      hero: { c: HERO_CLASSES.indexOf(this.heroClass), wt: WEAPON_TYPES.indexOf(this.weaponType() ?? ('' as WeaponType)), x: q(p.x), z: q(p.z), f: q(m.facing), s: q(m.speed), m: q(m.moveYaw), a: m.aiming ? 1 : 0, d: m.dashing ? 1 : 0, v: this.invulnerable > 0 ? 0 : 1, ...(this.player.hop > 0.02 || this.player.sunk ? { y: q(this.player.hop - this.player.sunk) } : {}), ...(m.ail ? { st: m.ail } : {}), ...(this.skills.auraColor ? { u: this.skills.auraColor } : {}), ...(this.magic.enchants.size ? { en: this.magic.enchantBits } : {}), ...(this.ward > 0 ? { w: 1 } : {}), ...(this.magic.plates ? { sk: this.magic.plates } : {}), ...(this.charging ? { cg: [SPELL_KEYS.indexOf(this.charging.key), q(this.charging.share)] as [number, number] } : {}), ...(this.magic.chanceLeft > 0 ? { ch: 1 as const } : {}), ...(this.bearLeft > 0 ? { wb: 1 as const } : {}), ...(this.kingLeft > 0 ? { mk: 1 as const } : {}), ...(this.robotLeft > 0 ? { rb: q(this.skills.robotHealth / SKILL_VALUES.steamrobot.health) } : {}), ...(this.skills.stored.length ? { rs: this.skills.storedColors } : {}) },
+      hero: { c: HERO_CLASSES.indexOf(this.heroClass), wt: WEAPON_TYPES.indexOf(this.weaponType() ?? ('' as WeaponType)), x: q(p.x), z: q(p.z), f: q(m.facing), s: q(m.speed), m: q(m.moveYaw), a: m.aiming ? 1 : 0, d: m.dashing ? 1 : 0, v: this.invulnerable > 0 ? 0 : 1, ...(this.player.hop > 0.02 || this.player.sunk ? { y: q(this.player.hop - this.player.sunk) } : {}), ...(this.player.rope ? { cl: [q(this.player.rope.hold), q(this.player.rope.reach)] as [number, number] } : {}), ...(m.ail ? { st: m.ail } : {}), ...(this.skills.auraColor ? { u: this.skills.auraColor } : {}), ...(this.magic.enchants.size ? { en: this.magic.enchantBits } : {}), ...(this.ward > 0 ? { w: 1 } : {}), ...(this.magic.plates ? { sk: this.magic.plates } : {}), ...(this.charging ? { cg: [SPELL_KEYS.indexOf(this.charging.key), q(this.charging.share)] as [number, number] } : {}), ...(this.magic.chanceLeft > 0 ? { ch: 1 as const } : {}), ...(this.bearLeft > 0 ? { wb: 1 as const } : {}), ...(this.kingLeft > 0 ? { mk: 1 as const } : {}), ...(this.robotLeft > 0 ? { rb: q(this.skills.robotHealth / SKILL_VALUES.steamrobot.health) } : {}), ...(this.skills.stored.length ? { rs: this.skills.storedColors } : {}) },
       fam: c.kind
-        ? { k: FAMILIAR_KINDS.indexOf(c.kind), x: q(c.position.x), z: q(c.position.z), h: q(c.facing), s: q(c.speed), y: q(c.height), hp: Math.ceil(c.life.health), mx: c.life.max, m: FAMILIAR_MODES.indexOf(c.life.mode), ...(c.life.up ? {} : { d: q(c.life.waking) }) }
+        ? { k: FAMILIAR_KINDS.indexOf(c.kind), x: q(c.position.x), z: q(c.position.z), h: q(c.facing), s: q(c.speed), y: q(c.height), ...(c.ride ? { r: 1 as const } : {}), hp: Math.ceil(c.life.health), mx: c.life.max, m: FAMILIAR_MODES.indexOf(c.life.mode), ...(c.life.up ? {} : { d: q(c.life.waking) }) }
         : null,
       // Only the monsters near either player (a level is big).
       slimes: this.enemies.all.filter((s) => this.nearPlayers(s.x, s.z, 48)).map((s) => s.tuple()),
@@ -1855,7 +1906,7 @@ export class Game {
       lvl: this.level.seed,
       phase: this.phase,
       card: this.phase === 'transition' && this.doorSwitched && !this.onward ? this.room : -1,
-      ...(this.dungeon.inOutpost ? { op: 1 as const, ...(this.dungeon.wayShut ? {} : { wo: 1 as const }) } : {}),
+      ...(this.dungeon.inOutpost ? { op: 1 as const, ...(this.dungeon.ropeShown ? { wo: 1 as const } : {}) } : {}),
       ...(this.ahead ? { nx: [this.aheadRoom, this.ahead.level.seed] as [number, number] } : {}),
       ...(this.riddle
         ? { rid: { ...riddleWire(this.riddle), n: this.sealSolved, t: SEAL_RIDDLES, m: this.sealMisses } }
@@ -2056,7 +2107,7 @@ export class Game {
       const dx = p.x - s.x;
       const dz = p.z - s.z;
       const d = Math.hypot(dx, dz);
-      if (d > s.radius + PLAYER_RADIUS) continue;
+      if (d > s.radius + PLAYER_RADIUS || outOfReach(s, p)) continue;
 
       if (this.hurtPlayer(s.touchDamage * this.enemies.power(s), dx / (d || 1), dz / (d || 1), s.touchKnock) && s.chill) this.player.slow(s.chill.seconds, s.chill.factor);
       s.onHitTarget();
@@ -2213,7 +2264,7 @@ export class Game {
 
   /** A hit on the hero, travelling along (dirX, dirZ); false if it was dodged, blocked or shielded off. */
   private hurtPlayer(amount: number, dirX: number, dirZ: number, knock = 16): boolean {
-    if (this.crossing || this.fall !== null) return false; // (halfway through a door, or off the bridge)
+    if (this.crossing || this.climb || this.fall !== null) return false; // (halfway through a door, or off the bridge)
     const p = this.player.position;
     if (Math.random() < RACES[HEROES[this.heroClass].race].evasion) {
       this.invulnerable = Math.max(this.invulnerable, 0.35);
@@ -2732,7 +2783,7 @@ export class Game {
 
   /** The level: hunt down its guardian; then the exit opens (or, in the lair, you win). */
   private updateWaves(dt: number): void {
-    this.hud.setWave(this.sealPending ? '🔮 The exit door is sealed — your familiar must go to it' : this.riddle && !this.practice ? `🔮 Rune seal — your familiar is solving it (${this.sealSolved}/${SEAL_RIDDLES})` : runLabel(this.room, this.enemies.remaining, this.phase, this.enemies.boss?.bossName ?? null, this.dungeon.inOutpost));
+    this.hud.setWave(this.sealPending ? '🔮 The exit door is sealed — your familiar must go to it' : this.riddle && !this.practice ? `🔮 Rune seal — your familiar is solving it (${this.sealSolved}/${SEAL_RIDDLES})` : runLabel(this.room, this.enemies.remaining, this.phase, this.enemies.boss?.bossName ?? null, this.dungeon.inOutpost, this.dungeon.ropeShown));
     this.hud.setStartPrompt(this.phase === 'ready');
     if (this.phase === 'ready') {
       return; // nothing stirs until the hero starts
@@ -2835,6 +2886,7 @@ export class Game {
       this.turrets.clear();
       this.famGrudges.clear();
       if (this.companion.kind) this.companion.reset(e.x + 2.5, e.z + 0.5);
+      if (this.dropsIn) this.player.dropIn(DROP_IN.high, DROP_IN.time);
       if (!this.onward) this.heal(this.maxHealth); // a fresh start in every level (an outpost has its fire)
       this.nextPickup = 8;
       this.cardSkip = false;
@@ -2883,13 +2935,17 @@ export class Game {
     }
     this.events.push({ e: 'slam', x: q(s.x), z: q(s.z), r: s.r });
     if (s.wild) return; // (a blind foe's blow)
+    // A blow at arm's length comes from where the foe stands, not over the edge of high ground; anything thrown, from where it lands.
+    const near = !!s.from && Math.hypot(s.x - s.from.x, s.z - s.from.z) < s.from.r + 2.5;
+    const clear = (q: { x: number; z: number }) => !outOfReach(near ? s.from! : s, q);
     if (s.both) for (const e of this.enemies.all) if (e.alive && !e.inert && !e.hidden && Math.hypot(e.x - s.x, e.z - s.z) <= s.r + e.radius) (this.enemies.wake(e), this.damage(e, 0, 0, s.both));
     if (s.zone) this.addHazard(s.zone === 'fire' ? ZONE_FIRE : s.zone === 'web' ? ZONE_WEB : ZONE_POISON, s.x, s.z, s.r * (s.zone === 'web' ? 1 : 0.85));
-    for (const a of this.skills.helpers) if (Math.hypot(a.x - s.x, a.z - s.z) <= s.r + a.radius && !(s.from && this.magic.walledOff(s.from, a))) this.skills.hurtHelper(a, s.damage);
+    for (const a of this.skills.helpers) if (clear(a) && Math.hypot(a.x - s.x, a.z - s.z) <= s.r + a.radius && !(s.from && this.magic.walledOff(s.from, a))) this.skills.hurtHelper(a, s.damage);
     const f = this.companion;
-    if (f.able && f.kind && Math.hypot(f.position.x - s.x, f.position.z - s.z) <= s.r + FAMILIARS[f.kind].radius && !(s.from && this.magic.walledOff(s.from, f.position))) this.hurtFamiliar(s.damage);
+    if (f.able && f.kind && clear(f.position) && Math.hypot(f.position.x - s.x, f.position.z - s.z) <= s.r + FAMILIARS[f.kind].radius && !(s.from && this.magic.walledOff(s.from, f.position))) this.hurtFamiliar(s.damage);
     const p = this.player.position;
     const d = Math.hypot(p.x - s.x, p.z - s.z);
+    if (!clear(p)) return;
     if (s.from && (s.pull || Math.hypot(s.x - s.from.x, s.z - s.from.z) < s.from.r + 2.5) && this.magic.walledOff(s.from, p)) return; // a blow at arm's length, with a Rock Wall between
     if (d <= s.r + PLAYER_RADIUS && this.invulnerable === 0 && !this.player.dashing) {
       const landed = this.hurtPlayer(s.damage, (p.x - s.x) / (d || 1), (p.z - s.z) / (d || 1), s.knock);

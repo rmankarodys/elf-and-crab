@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { CUIRASSES, bowTip, wornShapes, type Boot, type Cape, type Cuirass, type GearLook, type Glove, type WornShapes } from '../game/gearModels';
+import { bowTip, wornShapes, type Boot, type Cape, type GearLook, type Glove, type WornShapes } from '../game/gearModels';
+import { CUIRASSES, capSleeve, type Cuirass } from '../game/cuirasses';
 import type { HeroSlot, Rarity } from '../game/items';
 import { heroOutline, inkMaterial, paintMaterial } from './toon';
 import { tailor, type CloakLook, type Point, type Section, type Tailor } from './archer';
@@ -39,98 +40,26 @@ function at(rows: readonly (readonly number[])[], y: number): number[] {
 
 // ── Armour ──────────────────────────────────────────────────────────────────────────────────────
 
-const CHEST: Section[] = [
-  [-221, 168, 134],
-  [-105, 188, 142],
-  [59, 247, 166],
-  [152, 262, 146],
-  [205, 186, 112],
-  [216, 118, 86, -8],
-];
-const WAIST: Section[] = [
-  [-165, 200, 152],
-  [-68, 164, 126],
-  [61, 171, 134],
-  [142, 183, 131],
-];
-
-/** A body of plate: one shell, or bands lapping over each other. */
-function shell(t: Tailor, rows: Section[], a: Cuirass): void {
-  if (!a.bands) return t.shape(a.main, rows);
-  const [bottom, top] = [rows[0][0], rows[rows.length - 1][0]];
-  const n = Math.round((top - bottom) / (a.bands[1] * 620));
-  for (let i = 0; i < n; i++) {
-    const [y0, y1] = [bottom + ((top - bottom) * i) / n, bottom + ((top - bottom) * (i + 1)) / n];
-    const [, w0, d0, z0 = 0] = at(rows.map((r) => [r[0], r[1], r[2], r[3] ?? 0]), y0);
-    const [, w1, d1, z1 = 0] = at(rows.map((r) => [r[0], r[1], r[2], r[3] ?? 0]), y1);
-    t.shape(i % 2 ? a.bands[0] : a.main, [[y0, w0 + 9, d0 + 9, z0], [y1, w1, d1, z1]], 3);
-  }
-}
-
-export function plateBody(chest: Tailor, waist: Tailor, stones: Tailor, a: Cuirass): void {
-  shell(chest, CHEST, a);
-  shell(waist, WAIST, a);
-  if (a.belt) {
-    waist.shape(a.belt[0], [[-92, 182, 142], [-42, 176, 138]]);
-    waist.panel(a.belt[1], [[-34, -100, 146], [34, -100, 146], [34, -34, 144], [-34, -34, 144]], 14);
-  }
-  // The neck: a raised collar, or the plate's rim.
-  chest.shape(a.collar ?? a.trim, [[198, 146, 106, -6], [a.collar ? 258 : 226, 106, 84, -10]]);
-  chest.shape(a.trim, [[-226, 176, 142], [-196, 178, 144]]);
-  for (const s of [-1, 1]) {
-    if (a.straps) {
-      chest.panel(a.straps, [[s * 96, 34, 172], [s * 138, 34, 158], [s * 150, 214, 104], [s * 108, 220, 112]], 14);
-      chest.panel(GOLD, [[s * 92, 54, 180], [s * 142, 54, 164], [s * 142, 98, 158], [s * 92, 98, 174]], 10);
-    }
-    // The edge under the breast.
-    if (!a.bands && !a.stripe) chest.seam([[s * 8, 0, 170], [s * 120, -28, 146], [s * 205, 20, 88]], 5, a.trim);
-  }
-  if (a.stripe) {
-    // Following the plate down.
-    for (const [part, rows] of [[chest, CHEST.slice(0, 5)], [waist, WAIST]] as const)
-      for (let i = 1; i < rows.length; i++) {
-        const [[y0, , z0], [y1, , z1]] = [rows[i - 1], rows[i]];
-        const wide = (y: number) => (part === chest ? 28 + 18 * Math.max(0, 1 - Math.abs(y - 60) / 160) : 26);
-        part.panel(a.stripe, [[-wide(y0), y0, z0 + 9], [wide(y0), y0, z0 + 9], [wide(y1), y1, z1 + 9], [-wide(y1), y1, z1 + 9]], 16, 0);
-      }
-  }
-  waist.finish('Plate waist');
-  if (a.gem) {
-    chest.panel(GOLD, [[0, 40, 184], [52, 104, 176], [0, 168, 160], [-52, 104, 176]], 14);
-    stones.panel(a.gem, [[0, 60, 190], [34, 104, 184], [0, 148, 172], [-34, 104, 184]], 10, 0);
-    stones.finish('Breast stone');
-  }
-}
-
 /** The shoulder and upper arm over the shirt; `s`: -1 right, 1 left. */
 export function plateShoulder(sleeve: Tailor, a: Cuirass, s: number): void {
   if (a.sleeves) sleeve.shape(a.sleeves, [[-240, 98, 94, -22, 58 * s], [-102, 94, 95, -12, 31 * s], [40, 98, 92]]);
-  const plates = a.pauldrons;
-  if (!plates) {
-    sleeve.shape(a.cloth, [[-46, 110, 106, 0, 14 * s, 30], [14, 108, 102, 0, 6 * s, 12], [62, 76, 86, 0, -28 * s], [84, 38, 54, 0, -42 * s]], 5);
-    return;
-  }
-  for (let i = plates[0] - 1; i >= 0; i--) {
-    const [x, y] = [(8 + i * 20) * s, -i * 52];
-    sleeve.shape(i % 2 ? a.trim : plates[1], [[y - 44, 134 - i * 9, 124 - i * 6, 0, x + 12 * s, 26], [y + 24, 122 - i * 9, 114 - i * 6, 0, x], [y + 74, 78, 80, 0, x - 24 * s], [y + 94, 30, 36, 0, x - 34 * s]], 5);
-  }
+  if (a.shoulder) a.shoulder(sleeve, s);
+  else capSleeve(sleeve, s, a.cloth);
 }
 
-/** Plates over the skirt: two in front, one at each hip. */
+/** Its breast, back and belly. */
+export function plateBody(chest: Tailor, waist: Tailor, a: Cuirass): void {
+  a.body(chest, waist);
+  waist.finish('Plate waist');
+}
+
+/** Plates over the skirt. */
 function tassets(bone: Bones, mats: Mats, a: Cuirass): void {
-  const main = a.tassets!;
-  const plate = (joint: string, points: Point[], rim: Point[], c: number) => {
-    const t = tailor(bone(joint), mats.fill, mats.ink);
-    t.panel(c, points, 16, 5);
-    t.seam(rim, 5, a.trim);
-    t.finish('Tasset');
-  };
   for (const s of [-1, 1]) {
-    plate('skirtF', [[s * 8, 34, 92], [s * 168, 28, 66], [s * 196, -110, 110], [s * 104, -186, 140], [s * 14, -110, 128]], [[s * 196, -108, 114], [s * 104, -182, 145], [s * 14, -108, 133]], main);
-    const t = tailor(bone(s < 0 ? 'skirtR' : 'skirtL'), mats.fill, mats.ink);
-    t.shape(shade(main, 0.88), [[-120, 30, 100, -5, 56 * s, 8], [36, 34, 96, 0, 0]], 5, 8);
-    t.shape(a.trim, [[-128, 31, 102, -5, 58 * s, 8], [-112, 32, 102, -5, 55 * s, 8]], 3, 8);
-    t.finish('Tasset');
+    const [front, side] = [tailor(bone('skirtF'), mats.fill, mats.ink), tailor(bone(s < 0 ? 'skirtR' : 'skirtL'), mats.fill, mats.ink)];
+    a.hips!(front, side, s);
+    front.finish('Tasset');
+    side.finish('Tasset');
   }
 }
 
@@ -148,7 +77,16 @@ export function cuffs(arm: Tailor, g: Glove, y: number, z: number, x: number): v
   arm.shape(0xffedcb, [row(y + 30, -8), row(-98, -8)], 3); // the shirt, down to a short cuff
   arm.shape(g.main, [row(y + 4, -3), row((y + top) / 2, 2), row(top, 4 + flare)], 4, 10);
   arm.shape(g.cuff, [row(top - 34, 9 + flare * 0.8), row(top + 8, 12 + flare)], 4, 10);
-  if (g.plates) arm.shape(g.plates, [row(y + 26, 6), row(top - 44, 9 + flare * 0.6)], 4, 8);
+  if (g.plates) {
+    // Bands lapping up the arm, or one long plate; each edged.
+    const [from, to, n] = [y + 14, top + 2, g.bands || 1];
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [from + ((to - from) * i) / n, from + ((to - from) * (i + 1)) / n];
+      const wide = (h: number) => 9 + (flare * (h - from)) / (to - from);
+      arm.shape(g.plates, [row(a, wide(a)), row(b - 10, wide(b) + 6)], 4, 8);
+      arm.shape(g.edge ?? g.plates, [row(b - 14, wide(b) + 7), row(b + 2, wide(b) + 9)], 3, 8);
+    }
+  }
   if (g.straps)
     for (const h of [top - 74, top - 118].slice(0, (g.long ?? 0.3) > 0.25 ? 2 : 1)) arm.shape(g.straps[0], [row(h, 12), row(h + 20, 12)], 3, 10);
   if (g.wraps) for (let i = 0; i < 3; i++) arm.shape(i % 2 ? shade(g.wraps, 0.86) : g.wraps, [row(y + 16 + i * 30, 9), row(y + 40 + i * 30, 9)], 3, 10);
@@ -175,7 +113,7 @@ export function footwear(shin: Tailor | null, foot: Tailor | null, b: Boot, hose
     const top = -262 + (((b.tall ?? 0.45) - 0.32) / 0.36) * 180;
     shin.shape(hose, [row(-430, -8), row(-190, -10), row(-90, -9)], 3);
     shin.shape(b.main, [row(-436, 2), row(-360, 2), row(Math.max(-340, (top - 360) / 2), 2), row(top, 5)], 5, 10);
-    if (b.cuff) shin.shape(b.cuff, [row(top - 58, 13), row(top + 10, 20)], 5, 10);
+    if (b.cuff) shin.shape(b.cuff, [row(top - (b.points ? 66 : 58), b.points ? 26 : 15), row(top + 10, 18)].map((r): Section => (b.points && r[0] < top ? [r[0], r[1], r[2], r[3], r[4], 34] : r)), 5, 10);
     for (let i = 0; i < (b.straps?.[0] ?? 0); i++) {
       const h = -396 + i * 62;
       shin.shape(b.straps![1], [row(h, 11), row(h + 26, 11)], 3, 10);
@@ -194,9 +132,20 @@ export function footwear(shin: Tailor | null, foot: Tailor | null, b: Boot, hose
         const [, , d, z, x] = at(SHIN, h);
         return [x * s + w * side, h, z + d + 18 - w * 0.35];
       };
-      shin.panel(b.plates[0], [front(-420, 34, -1), front(-420, 34, 1), front(-200, 62, 1), front(top, 52, 1), front(top + 46, 0, 1), front(top, 52, -1), front(-200, 62, -1)], 18);
-      shin.seam([front(-415, 0, 1), front(-200, 0, 1), front(top + 40, 0, 1)].map(([x, y, z]) => [x, y, z + 4] as Point), 8, b.plates[1]);
-      shin.shape(b.plates[1], [row(top - 42, 10), row(top - 8, 14)], 4, 10);
+      const [metal, rim] = b.plates;
+      const inner = ([x, y, z]: Point): Point => [x, y, z + 7];
+      if (b.bands) {
+        for (let i = 0; i < 3; i++) {
+          const [a, c] = [-424 + ((top + 424) * i) / 3, -424 + ((top + 424) * (i + 1)) / 3];
+          shin.shape(metal, [row(a, 10), row(c - 8, 15)], 4, 10);
+          shin.shape(rim, [row(c - 14, 16), row(c + 2, 18)], 3, 10);
+        }
+      } else {
+        const outline = (k: number, end: number): Point[] => [front(-420 + end, 40 * k, -1), front(-420 + end, 40 * k, 1), front(-200, 66 * k, 1), front(top, 58 * k, 1), front(top + 56 - end * 1.6, 0, 1), front(top, 58 * k, -1), front(-200, 66 * k, -1)];
+        shin.panel(rim, outline(1, 0), 20);
+        shin.panel(metal, outline(0.72, 14).map(inner), 8, 0);
+      }
+      shin.shape(rim, [row(top - 14, 9), row(top + 6, 12)], 4, 10);
     }
   }
   if (foot) {
@@ -262,7 +211,7 @@ const matrix = (to: readonly [number, number, number], size: number | readonly [
   new T.Matrix4().compose(new T.Vector3(...to), new T.Quaternion().setFromEuler(new T.Euler(...turn)), typeof size === 'number' ? new T.Vector3(size, size, size) : new T.Vector3(...size));
 
 /** How each picture's helmet sits (height of its rim above the neck, and size). */
-const HELMETS: readonly (readonly [y: number, size: number])[] = [[0.232, 0.45], [0.118, 0.575], [0.236, 0.46], [0.236, 0.54], [0.262, 0.58], [0.222, 0.46], [0.118, 0.575], [0.175, 0.5], [0.236, 0.4], [0.175, 0.5]];
+const HELMETS: readonly (readonly [y: number, size: number])[] = [[0.232, 0.45], [0.118, 0.575], [0.272, 0.47], [0.246, 0.54], [0.276, 0.56], [0.222, 0.46], [0.118, 0.575], [0.2, 0.5], [0.236, 0.4], [0.2, 0.5]];
 
 /** Where a necklace lies: down from the nape, over the shoulder and onto the chest, (y, z) by the way along it. */
 const NECKLACE = new T.CatmullRomCurve3([new T.Vector3(0, 0.262, -0.1), new T.Vector3(0, 0.244, 0.02), new T.Vector3(0, 0.17, 0.142), new T.Vector3(0, 0.09, 0.182), new T.Vector3(0, -0.02, 0.184)]);
@@ -271,7 +220,7 @@ const NECKLACE = new T.CatmullRomCurve3([new T.Vector3(0, 0.262, -0.1), new T.Ve
 export function hangGear(bone: Bones, mats: Mats, gear: Worn): void {
   const put = (joint: string, look: WornLook, move: T.Matrix4 | ((p: T.Vector3) => void), name: string) => setOn(bone(joint), wornShapes(look, look.rarity), mats, move, name);
   const plate = lookFor(gear.armor, CUIRASSES);
-  if (plate?.tassets) tassets(bone, mats, plate);
+  if (plate?.hips) tassets(bone, mats, plate);
   if (gear.helmet) {
     const [y, size] = HELMETS[gear.helmet.n - 1] ?? HELMETS[0];
     put('head', gear.helmet, matrix([0, y, -0.004], size), 'Helmet');

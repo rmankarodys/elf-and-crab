@@ -247,7 +247,7 @@ The others are made the same way: the **Miners' Post** (Cave → Crypt), the **O
 (→ Flooded Hall), the **Dwarf Forge** (→ Lava Chamber) and the **Last Watch** (→ the Ash King).
 (`src/world/outposts.ts`: the ground plan; `huntersCamp.ts`, `minersPost.ts`, `oldChapel.ts`, `riverDock.ts`, `dwarfForge.ts`,
 `lastWatch.ts`: what stands there, made with `outpostKit.ts`; `outpostGates.ts`: the later ways on;
-`bridge.ts` and `greatBridge.ts`: the Great Bridge after the Old Chapel, its ground plan and its stones; `OUTPOST_LAND` in
+`bridge.ts` and `greatBridge.ts`: the broken Great Bridge after the Old Chapel, its ground plan and its stones; `rope.ts`: the climb down from it; `OUTPOST_LAND` in
 `dungeon.ts`: their own ground, walls and air; `src/player/folk.ts`: its people;
 `ahead.ts`: the next level made ready. For trying it out in development: `/?camp` starts at the open gate, `/?camp=2` … `/?camp=6` at the later levels'.)
 
@@ -334,6 +334,10 @@ level label on both screens. They're placed from the level's seed, so the tablet
   `plates`, `watcher`.
 - 🏹 **Shots over hills** (`src/game/flight.ts`): arrows, bolts, rivets and enemy shots fly straight for their mark, up
   or down, whatever the ground does below; over a rise in a shallow arc; with nobody to aim at, into the hillside.
+- 🪜 **High ground** (`src/world/ledge.ts`, placed by `ledgePlan.ts`; a trial, in the Orc Fort only): a planked ledge 3 m up, with one ramp and a gap in its fence
+  to jump down from. Its edges can't be walked over (`WalkMap.ledge`), so foes and familiars come round by the ramp; sight and shots pass.
+  Blows and touches don't reach across; archers do. The hero's arrows fly 30% further from up there. The hero and the familiar jump down by walking
+  out through the gap (nothing hits the hero meanwhile). `hills.ts` adds its height on both screens; its timbers (`ledgeWork` in `fort.ts`) fade when they hide the hero.
 - 🌳🐺🦊 **The Woodland's places** (`src/world/annexes.ts` lays them out, `annexWorks.ts` builds them, `src/game/places.ts`
   has the quests' rules): caves and buildings on the level's own map, south of the forest, so nothing is loaded when
   you step through a door. **Under the Great Oak** (the Beetle Queen; tread on her eggs before they hatch; epic

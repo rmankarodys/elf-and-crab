@@ -1,4 +1,5 @@
-import { Sculpt, ball, block, drum, hoop, limb, skirt, spike, type V } from './sculpt';
+import * as THREE from 'three';
+import { Sculpt, hew, ball, block, drum, hoop, limb, skirt, spike, type Paint, type V } from './sculpt';
 import { LEATHER, LEATHER_DARK, STEEL, STEEL_DARK, arms, belt, fist, legs, type Limbs } from './figures';
 
 /** The Flooded Hall's goblins and their gadgets, sculpted after the "Goblins" art sheet. */
@@ -193,51 +194,88 @@ export function rotor(): Sculpt {
   return s;
 }
 
-export function scrapboss(): Sculpt {
+/** A plated box with its corners cut off, `w` × `d` (half sizes) at `y1` widening to the other pair at `y2`. */
+function hull(at: V, y1: number, [w1, d1]: readonly [number, number], y2: number, [w2, d2]: readonly [number, number], cut: number): THREE.BufferGeometry {
+  const ring = (y: number, w: number, d: number) => [[w, d - cut], [w - cut, d], [cut - w, d], [-w, d - cut], [-w, cut - d], [cut - w, -d], [w - cut, -d], [w, cut - d]].map(([x, z]) => new THREE.Vector3(at[0] + x, at[1] + y, at[2] + z));
+  const [a, b] = [ring(y1, w1, d1), ring(y2, w2, d2)];
+  const pos: number[] = [];
+  const tri = (...v: THREE.Vector3[]) => v.forEach((q) => pos.push(q.x, q.y, q.z));
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8;
+    tri(a[i], b[i], a[j]);
+    tri(a[j], b[i], b[j]);
+    if (i > 0 && i < 7) {
+      tri(b[0], b[j], b[i]);
+      tri(a[0], a[i], a[j]);
+    }
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+}
+
+export const scrapboss = (): Sculpt => hew(() => {
   const s = new Sculpt();
   const steps: Limbs = {
-    hip: [0.42, 1.02, 0], knee: [0.52, 0.66, 0.06], foot: [0.56, 0, 0.04], shoulder: [0.98, 2.18, 0], elbow: [1.38, 1.72, 0.02], hand: [1.44, 1.2, 0.3],
+    hip: [0.46, 1.02, 0], knee: [0.58, 0.68, 0.06], foot: [0.62, 0, 0.04], shoulder: [1.12, 2.14, 0], elbow: [1.52, 1.7, 0.02], hand: [1.56, 1.2, 0.3],
     leg: [0.22, 0.2, 0.17], arm: [0.18, 0.2, 0.17], fist: 0.01, boot: [0.1, 0.1], thigh: LEATHER_DARK, shin: STEEL_DARK, shoe: STEEL_DARK, sleeve: STEEL_DARK, forearm: STEEL_DARK, glove: STEEL_DARK,
   };
   legs(s, steps);
   arms(s, steps);
-  // The barrel body: plates, rivets, a porthole.
-  s.put('body', drum([0, 1.28, 0], [0, 2.42, 0], 0.78, 0.98, 8), (_, n) => (n.y < -0.2 ? COPPER_DARK : n.x < -0.3 ? COPPER_LIGHT : COPPER), { flat: true });
-  s.put('body', drum([0, 0.96, 0], [0, 1.3, 0], 0.5, 0.62, 8), COPPER_DARK, { flat: true });
-  for (const [y, r] of [[1.32, 0.82], [2.36, 1.0]]) s.put('body', hoop([0, y, 0], r, 0.07), COPPER_DARK);
-  s.put('body', hoop([0, 2.46, 0], 0.72, 0.1), STEEL_DARK).put('body', drum([0, 2.4, 0], [0, 2.45, 0], 0.68, 0.68, 14), INK, { ink: false });
-  s.put('body', drum([0, 1.86, 0.78], [0, 1.88, 1.02], 0.36, 0.32, 14), COPPER_LIGHT).put('body', drum([0, 1.88, 1.0], [0, 1.885, 1.06], 0.24, 0.22, 14), 0xffb347);
-  s.put('body', limb([[-0.1, 1.96, 1.06, 0.05], [0.02, 1.98, 1.06, 0.04]], { radial: 5, steps: 1 }), 0xfff1c8, { ink: false });
-  for (let i = 0; i < 8; i++) {
-    const a = ((i + 0.5) / 8) * Math.PI * 2;
-    for (const [y, r] of [[1.48, 0.86], [2.22, 0.98]]) s.put('body', ball([Math.sin(a) * r, y, Math.cos(a) * r], 0.05, [0, 0, 0], 5), COPPER_LIGHT, { ink: false });
+  const copper: Paint = (_, n) => (n.y > 0.5 ? COPPER_LIGHT : n.y < -0.4 ? COPPER_DARK : Math.abs(n.x) > 0.4 && n.z > 0.3 ? COPPER_LIGHT : Math.abs(n.x) > 0.7 ? 0x99603e : COPPER);
+  // The body: a square boiler, wider at the top, banded with darker iron.
+  s.put('body', hull([0, 0, 0], 1.24, [0.88, 0.66], 2.42, [1.06, 0.82], 0.24), copper, { flat: true });
+  s.put('body', hull([0, 0, 0], 0.92, [0.5, 0.42], 1.3, [0.68, 0.5], 0.16), COPPER_DARK, { flat: true });
+  s.put('body', hull([0, 0, 0], 1.22, [0.95, 0.72], 1.38, [0.97, 0.74], 0.26), COPPER_DARK, { flat: true });
+  s.put('body', hull([0, 0, 0], 2.34, [1.12, 0.88], 2.52, [1.12, 0.88], 0.28), COPPER_DARK, { flat: true });
+  // The hatch he sits in.
+  s.put('body', hoop([0, 2.55, 0.02], 0.62, 0.09, { squash: 0.95 }), STEEL_DARK).put('body', drum([0, 2.5, 0.02], [0, 2.54, 0.02], 0.58, 0.58, 14), INK, { ink: false });
+  // The furnace: a big round window full of fire, bolted on, with a grate under it.
+  s.put('body', drum([0, 1.96, 0.66], [0, 1.99, 0.94], 0.46, 0.42, 16), COPPER_LIGHT).put('body', drum([0, 1.99, 0.9], [0, 1.995, 0.97], 0.35, 0.33, 16), COPPER_DARK, { ink: false });
+  s.put('body', drum([0, 1.99, 0.93], [0, 1.996, 0.99], 0.29, 0.28, 16), 0xff8a1e, { ink: false }).put('body', ball([0, 1.95, 0.97], [0.18, 0.17, 0.05], [0, 0, 0], 10), 0xffd24a, { ink: false });
+  s.put('body', limb([[-0.17, 2.1, 1.0, 0.03], [-0.05, 2.17, 1.0, 0.04]], { radial: 5, steps: 1 }), 0xfff6d8, { ink: false });
+  for (let i = 0; i < 6; i++) {
+    const a = ((i + 0.5) / 6) * Math.PI * 2;
+    s.put('body', ball([Math.sin(a) * 0.4, 1.98 + Math.cos(a) * 0.4, 0.92], 0.05, [0, 0, 0], 5), STEEL_DARK, { ink: false });
   }
+  s.put('body', block([0, 1.46, 0.75], [0.8, 0.22, 0.1], [-0.12, 0, 0]), INK, { flat: true });
+  for (const i of [-2, -1, 0, 1, 2]) s.put('body', block([i * 0.16, 1.46, 0.79], [0.06, 0.24, 0.08], [-0.12, 0, 0]), STEEL, { ink: false, flat: true });
+  // Rivets along the bands.
+  for (const [y, w, z] of [[2.43, 0.82, 0.88], [1.3, 0.66, 0.735]]) for (const x of [-1, 0, 1]) s.put('body', ball([x * w, y, z], 0.045, [0, 0, 0], 5), COPPER_LIGHT, { ink: false });
   s.both((k) => {
-    s.put('body', drum([k * 0.3, 2.2, -0.86], [k * 0.36, 3.1, -0.95], 0.13, 0.15, 9), STEEL_DARK).put('body', hoop([k * 0.36, 3.08, -0.95], 0.15, 0.04), COPPER);
-    s.put(`arm_${k}`, ball([k * 1.04, 2.2, 0], [0.34, 0.36, 0.36], [0, 0, 0], 12), COPPER).put(`arm_${k}`, drum([k * 1.3, 2.2, 0], [k * 1.42, 2.2, 0], 0.2, 0.16, 10), COPPER_LIGHT);
-    s.put(`forearm_${k}`, ball([k * 1.38, 1.72, 0.02], 0.25, [0, 0, 0], 10), COPPER_DARK);
-    s.put(`forearm_${k}`, block([k * 1.46, 1.12, 0.3], [0.78, 0.8, 0.8], [0.15, 0, 0]), (_, n) => (n.y > 0.5 ? COPPER_LIGHT : n.y < -0.5 ? COPPER_DARK : COPPER), { flat: true });
-    knuckles(s, `forearm_${k}`, [k * 1.46, 1.04, 0.8], 0.72);
-    s.put(`shin_${k}`, ball([k * 0.52, 0.68, 0.08], [0.25, 0.25, 0.25], [0, 0, 0], 10), COPPER);
-    s.put(`shin_${k}`, block([k * 0.6, 0.18, 0.14], [0.56, 0.36, 0.84]), COPPER_DARK, { flat: true }).put(`shin_${k}`, block([k * 0.6, 0.38, 0.06], [0.44, 0.16, 0.56]), COPPER, { flat: true });
+    // Chimneys, each with its own flame.
+    s.put('body', drum([k * 0.62, 2.3, -0.8], [k * 0.7, 3.14, -0.9], 0.15, 0.17, 9), STEEL_DARK).put('body', hoop([k * 0.7, 3.12, -0.9], 0.18, 0.055), COPPER);
+    const i = k > 0 ? 1 : 0;
+    s.bone(`bob_${i}`, [k * 0.7, 3.1, -0.9]);
+    s.put(`bob_${i}`, limb([[k * 0.7, 3.1, -0.9, 0.14], [k * 0.74, 3.3, -0.92, 0.13], [k * 0.68, 3.5, -0.98, 0.07], [k * 0.74, 3.7, -1.04, 0.006]], { radial: 5 }), (q) => (q.y < 3.28 ? 0xffc83a : 0xff7a1c));
+    // Round shoulders with a cap, one iron spike on each.
+    s.put(`arm_${k}`, ball([k * 1.18, 2.18, 0], [0.4, 0.42, 0.42], [0, 0, 0], 10), copper).put(`arm_${k}`, drum([k * 1.46, 2.16, 0], [k * 1.6, 2.14, 0], 0.24, 0.18, 10), COPPER_DARK);
+    s.put(`arm_${k}`, spike([k * 1.22, 2.5, 0], [k * 1.42, 3.0, 0], 0.15, [0, 0, 0], 1, 6), STEEL);
+    s.put(`forearm_${k}`, ball([k * 1.52, 1.7, 0.02], 0.26, [0, 0, 0], 8), COPPER_DARK);
+    // The rod each fist slides on (monsterVisual.ts, 'pistons').
+    s.put(`forearm_${k}`, drum([k * 1.52, 1.72, 0], [k * 1.52, 1.72, -0.62], 0.13, 0.13, 6), STEEL, { flat: true }).put(`forearm_${k}`, drum([k * 1.52, 1.72, -0.58], [k * 1.52, 1.72, -0.7], 0.19, 0.19, 6), COPPER_DARK, { flat: true });
+    // Fists like anvils: a copper sleeve with steel knuckles.
+    s.put(`forearm_${k}`, hull([k * 1.6, 0, 0.28], 0.74, [0.44, 0.44], 1.52, [0.4, 0.38], 0.12), copper, { flat: true });
+    s.put(`forearm_${k}`, hull([k * 1.6, 0, 0.28], 1.4, [0.46, 0.44], 1.54, [0.46, 0.44], 0.14), COPPER_DARK, { flat: true });
+    knuckles(s, `forearm_${k}`, [k * 1.6, 1.08, 0.82], 0.76);
+    s.put(`shin_${k}`, ball([k * 0.58, 0.7, 0.08], 0.26, [0, 0, 0], 8), COPPER);
+    s.put(`shin_${k}`, hull([k * 0.64, 0, 0.14], 0, [0.36, 0.5], 0.4, [0.24, 0.3], 0.1), copper, { flat: true });
+    s.put(`shin_${k}`, hull([k * 0.64, 0, 0.14], 0, [0.38, 0.52], 0.1, [0.37, 0.51], 0.1), COPPER_DARK, { flat: true });
   });
-  // The boss himself, peering out over the rim.
-  s.bone('head', [0, 2.44, 0.1]);
-  goblinHead(s, 'head', [0, 2.86, 0.22], 0.35, 'goggles');
-  s.put('head', limb([[0, 2.36, 0.08, 0.24, 0.2], [0, 2.62, 0.14, 0.2, 0.18]], { radial: 9, steps: 1 }), MUSTARD);
-  s.both((k) => fist(s, 'body', [k * 0.46, 2.58, 0.6], 0.12, k, SKIN));
-  // A saw on the left fist, spikes and plates, a lamp, teeth painted round the porthole, fire in the chimneys.
-  s.put('forearm_1', drum([1.88, 1.12, 0.36], [1.96, 1.12, 0.36], 0.46, 0.46, 14), STEEL, { flat: true }).put('forearm_1', drum([1.95, 1.12, 0.36], [2.0, 1.12, 0.36], 0.14, 0.12, 8), COPPER_DARK);
+  // Behind: a pressure tank with a red valve.
+  s.put('body', drum([-0.4, 1.78, -0.92], [0.4, 1.78, -0.92], 0.3, 0.3, 12), copper, { flat: true });
+  for (const x of [-0.42, 0.42]) s.put('body', ball([x, 1.78, -0.92], [0.12, 0.3, 0.3], [0, 0, 0], 8), COPPER_DARK);
+  s.put('body', hoop([0, 1.8, -1.28], 0.18, 0.045, { turn: [Math.PI / 2, 0, 0] }), PAINTED);
+  // The boss himself, standing in the hatch and holding on to the rim.
+  s.bone('head', [0, 2.5, 0.1]);
+  goblinHead(s, 'head', [0, 2.96, 0.18], 0.4, 'goggles');
+  s.put('head', limb([[0, 2.42, 0.06, 0.32, 0.26], [0, 2.7, 0.12, 0.24, 0.2]], { radial: 9, steps: 1 }), MUSTARD);
+  s.both((k) => fist(s, 'body', [k * 0.5, 2.68, 0.54], 0.14, k, SKIN));
+  // A saw on the left fist.
+  s.put('forearm_1', drum([2.02, 1.12, 0.36], [2.14, 1.12, 0.36], 0.24, 0.2, 8), COPPER_DARK, { flat: true });
+  s.bone('saw', [2.165, 1.12, 0.36], 'forearm_1').put('saw', drum([2.13, 1.12, 0.36], [2.2, 1.12, 0.36], 0.52, 0.52, 14), STEEL, { flat: true });
+  s.put('saw', drum([2.19, 1.12, 0.36], [2.25, 1.12, 0.36], 0.16, 0.13, 8), COPPER);
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;
-    s.put('forearm_1', spike([1.92, 1.12 + Math.sin(a) * 0.42, 0.36 + Math.cos(a) * 0.42], [1.92, 1.12 + Math.sin(a + 0.22) * 0.62, 0.36 + Math.cos(a + 0.22) * 0.62], 0.09, [0, 0, 0], 0.4, 3), 0xc9ced8);
-    if (i < 7) s.put('body', spike([Math.sin((i - 3) * 0.36) * 0.3, 1.88 + Math.cos((i - 3) * 0.36) * -0.36, 0.98], [Math.sin((i - 3) * 0.36) * 0.26, 1.96 + Math.cos((i - 3) * 0.36) * -0.24, 1.08], 0.07, [0, 0, 0], 0.4, 3), 0xf3e8cc);
+    s.put('saw', spike([2.165, 1.12 + Math.sin(a) * 0.46, 0.36 + Math.cos(a) * 0.46], [2.165, 1.12 + Math.sin(a + 0.24) * 0.74, 0.36 + Math.cos(a + 0.24) * 0.74], 0.14, [0, 0, 0], 0.35, 3), 0xc9ced8);
   }
-  s.both((k) => {
-    s.put('body', spike([k * 0.36, 3.02, -0.95], [k * 0.38, 3.42, -1.0], 0.13, [0.04, 0, 0], 1, 3), 0xff9a3c);
-    for (const z of [-0.18, 0.14]) s.put(`arm_${k}`, spike([k * 1.1, 2.46, z], [k * 1.24, 2.86, z], 0.1, [0, 0, 0], 1, 3), STEEL);
-    s.put('body', block([k * 0.58, 1.62, 0.72], [0.34, 0.4, 0.07], [0, k * 0.65, k * 0.12]), STEEL_DARK, { flat: true });
-  });
-  s.put('body', drum([-0.52, 2.36, 0.74], [-0.56, 2.38, 0.96], 0.12, 0.15, 10), COPPER).put('body', drum([-0.56, 2.38, 0.955], [-0.562, 2.382, 0.98], 0.12, 0.12, 10), 0xffe9a0, { ink: false });
   return s;
-}
+});

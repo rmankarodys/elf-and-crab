@@ -3,7 +3,7 @@ import { deathShare } from './reactions';
 import { scaledHp } from './difficulty';
 import { clampToArena, pushOutOfCircles, walkMap, type Circle } from './combat';
 import { steerMove } from './steer';
-import { BeastVisual, type BeastPose } from './beastVisual';
+import { BeastVisual, MOVE, type BeastPose } from './beastVisual';
 import type { BeastKind, Enemy, EnemyTuple, Spit, Strike, Summon, Telegraph } from './enemies';
 import { ENEMY_KIND_LIST } from './enemyKinds';
 import { q } from '../net/snapshot';
@@ -108,6 +108,8 @@ export class Beast implements Enemy {
   /** Fast asleep (Enemies): it doesn't stir, and hurts nobody. */
   private dozing = false;
   private bearMove: 'swipe' | 'pound' | 'charge' = 'swipe';
+  /** The bear's or the queen's blow has just landed: it shows till it has recovered. */
+  private struck = false;
   private wolfMove: 'leap' | 'howl' = 'leap';
   private howlTimer = DIREWOLF.howlFirst + Math.random() * 0.6; // (as they catch sight of the hero)
   /** Faster for this long, by this much. */
@@ -316,7 +318,7 @@ export class Beast implements Enemy {
 
   tuple(): EnemyTuple {
     const o = this.pose;
-    return [this.id, ENEMY_KIND_LIST.indexOf(this.kind), q(o.x), q(o.z), q(o.yaw), q(o.y), q(o.speed), q(o.act), o.mode, q(o.flash), o.stun, q(o.death), o.calm, q(o.trait ?? 0)];
+    return [this.id, ENEMY_KIND_LIST.indexOf(this.kind), q(o.x), q(o.z), q(o.yaw), q(o.y), q(o.speed), q(o.act), o.mode, q(o.flash), o.stun, q(o.death), o.calm, q(o.trait ?? 0), o.move ?? 0];
   }
 
   update(dt: number, target: THREE.Vector3, others: readonly Enemy[], obstacles: readonly Circle[]): Spit[] {
@@ -372,7 +374,8 @@ export class Beast implements Enemy {
     p.speed = speed;
     p.stun = this.stunTimer > 0 ? (this.stone ? 2 : 1) : 0;
     p.calm = this.blind ? 2 : this.calmTimer > 0 ? 1 : 0;
-    p.mode = this.mode === 'windup' ? 1 : this.mode === 'attack' ? 2 : this.mode === 'dazed' || this.mode === 'retreat' ? 3 : 0;
+    p.mode = this.mode === 'windup' ? 1 : this.mode === 'attack' || this.struck ? 2 : this.mode === 'dazed' || this.mode === 'retreat' ? 3 : 0;
+    if (this.big && p.mode === 1) p.move = this.bearMove === 'charge' && !this.roaring ? MOVE.charge : MOVE.usual;
     // The wolf and the beetle strike with their bodies: they gather themselves as they close in, and spring.
     this.nip = Math.max(0, this.nip - dt);
     p.trait = this.kind === 'beetle' ? Math.min(1, this.flipped * 4) : this.kind === 'boar' ? (this.thorny ? 0 : 1) : this.kind === 'bear' ? 1 - Math.max(0, this.crystals) / this.allCrystals : this.kind === 'direwolf' && this.mode === 'windup' && this.wolfMove === 'howl' ? 1 : 0;
@@ -401,6 +404,7 @@ export class Beast implements Enemy {
     if (mode === 'chase' || mode === 'retreat') this.telegraph = null;
     this.mode = mode;
     this.timer = time;
+    this.struck = false;
   }
 
   /** The beast's brain: returns how fast it moved this step. */
@@ -647,6 +651,7 @@ export class Beast implements Enemy {
         this.strike = { x: bitten?.x ?? p.x, z: bitten?.z ?? p.z, r: QUEEN.biteRadius, damage: QUEEN.biteDamage, knock: 12 };
         this.cooldown = QUEEN.biteEvery;
         this.setMode('recover', 0.5);
+        this.struck = true;
       }
     } else if (this.kind === 'bear') {
       if (this.bearMove === 'charge') {
@@ -661,11 +666,13 @@ export class Beast implements Enemy {
         // Enraged: a slower second wave, aimed between the first one's shards.
         if (this.roared) this.secondWave = 0.45;
         this.setMode('recover', 0.6);
+        this.struck = true;
       } else {
         // Swipe: a big paw in front.
         this.strike = { x: p.x + tx * 1.6, z: p.z + tz * 1.6, r: BEAR.swipeRadius, damage: BEAR.swipeDamage, knock: 14 };
         this.cooldown = 1.2;
         this.setMode('recover', 0.4);
+        this.struck = true;
       }
       p.act = 1;
     }

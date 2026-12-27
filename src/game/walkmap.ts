@@ -4,6 +4,8 @@
  * Pure 2D (XZ plane), no three.js — unit tested.
  */
 
+import type { Ledge } from '../world/ledge';
+
 export const TILE = 2;
 export const WALL = 0;
 export const FLOOR = 1;
@@ -31,6 +33,8 @@ export class WalkMap {
   readonly originZ: number;
   /** cols × rows, row-major (index = row · cols + col): WALL or FLOOR. */
   readonly tiles: Uint8Array;
+  /** High ground: its edges can't be walked over (ledge.ts). They stop neither sight nor shots. */
+  ledge: Ledge | null = null;
 
   constructor(cols: number, rows: number, originX: number, originZ: number, tiles: Uint8Array) {
     this.cols = cols;
@@ -75,9 +79,29 @@ export class WalkMap {
     return this.isFloor(this.col(x), this.row(z));
   }
 
-  /** Is a circle of radius `r` at (x, z) entirely clear of wall tiles? */
-  clear(x: number, z: number, r: number): boolean {
-    if (!this.floorAt(x, z)) return false;
+  /** Is a circle of radius `r` at (x, z) nowhere over an edge of the ledge? */
+  private offEdges(x: number, z: number, r: number): boolean {
+    return !this.ledge || this.ledge.edges.every(([x0, z0, x1, z1]) => (x - Math.max(x0, Math.min(x, x1))) ** 2 + (z - Math.max(z0, Math.min(z, z1))) ** 2 >= r * r);
+  }
+
+  /** Does the border between two neighbouring tiles lie along an edge of the ledge? */
+  private barred(c: number, r: number, c2: number, r2: number): boolean {
+    if (!this.ledge) return false;
+    const x = this.originX + ((c + c2) / 2 + 0.5) * TILE;
+    const z = this.originZ + ((r + r2) / 2 + 0.5) * TILE;
+    return this.ledge.edges.some(([x0, z0, x1, z1]) => (c !== c2 ? x0 === x1 && Math.abs(x - x0) < 0.01 && z > z0 && z < z1 : z0 === z1 && Math.abs(z - z0) < 0.01 && x > x0 && x < x1));
+  }
+
+  /** Can you step from floor tile (c, r) to its neighbour (dc, dr) away, without cutting a corner or going over an edge? */
+  private open(c: number, r: number, dc: number, dr: number): boolean {
+    if (!this.isFloor(c + dc, r + dr)) return false;
+    if (!dc || !dr) return !this.barred(c, r, c + dc, r + dr);
+    return this.isFloor(c + dc, r) && this.isFloor(c, r + dr) && !this.barred(c, r, c + dc, r) && !this.barred(c, r, c, r + dr) && !this.barred(c + dc, r, c + dc, r + dr) && !this.barred(c, r + dr, c + dc, r + dr);
+  }
+
+  /** Is a circle of radius `r` at (x, z) entirely clear of wall tiles (and, unless `over`, of the ledge's edges)? */
+  clear(x: number, z: number, r: number, over = false): boolean {
+    if (!this.floorAt(x, z) || (!over && !this.offEdges(x, z, r))) return false;
     const c0 = this.col(x - r);
     const c1 = this.col(x + r);
     const r0 = this.row(z - r);
@@ -94,8 +118,8 @@ export class WalkMap {
     return true;
   }
 
-  /** Pushes a circle of radius `r` at `p` out of the walls (sliding along them). Returns true if it moved. */
-  clampCircle(p: Pt, r: number): boolean {
+  /** Pushes a circle of radius `r` at `p` out of the walls and off the ledge's edges, unless it's `over` them (sliding along both). Returns true if it moved. */
+  clampCircle(p: Pt, r: number, over = false): boolean {
     const sx = p.x;
     const sz = p.z;
     for (let iter = 0; iter < 4; iter++) {
@@ -136,6 +160,16 @@ export class WalkMap {
             else if (open[2] < 0) p.z = minZ - r;
             else p.z = maxZ + r;
           }
+          moved = true;
+        }
+      if (this.ledge && !over)
+        for (const [x0, z0, x1, z1] of this.ledge.edges) {
+          // Back to the side its middle is on.
+          const [dx, dz] = [p.x - Math.max(x0, Math.min(p.x, x1)), p.z - Math.max(z0, Math.min(p.z, z1))];
+          const d = Math.hypot(dx, dz);
+          if (d >= r - 1e-9 || d < 1e-9) continue;
+          p.x += (dx / d) * (r - d);
+          p.z += (dz / d) * (r - d);
           moved = true;
         }
       if (!moved) break;
@@ -247,8 +281,7 @@ export class WalkMap {
           if (!dr && !dc) continue;
           const nc = c + dc;
           const nr = r + dr;
-          if (!this.isFloor(nc, nr)) continue;
-          if (dr && dc && (!this.isFloor(c + dc, r) || !this.isFloor(c, r + dr))) continue; // no corner cutting
+          if (!this.open(c, r, dc, dr)) continue;
           const j = nr * this.cols + nc;
           if (dist[j] >= 0) continue;
           dist[j] = dist[i] + 1;
@@ -296,7 +329,7 @@ export class WalkMap {
           if (!dr && !dc) continue;
           const tc = c + dc;
           const tr = r + dr;
-          if (!this.isFloor(tc, tr)) continue;
+          if (this.ledge ? !this.open(c, r, dc, dr) : !this.isFloor(tc, tr)) continue;
           const d = field[tr * this.cols + tc];
           if (d >= 0 && d < low) {
             low = d;

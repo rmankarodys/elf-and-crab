@@ -5,11 +5,13 @@ import type { Enemy } from './enemies';
 import { glowTexture } from '../util/glow';
 import { enchantColors } from './spells';
 import { q, type ArrowTuple } from '../net/snapshot';
-import { solid as inOnePiece } from '../world/hills';
+import { ledgeAt, solid as inOnePiece } from '../world/hills';
 import { above, atBody, letFly, pitch, type Flight } from './flight';
 
 const SPEED = 42;
 const LIFETIME = 1.4;
+/** From high ground, a shot goes this much further. */
+const HIGH_GROUND = 1.3;
 const STUCK_TIME = 4;
 const HEIGHT = 1.3;
 const POOL = 90; // rapid fire + multishot keeps a lot in the air
@@ -135,7 +137,8 @@ export class Arrows {
     // Reuse a free arrow, or the oldest stuck one.
     const a = this.arrows.find((a) => !a.active) ?? this.arrows.reduce((o, a) => (a.stuck && a.stuck < o.stuck ? a : o));
     a.active = true;
-    a.life = LIFETIME;
+    const high = ledgeAt(x, z) > 1;
+    a.life = LIFETIME * (high ? HIGH_GROUND : 1);
     a.stuck = 0;
     a.pierce = pierce;
     a.enchant = enchant;
@@ -146,7 +149,7 @@ export class Arrows {
     a.dir.set(dir.x, 0, dir.z).normalize();
     this.setLook(a.mesh, look);
     this.setGlow(a.mesh, this.arrows.indexOf(a), pierce, enchant, look);
-    a.flight = letFly(x, z, a.dir.x, a.dir.z, HEIGHT, this.marks.filter((s) => s.alive && !s.hidden), { range: SPEED * LIFETIME });
+    a.flight = letFly(x, z, a.dir.x, a.dir.z, HEIGHT, this.marks.filter((s) => s.alive && !s.hidden), { range: SPEED * a.life, ...(high ? { ahead: SPEED * a.life } : {}) });
     a.mesh.position.set(x, HEIGHT, z);
     a.mesh.rotation.set(-pitch(a.flight, x, z), Math.atan2(a.dir.x, a.dir.z), 0);
     a.mesh.visible = true;

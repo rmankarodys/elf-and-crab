@@ -5,7 +5,7 @@ import { type Enemy } from '../enemies';
 import { keyLabel } from '../abilities';
 import { scaledDamage } from '../difficulty';
 import { NUMBER_CODES } from '../numbers';
-import { walkMap } from '../combat';
+import { walkMap, outOfReach } from '../combat';
 import { ELEMENT_COLOR, SPELLBOOK, isArea, isEnchant, manaCost, type SpellKey } from '../spells';
 import { inSwing } from '../heroes';
 import { Animal } from '../pack';
@@ -394,7 +394,7 @@ export class Skills {
   private inArc(dir: { x: number; z: number }, reach: number, arc: number): Enemy[] {
     const p = this.g.player.position;
     return this.g.enemies.all
-      .filter((s) => s.alive && !s.hidden && inSwing(p.x, p.z, dir.x, dir.z, reach, arc, s))
+      .filter((s) => s.alive && !s.hidden && inSwing(p.x, p.z, dir.x, dir.z, reach, arc, s) && !outOfReach(p, s))
       .sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
   }
 
@@ -704,7 +704,7 @@ export class Skills {
 
   /** Everyone an animal's or the werebear's claws reach. */
   private clawed(x: number, z: number, yaw: number, reach: number, arc: number): Enemy[] {
-    return this.g.enemies.all.filter((s) => s.alive && !s.hidden && inSwing(x, z, Math.sin(yaw), Math.cos(yaw), reach, arc, s) && walkMap().lineOfSight({ x, z }, s));
+    return this.g.enemies.all.filter((s) => s.alive && !s.hidden && inSwing(x, z, Math.sin(yaw), Math.cos(yaw), reach, arc, s) && walkMap().lineOfSight({ x, z }, s) && !outOfReach({ x, z }, s));
   }
 
   showClaws(x: number, z: number, yaw: number, reach: number, arc: number, mine = false): void {

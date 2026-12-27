@@ -63,7 +63,12 @@ export interface BeastPose {
    * how much of its crystals is gone; vine: 1 reaching out to grab; treant: 1 rooted, healing.
    */
   trait?: number;
+  /** Which kind of attack it is winding up or making (MOVE); stays till the next one begins. Only some bosses show it. */
+  move?: number;
 }
+
+/** BeastPose.move: attacks that must be told apart before they land. The numbers go to the tablet: only add at the end. */
+export const MOVE = { usual: 0, charge: 1, shoot: 2, slam: 3, vanish: 4 } as const;
 
 /** Sculpts every beast's shapes ahead of time, so the first one met doesn't cause a hitch. */
 export function prepareBeasts(): void {
@@ -205,7 +210,8 @@ export class BeastVisual {
     const dazed = stunned || (p.mode === 3 && kind !== 'direwolf');
     // The feet keep up with the ground: `half` a stride (m, in the model's own size) each way, on the ground for `duty` of each step.
     const crawls = kind === 'beetle' || kind === 'beetlequeen';
-    const gallop = crawls || kind === 'snake' ? 0 : kind === 'direwolf' ? THREE.MathUtils.smoothstep(pace, 4, 7) : p.mode === 2 ? 1 : 0;
+    const rush = kind === 'bear' && !this.ours && p.move === MOVE.charge;
+    const gallop = crawls || kind === 'snake' ? 0 : kind === 'direwolf' ? THREE.MathUtils.smoothstep(pace, 4, 7) : p.mode === 2 && (kind !== 'bear' || this.ours || rush) ? 1 : 0;
     const duty = 0.5 - 0.14 * gallop;
     const own = pace / this.size;
     const longest = crawls ? this.legs[0].out * 0.5 : kind === 'snake' ? 1 : (this.legs[0].shape.hip.y - this.legs[0].shape.foot.y) * 0.55;
@@ -267,9 +273,18 @@ export class BeastVisual {
       }
       body.position.y = Math.abs(Math.sin(phase)) * 0.035 * move;
       body.rotation.z += Math.sin(phase) * 0.04 * move;
-      // (The queen throws her horn up before she strikes.)
-      // (The small ones get their horn under you and toss it up.)
-      const horn = kind === 'beetlequeen' ? hit * 0.35 - w * 0.55 : w * 0.3 - hit * 0.55 - toss * 0.25;
+      // (They get their horn under you and toss it up.)
+      let horn = w * 0.3 - hit * 0.55 - toss * 0.25;
+      if (kind === 'beetlequeen') {
+        // She sinks between her legs, horn to the ground, and heaves it up; charging, she keeps it down to the end.
+        const heave = p.move === MOVE.charge ? toss : hit;
+        const sink = 0.26 * w * (1 - heave);
+        horn = w * 0.5 + (hit - heave) * 0.4 - heave * 0.8 - (p.move === MOVE.charge ? 0 : toss * 0.2);
+        body.position.y += (heave * 0.14 - sink) * this.size;
+        body.position.z = (-w * 0.22 + heave * 0.4) * this.size;
+        body.rotation.x = w * 0.1 - heave * 0.26;
+        for (const leg of this.legs) leg.hip.rotation.z += Math.asin(THREE.MathUtils.clamp(sink / leg.out, 0, 0.6)) * leg.side;
+      }
       if (kind === 'beetle') {
         body.position.z = -w * 0.1 + hit * 0.28;
         body.rotation.x = w * 0.1 - hit * 0.22;
@@ -334,17 +349,32 @@ export class BeastVisual {
         const scrape = Math.max(0, Math.sin(time * 15)) * Math.min(1, w * 4);
         paw.hip.rotation.x += scrape * 0.6;
         paw.shin!.rotation.x += scrape * 0.8;
+      } else if (rush) {
+        // The bear's charge: head low, weight back, pawing the ground; then flat out.
+        nod += w * 0.5 + hit * 0.22 - toss * 0.4;
+        gape += w * 0.15 + hit * 0.3;
+        body.rotation.x += w * 0.13 + hit * 0.05;
+        body.position.z = (-w * 0.22 + hit * 0.12) * this.size;
+        const paw = this.legs.find((l) => l.i === 1 && l.side === 1)!;
+        const scrape = Math.max(0, Math.sin(time * 14)) * Math.min(1, w * 4);
+        paw.hip.rotation.x += scrape * 0.65;
+        paw.shin!.rotation.x += scrape * 0.9;
       } else {
         // Rears up on its hind legs, front paws raised, roaring.
-        const up = -w * 0.62;
-        body.position.y += BEAR_HIND * Math.sin(up);
+        // (A foe rears higher, and its chest and head drop as its paws land.)
+        const up = -w * (this.ours ? 0.62 : 0.88);
+        const land = this.ours ? 0 : Math.min(1, hit * w * 2.6);
+        // (Its hips stay as high as they were, so its hind feet stay on the ground.)
+        const hind = this.legs.find((l) => l.i === 0)!.shape.hip.y * this.size;
+        body.position.y += BEAR_HIND * Math.sin(up) + hind * (1 - Math.cos(up));
         body.position.z = BEAR_HIND * (1 - Math.cos(up));
         body.rotation.x += up;
         for (const leg of this.legs) {
           leg.hip.rotation.x += leg.i === 0 ? -up : -w * 0.95;
           if (leg.i === 1) leg.shin!.rotation.x += w * 0.5;
         }
-        nod += w * 0.4 - hit * 0.08;
+        body.rotation.x += land * 0.3;
+        nod += w * 0.4 - hit * 0.08 + land * 0.35;
         gape += w * 0.5 + hit * 0.3;
       }
       head.rotation.set(nod + (dazed ? 0.2 : 0), Math.sin(time * 0.8 + this.seed) * 0.13 * (1 - move) * (1 - w), 0);

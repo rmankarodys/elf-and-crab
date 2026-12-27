@@ -4,7 +4,7 @@ import { applyReaction } from './reactions';
 import { assemble, crumble, moodTint, type Bone } from './sculpt';
 import { ashking } from './dragon';
 import { glowTexture } from '../util/glow';
-import type { BeastPose } from './beastVisual';
+import { MOVE, type BeastPose } from './beastVisual';
 
 /** He is a size larger than he was sculpted. */
 const SIZE = 1.18;
@@ -45,6 +45,8 @@ export class DragonVisual {
   /** Eased: how far he has wound up, and how far into his attack he is (0..1). */
   private wind = 0;
   private hit = 0;
+  /** Where his head is in its sweep (-1 one side, 1 the other). */
+  private sweep = 0;
 
   constructor() {
     this.group.add(this.body);
@@ -125,15 +127,26 @@ export class DragonVisual {
     const up = p.mode === 1 ? p.act : 0;
     this.wind = up > this.wind ? up : THREE.MathUtils.damp(this.wind, up, 14, dt);
     this.hit = THREE.MathUtils.damp(this.hit, p.mode === 2 ? 1 : 0, p.mode === 2 ? 20 : 6, dt);
-    const { phase, hit, wind: w } = this;
+    // From one side to the other as he strikes; straight ahead when he swoops.
+    const swoop = p.move === MOVE.charge;
+    const slam = p.move === MOVE.slam;
+    const across = p.death > 0 || stunned || swoop || slam ? 0 : p.mode === 1 ? -p.act : p.mode === 2 ? 1 : 0;
+    this.sweep = THREE.MathUtils.damp(this.sweep, across, p.mode === 2 ? 9 : 6, dt);
+    const { phase, hit, wind: w, sweep } = this;
 
     for (const side of [-1, 1])
       for (const i of [0, 1]) {
+        if (swoop && w > 0.01) {
+          // Down on his haunches, every leg folded.
+          this.turn(`leg_${side}_${i}`, -1.2 * w);
+          this.turn(`shin_${side}_${i}`, 1.2 * w);
+          continue;
+        }
         const a = phase + (side * (i ? 1 : -1) > 0 ? 0 : Math.PI); // diagonal pairs
-        this.turn(`leg_${side}_${i}`, Math.sin(a) * 0.32 * move - (i ? w * 0.12 : 0));
+        this.turn(`leg_${side}_${i}`, Math.sin(a) * 0.32 * move - (i ? w * 0.5 : -w * 0.25));
         this.turn(`shin_${side}_${i}`, Math.max(0, -Math.cos(a)) * 0.42 * move);
       }
-        this.body.rotation.x = -0.1 * w + 0.05 * hit;
+    this.body.rotation.x = swoop ? 0.05 * w - 0.05 * hit : -0.27 * w + (slam ? 0.12 : 0.07) * hit;
     this.body.rotation.z = stunned ? Math.sin(time * 9) * 0.05 : 0;
 
     // He rides on whichever foot reaches lowest, so no claw sinks into the floor.
@@ -150,13 +163,30 @@ export class DragonVisual {
 
     // Wings: slow idle beats; flap hard while moving fast; raised high to wind up, then slammed down.
     const beat = Math.sin(time * (1.6 + move * 3)) * (0.1 + 0.25 * move);
-    for (const k of [-1, 1]) this.turn(`wing_${k}`, 0, -k * (0.12 + 0.2 * w - 0.25 * hit), k * (beat * (1 - hit) - 0.12 + 0.5 * w - 0.2 * hit));
+    for (const k of [-1, 1]) this.turn(`wing_${k}`, 0, -k * (0.12 - 0.1 * w - 0.25 * hit), k * (beat * (1 - Math.max(w, hit)) - 0.12 + 0.62 * w - 0.2 * hit));
     // The neck rears back in an S, then drives forward; the head keeps its eyes on you.
-    this.turn('neck', -0.4 * w + 0.42 * hit + Math.sin(time * 1.1) * 0.04, Math.sin(time * 0.7) * 0.14 * (1 - move));
-    this.turn('head', 0.12 + 0.3 * w - 0.22 * hit + Math.sin(time * 1.1 + 1) * 0.04, Math.sin(time * 0.7 + 0.6) * 0.1 * (1 - move));
+    this.turn('neck', -0.45 * w + 0.72 * hit + Math.sin(time * 1.1) * 0.04, Math.sin(time * 0.7) * 0.14 * (1 - move) * (1 - Math.max(w, hit)) + 0.55 * sweep);
+    this.turn('head', 0.12 + 0.55 * w - 0.45 * hit + Math.sin(time * 1.1 + 1) * 0.04, Math.sin(time * 0.7 + 0.6) * 0.1 * (1 - move) + 0.2 * sweep);
     this.turn('jaw', 0.1 + 0.4 * Math.max(w, hit * 1.25) + Math.max(0, Math.sin(time * 2.3)) * 0.05);
     this.turn('tail', Math.sin(time * 0.9) * 0.04, Math.sin(time * 1.5 + phase * 0.3) * (0.14 + 0.12 * move));
     this.turn('tail2', -0.06, Math.sin(time * 1.5 + phase * 0.3 - 0.9) * (0.24 + 0.15 * move));
+
+    if (p.death === 0 && (swoop || slam)) {
+      const on = Math.max(w, hit);
+      for (const k of [-1, 1]) {
+        const r = this.joints.get(`wing_${k}`)!.rotation;
+        // Swoop: folded back against his sides, then half open, swept back. Slam: straight up, then down on both sides.
+        const [y, z] = swoop ? [k * (1.15 * w + 0.6 * hit), k * (-0.3 * w + (0.05 + Math.sin(time * 13) * 0.14) * hit)] : [0, k * (0.95 * w - 0.66 * hit)];
+        r.set(0, r.y * (1 - on) + y, r.z * (1 - on) + z);
+      }
+      if (swoop) {
+        this.turn('neck', 0.62 * w + 0.5 * hit);
+        this.turn('head', -0.42 * w - 0.35 * hit);
+      } else {
+        this.turn('neck', -0.5 * w + 0.4 * hit);
+        this.turn('head', 0.3 * w - 0.1 * hit);
+      }
+    }
 
     // Worn out after his swoops: neck and head on the ground, wings spread, panting.
     const tired = (this.tired = THREE.MathUtils.damp(this.tired, p.death > 0 ? 0 : (p.trait ?? 0), 6, dt));

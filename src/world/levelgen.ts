@@ -10,6 +10,8 @@ import { inRiver, makeRiver, pastBank, VIEW, WADE, type River } from './river';
 import { groupSize, type PackGroup } from './groups';
 import { withPlots, type QuestPlot } from './plots';
 import { withAnnexes, type Annex } from './annexes';
+import { raised, type Ledge } from './ledge';
+import { withLedge } from './ledgePlan';
 import { withOutpost, type Outpost, type OutpostKind } from './outposts';
 import { FLOOR, TILE, WALL, WalkMap, insideShape, type Shape } from '../game/walkmap';
 import type { EnemyKind } from '../game/enemies';
@@ -116,6 +118,8 @@ export interface Level {
   annexes?: Annex[];
   /** Where its side quests happen (plots.ts). */
   quests?: QuestPlot[];
+  /** High ground (ledge.ts). */
+  ledge?: Ledge;
 }
 
 interface Spot {
@@ -133,7 +137,7 @@ export function generateLevel(theme: LevelTheme, seed: number): Level {
   if (theme.annexes && theme.layout !== 'practice') level = withAnnexes(level, theme);
   if (theme.outpost && theme.layout !== 'practice') level = withOutpost(level, theme.outpost);
   openShallows(level);
-  return level;
+  return theme.layout === 'fortress' ? withLedge(level) : level;
 }
 
 /** Last of all, once everything has its place on dry land: the river's edge can be waded into. */
@@ -176,10 +180,15 @@ function layOut(theme: LevelTheme, seed: number): Level {
 export function mapTint(level: Level): ((c: number, r: number, wall?: boolean) => string | null) | null {
   const { map: m, trails, brook, river } = level;
   const bridge = level.outpost?.bridge;
+  const { ledge } = level;
   if (!trails) {
-    if (!bridge) return null;
-    // (The drop beside the bridge.)
-    return (c, r, wall) => (bridge.holes.has(r * m.cols + c) || (wall && inRavine(bridge, m.centre(c, r).z)) ? 'rgba(74, 98, 132, 0.8)' : null);
+    if (!bridge && !ledge) return null;
+    // (High ground is lighter, up its ramp; the drop beside the bridge is blue.)
+    return (c, r, wall) => {
+      const up = wall || !ledge ? 0 : raised(ledge, m.centre(c, r).x, m.centre(c, r).z) / ledge.high;
+      if (up) return `rgba(${206 + 40 * up}, ${176 + 24 * up}, ${120 - 10 * up}, 0.95)`;
+      return bridge && (bridge.holes.has(r * m.cols + c) || (wall && inRavine(bridge, m.centre(c, r).z))) ? 'rgba(74, 98, 132, 0.8)' : null;
+    };
   }
   const marks = new Map<number, string>();
   const mark = (p: Spot, color: string) => marks.set(m.row(p.z) * m.cols + m.col(p.x), color);

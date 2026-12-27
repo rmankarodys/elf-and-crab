@@ -38,7 +38,7 @@ goes one way. From the first glade to the Ash King it is roughly 3.5 km on foot 
       ▲  the old sluice
       ⚓ The River Dock        a quay on the river
    4  THE ORC FORT            palisades, watchtowers and a great keep
-      ▲  the orcs' stockade over the Great Bridge
+      ▲  a rope from the broken Great Bridge, down through the mist
       ⛪ The Old Chapel        graves under a night sky
    3  THE CRYPT               pale stone halls
       ▲  a broken wall
@@ -164,28 +164,59 @@ The map shows the burial chambers through a cutaway. The party still enters thro
 - **Landmarks:** the Grave Obelisk, the Weeping Obelisk (beside it, Sir Aldric's glowing tomb), the Bone Obelisk.
 - **Place to go into:** 🕯️ **The Catacombs**, older graves beneath the Crypt, in complete darkness.
 
-**The way on: ⛪ The Old Chapel.** The Crypt's stairs come out under a night sky. The chapel's front and bell tower still stand, but
-its far end has fallen in. Monks tend the graves, and people driven from their homes sleep in tents. To the north the
-Great Bridge crosses a ravine full of mist, and the orcs' stockade rises on its far rim.
+**The way on: ⛪ The Old Chapel.** The Crypt's stairs emerge under a night sky. A winding path climbs
+between boulders and mountain pines to a chapel on a rocky spur. Its front and bell tower still stand,
+but the far end has collapsed. Monks tend the graves while refugees shelter in tents among the ruins.
+(**Planned:** the winding climb and the pines. Today it stands on level ground among bare trees.)
 
-**Map.** The chapel stands on a narrow spur above the mist. Red banners hang
-on the opposite rim, seen through the night haze from halfway across. The **Great Bridge**, a long stone viaduct on tall arches, spans the ravine from the chapel
-to the fort's outer stockade. The crossing belongs to the transition into level 4. It adds no new outpost or gate.
-The old dwarves built it. Halfway over, two of their stone kings keep watch from a wider court; one has lost his head.
-The chapel folk's lanterns light the southern half, the orcs' torches and red banners the northern half.
-The crossing is a quiet walk without foes. Here and there the low walls have fallen. Whoever steps off starts again
-by the fire at the Old Chapel, unhurt. The stockade gate opens once the hero and the familiar are both across.
+**Map.** Place the chapel above and to the right of the Crypt on the same ridge. From the bell tower,
+the party can see the red banners of Orc Fort and the river gorge beyond. A short path winds down
+from the chapel to the western end of the Great Bridge.
+
+**Bridge placement.** The Great Bridge crosses a narrow ravine directly behind Orc Fort. A broad
+central arch rises between two smaller arches. Set the piers on rocky outcrops, with moss in the
+stonework and pines visible through the arches. The deck rises gently toward the centre and joins
+the winding road to the Flooded Hall at its eastern end.
+
+On the regional map, let the watchtowers overlap the bases of the arches. Place the Orc Fort label
+above the bridge and leave the rope out of the illustration.
+
+**In the game today.** The bridge runs north from the chapel, over a wide ravine full of mist, towards the stockade gate on the
+fort's south side. Red banners show through the night haze from halfway across. The old dwarves built it. Halfway over, two of
+their stone kings keep watch from a wider court; one has lost his head. The chapel folk's lanterns light the southern half, the
+orcs' torches and red banners the northern half. It's a quiet walk without foes. Here and there the low walls have fallen.
+Whoever steps off starts again by the fire at the Old Chapel, unhurt.
+
+**The bridge is broken near its north end.** A whole bay has fallen in, far too wide to jump. The stump, the stockade and its
+shut gate stand on the far side, and nobody gets to them this way.
+
+**Entry into Orc Fort.** About 20 m back from the break, a lantern burns by a hole in the wall: somebody has gone down here
+before. A rope is tied to a post and hangs over the side into the mist. The familiar jumps on the hero's back and they climb down
+together. At the rope's end he lets go, and they land in the first yard, at the fort's south end, inside the stockade.
 
 ### 4. The Orc Fort
 
-The orcs' stronghold, also called the orc camp: both names are fine in text and dialogue. You come in through a great main gate hung with tusks and skulls. Beyond it lie muddy courtyards behind
+**Level layout.** The fort is crossed from south to north. The first yard, where the party lands, lies before the great main gate.
+The route leads to the War Banner, then the Chieftain's Standard and the Blood Banner. The party must defeat the Orc Chieftain to
+leave through the exit beside the keep.
+
+**Visual direction.** Give the camp a jagged silhouette against the bridge's regular stone arches.
+Brace uneven sharpened logs with crooked beams. Frame the gate with two oversized tusks, a tall
+lookout on one side and a lower timber platform on the other. Torn red banners fly above hide tents,
+campfires and weapon racks in muddy courtyards.
+
+At the northern end, rough timber and iron spikes reinforce the chieftain's squat stone keep.
+The throne room is inside the keep. The exit stands beside it.
+
+**In the game today.** The orcs' stronghold, also called the orc camp: both names are fine in text and dialogue. From the first yard you go in through a great main gate hung with tusks and skulls. Beyond it lie muddy courtyards behind
 palisades, with tents, campfires and weapon racks, joined by gatehouses and watched from towers at their corners. The chieftain's
 stone keep stands at the northern end, and its horned great tower shows over the walls from most of the fort. The throne is in
-the keep, and the exit is beside it.
+the keep, and the exit is beside it. In one courtyard a wooden ledge, 3 m high, looks out over the tents: a ramp leads up, and a gap
+in its fence, between two banners, is for jumping down.
 
-**Map.** The palisade follows the rim of a red-rock plateau. Steep cliffs protect the camp on either side.
-Looking back from the bridgehead, the chapel is a small silhouette across the gap. Beyond the keep, the route
-descends toward the sound of falling water in the eastern gorge. The throne room is the chamber inside the keep.
+**Map.** The stockade follows the rim of a red-rock plateau between the western mountains and the
+eastern gorge. Keep the Great Bridge visible above the rear palisade so players can orient themselves
+from the courtyards. Beyond the keep, the path descends toward the sound of falling water.
 
 - **Lives here:** orcs, under the Orc Chieftain. They hold captives in cages near the Chieftain's Standard.
 - **Landmarks:** the War Banner, the Chieftain's Standard, the Blood Banner.

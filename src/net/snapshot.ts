@@ -20,7 +20,7 @@ export const PICKUP_CODES = [...POWER_CODES, 'gold', 'book', 'item_common', 'ite
 export const WORDS = ['Headshot!', 'Dodged!', 'Blocked!', 'Poisoned!'] as const;
 
 /** Any enemy: see EnemyTuple in game/enemies.ts. */
-export type SlimeTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+export type SlimeTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?];
 /** [poolIndex, x, z, yaw, pierce(0/1)] */
 export type ArrowTuple = [number, number, number, number, number, number, number];
 /** [poolIndex, x, z, projectile kind, height above the land] */
@@ -50,6 +50,8 @@ export interface HeroState {
   v: number;
   /** Height off the ground (a leap). */
   y?: number;
+  /** On the rope: how much of him hangs on it (0 … 1), and which hand is up (radians). */
+  cl?: [number, number];
   /** The glow of a skill's effect (a colour). */
   u?: number;
   /** The weapon's enchantment s, as bits (bit i: ENCHANT_KEYS[i]). */
@@ -84,6 +86,8 @@ export interface FamState {
   s: number;
   /** Height above the floor (pouncing). */
   y: number;
+  /** On the hero's back. */
+  r?: 1;
   /** Its health and the most it can have; how it's played (FAMILIAR_MODES). */
   hp: number;
   mx: number;
@@ -209,7 +213,7 @@ export interface Snapshot {
   lvl?: number;
   /** The party is in the outpost beyond the exit gate. */
   op?: 1;
-  /** The outpost's way on, shut at first (the Great Bridge's far gate), is open. */
+  /** The party has seen that the Great Bridge is broken: the way on is the rope. */
   wo?: 1;
   /** The next level and its seed, to build ahead of time. */
   nx?: [number, number];
@@ -306,13 +310,13 @@ const TELEPORT = 6;
  */
 export function interpolate(a: Snapshot, b: Snapshot, t: number): Snapshot {
   const k = Math.max(0, Math.min(1, t));
-  const byId = <T extends number[]>(list: T[]) => new Map(list.map((e) => [e[0], e]));
+  const byId = <T extends [number, ...(number | undefined)[]]>(list: T[]) => new Map(list.map((e) => [e[0], e]));
 
   const prevSlimes = byId(a.slimes);
   const slimes = b.slimes.map((s) => {
     const p = prevSlimes.get(s[0]);
     if (!p) return s;
-    return [s[0], s[1], lerp(p[2], s[2], k), lerp(p[3], s[3], k), lerpAngle(p[4], s[4], k), lerp(p[5], s[5], k), lerp(p[6], s[6], k), lerp(p[7], s[7], k), lerp(p[8], s[8], k), lerp(p[9], s[9], k), s[10], lerp(p[11], s[11], k), s[12], s[13] ?? 0] as SlimeTuple;
+    return [s[0], s[1], lerp(p[2], s[2], k), lerp(p[3], s[3], k), lerpAngle(p[4], s[4], k), lerp(p[5], s[5], k), lerp(p[6], s[6], k), lerp(p[7], s[7], k), lerp(p[8], s[8], k), lerp(p[9], s[9], k), s[10], lerp(p[11], s[11], k), s[12], s[13] ?? 0, s[14] ?? 0] as SlimeTuple;
   });
 
   const prevArrows = byId(a.arrows);

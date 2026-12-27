@@ -26,8 +26,6 @@ export interface OutpostWorks {
   ash?: { x: number; z: number; r: number };
   /** Mist lying deep in a ravine. */
   mist?: { x0: number; x1: number; z0: number; z1: number };
-  /** What shuts the way on until it may open: it sinks into the ground. */
-  bars?: { geo: THREE.BufferGeometry; x: number; z: number };
 }
 
 export const [BARK, BARK_DARK, LOG_END, PLANK, PLANK_DARK] = [0x7b5533, 0x5d3f26, 0xc79a62, 0x94683f, 0x6d4a2c];

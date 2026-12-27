@@ -7,6 +7,7 @@ import { minersPost } from './minersPost';
 import { oldChapel } from './oldChapel';
 import { setFloor } from './outposts';
 import { riverDock } from './riverDock';
+import { ropeSpot } from './rope';
 import { ROOMS, runLabel } from './rooms';
 
 const OUTPOSTS = [[ROOMS[0], huntersCamp], [ROOMS[1], minersPost], [ROOMS[2], oldChapel], [ROOMS[3], riverDock], [ROOMS[4], dwarfForge], [ROOMS[5], lastWatch]] as const;
@@ -37,7 +38,8 @@ describe('the outpost beyond the exit gate', () => {
         }
       const field = l.map.distanceField(l.exit!.x, l.exit!.z + 1);
       const way = (x: number, z: number) => field[l.map.row(z) * l.map.cols + l.map.col(x)];
-      for (const [x, z] of [[o.gate.x, o.gate.z + 1], [o.x, o.z + 6], [o.merchant.x, o.merchant.z + 4], [o.shrine.x, o.shrine.z + 4]]) expect(way(x, z)).toBeGreaterThan(0);
+      const on = o.bridge ? ropeSpot(o.bridge) : { x: o.gate.x, z: o.gate.z + 1 };
+      for (const [x, z] of [[on.x, on.z], [o.x, o.z + 6], [o.merchant.x, o.merchant.z + 4], [o.shrine.x, o.shrine.z + 4]]) expect(way(x, z)).toBeGreaterThan(0);
     }
   });
 
@@ -61,5 +63,7 @@ describe('the outpost beyond the exit gate', () => {
     expect(runLabel(0, 0, 'cleared', null, true)).toContain('Hunters’ Camp');
     expect(runLabel(1, 0, 'cleared', null, true)).toContain('Miners’ Post');
     expect(runLabel(5, 0, 'cleared', null, true)).toContain('Last Watch');
+    expect(runLabel(2, 0, 'cleared', null, true)).toContain('Great Bridge');
+    expect(runLabel(2, 0, 'cleared', null, true, true)).toContain('rope');
   });
 });

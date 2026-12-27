@@ -458,6 +458,11 @@ export class AnimatedHero {
     if (!this.one('Hit', 0.35, 0.04)) this.flinchT = 1;
   }
 
+  /** Climbing a rope (rope.ts). */
+  setClimb(hold: number, reach: number): void {
+    if (this.alive) this.alive.climb = { hold, reach };
+  }
+
   /** Just hurt, and can't be again for a moment: a soft glow. */
   setGuarded(on: boolean): void {
     if (this.alive) this.alive.guarded = on;

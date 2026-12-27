@@ -451,6 +451,10 @@ skeletons every 10 seconds, up to 6. *At half health* he gets faster and adds ri
 A great main gate leads into muddy courtyards behind palisades, with tents and campfires, watchtowers at the corners and
 gatehouses between them. The throne is in the keep at the end, whose horned tower shows over the walls. A pack that wakes raises the alarm and wakes sleeping packs nearby.
 
+**High ground.** In one courtyard, a wooden ledge stands 3 m above the ground, with a guarded chest on it. The only way up is its ramp. Up there your
+arrows fly 30% further, and orcs with clubs and axes can't reach you until they've come round by the ramp; archers still can. To get down fast, walk
+out between the two posts with red banners: you jump, and nothing can hurt you until you land. Your familiar can do the same.
+
 *Landmarks:* the War Banner, the Chieftain's Standard, the Blood Banner. *Quests:* Cages of the Orc Fort, What's for Dinner, Their Own Catapult.
 
 **A place to go into** (optional): 🍲 **The Orc Kitchen**, a log house with a smoking chimney. Dreamcaps and fire peppers grow in the larder
@@ -544,9 +548,11 @@ through the way out. The gate closes behind you, so there's no going back.
   for crystals and broke through into the Crypt's old wall.
 - ⛪ **The Old Chapel**, between the Crypt and the Orc Fort: the Crypt's stairs come out under a night sky. Monks keep the
   graves and the last candles, and people driven from their homes sleep in tents. The way on is the **Great Bridge**, the old
-  dwarves' viaduct over a misty ravine: about 20 seconds' walk with no foes. Its low walls have a few gaps. Step off, and you
-  (only you) are back by the chapel's fire, unhurt. The orcs' gate at the far end opens once everyone is across. Wolves, the
-  bear and a familiar trotting along by itself never fall.
+  dwarves' viaduct over a misty ravine: a quiet walk with no foes. Its low walls have a few gaps. Step off, and you
+  (only you) are back by the chapel's fire, unhurt. Wolves, the bear and a familiar trotting along by itself never fall.
+  Near its far end the bridge is **broken**, too wide to jump. A little way back, by a lantern, a **rope** hangs over the side:
+  press F beside it (or tap the prompt). Your familiar jumps on your back, you climb down into the mist together, let go at the
+  rope's end, and land in the Orc Fort's first yard.
 - ⚓ **The River Dock**, between the Orc Fort and the Flooded Hall: boathouses, a barge at the quay, a river light, and the old
   sluice the water runs into. South of the quay the **Fallen King**, a dwarf king's great stone head, lies in the river.
 - ⚒️ **The Dwarf Forge**, between the Flooded Hall and the Lava Chamber: a dry hall of the old dwarves, with a great furnace, a

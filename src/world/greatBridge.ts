@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { TILE } from '../game/walkmap';
 import { COURT_HALF, edge, HALF, type Bridge } from './bridge';
 import { IRON, bareTree, beam, boulder, cyl, lump, type Yard } from './outpostKit';
+import { ROPE_DOWN, ROPE_OUT } from './rope';
 import { Kit } from './works';
 
 /** The Great Bridge, as it's built: the old dwarves' viaduct, the ravine under it and the stockade gate that shuts its far end. */
@@ -36,6 +37,7 @@ function roadway(b: Bridge, rng: () => number, z0: number, z1: number): THREE.Bu
   const k = new Kit();
   const mid = (z0 + z1) / 2;
   for (let z = z1 - TILE / 2; z > z0; z -= TILE) {
+    if (z > b.broken.z0 && z < b.broken.z1) continue;
     const at = z - mid;
     const [w, e] = [edge(b, -1, z), edge(b, 1, z)];
     k.box(w + e, THICK, TILE, DARK, (e - w) / 2, -THICK / 2, at);
@@ -54,8 +56,13 @@ function roadway(b: Bridge, rng: () => number, z0: number, z1: number): THREE.Bu
         if (rng() < 0.7) k.box(0.5, 0.34, 0.6, pick(rng, STONE), side * (out - 0.8 - rng() * 0.5), 0.17, at + (rng() - 0.5), rng() * 0.3, rng() * 3, 0);
         continue;
       }
+      // Taken down where the rope goes over.
+      if (side === b.rope.side && Math.abs(z - b.rope.z) < 1) {
+        k.box(0.7, 0.3, TILE, STONE[3], side * (out + 0.15), -0.2, at);
+        continue;
+      }
       // The wall, lower where it's about to give out.
-      const near = Math.min(...b.gaps.filter((g) => g.side === side).map((g) => Math.max(g.z0 - z, z - g.z1)));
+      const near = Math.min(Math.max(b.broken.z0 - z, z - b.broken.z1), ...b.gaps.filter((g) => g.side === side).map((g) => Math.max(g.z0 - z, z - g.z1)));
       const worn = near < TILE;
       k.box(0.7, 0.4, TILE, STONE[3], side * (out + 0.15), -0.15, at);
       for (const dz of [-0.5, 0.5]) {
@@ -69,7 +76,7 @@ function roadway(b: Bridge, rng: () => number, z0: number, z1: number): THREE.Bu
 }
 
 /** One bay: a pier at its south end, and the arch north from it. Seen from the bends of the wall, and from either rim. */
-function bay(rng: () => number, last: boolean): THREE.BufferGeometry {
+function bay(rng: () => number): THREE.BufferGeometry {
   const k = new Kit();
   const [half, foot] = [BAY / 2, 1.7];
   const s = new THREE.Shape();
@@ -78,16 +85,59 @@ function bay(rng: () => number, last: boolean): THREE.BufferGeometry {
   s.lineTo(-half, -13).lineTo(-half, -THICK);
   const arch = new THREE.ExtrudeGeometry(s, { depth: 5.6, bevelEnabled: false, curveSegments: 9 }).translate(0, 0, -2.8).rotateY(Math.PI / 2);
   k.add(arch, STONE[1]);
-  for (const e of last ? [-1, 1] : [1]) {
-    k.box(6.6, MIST_DEEP, 3.4, STONE[3], 0, -THICK - MIST_DEEP / 2, e * half);
-    for (const side of [-1, 1]) k.box(1.2, MIST_DEEP, 2.2, STONE[0], side * 3.7, -THICK - 0.8 - MIST_DEEP / 2, e * half);
-    k.box(7.6, 0.5, 4.2, TRIM, 0, -13, e * half);
-  }
+  k.box(6.6, MIST_DEEP, 3.4, STONE[3], 0, -THICK - MIST_DEEP / 2, half);
+  for (const side of [-1, 1]) k.box(1.2, MIST_DEEP, 2.2, STONE[0], side * 3.7, -THICK - 0.8 - MIST_DEEP / 2, half);
+  k.box(7.6, 0.5, 4.2, TRIM, 0, -13, half);
   // The ring of the arch, picked out in paler stone.
   for (let i = 0; i < 11; i++) {
     const a = ((i + 0.5) / 11) * Math.PI;
     for (const side of [-1, 1]) k.box(0.3, 0.9, 2.1, i % 2 ? TRIM : STONE[2], side * 2.85, -13 + Math.sin(a) * (half - foot + 0.3), Math.cos(a) * (half - foot + 0.3), Math.PI / 2 - a + (rng() - 0.5) * 0.02);
   }
+  return sunk(k.build());
+}
+
+/** The bay that fell in: a pier at each end with what's left of the arch, and torn stone along both lips. */
+function ruin(b: Bridge, rng: () => number): THREE.BufferGeometry {
+  const k = new Kit();
+  const half = BAY / 2;
+  const lip = (b.broken.z1 - b.broken.z0) / 2;
+  for (const e of [-1, 1]) {
+    const s = new THREE.Shape();
+    s.moveTo(e * half, -THICK).lineTo(e * half, -13).lineTo(e * 8.3, -13);
+    for (const a of [0.15, 0.3, 0.45, 0.6, 0.7]) s.lineTo(e * Math.cos(a) * 8.3, -13 + Math.sin(a) * 8.3);
+    s.lineTo(e * 5.6, -5.6).lineTo(e * 6.6, -4).lineTo(e * 5.7, -2.6).lineTo(e * (lip + 0.3), -THICK);
+    k.add(new THREE.ExtrudeGeometry(s, { depth: 5.6, bevelEnabled: false }).translate(0, 0, -2.8).rotateY(Math.PI / 2), STONE[1]);
+    k.box(6.6, MIST_DEEP, 3.4, STONE[3], 0, -THICK - MIST_DEEP / 2, e * half);
+    for (const side of [-1, 1]) k.box(1.2, MIST_DEEP, 2.2, STONE[0], side * 3.7, -THICK - 0.8 - MIST_DEEP / 2, e * half);
+    k.box(7.6, 0.5, 4.2, TRIM, 0, -13, e * half);
+    // The lip: slabs hanging out over nothing, none as long as the next.
+    for (let x = -HALF + 0.3; x < HALF; x += 0.55 + rng() * 0.5) {
+      const out = rng() ** 2 * 1.5;
+      k.box(0.5 + rng() * 0.6, 0.35 + rng() * 0.6, 0.7 + out, pick(rng, STONE), x, -0.32 - rng() * 0.5, e * (lip + 0.25 - out / 2), e * rng() * 0.16, (rng() - 0.5) * 0.4, (rng() - 0.5) * 0.12);
+    }
+    for (let i = 0; i < 9; i++) boulder(k, rng, pick(rng, STONE), (rng() - 0.5) * 9, 0.14, e * (lip + 0.7 + rng() * 2), 0.2 + rng() * 0.32);
+  }
+  return sunk(k.build());
+}
+
+const [HEMP, HEMP_DARK] = [0xc9a468, 0x9c7a48];
+
+/** The rope: made fast to a post, over the edge, and down into the mist, knotted all the way. Its hole in the wall is at z 0; `side`: which way is out. */
+function rope(side: number): THREE.BufferGeometry {
+  const k = new Kit();
+  const [post, lip] = [side * (HALF - 0.6), side * (HALF + 0.55)];
+  k.add(cyl(0.2, 0.17, 1.5, 7), STAKE, post, 0.7, -1.15, 0.05, 0, -side * 0.12).box(0.7, 0.2, 0.7, STONE[0], post, 0.08, -1.15, 0, 0.3);
+  for (const y of [0.5, 0.62, 0.74, 0.86]) k.add(new THREE.TorusGeometry(0.22, 0.06, 5, 10).rotateX(Math.PI / 2), y > 0.7 ? HEMP : HEMP_DARK, post, y, -1.15);
+  for (let i = 0; i < 3; i++) k.add(new THREE.TorusGeometry(0.42 - i * 0.07, 0.06, 5, 14).rotateX(Math.PI / 2), i % 2 ? HEMP_DARK : HEMP, side * (HALF - 1.5), 0.1 + i * 0.09, -1.5);
+  beam(k, [post, 0.66, -1.1], [lip, 0.08, 0], 0.06, HEMP);
+  beam(k, [lip, 0.08, 0], [side * ROPE_OUT, -0.6, 0], 0.06, HEMP);
+  const end = -ROPE_DOWN - 0.5;
+  for (let y = -0.6; y > end; y -= 0.9) {
+    const sway = (at: number) => Math.sin(at * 0.7) * 0.05;
+    beam(k, [side * ROPE_OUT, y, sway(y)], [side * ROPE_OUT, Math.max(end, y - 0.9), sway(y - 0.9)], 0.06, HEMP);
+    k.add(lump(0.12), HEMP_DARK, side * ROPE_OUT, y, sway(y));
+  }
+  k.add(new THREE.ConeGeometry(0.14, 0.4, 6), HEMP_DARK, side * ROPE_OUT, end - 0.1, 0);
   return sunk(k.build());
 }
 
@@ -171,7 +221,7 @@ function banner(rng: () => number): THREE.BufferGeometry {
   return k.build();
 }
 
-/** What shuts the gate until the party is over: sharpened logs on iron bands, a skull in the middle. It sinks into the ground. */
+/** What shuts the gate: sharpened logs on iron bands, a skull in the middle. Nobody has come over the bridge since it fell in. */
 export function gateBars(): THREE.BufferGeometry {
   const k = new Kit();
   for (let i = -4; i <= 4; i++) k.add(cyl(0.38, 0.34, 4.6, 7), i % 2 ? STAKE : 0x6b4a30, i * 0.78, 2.3, 0, 0, i).add(new THREE.ConeGeometry(0.34, 1, 7), 0x9a7048, i * 0.78, 5.1, 0);
@@ -188,7 +238,7 @@ export function greatBridge(b: Bridge, o: { x: number; z: number }, { put, fire,
   for (let i = 0; i < span / BAY; i++) {
     const [z1, z0] = [b.from - i * BAY, b.from - (i + 1) * BAY];
     put(roadway(b, rng, z0, z1), 0, at((z0 + z1) / 2));
-    put(bay(rng, i === span / BAY - 1), 0, at((z0 + z1) / 2));
+    put(i === span / BAY - 1 ? ruin(b, rng) : bay(rng), 0, at((z0 + z1) / 2));
   }
   const court = at((b.court.z0 + b.court.z1) / 2);
   put(corbels(), 0, court);
@@ -198,15 +248,17 @@ export function greatBridge(b: Bridge, o: { x: number; z: number }, { put, fire,
   head.add(new THREE.IcosahedronGeometry(0.62, 1), 0x9c9b98, 0, 0.5, 0).add(cyl(0.66, 0.7, 0.3, 8), 0x7e7f84, 0.44, 0.6, 0, 0, 0, -1.3).box(1.2, 0.5, 0.8, 0x7e7f84, -0.7, 0.3, 0.2, 0, 0.2, 0.2);
   put(head.build(), 5.2, court + 3, 0.7, 0, [0, 0, 0.8]);
 
-  // The chapel folk's lanterns as far as the court; from there on, the orcs' torches and banners.
-  for (const [e, z] of [[1, -4], [-1, -26], [1, -48]] as const) {
+  const { side } = b.rope;
+  put(rope(side), 0, at(b.rope.z), 0, 0, [side * (HALF - 0.6), -1.15, 0.3]);
+  // The chapel folk's lanterns as far as the court, and one by the rope: somebody has gone down it. Between them the orcs' torches and banners.
+  for (const [e, z] of [[1, -4], [-1, -26], [1, -48], [side, b.rope.z - b.from + 1.7]] as const) {
     const post = new Kit().box(0.7, 1.2, 0.7, STONE[0], 0, 0.6, 0).box(0.86, 0.18, 0.86, TRIM, 0, 1.26, 0).box(0.5, 0.08, 0.5, IRON, 0, 1.98, 0);
     for (const x of [-0.2, 0.2]) for (const y of [-0.2, 0.2]) post.box(0.05, 0.6, 0.05, IRON, x, 1.65, y);
     put(post.build(), e * (HALF - 0.1), at(b.from) + z, 0, 0, [0, 0, 0.45]);
     light(new Kit().box(0.3, 0.46, 0.3, 0xffffff, 0, 1.62, 0).build(), e * (HALF - 0.1), at(b.from) + z, 0, 0xffc460);
     fire(e * (HALF - 0.4), 1.9, at(b.from) + z, 0.9, 12, 13, 0);
   }
-  for (const [e, z] of [[-1, -72], [1, -84], [-1, -98], [1, -114]] as const) {
+  for (const [e, z] of [[-1, -72], [-side, -84], [side, -98], [-side, -118.6]] as const) {
     put(banner(rng), e * (HALF + 0.05), at(b.from) + z, e > 0 ? Math.PI : 0);
     const torch = new Kit();
     beam(torch, [0, 0, 0], [0, 2.1, 0], 0.08, STAKE);

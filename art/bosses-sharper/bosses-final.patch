@@ -1,0 +1,1042 @@
+diff -ru a/src/familiar/FamiliarGame.ts b/src/familiar/FamiliarGame.ts
+--- a/src/familiar/FamiliarGame.ts	2026-12-27 21:52:16
++++ b/src/familiar/FamiliarGame.ts	2026-12-27 21:52:16
+@@ -917,7 +917,7 @@
+         this.slimes.set(id, v);
+         this.scene.add(v.group);
+       }
+-      v.apply({ x: t[2], z: t[3], yaw: t[4], y: t[5], speed: t[6], act: t[7], mode: t[8], flash: t[9], stun: t[10], death: t[11], calm: t[12] ?? 0, trait: t[13] ?? 0 }, dt, this.time);
++      v.apply({ x: t[2], z: t[3], yaw: t[4], y: t[5], speed: t[6], act: t[7], mode: t[8], flash: t[9], stun: t[10], death: t[11], calm: t[12] ?? 0, trait: t[13] ?? 0, move: t[14] ?? 0 }, dt, this.time);
+     }
+     for (const [id, v] of this.slimes) {
+       if (seen.has(id)) continue;
+diff -ru a/src/game/beastVisual.ts b/src/game/beastVisual.ts
+--- a/src/game/beastVisual.ts	2026-12-27 21:52:16
++++ b/src/game/beastVisual.ts	2026-12-27 21:52:16
+@@ -63,8 +63,13 @@
+    * how much of its crystals is gone; vine: 1 reaching out to grab; treant: 1 rooted, healing.
+    */
+   trait?: number;
++  /** Which kind of attack it is winding up or making (MOVE); stays till the next one begins. Only some bosses show it. */
++  move?: number;
+ }
+ 
++/** BeastPose.move: attacks that must be told apart before they land. The numbers go to the tablet: only add at the end. */
++export const MOVE = { usual: 0, charge: 1, shoot: 2, slam: 3, vanish: 4 } as const;
++
+ /** Sculpts every beast's shapes ahead of time, so the first one met doesn't cause a hitch. */
+ export function prepareBeasts(): void {
+   for (const kind of Object.keys(BEAST_MODELS) as BeastKind[]) woodlandModel(kind);
+@@ -205,7 +210,8 @@
+     const dazed = stunned || (p.mode === 3 && kind !== 'direwolf');
+     // The feet keep up with the ground: `half` a stride (m, in the model's own size) each way, on the ground for `duty` of each step.
+     const crawls = kind === 'beetle' || kind === 'beetlequeen';
+-    const gallop = crawls || kind === 'snake' ? 0 : kind === 'direwolf' ? THREE.MathUtils.smoothstep(pace, 4, 7) : p.mode === 2 ? 1 : 0;
++    const rush = kind === 'bear' && !this.ours && p.move === MOVE.charge;
++    const gallop = crawls || kind === 'snake' ? 0 : kind === 'direwolf' ? THREE.MathUtils.smoothstep(pace, 4, 7) : p.mode === 2 && (kind !== 'bear' || this.ours || rush) ? 1 : 0;
+     const duty = 0.5 - 0.14 * gallop;
+     const own = pace / this.size;
+     const longest = crawls ? this.legs[0].out * 0.5 : kind === 'snake' ? 1 : (this.legs[0].shape.hip.y - this.legs[0].shape.foot.y) * 0.55;
+@@ -267,9 +273,18 @@
+       }
+       body.position.y = Math.abs(Math.sin(phase)) * 0.035 * move;
+       body.rotation.z += Math.sin(phase) * 0.04 * move;
+-      // (The queen throws her horn up before she strikes.)
+-      // (The small ones get their horn under you and toss it up.)
+-      const horn = kind === 'beetlequeen' ? hit * 0.35 - w * 0.55 : w * 0.3 - hit * 0.55 - toss * 0.25;
++      // (They get their horn under you and toss it up.)
++      let horn = w * 0.3 - hit * 0.55 - toss * 0.25;
++      if (kind === 'beetlequeen') {
++        // She sinks between her legs, horn to the ground, and heaves it up; charging, she keeps it down to the end.
++        const heave = p.move === MOVE.charge ? toss : hit;
++        const sink = 0.26 * w * (1 - heave);
++        horn = w * 0.5 + (hit - heave) * 0.4 - heave * 0.8 - (p.move === MOVE.charge ? 0 : toss * 0.2);
++        body.position.y += (heave * 0.14 - sink) * this.size;
++        body.position.z = (-w * 0.22 + heave * 0.4) * this.size;
++        body.rotation.x = w * 0.1 - heave * 0.26;
++        for (const leg of this.legs) leg.hip.rotation.z += Math.asin(THREE.MathUtils.clamp(sink / leg.out, 0, 0.6)) * leg.side;
++      }
+       if (kind === 'beetle') {
+         body.position.z = -w * 0.1 + hit * 0.28;
+         body.rotation.x = w * 0.1 - hit * 0.22;
+@@ -334,9 +349,21 @@
+         const scrape = Math.max(0, Math.sin(time * 15)) * Math.min(1, w * 4);
+         paw.hip.rotation.x += scrape * 0.6;
+         paw.shin!.rotation.x += scrape * 0.8;
++      } else if (rush) {
++        // The bear's charge: head low, weight back, pawing the ground; then flat out.
++        nod += w * 0.5 + hit * 0.22 - toss * 0.4;
++        gape += w * 0.15 + hit * 0.3;
++        body.rotation.x += w * 0.13 + hit * 0.05;
++        body.position.z = (-w * 0.22 + hit * 0.12) * this.size;
++        const paw = this.legs.find((l) => l.i === 1 && l.side === 1)!;
++        const scrape = Math.max(0, Math.sin(time * 14)) * Math.min(1, w * 4);
++        paw.hip.rotation.x += scrape * 0.65;
++        paw.shin!.rotation.x += scrape * 0.9;
+       } else {
+         // Rears up on its hind legs, front paws raised, roaring.
+-        const up = -w * 0.62;
++        // (A foe rears higher, and its chest and head drop as its paws land.)
++        const up = -w * (this.ours ? 0.62 : 0.88);
++        const land = this.ours ? 0 : Math.min(1, hit * w * 2.6);
+         body.position.y += BEAR_HIND * Math.sin(up);
+         body.position.z = BEAR_HIND * (1 - Math.cos(up));
+         body.rotation.x += up;
+@@ -344,7 +371,8 @@
+           leg.hip.rotation.x += leg.i === 0 ? -up : -w * 0.95;
+           if (leg.i === 1) leg.shin!.rotation.x += w * 0.5;
+         }
+-        nod += w * 0.4 - hit * 0.08;
++        body.rotation.x += land * 0.3;
++        nod += w * 0.4 - hit * 0.08 + land * 0.35;
+         gape += w * 0.5 + hit * 0.3;
+       }
+       head.rotation.set(nod + (dazed ? 0.2 : 0), Math.sin(time * 0.8 + this.seed) * 0.13 * (1 - move) * (1 - w), 0);
+diff -ru a/src/game/beasts.ts b/src/game/beasts.ts
+--- a/src/game/beasts.ts	2026-12-27 21:52:16
++++ b/src/game/beasts.ts	2026-12-27 21:52:16
+@@ -3,7 +3,7 @@
+ import { scaledHp } from './difficulty';
+ import { clampToArena, pushOutOfCircles, walkMap, type Circle } from './combat';
+ import { steerMove } from './steer';
+-import { BeastVisual, type BeastPose } from './beastVisual';
++import { BeastVisual, MOVE, type BeastPose } from './beastVisual';
+ import type { BeastKind, Enemy, EnemyTuple, Spit, Strike, Summon, Telegraph } from './enemies';
+ import { ENEMY_KIND_LIST } from './enemyKinds';
+ import { q } from '../net/snapshot';
+@@ -108,6 +108,8 @@
+   /** Fast asleep (Enemies): it doesn't stir, and hurts nobody. */
+   private dozing = false;
+   private bearMove: 'swipe' | 'pound' | 'charge' = 'swipe';
++  /** The bear's or the queen's blow has just landed: it shows till it has recovered. */
++  private struck = false;
+   private wolfMove: 'leap' | 'howl' = 'leap';
+   private howlTimer = DIREWOLF.howlFirst + Math.random() * 0.6; // (as they catch sight of the hero)
+   /** Faster for this long, by this much. */
+@@ -316,7 +318,7 @@
+ 
+   tuple(): EnemyTuple {
+     const o = this.pose;
+-    return [this.id, ENEMY_KIND_LIST.indexOf(this.kind), q(o.x), q(o.z), q(o.yaw), q(o.y), q(o.speed), q(o.act), o.mode, q(o.flash), o.stun, q(o.death), o.calm, q(o.trait ?? 0)];
++    return [this.id, ENEMY_KIND_LIST.indexOf(this.kind), q(o.x), q(o.z), q(o.yaw), q(o.y), q(o.speed), q(o.act), o.mode, q(o.flash), o.stun, q(o.death), o.calm, q(o.trait ?? 0), o.move ?? 0];
+   }
+ 
+   update(dt: number, target: THREE.Vector3, others: readonly Enemy[], obstacles: readonly Circle[]): Spit[] {
+@@ -372,7 +374,8 @@
+     p.speed = speed;
+     p.stun = this.stunTimer > 0 ? (this.stone ? 2 : 1) : 0;
+     p.calm = this.blind ? 2 : this.calmTimer > 0 ? 1 : 0;
+-    p.mode = this.mode === 'windup' ? 1 : this.mode === 'attack' ? 2 : this.mode === 'dazed' || this.mode === 'retreat' ? 3 : 0;
++    p.mode = this.mode === 'windup' ? 1 : this.mode === 'attack' || this.struck ? 2 : this.mode === 'dazed' || this.mode === 'retreat' ? 3 : 0;
++    if (this.big && p.mode === 1) p.move = this.bearMove === 'charge' && !this.roaring ? MOVE.charge : MOVE.usual;
+     // The wolf and the beetle strike with their bodies: they gather themselves as they close in, and spring.
+     this.nip = Math.max(0, this.nip - dt);
+     p.trait = this.kind === 'beetle' ? Math.min(1, this.flipped * 4) : this.kind === 'boar' ? (this.thorny ? 0 : 1) : this.kind === 'bear' ? 1 - Math.max(0, this.crystals) / this.allCrystals : this.kind === 'direwolf' && this.mode === 'windup' && this.wolfMove === 'howl' ? 1 : 0;
+@@ -401,6 +404,7 @@
+     if (mode === 'chase' || mode === 'retreat') this.telegraph = null;
+     this.mode = mode;
+     this.timer = time;
++    this.struck = false;
+   }
+ 
+   /** The beast's brain: returns how fast it moved this step. */
+@@ -647,6 +651,7 @@
+         this.strike = { x: bitten?.x ?? p.x, z: bitten?.z ?? p.z, r: QUEEN.biteRadius, damage: QUEEN.biteDamage, knock: 12 };
+         this.cooldown = QUEEN.biteEvery;
+         this.setMode('recover', 0.5);
++        this.struck = true;
+       }
+     } else if (this.kind === 'bear') {
+       if (this.bearMove === 'charge') {
+@@ -661,11 +666,13 @@
+         // Enraged: a slower second wave, aimed between the first one's shards.
+         if (this.roared) this.secondWave = 0.45;
+         this.setMode('recover', 0.6);
++        this.struck = true;
+       } else {
+         // Swipe: a big paw in front.
+         this.strike = { x: p.x + tx * 1.6, z: p.z + tz * 1.6, r: BEAR.swipeRadius, damage: BEAR.swipeDamage, knock: 14 };
+         this.cooldown = 1.2;
+         this.setMode('recover', 0.4);
++        this.struck = true;
+       }
+       p.act = 1;
+     }
+diff -ru a/src/game/dragon.ts b/src/game/dragon.ts
+--- a/src/game/dragon.ts	2026-12-27 21:52:16
++++ b/src/game/dragon.ts	2026-12-27 21:52:16
+@@ -1,5 +1,5 @@
+ import * as THREE from 'three';
+-import { Sculpt, ball, limb, spike, surface, type Paint, type V } from './sculpt';
++import { Sculpt, hew, ball, limb, spike, surface, type Paint, type V } from './sculpt';
+ import { leg } from './woodland';
+ 
+ /**
+@@ -49,7 +49,7 @@
+   return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+ }
+ 
+-export function ashking(): Sculpt {
++export const ashking = (): Sculpt => hew(() => {
+   const s = new Sculpt();
+   // Deep in the chest, lean at the waist, the back arched like a hunting cat's.
+   s.put('body', limb([[0, 2.5, -1.95, 0.6, 0.6], [0, 2.75, -1.1, 0.95, 0.9], [0, 3.05, 0.1, 1.26, 1.3], [0, 3.25, 1.1, 1.36, 1.46], [0, 3.35, 1.75, 1.0, 1.1]], { radial: 18, steps: 4 }), (q, n) => (n.y < -0.5 || (n.z > 0.5 && Math.abs(q.x) < 0.75) ? (Math.floor(q.y * 3.2 + q.z * 1.4 + 20) % 2 ? PLATE : PLATE_DARK) : scales(q, n)));
+@@ -108,9 +108,9 @@
+     // Eyes: burning slits deep under a jutting brow.
+     const eye = surface(skull, [k * 0.42, 5.78, 3.95], [k * 0.8, 0.35, 0.7]);
+     const e = (x: number, y: number, z: number): V => [eye.x + k * x, eye.y + y, eye.z + z];
+-    s.put('head', ball(e(-0.03, 0, 0), [0.2, 0.22, 0.36], [0.25, k * 0.5, 0], 10), 0x0d0507, { ink: false });
+-    s.put('head_glow', limb([[...e(-0.03, 0.15, -0.32), 0.02], [...e(0.1, 0.02, 0), 0.15], [...e(-0.04, -0.12, 0.34), 0.02]], { radial: 8 }), 0xffe04a, { ink: false });
+-    s.put('head_glow', limb([[...e(0.21, 0.12, 0.0), 0.012], [...e(0.235, 0.01, 0.03), 0.035], [...e(0.21, -0.12, 0.06), 0.012]], { radial: 5 }), 0x1a0402, { ink: false });
++    s.put('head', ball(e(-0.03, 0, 0), [0.14, 0.2, 0.34], [0.25, k * 0.5, 0], 5), 0x0d0507, { ink: false });
++    s.put('head_glow', limb([[...e(0.02, 0.17, -0.34), 0.02], [...e(0.17, 0.02, 0), 0.17], [...e(0.02, -0.12, 0.36), 0.02]], { radial: 8 }), 0xffe04a, { ink: false });
++    s.put('head_glow', limb([[...e(0.31, 0.13, 0.0), 0.012], [...e(0.345, 0.01, 0.03), 0.035], [...e(0.31, -0.13, 0.06), 0.012]], { radial: 5 }), 0x1a0402, { ink: false });
+     s.put('head', limb([[k * 0.62, 6.24, 3.4, 0.17], [k * 0.64, 6.05, 3.95, 0.19], [k * 0.36, 5.78, 4.5, 0.05]], { radial: 7 }), HORN_LIGHT);
+     // A crown of horns: two great ones sweeping up and back, smaller ones fanned below them.
+     s.put('head', limb([[k * 0.36, 6.05, 3.25, 0.33], [k * 0.8, 6.65, 2.7, 0.28], [k * 1.17, 7.35, 1.9, 0.19], [k * 1.0, 8.2, 1.35, 0.01]], { radial: 7, steps: 3 }), (q) => (q.y < 6.7 ? HORN_LIGHT : HORN));
+@@ -131,4 +131,4 @@
+   // A mace of thorns at the end.
+   for (const [x, y, z] of [[1.5, 2.6, -7.9], [1.75, 1.75, -7.3], [0.35, 2.25, -7.4], [1.0, 2.6, -6.9], [1.0, 1.05, -7.35]]) s.put('tail2', spike([0.95, 1.75, -6.75], [x, y, z], 0.17), HORN, { flat: true });
+   return s;
+-}
++});
+diff -ru a/src/game/dragonVisual.ts b/src/game/dragonVisual.ts
+--- a/src/game/dragonVisual.ts	2026-12-27 21:52:16
++++ b/src/game/dragonVisual.ts	2026-12-27 21:52:16
+@@ -4,7 +4,7 @@
+ import { assemble, crumble, moodTint, type Bone } from './sculpt';
+ import { ashking } from './dragon';
+ import { glowTexture } from '../util/glow';
+-import type { BeastPose } from './beastVisual';
++import { MOVE, type BeastPose } from './beastVisual';
+ 
+ /** He is a size larger than he was sculpted. */
+ const SIZE = 1.18;
+@@ -45,6 +45,8 @@
+   /** Eased: how far he has wound up, and how far into his attack he is (0..1). */
+   private wind = 0;
+   private hit = 0;
++  /** Where his head is in its sweep (-1 one side, 1 the other). */
++  private sweep = 0;
+ 
+   constructor() {
+     this.group.add(this.body);
+@@ -125,15 +127,26 @@
+     const up = p.mode === 1 ? p.act : 0;
+     this.wind = up > this.wind ? up : THREE.MathUtils.damp(this.wind, up, 14, dt);
+     this.hit = THREE.MathUtils.damp(this.hit, p.mode === 2 ? 1 : 0, p.mode === 2 ? 20 : 6, dt);
+-    const { phase, hit, wind: w } = this;
++    // From one side to the other as he strikes; straight ahead when he swoops.
++    const swoop = p.move === MOVE.charge;
++    const slam = p.move === MOVE.slam;
++    const across = p.death > 0 || stunned || swoop || slam ? 0 : p.mode === 1 ? -p.act : p.mode === 2 ? 1 : 0;
++    this.sweep = THREE.MathUtils.damp(this.sweep, across, p.mode === 2 ? 9 : 6, dt);
++    const { phase, hit, wind: w, sweep } = this;
+ 
+     for (const side of [-1, 1])
+       for (const i of [0, 1]) {
++        if (swoop && w > 0.01) {
++          // Down on his haunches, every leg folded.
++          this.turn(`leg_${side}_${i}`, -1.2 * w);
++          this.turn(`shin_${side}_${i}`, 1.2 * w);
++          continue;
++        }
+         const a = phase + (side * (i ? 1 : -1) > 0 ? 0 : Math.PI); // diagonal pairs
+-        this.turn(`leg_${side}_${i}`, Math.sin(a) * 0.32 * move - (i ? w * 0.12 : 0));
++        this.turn(`leg_${side}_${i}`, Math.sin(a) * 0.32 * move - (i ? w * 0.5 : -w * 0.25));
+         this.turn(`shin_${side}_${i}`, Math.max(0, -Math.cos(a)) * 0.42 * move);
+       }
+-        this.body.rotation.x = -0.1 * w + 0.05 * hit;
++    this.body.rotation.x = swoop ? 0.05 * w - 0.05 * hit : -0.27 * w + (slam ? 0.12 : 0.07) * hit;
+     this.body.rotation.z = stunned ? Math.sin(time * 9) * 0.05 : 0;
+ 
+     // He rides on whichever foot reaches lowest, so no claw sinks into the floor.
+@@ -150,13 +163,30 @@
+ 
+     // Wings: slow idle beats; flap hard while moving fast; raised high to wind up, then slammed down.
+     const beat = Math.sin(time * (1.6 + move * 3)) * (0.1 + 0.25 * move);
+-    for (const k of [-1, 1]) this.turn(`wing_${k}`, 0, -k * (0.12 + 0.2 * w - 0.25 * hit), k * (beat * (1 - hit) - 0.12 + 0.5 * w - 0.2 * hit));
++    for (const k of [-1, 1]) this.turn(`wing_${k}`, 0, -k * (0.12 - 0.1 * w - 0.25 * hit), k * (beat * (1 - Math.max(w, hit)) - 0.12 + 0.62 * w - 0.2 * hit));
+     // The neck rears back in an S, then drives forward; the head keeps its eyes on you.
+-    this.turn('neck', -0.4 * w + 0.42 * hit + Math.sin(time * 1.1) * 0.04, Math.sin(time * 0.7) * 0.14 * (1 - move));
+-    this.turn('head', 0.12 + 0.3 * w - 0.22 * hit + Math.sin(time * 1.1 + 1) * 0.04, Math.sin(time * 0.7 + 0.6) * 0.1 * (1 - move));
++    this.turn('neck', -0.45 * w + 0.72 * hit + Math.sin(time * 1.1) * 0.04, Math.sin(time * 0.7) * 0.14 * (1 - move) * (1 - Math.max(w, hit)) + 0.55 * sweep);
++    this.turn('head', 0.12 + 0.55 * w - 0.45 * hit + Math.sin(time * 1.1 + 1) * 0.04, Math.sin(time * 0.7 + 0.6) * 0.1 * (1 - move) + 0.2 * sweep);
+     this.turn('jaw', 0.1 + 0.4 * Math.max(w, hit * 1.25) + Math.max(0, Math.sin(time * 2.3)) * 0.05);
+     this.turn('tail', Math.sin(time * 0.9) * 0.04, Math.sin(time * 1.5 + phase * 0.3) * (0.14 + 0.12 * move));
+     this.turn('tail2', -0.06, Math.sin(time * 1.5 + phase * 0.3 - 0.9) * (0.24 + 0.15 * move));
++
++    if (p.death === 0 && (swoop || slam)) {
++      const on = Math.max(w, hit);
++      for (const k of [-1, 1]) {
++        const r = this.joints.get(`wing_${k}`)!.rotation;
++        // Swoop: folded back against his sides, then half open, swept back. Slam: straight up, then down on both sides.
++        const [y, z] = swoop ? [k * (1.15 * w + 0.6 * hit), k * (-0.3 * w + (0.05 + Math.sin(time * 13) * 0.14) * hit)] : [0, k * (0.95 * w - 0.66 * hit)];
++        r.set(0, r.y * (1 - on) + y, r.z * (1 - on) + z);
++      }
++      if (swoop) {
++        this.turn('neck', 0.62 * w + 0.5 * hit);
++        this.turn('head', -0.42 * w - 0.35 * hit);
++      } else {
++        this.turn('neck', -0.5 * w + 0.4 * hit);
++        this.turn('head', 0.3 * w - 0.1 * hit);
++      }
++    }
+ 
+     // Worn out after his swoops: neck and head on the ground, wings spread, panting.
+     const tired = (this.tired = THREE.MathUtils.damp(this.tired, p.death > 0 ? 0 : (p.trait ?? 0), 6, dt));
+diff -ru a/src/game/elementalVisual.ts b/src/game/elementalVisual.ts
+--- a/src/game/elementalVisual.ts	2026-12-27 21:52:16
++++ b/src/game/elementalVisual.ts	2026-12-27 21:52:16
+@@ -65,6 +65,8 @@
+   /** Eased: how far it has wound up, and how far into its attack it is (0..1). */
+   private wind = 0;
+   private hit = 0;
++  /** The Inferno: swells, then claps its fists together. */
++  private readonly claps: boolean;
+   /** Eased `trait`: the vine reaching out, the treant rooted. */
+   private trait = 0;
+ 
+@@ -72,6 +74,7 @@
+   constructor(kind: ElementalKind, height = ELEMENTAL_MODELS[kind].height, look: Look = kind) {
+     this.kind = kind;
+     this.glow = GLOW[look] ?? null;
++    this.claps = look === 'inferno';
+     this.stride = Math.sqrt(2 / height);
+     const m = elementalModel(look);
+     this.group.add(this.body);
+@@ -146,6 +149,8 @@
+     body.rotation.x = 0.08 * move - 0.14 * w + 0.24 * hit;
+     body.rotation.z = stunned ? Math.sin(time * 9) * 0.1 : floats ? idle * 0.06 : s * 0.04 * move;
+ 
++    if (this.claps) this.clap(p.death > 0 ? 0 : w, p.death > 0 ? 0 : hit, time);
++
+     const trait = p.death > 0 ? 0 : (p.trait ?? 0);
+     this.trait = THREE.MathUtils.damp(this.trait, trait, 9, dt);
+     if (kind === 'vine') this.lash(w, hit, p.death);
+@@ -165,7 +170,7 @@
+     // Whorls turn at different paces, and faster as it gathers itself.
+     for (const [i, o] of this.spins.entries()) o.rotation.y -= dt * (5 + i * 1.3 + p.speed + w * 14 + t * 22);
+     for (const [i, f] of this.flames.entries()) {
+-      f.scale.set(1, 0.9 + Math.abs(Math.sin(time * 7 + i * 1.7 + seed)) * 0.3 + w * 0.35, 1).multiplyScalar(kind === 'fire' ? 1 - 0.72 * t : 1);
++      f.scale.set(1, 0.9 + Math.abs(Math.sin(time * 7 + i * 1.7 + seed)) * 0.3 + w * (this.claps ? 0.9 : 0.35), 1).multiplyScalar(kind === 'fire' ? 1 - 0.72 * t : 1);
+       f.rotation.set(-0.3 * move + Math.sin(time * 6 + i) * 0.06, 0, Math.sin(time * 5 + i * 2.1) * 0.1);
+     }
+     for (const [i, o] of this.bobs.entries()) o.joint.position.y = o.y + Math.sin(time * 2.4 + i * 2 + seed) * 0.09;
+@@ -175,6 +180,22 @@
+     this.stars.visible = (stunned || p.calm > 1.5) && !stone && p.death === 0;
+     this.stars.scale.setScalar(p.calm > 1.5 ? 1.7 : 1); // (blind: they swim before its eyes)
+     if (this.stars.visible) this.stars.rotation.y = time * 4;
++  }
++
++  /** The Inferno: draws a breath and swells, arms flung wide, then claps both fists together in front. */
++  private clap(w: number, hit: number, time: number): void {
++    const { body } = this;
++    body.scale.setScalar(this.size * (1 + 0.1 * w - 0.03 * hit));
++    if (w < 0.01 && hit < 0.01) return;
++    const calm = 1 - Math.max(w, hit);
++    for (const k of [-1, 1]) {
++      const arm = this.joints.get(`arm_${k}`)!.rotation;
++      const swing = arm.x + 2.3 * w + 0.85 * hit; // (the walk's own share)
++      arm.set(swing * calm - 0.35 * w - 1.35 * hit, 0, k * (1.45 * w - 0.84 * hit + Math.sin(time * 29) * 0.03 * w));
++      this.turn(`forearm_${k}`, -0.25 * w - 0.1 * hit);
++    }
++    this.turn('head', -0.3 * w + 0.2 * hit);
++    body.rotation.x = -0.18 * w + 0.26 * hit;
+   }
+ 
+   /** The thorn vine: twists back with one long arm trailing, then whips it round across the front. */
+diff -ru a/src/game/elements.ts b/src/game/elements.ts
+--- a/src/game/elements.ts	2026-12-27 21:52:16
++++ b/src/game/elements.ts	2026-12-27 21:52:16
+@@ -1,4 +1,4 @@
+-import { Sculpt, ball, block, crystal, drum, limb, spike, type LimbPoint, type Paint, type V } from './sculpt';
++import { Sculpt, hew, ball, block, crystal, drum, limb, spike, type LimbPoint, type Paint, type V } from './sculpt';
+ import { arms, legs, type Limbs } from './figures';
+ 
+ /**
+@@ -54,7 +54,7 @@
+  * The Inferno: a hunched giant of fire in a broken crust of cooling rock. Small spiteful face low between huge
+  * shoulders, horns, fists of stone, a furnace for a heart. Joints as the fire spirit's.
+  */
+-export function inferno(): Sculpt {
++export const inferno = (): Sculpt => hew(() => {
+   const s = new Sculpt();
+   const [flame, deep, gold, hot, coal, rock, edge] = [0xf2640f, 0xb8300a, 0xffbc38, 0xffeb9a, 0x2c262c, 0x43353a, 0x65505a];
+   const stone: Paint = (_, n) => (n.y > 0.45 ? edge : n.y < -0.35 ? coal : rock);
+@@ -72,11 +72,12 @@
+     s.put('body', ball([k * 0.24, 0.96, 0.24], [0.15, 0.11, 0.1], [0, k * 0.35, -k * 0.35], 6), stone, { flat: true });
+     s.put('body', ball([k * 0.24, 1.2, -0.27], [0.24, 0.26, 0.14], [0.2, -k * 0.3, 0], 6), stone, { flat: true });
+     // Shoulders like boulders, spiked, fire breaking out behind them.
+-    s.put(`arm_${k}`, ball([k * 0.58, 1.38, 0], [0.33, 0.25, 0.34], [0, 0, -k * 0.35], 7), stone, { flat: true });
++    s.put(`arm_${k}`, drum([k * 0.5, 1.2, 0], [k * 0.66, 1.58, -0.02], 0.4, 0.24, 5), stone, { flat: true }).put(`arm_${k}`, drum([k * 0.6, 1.1, 0.02], [k * 0.7, 1.3, 0.02], 0.27, 0.33, 5), stone, { flat: true });
+     for (const [x, y, z, l] of [[0.66, 1.52, 0.12, 0.34], [0.74, 1.48, -0.12, 0.44]]) s.put(`arm_${k}`, crystal([k * x, y, z], [k * (x + l * 0.62), y + l, z - 0.05], 0.11), stone, { flat: true });
+     // Fists of stone, cracked and glowing, fire at the wrist.
+-    s.put(`forearm_${k}`, ball([k * 0.9, 0.58, 0.24], [0.27, 0.25, 0.28], [0.2, k * 0.2, 0], 7), stone, { flat: true });
+-    s.put(`forearm_${k}`, limb([[k * 0.76, 0.68, 0.45, 0.022], [k * 0.9, 0.6, 0.53, 0.034], [k * 0.96, 0.44, 0.47, 0.018]], { radial: 5 }), gold, { ink: false });
++    s.put(`forearm_${k}`, drum([k * 0.92, 0.34, 0.26], [k * 0.88, 0.82, 0.16], 0.27, 0.34, 5), stone, { flat: true });
++    for (const x of [0.74, 0.91, 1.08]) s.put(`forearm_${k}`, block([k * x, 0.48, 0.46], [0.15, 0.22, 0.2], [0.35, k * 0.1, 0]), stone, { flat: true });
++    s.put(`forearm_${k}`, limb([[k * 0.74, 0.76, 0.42, 0.022], [k * 0.88, 0.68, 0.49, 0.036], [k * 1.02, 0.74, 0.42, 0.018]], { radial: 5 }), gold, { ink: false });
+     for (const [x, z] of [[1.02, 0.02], [0.8, -0.04], [0.98, -0.12]]) s.put(`forearm_${k}`, spike([k * x, 0.78, z + 0.06], [k * (x + (x - 0.86) * 0.9), 1.06, z - 0.12], 0.1, [0, 0, 0], 0.8, 5), x > 1 ? gold : flame);
+     s.put(`shin_${k}`, drum([k * 0.33, 0.26, 0.04], [k * 0.31, 0.42, 0.05], 0.21, 0.23, 7), stone, { flat: true });
+     s.put(`shin_${k}`, limb([[k * 0.36, 0.24, 0.23, 0.02], [k * 0.34, 0.14, 0.32, 0.028], [k * 0.4, 0.08, 0.4, 0.016]], { radial: 5 }), gold, { ink: false });
+@@ -109,7 +110,7 @@
+     s.bone(`bob_${i}`, [x, y, z]).put(`bob_${i}`, i % 2 ? crystal([x, y - r, z], [x, y + r * 1.6, z], r) : spike([x, y - r, z], [x + 0.03, y + r * 3, z], r, [0, 0, 0], 1, 5), i % 2 ? coal : gold);
+   });
+   return s;
+-}
++});
+ 
+ export function wind(): Sculpt {
+   const s = new Sculpt();
+diff -ru a/src/game/enemies.ts b/src/game/enemies.ts
+--- a/src/game/enemies.ts	2026-12-27 21:52:16
++++ b/src/game/enemies.ts	2026-12-27 21:52:16
+@@ -73,9 +73,9 @@
+ 
+ /**
+  * Network form of any enemy: [id, kind, x, z, yaw, y, speed, act, mode, flash, stun, death, calm].
+- * mode: 0 moving, 1 winding up, 2 attacking, 3 dazed or retreating. A 14th, `trait`: see BeastPose.
++ * mode: 0 moving, 1 winding up, 2 attacking, 3 dazed or retreating. A 14th, `trait`, and a 15th, `move`: see BeastPose.
+  */
+-export type EnemyTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number, number];
++export type EnemyTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?];
+ 
+ /** What the game needs from any enemy. */
+ export interface Enemy {
+diff -ru a/src/game/goblins.ts b/src/game/goblins.ts
+--- a/src/game/goblins.ts	2026-12-27 21:52:16
++++ b/src/game/goblins.ts	2026-12-27 21:52:16
+@@ -1,5 +1,5 @@
+ import * as THREE from 'three';
+-import { Sculpt, ball, block, drum, hoop, limb, skirt, spike, type Paint, type V } from './sculpt';
++import { Sculpt, hew, ball, block, drum, hoop, limb, skirt, spike, type Paint, type V } from './sculpt';
+ import { LEATHER, LEATHER_DARK, STEEL, STEEL_DARK, arms, belt, fist, legs, type Limbs } from './figures';
+ 
+ /** The Flooded Hall's goblins and their gadgets, sculpted after the "Goblins" art sheet. */
+@@ -212,7 +212,7 @@
+   return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+ }
+ 
+-export function scrapboss(): Sculpt {
++export const scrapboss = (): Sculpt => hew(() => {
+   const s = new Sculpt();
+   const steps: Limbs = {
+     hip: [0.46, 1.02, 0], knee: [0.58, 0.68, 0.06], foot: [0.62, 0, 0.04], shoulder: [1.12, 2.14, 0], elbow: [1.52, 1.7, 0.02], hand: [1.56, 1.2, 0.3],
+@@ -250,6 +250,8 @@
+     s.put(`arm_${k}`, ball([k * 1.18, 2.18, 0], [0.4, 0.42, 0.42], [0, 0, 0], 10), copper).put(`arm_${k}`, drum([k * 1.46, 2.16, 0], [k * 1.6, 2.14, 0], 0.24, 0.18, 10), COPPER_DARK);
+     s.put(`arm_${k}`, spike([k * 1.22, 2.5, 0], [k * 1.42, 3.0, 0], 0.15, [0, 0, 0], 1, 6), STEEL);
+     s.put(`forearm_${k}`, ball([k * 1.52, 1.7, 0.02], 0.26, [0, 0, 0], 8), COPPER_DARK);
++    // The rod each fist slides on (monsterVisual.ts, 'pistons').
++    s.put(`forearm_${k}`, drum([k * 1.52, 1.72, 0], [k * 1.52, 1.72, -0.62], 0.13, 0.13, 6), STEEL, { flat: true }).put(`forearm_${k}`, drum([k * 1.52, 1.72, -0.58], [k * 1.52, 1.72, -0.7], 0.19, 0.19, 6), COPPER_DARK, { flat: true });
+     // Fists like anvils: a copper sleeve with steel knuckles.
+     s.put(`forearm_${k}`, hull([k * 1.6, 0, 0.28], 0.74, [0.44, 0.44], 1.52, [0.4, 0.38], 0.12), copper, { flat: true });
+     s.put(`forearm_${k}`, hull([k * 1.6, 0, 0.28], 1.4, [0.46, 0.44], 1.54, [0.46, 0.44], 0.14), COPPER_DARK, { flat: true });
+@@ -268,11 +270,12 @@
+   s.put('head', limb([[0, 2.42, 0.06, 0.32, 0.26], [0, 2.7, 0.12, 0.24, 0.2]], { radial: 9, steps: 1 }), MUSTARD);
+   s.both((k) => fist(s, 'body', [k * 0.5, 2.68, 0.54], 0.14, k, SKIN));
+   // A saw on the left fist.
+-  s.put('forearm_1', drum([2.02, 1.12, 0.36], [2.14, 1.12, 0.36], 0.24, 0.2, 8), COPPER_DARK, { flat: true }).put('forearm_1', drum([2.13, 1.12, 0.36], [2.2, 1.12, 0.36], 0.52, 0.52, 14), STEEL, { flat: true });
+-  s.put('forearm_1', drum([2.19, 1.12, 0.36], [2.25, 1.12, 0.36], 0.16, 0.13, 8), COPPER);
++  s.put('forearm_1', drum([2.02, 1.12, 0.36], [2.14, 1.12, 0.36], 0.24, 0.2, 8), COPPER_DARK, { flat: true });
++  s.bone('saw', [2.165, 1.12, 0.36], 'forearm_1').put('saw', drum([2.13, 1.12, 0.36], [2.2, 1.12, 0.36], 0.52, 0.52, 14), STEEL, { flat: true });
++  s.put('saw', drum([2.19, 1.12, 0.36], [2.25, 1.12, 0.36], 0.16, 0.13, 8), COPPER);
+   for (let i = 0; i < 10; i++) {
+     const a = (i / 10) * Math.PI * 2;
+-    s.put('forearm_1', spike([2.165, 1.12 + Math.sin(a) * 0.46, 0.36 + Math.cos(a) * 0.46], [2.165, 1.12 + Math.sin(a + 0.24) * 0.74, 0.36 + Math.cos(a + 0.24) * 0.74], 0.14, [0, 0, 0], 0.35, 3), 0xc9ced8);
++    s.put('saw', spike([2.165, 1.12 + Math.sin(a) * 0.46, 0.36 + Math.cos(a) * 0.46], [2.165, 1.12 + Math.sin(a + 0.24) * 0.74, 0.36 + Math.cos(a + 0.24) * 0.74], 0.14, [0, 0, 0], 0.35, 3), 0xc9ced8);
+   }
+   return s;
+-}
++});
+diff -ru a/src/game/monsterVisual.ts b/src/game/monsterVisual.ts
+--- a/src/game/monsterVisual.ts	2026-12-27 21:52:16
++++ b/src/game/monsterVisual.ts	2026-12-27 21:52:16
+@@ -7,12 +7,12 @@
+ import * as undead from './undead';
+ import * as underworld from './underworld';
+ import { glowTexture } from '../util/glow';
+-import type { BeastPose } from './beastVisual';
++import { MOVE, type BeastPose } from './beastVisual';
+ import type { MonsterKind } from './enemies';
+ 
+ type Rig = 'biped' | 'crawler' | 'worm' | 'ghost' | 'blob';
+ /** How a two-legged monster attacks. */
+-type Move = 'swing' | 'slam' | 'punch' | 'bow' | 'cast' | 'gun' | 'throw' | 'dive';
++type Move = 'swing' | 'slam' | 'punch' | 'bow' | 'cast' | 'gun' | 'throw' | 'dive' | 'whirl' | 'pistons' | 'rise';
+ 
+ /** How tall each monster stands in the world (m, to the top of its head) and how it moves. */
+ export const MONSTER_MODELS: Record<Exclude<MonsterKind, 'inferno' | 'ashking' | 'horntotem' | 'runestone'>, { height: number; rig: Rig; hover?: boolean; move?: Move }> = {
+@@ -22,21 +22,21 @@
+   riveter: { height: 1.45, rig: 'biped', move: 'gun' },
+   lobber: { height: 1.45, rig: 'biped', move: 'throw' },
+   tinkerer: { height: 1.55, rig: 'biped', move: 'swing' },
+-  scrapboss: { height: 3.4, rig: 'biped', move: 'slam' },
++  scrapboss: { height: 3.4, rig: 'biped', move: 'pistons' },
+   // Undead (Crypt)
+   skeleton: { height: 1.9, rig: 'biped', move: 'swing' },
+   skelarcher: { height: 1.9, rig: 'biped', move: 'bow' },
+   ghost: { height: 1.9, rig: 'ghost', hover: true },
+   zombie: { height: 2.3, rig: 'biped', move: 'slam' },
+   knight: { height: 2.2, rig: 'biped', move: 'swing' },
+-  necromancer: { height: 3.2, rig: 'biped', move: 'cast' },
++  necromancer: { height: 3.2, rig: 'biped', move: 'rise' },
+   // Orcs (Orc Fort)
+   orcscout: { height: 2.0, rig: 'biped', move: 'swing' },
+   orcwarrior: { height: 2.2, rig: 'biped', move: 'swing' },
+   orcarcher: { height: 2.1, rig: 'biped', move: 'bow' },
+   shaman: { height: 2.1, rig: 'biped', move: 'cast' },
+   shieldguard: { height: 2.4, rig: 'biped', move: 'swing' },
+-  chieftain: { height: 3.5, rig: 'biped', move: 'swing' },
++  chieftain: { height: 3.5, rig: 'biped', move: 'whirl' },
+   // Underworld dwellers (Crystal Cave)
+   spider: { height: 1.3, rig: 'crawler' },
+   ooze: { height: 1.5, rig: 'blob' },
+@@ -67,6 +67,9 @@
+   for (const kind of Object.keys(MONSTER_MODELS) as ModelKind[]) monsterModel(kind);
+ }
+ 
++/** How long the chieftain's whirl takes to go round (s): inside the time he stands after a blow. */
++const WHIRL = 0.38;
++
+ const GHOST_GLOW = new THREE.Color(0x0d3a28);
+ 
+ /**
+@@ -92,12 +95,18 @@
+   private readonly kind: ModelKind;
+   private readonly headY: number;
+   private readonly headZ: number;
++  private readonly neckY: number;
++  /** The left elbow, at rest. */
++  private readonly elbow = new THREE.Vector3();
+   private phase = Math.random() * 10;
+   /** Which way it falls when it dies. */
+   private readonly seed = Math.random() * 10;
+   /** Eased: how far it has wound up, and how far into its attack it is (0..1). */
+   private wind = 0;
+   private hit = 0;
++  /** How far round the chieftain's whirl has gone (0 … 1: once round, then 0 again). */
++  private whirl = 0;
++  private striking = false;
+ 
+   constructor(kind: ModelKind) {
+     const def = MONSTER_MODELS[kind];
+@@ -116,6 +125,8 @@
+     this.joints = joints;
+     this.headY = joints.get('head')?.position.y ?? 0;
+     this.headZ = joints.get('head')?.position.z ?? 0;
++    this.neckY = joints.get('neck')?.position.y ?? 0;
++    this.elbow.copy(joints.get('forearm_1')?.position ?? this.elbow);
+     this.material = material;
+     for (const [name, joint] of joints) {
+       const leg = /^leg_(-?1)_(\d)$/.exec(name);
+@@ -169,6 +180,10 @@
+     const wind = p.mode === 1 ? p.act : 0;
+     this.wind = wind > this.wind ? wind : THREE.MathUtils.damp(this.wind, wind, 18, dt);
+     this.hit = THREE.MathUtils.damp(this.hit, p.mode === 2 ? 1 : 0, p.mode === 2 ? 28 : 8, dt);
++    const strike = p.mode === 2;
++    if (strike && !this.striking && p.move !== MOVE.charge && p.move !== MOVE.shoot) this.whirl = 0.001;
++    this.striking = strike;
++    if (this.whirl > 0) this.whirl = p.death > 0 || p.mode === 1 || this.whirl + dt / WHIRL >= 1 ? 0 : this.whirl + dt / WHIRL;
+     const { phase, hit } = this;
+     const w = this.wind;
+     const s = Math.sin(phase);
+@@ -181,7 +196,7 @@
+     b.scale.setScalar(size);
+     this.turn('head', idle * 0.04 + hit * 0.12 - w * 0.12, Math.sin(time * 0.8 + seed) * 0.14 * (1 - move) * (1 - w));
+ 
+-    if (rig === 'biped') this.walk(s, move, w, hit, idle, time);
++    if (rig === 'biped') this.walk(s, move, w, hit, idle, time, p.move ?? MOVE.usual);
+     else if (rig === 'crawler') {
+       for (const leg of this.crawl) {
+         const a = phase * 1.5 + (leg.i + (leg.side > 0 ? 0 : 1)) * Math.PI;
+@@ -196,8 +211,12 @@
+     } else if (rig === 'worm') {
+       const sway = Math.sin(time * 1.6 + seed);
+       b.rotation.z = sway * 0.05;
+-      this.turn('neck', -w * 0.35 + hit * 0.42 + idle * 0.05, 0, Math.sin(time * 1.6 + seed - 0.7) * 0.09);
+-      this.turn('head', -w * 0.3 + hit * 0.4 + idle * 0.07, Math.sin(time * 1.1 + seed) * 0.14 * (1 - w), Math.sin(time * 1.6 + seed - 1.4) * 0.1);
++      // Draws down and back like a spring, its mouth still on you, then snaps out long to bite.
++      b.scale.set(size * (1 + w * 0.06 - hit * 0.04), size * (1 - w * 0.12 + hit * 0.06), size * (1 + w * 0.06 - hit * 0.04));
++      b.rotation.x = -w * 0.1 + hit * 0.2;
++      this.joints.get('neck')!.position.y = this.neckY - w * 0.55;
++      this.turn('neck', -w * 1.0 + hit * 0.85 + idle * 0.05, 0, Math.sin(time * 1.6 + seed - 0.7) * 0.09 * (1 - w));
++      this.turn('head', w * 1.2 - hit * 0.4 + idle * 0.07 + Math.sin(time * 31) * 0.025 * w, Math.sin(time * 1.1 + seed) * 0.14 * (1 - w), Math.sin(time * 1.6 + seed - 1.4) * 0.1);
+     } else if (rig === 'blob') {
+       // Slumps to gather itself, springs up as it spits, and wobbles along.
+       const squash = w * 0.24 - hit * 0.2 + Math.sin(phase * 1.2) * (0.035 + 0.06 * move);
+@@ -216,6 +235,8 @@
+ 
+     const spin = this.joints.get('spin');
+     if (spin) spin.rotation.y += dt * 25;
++    const saw = this.joints.get('saw');
++    if (saw) saw.rotation.x += dt * (2 + 30 * Math.max(w, hit));
+     for (const [i, o] of this.bobs.entries()) o.joint.position.y = o.y + Math.sin(time * 2.5 + i * 2 + seed) * 0.07;
+ 
+     moodTint(this.material, stunned, calm, p.flash, rig === 'ghost' ? GHOST_GLOW : null, stone);
+@@ -291,7 +312,7 @@
+   }
+ 
+   /** Two legs, two arms, and this one's way of fighting. */
+-  private walk(s: number, move: number, w: number, hit: number, idle: number, time: number): void {
++  private walk(s: number, move: number, w: number, hit: number, idle: number, time: number, now: number): void {
+     const b = this.body;
+     const flying = this.hover;
+     for (const k of [-1, 1]) {
+@@ -357,6 +378,102 @@
+         l.out = 0.3 * w;
+         lean += -0.12 * w + 0.16 * hit;
+         break;
++      case 'whirl': {
++        if (now === MOVE.charge) {
++          // Head down behind his left shoulder, one foot scraping, the hammer trailing; then he comes.
++          const go = Math.max(w, hit);
++          r.arm = r.arm * (1 - go) + 0.75 * go;
++          r.out = -0.45 * go;
++          r.tool = 0.7 * go;
++          l.arm = l.arm * (1 - go) - 0.95 * go;
++          l.fore = l.fore * (1 - go) - 1.25 * go;
++          l.out = -0.35 * go;
++          lean += 0.36 * w + 0.42 * hit;
++          twist = -0.55 * go;
++          this.turn('head', -0.22 * go, 0.45 * go);
++          const scrape = Math.max(0, Math.sin(time * 14)) * Math.min(1, w * 4);
++          if (w > 0.01) {
++            this.turn('leg_-1', 0.35 * w + scrape * 0.4);
++            this.turn('shin_-1', scrape * 0.8);
++            this.turn('leg_1', -0.3 * w);
++          }
++          break;
++        }
++        if (now === MOVE.shoot) {
++          // The hammer stays low; his free hand goes back over the shoulder, and throws.
++          l.arm = l.arm * (1 - Math.max(w, hit)) - 2.75 * w - 0.75 * hit;
++          l.fore = l.fore * (1 - w) - 0.95 * w;
++          l.out = 0.35 * w - 0.25 * hit;
++          r.arm += -0.55 * w + 0.6 * hit;
++          r.out = -0.3 * Math.max(w, hit);
++          lean += -0.2 * w + 0.32 * hit;
++          twist = 0.6 * w - 0.65 * hit;
++          this.turn('head', -0.05 * w, -0.45 * w + 0.4 * hit);
++          break;
++        }
++        // Coils right round with the hammer held out, eyes on you; then it carries him once about.
++        const round = 1 - (1 - this.whirl) ** 2;
++        const out = Math.max(w, hit, this.whirl > 0 ? 1 - this.whirl ** 4 : 0);
++        r.arm = r.arm * (1 - out) - 1.3 * out;
++        r.fore *= 1 - out;
++        r.out = -0.35 * out;
++        r.tool = 2.6 * out;
++        l.arm = l.arm * (1 - out) + 0.35 * out;
++        l.out = 0.95 * out;
++        lean += -0.08 * w + 0.2 * hit;
++        twist = this.whirl > 0 ? -1.25 + (Math.PI * 2 + 1.25) * round : -1.25 * w;
++        if (w > 0.01 && !this.whirl) this.turn('head', -0.05 * w, 0.95 * w);
++        break;
++      }
++      case 'pistons': {
++        // Both arms pump in turn, faster and faster, the saw spinning up; then one fist is fired.
++        const pump = Math.sin(w * w * Math.PI * 5) * Math.min(1, w * 4) * (1 - w ** 6);
++        const load = w ** 6; // (the last beat: the right one drawn all the way back)
++        r.arm += -0.2 * w + 0.45 * pump + 0.75 * load - 0.95 * hit;
++        l.arm += -0.2 * w - 0.45 * pump - 0.35 * load + 0.45 * hit;
++        twist = -0.16 * pump - 0.6 * load + 0.55 * hit;
++        // The fists stay level and slide on their rods.
++        const drive = Math.max(w, hit);
++        const slide = (name: string, arm: number, out: number) => this.joints.get(name)!.position.set(this.elbow.x * (name === 'forearm_1' ? 1 : -1), this.elbow.y + Math.sin(arm) * out, this.elbow.z + Math.cos(arm) * out);
++        slide('forearm_-1', r.arm, -0.34 * pump - 0.34 * load + 0.62 * hit);
++        slide('forearm_1', l.arm, 0.34 * pump + 0.2 * load - 0.2 * hit);
++        r.fore += (-r.arm - r.fore - 0.26 * hit) * drive;
++        l.fore += (-l.arm - l.fore - 0.26 * hit) * drive;
++        lean += -0.05 * w + 0.22 * hit;
++        b.position.x = Math.sin(time * 47) * 0.02 * w;
++        break;
++      }
++      case 'rise': {
++        if (now === MOVE.vanish) {
++          // Wraps himself in his sleeves, turns on the spot and dwindles away; where he comes back, his arms fly open.
++          const gone = w ** 3;
++          const on = Math.max(w, hit);
++          r.arm = r.arm * (1 - on) - 1.15 * w - 0.5 * hit;
++          l.arm = l.arm * (1 - on) - 1.15 * w - 0.5 * hit;
++          r.out = 0.75 * w - 1.2 * hit;
++          l.out = -0.75 * w + 1.2 * hit;
++          r.fore = r.fore * (1 - on) - 0.9 * w;
++          l.fore = l.fore * (1 - on) - 0.9 * w;
++          r.tool = 1.9 * w + 0.5 * hit;
++          lean += 0.3 * w - 0.1 * hit;
++          twist = gone * Math.PI * 2;
++          b.scale.set(1 - 0.86 * gone, 1 - 0.72 * gone, 1 - 0.86 * gone).multiplyScalar(this.scale);
++          b.position.y += 0.5 * gone * this.scale;
++          if (w > 0.01) this.turn('head', 0.45 * w);
++          break;
++        }
++        // Lifts off the ground, staff overhead and his free hand open; then sweeps it across you.
++        b.position.y += (0.75 * w + 0.12 * hit) * this.scale;
++        r.arm = r.arm * 0.4 - 2.45 * w - 1.25 * hit;
++        r.out = -0.3 * w + 0.35 * hit;
++        r.tool = 2.1 * w + 1.9 * hit;
++        l.arm = l.arm * (1 - w) - 0.5 * w + 0.5 * hit;
++        l.out = 1.25 * w + 0.7 * hit;
++        lean += -0.14 * w + 0.2 * hit;
++        twist = -0.7 * w + 0.95 * hit;
++        for (const k of [-1, 1]) if (w > 0.01) this.turn(`leg_${k}`, 0.35 * w * (k > 0 ? 1 : 0.5));
++        break;
++      }
+       case 'gun':
+         r.arm = l.arm = -0.08 * w + 0.1 * hit;
+         r.fore = l.fore = 0;
+diff -ru a/src/game/monsters.ts b/src/game/monsters.ts
+--- a/src/game/monsters.ts	2026-12-27 21:52:16
++++ b/src/game/monsters.ts	2026-12-27 21:52:16
+@@ -4,7 +4,7 @@
+ import { clampToArena, insideArena, pushOutOfCircles, rangeIntent, type Circle } from './combat';
+ import { steerMove } from './steer';
+ import { resist } from './resists';
+-import type { BeastPose } from './beastVisual';
++import { MOVE, type BeastPose } from './beastVisual';
+ import { MonsterVisual } from './monsterVisual';
+ import { ElementalVisual } from './elementalVisual';
+ import { DragonVisual } from './dragonVisual';
+@@ -418,6 +418,9 @@
+ let nextMonsterId = 300000; // separate from beast / elemental ids
+ const GAP = 0.6; // seconds between one attack and the next
+ 
++/** How an attack shows in the body (BeastPose.move). */
++const moveOf = (a: Attack): number => (a.type === 'lunge' ? MOVE.charge : a.type === 'shoot' ? MOVE.shoot : a.type === 'area' && a.at === 'self' ? MOVE.slam : a.type === 'blink' ? MOVE.vanish : MOVE.usual);
++
+ type Mode = 'chase' | 'windup' | 'attack' | 'recover' | 'retreat' | 'sink' | 'under' | 'rise' | 'stuck' | 'duck' | 'heap' | 'hop';
+ 
+ /** The half of a slime: smaller, weaker, and it doesn't split again. */
+@@ -694,7 +697,7 @@
+ 
+   tuple(): EnemyTuple {
+     const o = this.pose;
+-    return [this.id, ENEMY_KIND_LIST.indexOf(this.kind), q(o.x), q(o.z), q(o.yaw), q(o.y), q(o.speed), q(o.act), o.mode, q(o.flash), o.stun, q(o.death), o.calm, q(o.trait ?? 0)];
++    return [this.id, ENEMY_KIND_LIST.indexOf(this.kind), q(o.x), q(o.z), q(o.yaw), q(o.y), q(o.speed), q(o.act), o.mode, q(o.flash), o.stun, q(o.death), o.calm, q(o.trait ?? 0), o.move ?? 0];
+   }
+ 
+   private cancel(): void {
+@@ -787,6 +790,7 @@
+     p.calm = this.blind ? 2 : this.calmTimer > 0 ? 1 : 0;
+     p.mode = this.mode === 'windup' ? 1 : this.mode === 'attack' || (this.mode === 'recover' && p.act > 0) ? 2 : this.mode === 'retreat' || this.mode === 'stuck' ? 3 : 0;
+     p.trait = this.trait(dt, target);
++    if (p.mode === 1 && this.current) p.move = moveOf(this.current);
+     this.visual.apply(p, dt, this.time);
+     this.slow = 1;
+     return spits;
+diff -ru a/src/game/orcs.ts b/src/game/orcs.ts
+--- a/src/game/orcs.ts	2026-12-27 21:52:16
++++ b/src/game/orcs.ts	2026-12-27 21:52:16
+@@ -1,4 +1,4 @@
+-import { Sculpt, ball, block, crystal, drum, hoop, limb, skirt, spike, type V } from './sculpt';
++import { Sculpt, hew, ball, block, crystal, drum, hoop, limb, skirt, spike, type V } from './sculpt';
+ import { LEATHER, LEATHER_DARK, STEEL, STEEL_DARK, WOOD, arms, axe, belt, bow, cape, hammer, hood, legs, mace, quiver, sword, type Limbs } from './figures';
+ 
+ /** The Orc Fort's orcs, sculpted after the "Orcs" art sheet: heavy jaws, plum cloth, brown leather. */
+@@ -207,7 +207,7 @@
+   return s;
+ }
+ 
+-export function chieftain(): Sculpt {
++export const chieftain = (): Sculpt => hew(() => {
+   const s = new Sculpt();
+   const [k0, bulk] = [1.52, 1.26];
+   const [red, redDark, fur, furDark, gold] = [0x7c2340, 0x4a1429, 0x7a5638, 0x4a3324, 0xd09c34];
+@@ -258,4 +258,4 @@
+   hammer(s, 'tool', r, 1.55, 0.62);
+   teeth(s, 1.72, 0.36, 0.62, 5);
+   return s;
+-}
++});
+diff -ru a/src/game/sculpt.ts b/src/game/sculpt.ts
+--- a/src/game/sculpt.ts	2026-12-27 21:52:16
++++ b/src/game/sculpt.ts	2026-12-27 21:52:16
+@@ -22,16 +22,54 @@
+   ink: THREE.BufferGeometry | null;
+ }
+ 
++/**
++ * The bosses are hewn, not modelled in clay: while one is made, limbs get few flat sides and straight runs, balls become
++ * bevelled blocks, and every facet stays sharp.
++ */
++let hewn = false;
++export function hew(make: () => Sculpt): Sculpt {
++  const before = hewn;
++  hewn = true;
++  try {
++    return make();
++  } finally {
++    hewn = before;
++  }
++}
++/** Shapes that must stay round (eyes, lights) even on a boss. */
++export function smooth<A>(make: () => A): A {
++  const before = hewn;
++  hewn = false;
++  try {
++    return make();
++  } finally {
++    hewn = before;
++  }
++}
++/** Round a bevelled square: its eight corners, long sides facing front, back and out. */
++const BEVEL = [0.52, 1.05, 2.09, 2.62, 3.66, 4.19, 5.24, 5.76];
++/** Each facet of a boss in one of four tones, by where it looks: top, sides, turned away, under. */
++const tone = (n: THREE.Vector3): number => {
++  const k = n.y * 0.8 + n.z * 0.3 + n.x * 0.35;
++  return k > 0.62 ? 1.22 : k > 0.12 ? 1 : k > -0.4 ? 0.8 : 0.62;
++};
++
+ const vec = (v: V) => new THREE.Vector3(v[0], v[1], v[2]);
+ 
+ /** A smooth limb through points, rounded at both ends. The first radius is across (x for upright or forward limbs). */
+ export function limb(points: readonly LimbPoint[], { radial = 10, steps = 2, round = 1 }: { radial?: number; steps?: number; round?: number } = {}): THREE.BufferGeometry {
+   const key = points.map(([x, y, z, r, r2]) => [x, y, z, r, r2 ?? r]);
++  if (hewn) {
++    radial = radial >= 9 ? 8 : radial >= 7 ? 6 : Math.min(radial, 5);
++    steps = radial === 8 ? Math.min(steps, 2) : 1;
++    round = Math.min(round, 0.4);
++  }
+   const n = key.length - 1;
+   const sample = (u: number): number[] => {
+     const i = Math.min(n - 1, Math.max(0, Math.floor(u)));
+     const t = u - i;
+     const [a, b, c, d] = [key[Math.max(0, i - 1)], key[i], key[i + 1], key[Math.min(n, i + 2)]];
++    if (hewn) return b.map((v, k) => v + (c[k] - v) * t); // straight from point to point
+     return b.map((_, k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t));
+   };
+   const span = new THREE.Vector3(key[n][0] - key[0][0], key[n][1] - key[0][1], key[n][2] - key[0][2]);
+@@ -61,8 +99,9 @@
+     side.normalize();
+     up.crossVectors(ring.t, side);
+     for (let j = 0; j < radial; j++) {
+-      const a = ((j + 0.5) / radial) * Math.PI * 2;
+-      const [x, y] = [Math.cos(a) * ring.r, Math.sin(a) * ring.r2];
++      const a = hewn && radial === 8 ? BEVEL[j] : ((j + 0.5) / radial) * Math.PI * 2;
++      const out = hewn ? 1.08 : 1;
++      const [x, y] = [Math.cos(a) * ring.r * out, Math.sin(a) * ring.r2 * out];
+       pos.push(ring.c.x + side.x * x + up.x * y, ring.c.y + side.y * x + up.y * y, ring.c.z + side.z * x + up.z * y);
+     }
+   }
+@@ -78,9 +117,28 @@
+   return geo;
+ }
+ 
++/** A ball as a boss has it: a block with its edges and corners cut off. */
++function boulder(detail: number): THREE.BufferGeometry {
++  const rings = detail >= 7 ? [[-0.95, 0.66], [-0.58, 1.04], [0.5, 1.04], [0.95, 0.68]] : [[-0.96, 0.4], [-0.1, 1.04], [0.96, 0.4]];
++  const angles = detail >= 7 ? BEVEL : [0.52, 1.57, 2.62, 3.67, 4.71, 5.76];
++  const n = angles.length;
++  const pos = rings.flatMap(([y, r]) => angles.flatMap((a) => [Math.sin(a) * r, y, Math.cos(a) * r]));
++  const idx: number[] = [];
++  for (let i = 0; i < rings.length - 1; i++)
++    for (let j = 0; j < n; j++) {
++      const [a, b] = [i * n + j, i * n + ((j + 1) % n)];
++      idx.push(a, b, b + n, a, b + n, a + n);
++    }
++  const top = (rings.length - 1) * n;
++  for (let j = 1; j < n - 1; j++) idx.push(0, j + 1, j, top, top + j, top + j + 1);
++  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
++  geo.setIndex(idx);
++  return geo;
++}
++
+ export function ball(at: V, r: number | V, turn: V = [0, 0, 0], detail = 12): THREE.BufferGeometry {
+   const s = typeof r === 'number' ? [r, r, r] : r;
+-  return new THREE.SphereGeometry(1, detail, Math.round(detail * 0.7)).applyMatrix4(
++  return (hewn ? boulder(detail) : new THREE.SphereGeometry(1, detail, Math.round(detail * 0.7))).applyMatrix4(
+     new THREE.Matrix4().compose(vec(at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(s[0], s[1], s[2])),
+   );
+ }
+@@ -105,7 +163,7 @@
+ 
+ /** A ring round the y axis (before `turn`), squashed front to back by `squash`. */
+ export function hoop(at: V, r: number, thick: number, { turn = [0, 0, 0], squash = 1 }: { turn?: V; squash?: number } = {}): THREE.BufferGeometry {
+-  return new THREE.TorusGeometry(r, thick, 5, 14)
++  return new THREE.TorusGeometry(r, thick, hewn ? 4 : 5, hewn ? 9 : 14)
+     .rotateX(Math.PI / 2)
+     .scale(1, 1, squash)
+     .applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn)).setPosition(vec(at)));
+@@ -205,7 +263,7 @@
+   }
+ 
+   /** Hangs a shape on a bone. `ink: false` for small details; `flat` keeps the facets. */
+-  put(bone: string, geo: THREE.BufferGeometry, paint: Paint, { ink = true, flat = false }: { ink?: boolean; flat?: boolean } = {}): this {
++  put(bone: string, geo: THREE.BufferGeometry, paint: Paint, { ink = true, flat = hewn }: { ink?: boolean; flat?: boolean } = {}): this {
+     const quads = !!geo.userData.quads;
+     const bare = geo.clone();
+     bare.deleteAttribute('uv');
+@@ -220,7 +278,7 @@
+     const [mid, look, v] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+     const step = quads ? 6 : 3;
+     for (let i = 0; i < p.count; i += step) {
+-      if (typeof paint === 'number') c.set(paint);
++      if (typeof paint === 'number' && !(hewn && flat)) c.set(paint);
+       else {
+         mid.set(0, 0, 0);
+         look.set(0, 0, 0);
+@@ -228,7 +286,8 @@
+           mid.add(v.fromBufferAttribute(p, k));
+           look.add(v.fromBufferAttribute(n, k));
+         }
+-        c.set(paint(mid.divideScalar(step), look.normalize()));
++        c.set(typeof paint === 'number' ? paint : paint(mid.divideScalar(step), look.normalize()));
++        if (hewn && flat && !bone.endsWith('glow')) c.multiplyScalar(tone(look.normalize()));
+       }
+       for (let k = i; k < i + step; k++) c.toArray(colors, k * 3);
+     }
+@@ -247,13 +306,17 @@
+ 
+   /** An angry cartoon eye on `head`, looking along `dir` from `through`; the lid slants down to the nose, and is lifted by `wide` (friendly, wide awake). */
+   eye(bone: string, head: THREE.BufferGeometry, side: number, through: V, dir: V, r: number, { white = 0xfffdf2, lid = 0x222222, slant = 0.5, tall = 1, wide = 0 }: { white?: number; lid?: number; slant?: number; tall?: number; wide?: number } = {}): this {
++    const sides = hewn ? 8 : 12;
++    return smooth(() => this.roundEye(bone, head, side, through, dir, r, { white, lid, slant, tall, wide }, sides));
++  }
++  private roundEye(bone: string, head: THREE.BufferGeometry, side: number, through: V, dir: V, r: number, { white, lid, slant, tall, wide }: { white: number; lid: number; slant: number; tall: number; wide: number }, sides: number): this {
+     const basis = facing(head, through, dir);
+     const lay = (g: THREE.BufferGeometry, color: number) => this.put(bone, g.applyMatrix4(basis), color, { ink: false });
+-    lay(ball([0, 0, 0], [r * 1.16, r * 1.14 * tall, r * 0.34]), 0x15110f);
+-    lay(ball([0, 0, r * 0.06], [r, r * 0.98 * tall, r * 0.4]), white);
+-    lay(ball([-side * r * 0.24, -r * 0.1, r * 0.3], [r * 0.46, r * 0.56 * tall, r * 0.24], [0, 0, 0], 10), 0x0d0b0d);
++    lay(ball([0, 0, 0], [r * 1.16, r * 1.14 * tall, r * 0.34], [0, 0, 0], sides), 0x15110f);
++    lay(ball([0, 0, r * 0.06], [r, r * 0.98 * tall, r * 0.4], [0, 0, 0], sides), white);
++    lay(ball([-side * r * 0.24, -r * 0.1, r * 0.3], [r * 0.46, r * 0.56 * tall, r * 0.24], [0, 0, 0], sides - 2), 0x0d0b0d);
+     lay(ball([-side * r * 0.24 + r * 0.16, r * 0.1, r * 0.52], r * 0.11, [0, 0, 0], 6), 0xffffff);
+-    const cap = new THREE.SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, Math.PI * 0.44).applyMatrix4(
++    const cap = new THREE.SphereGeometry(1, sides, sides > 8 ? 5 : 3, 0, Math.PI * 2, 0, Math.PI * 0.44).applyMatrix4(
+       new THREE.Matrix4().compose(new THREE.Vector3(0, r * (wide - 0.02), -r * wide * 0.3), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), side * slant), new THREE.Vector3(r * 1.26, r * 1.24 * tall, r * 0.74)),
+     );
+     return lay(cap, lid);
+diff -ru a/src/game/undead.ts b/src/game/undead.ts
+--- a/src/game/undead.ts	2026-12-27 21:52:16
++++ b/src/game/undead.ts	2026-12-27 21:52:16
+@@ -1,5 +1,5 @@
+ import * as THREE from 'three';
+-import { Sculpt, ball, block, drum, hoop, limb, skirt, spike, surface, type V } from './sculpt';
++import { Sculpt, hew, ball, block, drum, hoop, limb, skirt, spike, surface, type V } from './sculpt';
+ import { LEATHER, LEATHER_DARK, STEEL, STEEL_DARK, WOOD, arms, belt, bow, cape, hood, legs, quiver, sword, type Limbs } from './figures';
+ 
+ /** The Crypt's monsters, sculpted after the "Undead" art sheet. */
+@@ -235,7 +235,7 @@
+   });
+ }
+ 
+-export function necromancer(): Sculpt {
++export const necromancer = (): Sculpt => hew(() => {
+   const s = new Sculpt();
+   const [robe, dark, trim, soul, pale] = [0x35323f, 0x1f1d27, 0x1f7f8c, 0x4fe8a4, 0xc4ffe2];
+   const gold = 0xb99848;
+@@ -306,4 +306,4 @@
+     s.put('ward', limb([[x, 1.5 + (i % 2) * 0.3, z, 0.11], [Math.sin(a - 0.25) * 1.38, 1.52 + (i % 2) * 0.3, Math.cos(a - 0.25) * 1.38, 0.07], [Math.sin(a - 0.5) * 1.4, 1.58 + (i % 2) * 0.3, Math.cos(a - 0.5) * 1.4, 0.008]], { radial: 6 }), 0x7df2b8);
+   }
+   return s;
+-}
++});
+diff -ru a/src/game/underworld.ts b/src/game/underworld.ts
+--- a/src/game/underworld.ts	2026-12-27 21:52:16
++++ b/src/game/underworld.ts	2026-12-27 21:52:16
+@@ -1,4 +1,4 @@
+-import { Sculpt, ball, crystal, hoop, limb, skirt, spike, surface, type LimbPoint, type Paint, type V } from './sculpt';
++import { Sculpt, hew, ball, crystal, hoop, limb, skirt, spike, surface, type LimbPoint, type Paint, type V } from './sculpt';
+ import { arms, legs, type Limbs } from './figures';
+ 
+ /** The Crystal Cave's monsters, sculpted after the "Underworld Dwellers" art sheet. */
+@@ -182,7 +182,7 @@
+   return s;
+ }
+ 
+-export function caveworm(): Sculpt {
++export const caveworm = (): Sculpt => hew(() => {
+   const s = new Sculpt();
+   const [skin, dark, light, plum] = [0x4a4fae, 0x2b2c74, 0x7480d8, 0x4a1030];
+   // Each ring is dark where it tucks under the one above.
+@@ -206,7 +206,8 @@
+   const m = { y: 4.02, z: 1.33, tilt: 0.42 };
+   const at = (a: number, r: number, out: number): V => [Math.sin(a) * r, m.y + Math.cos(a) * r * 0.92 + out * m.tilt, m.z + out - Math.cos(a) * r * m.tilt];
+   const lip: LimbPoint[] = [];
+-  for (let i = 0; i <= 16; i++) lip.push([...at((i / 16) * Math.PI * 2, 0.88, 0.02), 0.14]);
++  // (Seven corners: a beak of stone more than a mouth.)
++  for (let i = 0; i <= 7; i++) lip.push([...at((i / 7) * Math.PI * 2, i % 7 ? 0.96 : 1.08, 0.02), 0.17]);
+   s.put('head', limb(lip, { radial: 7, steps: 1 }), dark);
+   for (const [r, out, c] of [[0.84, 0.03, 0x9c2a4e], [0.64, 0.05, plum], [0.4, 0.07, 0x1c0612]] as const) s.put('head', limb([[...at(0, 0, out), r, r * 0.95], [...at(0, 0, out + 0.012), r, r * 0.95]], { radial: 20, steps: 1, round: 0.02 }), c, { ink: false });
+   for (const [a, l, r] of [[-0.95, 0.42, 0.17], [-0.42, 0.5, 0.18], [0.42, 0.5, 0.18], [0.95, 0.42, 0.17], [Math.PI - 0.7, 0.44, 0.18], [Math.PI, 0.32, 0.14], [Math.PI + 0.7, 0.44, 0.18], [Math.PI / 2 + 0.1, 0.28, 0.13], [-Math.PI / 2 - 0.1, 0.28, 0.13]]) s.put('head', spike(at(a, 0.84, 0.06), at(a * 0.92 + (a > 1.5 ? 0.25 : 0), 0.84 - l, 0.24), r, [0, 0, 0.08], 1, 6), IVORY);
+@@ -224,4 +225,4 @@
+   // A crest from its brow down its back.
+   for (const [bone, y, z, l] of [['head', 4.72, -0.05, 0.72], ['head', 4.3, -0.7, 0.66], ['neck', 3.2, -1.02, 0.6], ['neck', 2.3, -1.3, 0.56], ['body', 1.4, -1.3, 0.5]] as const) s.put(bone, spike([0, y, z], [0, y + l * 0.8, z - l * 0.8], 0.27, [0, 0.08, 0], 0.7, 6), dark);
+   return s;
+-}
++});
+diff -ru a/src/game/woodland.ts b/src/game/woodland.ts
+--- a/src/game/woodland.ts	2026-12-27 21:52:16
++++ b/src/game/woodland.ts	2026-12-27 21:52:16
+@@ -1,4 +1,4 @@
+-import { Sculpt, ball, crystal, drum, limb, marking, spike, surface, type Bone, type LimbPoint, type Paint, type V } from './sculpt';
++import { Sculpt, hew, ball, crystal, drum, limb, marking, spike, surface, type Bone, type LimbPoint, type Paint, type V } from './sculpt';
+ 
+ /**
+  * The Woodland's monsters, sculpted after the "Beasts" and "Nature Elements" art sheets. Joints:
+@@ -80,7 +80,7 @@
+ }
+ 
+ /** The queen: amber and nearly black, a forked horn, a crown of spines over her shoulders, great pincers, and a swollen, ringed tail end (drawn over twice the size). */
+-function beetlequeen(): Sculpt {
++const beetlequeen = (): Sculpt => hew(() => {
+   const s = new Sculpt();
+   const [shell, dark, sheen, chitin, pale, ring] = [0xcf7d1a, 0x5a2a12, 0xf6bf4c, 0x3d241f, 0xf4dca4, 0xc98238];
+   s.put('body', ball([0, 0.4, -0.12], [0.44, 0.24, 0.54], [0, 0, 0], 16), (q) => (q.y > 0.36 ? dark : Math.floor(q.z * 9 + 20) % 2 ? 0xc9a878 : 0x9a7a54));
+@@ -90,7 +90,7 @@
+     const p = half.getAttribute('position');
+     for (let i = 0; i < p.count; i++) p.setXYZ(i, k * Math.max(0.006, k * p.getX(i)), Math.max(0.34, p.getY(i)), p.getZ(i));
+     // Two broad dark bands and a dark hem.
+-    s.put(`wing_${k}`, half, (q) => (q.y < 0.43 || (q.z < -0.36 && q.z > -0.56) || (q.z > -0.12 && q.z < 0.04) ? dark : shell));
++    s.put(`wing_${k}`, half, (q) => (q.y < 0.43 || (q.z < -0.36 && q.z > -0.56) || (q.z > -0.19 && q.z < -0.05) ? dark : shell));
+     for (const [z, x, l] of [[-0.5, 0.4, 0.2], [-0.22, 0.52, 0.24], [0.08, 0.48, 0.22]]) s.put(`wing_${k}`, spike([k * x, 0.52, z], [k * (x + l), 0.62, z - 0.16], 0.075, [0, 0.03, 0], 0.7, 6), IVORY);
+   });
+   // The plate over her shoulders, and the crown standing up from it.
+@@ -127,7 +127,7 @@
+     }
+   });
+   return s;
+-}
++});
+ 
+ // ── Snake: 1.5 m ────────────────────────────────────────────────────────────────────────────────
+ 
+@@ -469,7 +469,7 @@
+ 
+ // ────────────────────────────────────────────────────────────────────────────────────────────────
+ 
+-const MAKERS: Record<WoodlandKind, (coat: Coat) => Sculpt> = { beetle, snake, direwolf, boar, bear, vine, treant, beetlequeen };
++const MAKERS: Record<WoodlandKind, (coat: Coat) => Sculpt> = { beetle, snake, direwolf, boar, bear: (coat) => (coat === 'pet' ? bear(coat) : hew(() => bear(coat))), vine, treant, beetlequeen };
+ const made = new Map<string, Bone[]>();
+ 
+ /** A monster's shapes and joints (made once, then shared). */
+diff -ru a/src/net/snapshot.ts b/src/net/snapshot.ts
+--- a/src/net/snapshot.ts	2026-12-27 21:52:16
++++ b/src/net/snapshot.ts	2026-12-27 21:52:16
+@@ -20,7 +20,7 @@
+ export const WORDS = ['Headshot!', 'Dodged!', 'Blocked!', 'Poisoned!'] as const;
+ 
+ /** Any enemy: see EnemyTuple in game/enemies.ts. */
+-export type SlimeTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number, number];
++export type SlimeTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?];
+ /** [poolIndex, x, z, yaw, pierce(0/1)] */
+ export type ArrowTuple = [number, number, number, number, number, number, number];
+ /** [poolIndex, x, z, projectile kind, height above the land] */
+@@ -306,13 +306,13 @@
+  */
+ export function interpolate(a: Snapshot, b: Snapshot, t: number): Snapshot {
+   const k = Math.max(0, Math.min(1, t));
+-  const byId = <T extends number[]>(list: T[]) => new Map(list.map((e) => [e[0], e]));
++  const byId = <T extends [number, ...(number | undefined)[]]>(list: T[]) => new Map(list.map((e) => [e[0], e]));
+ 
+   const prevSlimes = byId(a.slimes);
+   const slimes = b.slimes.map((s) => {
+     const p = prevSlimes.get(s[0]);
+     if (!p) return s;
+-    return [s[0], s[1], lerp(p[2], s[2], k), lerp(p[3], s[3], k), lerpAngle(p[4], s[4], k), lerp(p[5], s[5], k), lerp(p[6], s[6], k), lerp(p[7], s[7], k), lerp(p[8], s[8], k), lerp(p[9], s[9], k), s[10], lerp(p[11], s[11], k), s[12], s[13] ?? 0] as SlimeTuple;
++    return [s[0], s[1], lerp(p[2], s[2], k), lerp(p[3], s[3], k), lerpAngle(p[4], s[4], k), lerp(p[5], s[5], k), lerp(p[6], s[6], k), lerp(p[7], s[7], k), lerp(p[8], s[8], k), lerp(p[9], s[9], k), s[10], lerp(p[11], s[11], k), s[12], s[13] ?? 0, s[14] ?? 0] as SlimeTuple;
+   });
+ 
+   const prevArrows = byId(a.arrows);

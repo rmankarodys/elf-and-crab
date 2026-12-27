@@ -58,6 +58,8 @@ export class Alive {
   private flash = 0;
   /** Can't be hurt just now: a soft glow that comes and goes. */
   guarded = false;
+  /** On a rope: how much of him hangs on it, and which hand is up. */
+  climb = { hold: 0, reach: 0 };
   private glow = 0;
   private glance = 0;
   private glanceAt = 0;
@@ -222,6 +224,19 @@ export class Alive {
     this.turn('head', n * 0.5 - low * 0.12 + ill * 0.2 + sway * 0.05, this.glance + clamp(spin * 0.03, -0.3, 0.3) * legs - w * 0.3, -r * 0.4 - sway * 0.08 - this.tilt.z * 0.5);
 
     this.crouch(clamp(this.dip.update(0, dt) * 0.3, 0, 0.16) * legs + (brace * 0.45 + low * 0.045 + ill * 0.02 + mud * 0.03) * legs);
+
+    // On a rope: one hand above the other, the knees drawn up in turn.
+    const { hold: rope, reach } = this.climb;
+    if (rope > 0.01) {
+      for (const [s, e] of [['L', 1], ['R', -1]] as const) {
+        const up = 0.5 + 0.5 * Math.sin(reach) * e;
+        this.bring('sh' + s, rope, -118 - 48 * up, 0, -e * 14);
+        this.bring('el' + s, rope, -72 + 55 * up);
+        this.bring('hip' + s, rope, -34 - 34 * (1 - up), 0, e * 7);
+        this.bring('knee' + s, rope, 48 + 40 * (1 - up));
+      }
+      this.bring('head', rope, -16);
+    }
 
     // Hair: left behind by a run, swung out by a turn, thrown by a blow.
     const step = Math.sin(t * 13) * run;

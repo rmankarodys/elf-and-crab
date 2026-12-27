@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { creatureMaterial, paintMaterial } from '../../player/toon';
-import { BOOT_CUTS, CAPE_CUTS, CUIRASSES, GLOVE_CUTS } from '../../game/gearModels';
+import { BOOT_CUTS, CAPE_CUTS, GLOVE_CUTS } from '../../game/gearModels';
+import { CUIRASSES } from './cuirasses';
 import { cuffs, footwear, hangGear, lookFor, plateBody, plateShoulder, shoulderCape, cloakLayers, materials, type Mats, type Worn } from './wornGear';
 
 /**

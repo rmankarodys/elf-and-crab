@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TILE } from '../game/walkmap';
+import { footprint, raised, RIM, type Ledge } from './ledge';
 import { mulberry32 } from '../util/rng';
 import type { Level, LevelTheme } from './levelgen';
 import { pastBank, RIVER_WIDTH } from './river';
@@ -42,6 +43,8 @@ export interface Hills {
   at: Float32Array;
   /** How high the river's water stands. */
   water?: number;
+  /** High ground: that much on top of all this, with sheer sides. */
+  ledge?: Ledge;
 }
 
 /** Smooth noise, −1 … 1, its bumps `wide` m apart. */
@@ -189,7 +192,14 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
     const to = level.annexes[0].box.z0;
     each((_x, z, i) => (h.at[i] *= 1 - THREE.MathUtils.smoothstep(z, to - 44, to - 14)));
   }
+  // (A ledge stands on level ground: it brings its own height.)
+  if (level.ledge) {
+    const f = footprint(level.ledge);
+    const y = heightIn(h, (f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2);
+    each((x, z, i) => (h.at[i] += (y - h.at[i]) * (1 - THREE.MathUtils.smoothstep(Math.hypot(Math.max(f.x0 - x, 0, x - f.x1), Math.max(f.z0 - z, 0, z - f.z1)), 1, 14))));
+  }
   ease();
+  if (level.ledge) h.ledge = level.ledge;
   return h;
 }
 
@@ -217,7 +227,11 @@ texture.needsUpdate = true;
 const place = shared(new THREE.Vector4(0, 0, 1, 1));
 /** x: the height that counts as 0. */
 const base = shared(new THREE.Vector2());
-export const HILL_UNIFORMS = { uHills: { value: texture }, uHillMap: { value: place }, uHillBase: { value: base } };
+/** The ledge: its deck and its ramp (x0, z0, x1, z1), and its height's rise along x and z on the ramp, from where it's 0, and at the top. */
+const deck = shared(new THREE.Vector4());
+const ramp = shared(new THREE.Vector4());
+const rise = shared(new THREE.Vector4());
+export const HILL_UNIFORMS = { uHills: { value: texture }, uHillMap: { value: place }, uHillBase: { value: base }, uDeck: { value: deck }, uRamp: { value: ramp }, uRise: { value: rise } };
 
 /** Everything drawn from now on stands on `h` (null: flat ground). */
 export function setHills(h: Hills | null): void {
@@ -230,16 +244,35 @@ export function setHills(h: Hills | null): void {
   if (h) place.set(h.originX - TILE / 2, h.originZ - TILE / 2, 1 / (cols * TILE), 1 / (rows * TILE));
   else place.set(0, 0, 1, 1);
   base.x = 0;
+  const l = h?.ledge;
+  if (!l) return void rise.set(0, 0, 0, 0);
+  const [d, r, up] = [l.deck, l.ramp, l.up];
+  // (As in `raised`.)
+  const [ix, iz] = up.x ? [-2 * RIM, RIM] : [RIM, -2 * RIM];
+  deck.set(d.x0 + RIM, d.z0 + RIM, d.x1 - RIM, d.z1 - RIM);
+  ramp.set(r.x0 + ix, r.z0 + iz, r.x1 - ix, r.z1 - iz);
+  const [kx, kz] = [(up.x * l.high) / (r.x1 - r.x0), (up.z * l.high) / (r.z1 - r.z0)];
+  rise.set(kx, kz, -(kx * (up.x > 0 ? r.x0 : r.x1) + kz * (up.z > 0 ? r.z0 : r.z1)), l.high);
+}
+
+/** The land's height there with the ledge on it. */
+function topIn(h: Hills, x: number, z: number): number {
+  return heightIn(h, x, z) + raised(h.ledge, x, z);
+}
+
+/** How far the ledge raises (x, z). */
+export function ledgeAt(x: number, z: number): number {
+  return raised(current?.ledge, x, z);
 }
 
 /** The height of the land at (x, z), from wherever it was last measured (`standAt`). */
 export function hillAt(x: number, z: number): number {
-  return current ? heightIn(current, x, z) - base.x : 0;
+  return current ? topIn(current, x, z) - base.x : 0;
 }
 
 /** How far the land at (x, z) rises above the level's own zero (still water stands there). */
 export function landAt(x: number, z: number): number {
-  return current ? heightIn(current, x, z) : 0;
+  return current ? topIn(current, x, z) : 0;
 }
 
 /** How high the river's water stands above the level's own zero. */
@@ -247,21 +280,29 @@ export function riverAt(): number {
   return current?.water ?? 0;
 }
 
-/** Heights are measured from here on: where whoever the camera follows stands. */
-export function standAt(x: number, z: number): void {
-  base.x = current ? heightIn(current, x, z) : 0;
+/** Heights are measured from here on: where whoever the camera follows stands. `up`: how far up the ledge that counts as (a camera that glides over its edge). */
+export function standAt(x: number, z: number, up = ledgeAt(x, z)): void {
+  base.x = current ? heightIn(current, x, z) + up : 0;
 }
 
 /** For the vertex shader: `hillAt(xz)`, and `hillSlope(xz)`, the way the land faces there. */
 const GLSL = /* glsl */ `
 uniform highp sampler2D uHills; uniform highp vec4 uHillMap; uniform highp vec2 uHillBase;
-float hillAt(vec2 p) { return texture2D(uHills, (p - uHillMap.xy) * uHillMap.zw).r - uHillBase.x; }
+uniform highp vec4 uDeck, uRamp, uRise;
+float softHill(vec2 p) { return texture2D(uHills, (p - uHillMap.xy) * uHillMap.zw).r - uHillBase.x; }
+float ledgeAt(vec2 p) {
+  vec4 d = vec4(p - uDeck.xy, uDeck.zw - p), r = vec4(p - uRamp.xy, uRamp.zw - p);
+  if (min(min(d.x, d.y), min(d.z, d.w)) > 0.0) return uRise.w;
+  return min(min(r.x, r.y), min(r.z, r.w)) > 0.0 ? clamp(dot(p, uRise.xy) + uRise.z, 0.0, uRise.w) : 0.0;
+}
+float hillAt(vec2 p) { return softHill(p) + (uRise.w > 0.0 ? ledgeAt(p) : 0.0); }
 vec3 hillSlope(vec2 p) {
-  return normalize(vec3(hillAt(p - vec2(2.0, 0.0)) - hillAt(p + vec2(2.0, 0.0)), 4.0, hillAt(p - vec2(0.0, 2.0)) - hillAt(p + vec2(0.0, 2.0))));
+  return normalize(vec3(softHill(p - vec2(2.0, 0.0)) - softHill(p + vec2(2.0, 0.0)), 4.0, softHill(p - vec2(0.0, 2.0)) - softHill(p + vec2(0.0, 2.0))));
 }
 /* How far to lift the point \`at\` (in the world) of what \`model\` places. Something solid goes up with the land under its middle, but its feet (near the ground) with what's under them. */
 float hillLift(mat4 model, vec4 at) {
   float here = hillAt(at.xz);
+  if (model[2].w > 1.5) return hillAt(vec2(model[0].w, model[1].w));
   return model[2].w < 0.5 ? here : mix(here, hillAt(vec2(model[0].w, model[1].w)), smoothstep(0.05, 0.6, at.y));
 }
 `;
@@ -273,16 +314,22 @@ export function solid<T extends THREE.Object3D>(root: T): T {
   return root;
 }
 
+/** Like `solid`, but its feet go up with the rest: something built on level ground, whatever the land does under it. */
+export function whole<T extends THREE.Object3D>(root: T): T {
+  root.userData.whole = true;
+  return solid(root);
+}
+
 /**
  * The shader hears where a solid thing's middle is through the last row of its world matrix, which is
- * always 0 0 0 1 (and is again once it's drawn): x, z, and a 1 to say so.
+ * always 0 0 0 1 (and is again once it's drawn): x, z, and a 1 to say so (2: its feet, too).
  */
 function tellMiddle(o: THREE.Object3D): void {
   let root: THREE.Object3D | null = o;
   while (root && !root.userData.solid) root = root.parent;
   if (!root) return;
   const m = o.matrixWorld.elements;
-  [m[3], m[7], m[11]] = [root.matrixWorld.elements[12], root.matrixWorld.elements[14], 1];
+  [m[3], m[7], m[11]] = [root.matrixWorld.elements[12], root.matrixWorld.elements[14], root.userData.whole ? 2 : 1];
 }
 function forgetMiddle(o: THREE.Object3D): void {
   const m = o.matrixWorld.elements;

@@ -1,4 +1,4 @@
-import { Sculpt, ball, crystal, drum, limb, marking, spike, surface, type Bone, type LimbPoint, type Paint, type V } from './sculpt';
+import { Sculpt, hew, ball, crystal, drum, limb, marking, spike, surface, type Bone, type LimbPoint, type Paint, type V } from './sculpt';
 
 /**
  * The Woodland's monsters, sculpted after the "Beasts" and "Nature Elements" art sheets. Joints:
@@ -34,14 +34,10 @@ export function leg(s: Sculpt, side: number, i: number, hip: V, knee: V, foot: V
 
 // ── Beetle: 1 m ─────────────────────────────────────────────────────────────────────────────────
 
-const beetle = (): Sculpt => beetleShape(false);
-/** The queen: a beetle's shape in amber, with a crown of horns, pincers and a swollen, banded tail end (drawn over twice the size). */
-const beetlequeen = (): Sculpt => beetleShape(true);
-
-function beetleShape(queen: boolean): Sculpt {
+function beetle(): Sculpt {
   const s = new Sculpt();
-  const [shell, dark, legs] = queen ? [0xc98a22, 0x6e3a14, 0x4a2e22] : [0x17807f, 0x0f5a5e, 0x42566a];
-  const sheen = queen ? 0xf2c860 : 0x4fb9b2;
+  const [shell, dark, legs] = [0x17807f, 0x0f5a5e, 0x42566a];
+  const sheen = 0x4fb9b2;
   // Underneath: soft, pale, banded.
   s.put('body', ball([0, 0.4, -0.12], [0.42, 0.24, 0.52], [0, 0, 0], 16), (q) => (q.y > 0.36 ? 0x1c3540 : Math.floor(q.z * 9 + 20) % 2 ? 0xc9a878 : 0x9a7a54));
   s.both((k) => {
@@ -51,23 +47,15 @@ function beetleShape(queen: boolean): Sculpt {
     const p = half.getAttribute('position');
     for (let i = 0; i < p.count; i++) p.setXYZ(i, k * Math.max(0.006, k * p.getX(i)), Math.max(0.34, p.getY(i)), p.getZ(i));
     // A light sheen on each side, a dark hem along the bottom.
-    s.put(`wing_${k}`, half, (q) => (q.y < 0.42 || Math.abs(q.z + 0.3) < 0.035 || Math.abs(q.z - 0.02) < 0.035 ? dark : q.y > 0.68 && Math.abs(q.x) > 0.14 && Math.abs(q.x) < 0.34 && q.z > -0.46 && q.z < 0.0 ? sheen : queen && Math.abs(Math.sin(q.z * 9)) > 0.93 ? dark : shell));
+    s.put(`wing_${k}`, half, (q) => (q.y < 0.42 || Math.abs(q.z + 0.3) < 0.035 || Math.abs(q.z - 0.02) < 0.035 ? dark : q.y > 0.68 && Math.abs(q.x) > 0.14 && Math.abs(q.x) < 0.34 && q.z > -0.46 && q.z < 0.0 ? sheen : shell));
   });
   // A plate over the shoulders, and spines along the rim of the shell.
   s.put('body', limb([[0, 0.5, 0.2, 0.36, 0.24], [0, 0.5, 0.36, 0.38, 0.27], [0, 0.47, 0.5, 0.26, 0.2]], { radial: 16, steps: 2 }), (q) => (q.y < 0.46 ? dark : Math.abs(q.x) < 0.04 ? sheen : shell));
-  if (!queen)
-    s.both((k) => {
-      for (const [z, x] of [[-0.6, 0.3], [-0.34, 0.45], [-0.06, 0.48]]) s.put(`wing_${k}`, spike([k * x, 0.5, z], [k * (x + 0.16), 0.56, z - 0.14], 0.065, [0, 0.02, 0], 0.7), IVORY);
-      s.put('body', spike([k * 0.3, 0.56, 0.36], [k * 0.52, 0.72, 0.42], 0.07, [0, 0.02, 0]), IVORY);
-    });
+  s.both((k) => {
+    for (const [z, x] of [[-0.6, 0.3], [-0.34, 0.45], [-0.06, 0.48]]) s.put(`wing_${k}`, spike([k * x, 0.5, z], [k * (x + 0.16), 0.56, z - 0.14], 0.065, [0, 0.02, 0], 0.7), IVORY);
+    s.put('body', spike([k * 0.3, 0.56, 0.36], [k * 0.52, 0.72, 0.42], 0.07, [0, 0.02, 0]), IVORY);
+  });
   s.bone('head', [0, 0.45, 0.32]);
-  if (queen) {
-    s.put('body', limb([[0, 0.42, -0.5, 0.36, 0.28], [0, 0.42, -0.85, 0.42, 0.34], [0, 0.38, -1.15, 0.3, 0.25], [0, 0.33, -1.36, 0.08, 0.08]], { radial: 16, steps: 4 }), (q) => (Math.floor(-q.z * 9) % 2 ? 0xf0dcae : 0xc79a5a));
-    s.both((k) => {
-      s.put('head', limb([[k * 0.2, 0.62, 0.52, 0.07], [k * 0.42, 0.84, 0.6, 0.055], [k * 0.44, 1.12, 0.52, 0.01]], { radial: 8 }), IVORY);
-      s.put('head', limb([[k * 0.2, 0.32, 0.7, 0.07], [k * 0.3, 0.27, 0.92, 0.055], [k * 0.1, 0.24, 1.08, 0.008]], { radial: 8 }), INK);
-    });
-  }
   const head = ball([0, 0.44, 0.5], [0.31, 0.27, 0.28], [0, 0, 0], 16);
   s.put('head', head, (q) => (q.y > 0.56 ? shell : dark));
   s.put('head', limb([[0, 0.5, 0.68, 0.12], [0, 0.62, 0.9, 0.105], [0, 0.86, 0.99, 0.07], [0, 1.1, 0.93, 0.01]], { radial: 9 }), IVORY);
@@ -75,7 +63,7 @@ function beetleShape(queen: boolean): Sculpt {
   s.both((k) => s.put('head', limb([[0, 0.8, 0.98, 0.05], [k * 0.13, 0.96, 1.02, 0.045], [k * 0.2, 1.12, 0.96, 0.008]], { radial: 7 }), IVORY));
   s.put('head', spike([0, 0.66, 0.46], [0, 0.88, 0.5], 0.06, [0, 0, 0.03]), IVORY);
   s.both((k) => {
-    s.eye('head', head, k, [k * 0.15, 0.5, 0.52], [k * 0.62, 0.55, 1], 0.13, { lid: queen ? 0x4a2410 : 0x0b4448, slant: 0.65, ...(queen ? { white: 0xffe9a0 } : {}) });
+    s.eye('head', head, k, [k * 0.15, 0.5, 0.52], [k * 0.62, 0.55, 1], 0.13, { lid: 0x0b4448, slant: 0.65 });
     s.put('head', limb([[k * 0.12, 0.66, 0.46, 0.022], [k * 0.2, 0.86, 0.42, 0.02], [k * 0.26, 0.98, 0.5, 0.02]], { radial: 5 }), dark);
     s.put('head', ball([k * 0.27, 1.0, 0.52], 0.06, [0, 0, 0], 8), shell);
     s.put('head', spike([k * 0.12, 0.3, 0.7], [k * 0.03, 0.24, 0.86], 0.05, [k * 0.06, 0, 0.02]), INK, { ink: false });
@@ -90,6 +78,56 @@ function beetleShape(queen: boolean): Sculpt {
   });
   return s;
 }
+
+/** The queen: amber and nearly black, a forked horn, a crown of spines over her shoulders, great pincers, and a swollen, ringed tail end (drawn over twice the size). */
+const beetlequeen = (): Sculpt => hew(() => {
+  const s = new Sculpt();
+  const [shell, dark, sheen, chitin, pale, ring] = [0xcf7d1a, 0x5a2a12, 0xf6bf4c, 0x3d241f, 0xf4dca4, 0xc98238];
+  s.put('body', ball([0, 0.4, -0.12], [0.44, 0.24, 0.54], [0, 0, 0], 16), (q) => (q.y > 0.36 ? dark : Math.floor(q.z * 9 + 20) % 2 ? 0xc9a878 : 0x9a7a54));
+  s.both((k) => {
+    s.bone(`wing_${k}`, [k * 0.1, 0.62, 0.34]);
+    const half = limb([[0, 0.46, -0.74, 0.12, 0.1], [0, 0.5, -0.56, 0.4, 0.34], [0, 0.53, -0.2, 0.56, 0.49], [0, 0.52, 0.12, 0.5, 0.43], [0, 0.49, 0.34, 0.32, 0.27]], { radial: 16, steps: 4 });
+    const p = half.getAttribute('position');
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, k * Math.max(0.006, k * p.getX(i)), Math.max(0.34, p.getY(i)), p.getZ(i));
+    // Two broad dark bands and a dark hem.
+    s.put(`wing_${k}`, half, (q) => (q.y < 0.43 || (q.z < -0.36 && q.z > -0.56) || (q.z > -0.19 && q.z < -0.05) ? dark : shell));
+    for (const [z, x, l] of [[-0.5, 0.4, 0.2], [-0.22, 0.52, 0.24], [0.08, 0.48, 0.22]]) s.put(`wing_${k}`, spike([k * x, 0.52, z], [k * (x + l), 0.62, z - 0.16], 0.075, [0, 0.03, 0], 0.7, 6), IVORY);
+  });
+  // The plate over her shoulders, and the crown standing up from it.
+  s.put('body', limb([[0, 0.52, 0.18, 0.39, 0.3], [0, 0.53, 0.36, 0.42, 0.33], [0, 0.48, 0.5, 0.28, 0.23]], { radial: 18, steps: 3 }), (q) => (q.y < 0.47 ? dark : q.z > 0.42 ? sheen : shell));
+  for (const i of [-2, -1, 0, 1, 2]) {
+    const a = i * 0.5;
+    const l = 0.46 - Math.abs(i) * 0.05;
+    s.put('body', spike([Math.sin(a) * 0.36, 0.52 + Math.cos(a) * 0.27, 0.34], [Math.sin(a) * (0.36 + l), 0.52 + Math.cos(a) * (0.27 + l), 0.12], 0.085, [0, 0, 0.07], 0.8, 6), IVORY);
+  }
+  // Ring behind ring, heavy with eggs.
+  for (const [i, [y, z, r]] of [[0.44, -0.66, 0.4], [0.44, -0.86, 0.43], [0.41, -1.07, 0.38], [0.36, -1.25, 0.29], [0.3, -1.39, 0.17]].entries()) s.put('body', ball([0, y, z], [r, r * 0.84, 0.19], [0.14 * i, 0, 0], 13), i % 2 ? ring : pale);
+  s.bone('head', [0, 0.45, 0.32]);
+  const head = ball([0, 0.44, 0.52], [0.33, 0.28, 0.29], [0, 0, 0], 18);
+  s.put('head', head, (q) => (q.y > 0.6 ? shell : dark));
+  // One great horn, forked at the end.
+  s.put('head', limb([[0, 0.52, 0.68, 0.14], [0, 0.62, 0.94, 0.12], [0, 0.86, 1.08, 0.095]], { radial: 10, steps: 3 }), IVORY);
+  s.both((k) => {
+    s.put('head', limb([[0, 0.83, 1.07, 0.085], [k * 0.16, 1.0, 1.08, 0.065], [k * 0.21, 1.22, 0.96, 0.006]], { radial: 8, steps: 3 }), IVORY);
+    // Pincers.
+    s.put('head', limb([[k * 0.2, 0.32, 0.68, 0.09], [k * 0.4, 0.28, 0.9, 0.085], [k * 0.36, 0.25, 1.14, 0.06], [k * 0.08, 0.24, 1.28, 0.006]], { radial: 8, steps: 3 }), chitin);
+    s.put('head', spike([k * 0.37, 0.27, 1.04], [k * 0.2, 0.26, 1.08], 0.05, [0, 0, 0], 1, 4), chitin);
+    s.eye('head', head, k, [k * 0.18, 0.5, 0.54], [k * 0.7, 0.5, 1], 0.14, { lid: dark, slant: 0.72, white: 0xffd84a });
+    // Feelers swept back.
+    s.put('head', limb([[k * 0.14, 0.66, 0.5, 0.026], [k * 0.36, 0.92, 0.5, 0.024], [k * 0.62, 0.98, 0.3, 0.022]], { radial: 5, steps: 3 }), chitin);
+    s.put('head', ball([k * 0.64, 0.98, 0.28], [0.075, 0.055, 0.075], [0, 0, 0], 8), sheen);
+    for (const i of [0, 1, 2]) {
+      const z = (i - 1) * 0.32 - 0.02;
+      const out = (i - 1) * 0.2;
+      const L = `leg_${k}_${i}`;
+      s.bone(L, [k * 0.32, 0.38, z]);
+      s.put(L, limb([[k * 0.3, 0.36, z, 0.1], [k * 0.62, 0.48, z + out * 0.6, 0.09]], { radial: 8, steps: 2 }), chitin);
+      s.put(L, ball([k * 0.62, 0.48, z + out * 0.6], 0.1, [0, 0, 0], 8), shell);
+      s.put(L, limb([[k * 0.62, 0.46, z + out * 0.6, 0.08], [k * 0.77, 0.24, z + out, 0.07], [k * 0.82, 0.08, z + out * 1.2, 0.1]], { radial: 8, steps: 2 }), (q) => (q.y < 0.14 ? 0x1f1416 : chitin));
+    }
+  });
+  return s;
+});
 
 // ── Snake: 1.5 m ────────────────────────────────────────────────────────────────────────────────
 
@@ -261,10 +299,10 @@ function boar(): Sculpt {
 function bear(coat: Coat): Sculpt {
   const s = new Sculpt();
   const tame = coat === 'pet';
-  const [fur, dark, tan, paw] = tame ? [0x7c4e36, 0x573424, 0xd9a878, 0x5f3a28] : [0x8c6040, 0x684529, 0xdcb488, 0x3a3436];
+  const [fur, dark, tan, paw] = tame ? [0x7c4e36, 0x573424, 0xd9a878, 0x5f3a28] : [0x8a4f2c, 0x5a301c, 0xe0b27c, 0x2e272c];
   const trunk = limb([[0, 1.45, -1.45, 0.6, 0.62], [0, 1.6, -0.95, 0.92, 0.9], [0, 1.72, -0.15, 0.94, 0.92], [0, 1.86, 0.6, 1.0, 1.0], [0, 1.8, 1.05, 0.76, 0.8]], { radial: 20, steps: 4 });
   s.put('body', trunk, (_, n) => (n.y < -0.5 ? dark : fur));
-  const [violet, light, deep] = [0x7a35e0, 0xa566ff, 0x5a1fb8];
+  const [violet, light, deep] = [0x8238ec, 0xc48aff, 0x561ab0];
   const facet: Paint = (_, n) => (n.y > 0.45 ? light : n.x > 0.25 ? deep : violet);
   // Its armour, in three clusters that break off one after the other (tail end first).
   if (!tame) for (const i of [0, 1, 2]) s.bone(`gems_${i}`, [0, 2, i - 1]);
@@ -274,22 +312,24 @@ function bear(coat: Coat): Sculpt {
     for (let i = 0; i < 6; i++) s.put('body', spike([0, 2.6 - i * 0.05, 0.75 - i * 0.36], [0, 2.78 - i * 0.07, 0.3 - i * 0.36], 0.3, [0, 0.08, 0], 0.8), fur);
     for (const [x, y, z] of [[0, 1.12, 1.2], [0.3, 1.18, 1.12], [-0.3, 1.18, 1.12]]) s.put('body', spike([x, y + 0.35, z], [x * 1.1, y - 0.4, z + 0.05], 0.3, [0, 0, 0.12], 0.6), x ? fur : dark);
   }
-  gem([0, 2.45, 0.42], [0, 3.62, 0.18], 0.44);
-  gem([0, 2.25, -0.55], [0, 3.2, -0.95], 0.38);
-  gem([0, 1.95, -1.25], [0, 2.6, -1.8], 0.28);
+  // (A hump of muscle carries the biggest one.)
+  if (!tame) s.put('body', ball([0, 2.35, 0.5], [0.78, 0.5, 0.72], [0, 0, 0], 10), fur);
+  gem([0, 2.55, 0.4], [0, 4.0, 0.0], 0.56);
+  gem([0, 2.2, -0.55], [0, 3.55, -1.1], 0.5);
+  gem([0, 1.9, -1.3], [0, 2.85, -2.0], 0.37);
   s.both((k) => {
-    gem([k * 0.5, 2.4, 0.55], [k * 0.98, 3.12, 0.42], 0.27);
-    gem([k * 0.52, 2.2, -0.2], [k * 1.12, 2.95, -0.42], 0.31);
-    gem([k * 0.5, 2.0, -0.98], [k * 0.96, 2.5, -1.35], 0.23);
+    gem([k * 0.56, 2.4, 0.5], [k * 1.2, 3.36, 0.3], 0.36);
+    gem([k * 0.56, 2.1, -0.3], [k * 1.34, 2.98, -0.62], 0.38);
+    gem([k * 0.5, 1.9, -1.02], [k * 1.06, 2.55, -1.55], 0.29);
     // Little ones round the roots of the big ones.
-    for (const [x, y, z, l] of [[0.3, 2.6, 0.75, 0.36], [0.74, 2.3, 0.2, 0.42], [0.26, 2.42, -0.1, 0.4], [0.72, 2.1, -0.6, 0.34], [0.28, 2.2, -1.0, 0.34]]) gem([k * x, y - 0.1, z], [k * (x + l * 0.6), y + l, z - 0.1], 0.13);
+    for (const [x, y, z, l] of [[0.3, 2.72, 0.86, 0.36], [0.84, 2.2, 0.12, 0.38], [0.8, 1.95, -0.72, 0.34]]) gem([k * x, y - 0.1, z], [k * (x + l * 0.7), y + l, z + 0.06], 0.17);
     // Shaggy elbows and haunches.
     for (const [y, z] of [[1.42, 0.35], [1.22, -1.2]]) s.put('body', spike([k * 0.78, y, z], [k * 0.98, y - 0.55, z - 0.32], 0.26, [k * 0.08, 0, 0], 0.5), fur);
     leg(s, k, 1, [0.62, 1.55, 0.72], [0.74, 0.8, 0.78], [0.76, 0, 0.9], [0.46, 0.35, 0.33], (q) => (q.y < 0.45 ? dark : fur), { r: 0.38, long: 0.52, color: paw, claws: IVORY });
     leg(s, k, 0, [0.58, 1.35, -0.98], [0.7, 0.72, -0.92], [0.72, 0, -0.98], [0.5, 0.35, 0.32], (q) => (q.y < 0.4 ? dark : fur), { r: 0.37, long: 0.5, color: paw, claws: IVORY });
     if (!tame) {
       // The same stone breaks out at its elbows; a ruff hangs from the neck and chest.
-      s.put(`shin_${k}_1`, crystal([k * 0.98, 0.62, 0.72], [k * 1.36, 1.06, 0.56], 0.16), facet, { flat: true }).put(`shin_${k}_1`, crystal([k * 0.98, 0.5, 0.9], [k * 1.26, 0.72, 0.98], 0.1), facet, { flat: true });
+      s.put(`shin_${k}_1`, crystal([k * 0.96, 0.6, 0.7], [k * 1.5, 1.24, 0.46], 0.23), facet, { flat: true }).put(`shin_${k}_1`, crystal([k * 0.98, 0.5, 0.9], [k * 1.26, 0.72, 0.98], 0.1), facet, { flat: true });
       for (const [x, y, z, l] of [[0.62, 1.75, 1.05, 0.6], [0.36, 1.42, 1.3, 0.6], [0.85, 2.05, 0.75, 0.5]]) s.put('body', spike([k * x, y, z], [k * (x + 0.14), y - l, z - 0.12], 0.3, [k * 0.05, 0, 0.08], 0.55), y > 1.6 ? fur : dark);
     }
   });
@@ -314,7 +354,7 @@ if (tame) {
       s.put('head', limb([[k * 0.08, 2.24, 1.86, 0.06], [k * 0.3, 2.42, 1.72, 0.1], [k * 0.52, 2.42, 1.5, 0.05]], { radial: 7 }), dark);
       if (k > 0) s.put('head', limb([[0.2, 2.5, 1.7, 0.012], [0.36, 2.2, 1.84, 0.03], [0.44, 1.86, 1.78, 0.012]], { radial: 5 }), 0xe8b9a0, { ink: false });
     }
-    if (!tame) s.eye('head', skull, k, [k * 0.27, 2.03, 1.65], [k * 0.42, 0.5, 1], 0.235, { lid: dark, slant: 0.68 });
+    if (!tame) s.eye('head', skull, k, [k * 0.27, 2.03, 1.65], [k * 0.42, 0.5, 1], 0.2, { lid: dark, slant: 0.8, white: 0xffe3a0 });
     s.put('head', ball([k * 0.52, 2.46, 1.24], [0.24, 0.24, 0.13], [0, k * 0.3, 0]), fur).put('head', ball([k * 0.53, 2.45, 1.32], [0.14, 0.14, 0.08], [0, k * 0.3, 0]), tan, { ink: false });
     if (!tame) s.put('head', spike([k * 0.52, 1.8, 1.4], [k * 0.86, 1.42, 1.18], 0.26, [k * 0.04, 0, 0], 0.55), fur);
     if (!tame) s.put('head', spike([k * 0.16, 1.56, 2.28], [k * 0.16, 1.32, 2.32], 0.05), 0xfffbe8, { ink: false });
@@ -429,7 +469,7 @@ function treant(): Sculpt {
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 
-const MAKERS: Record<WoodlandKind, (coat: Coat) => Sculpt> = { beetle, snake, direwolf, boar, bear, vine, treant, beetlequeen };
+const MAKERS: Record<WoodlandKind, (coat: Coat) => Sculpt> = { beetle, snake, direwolf, boar, bear: (coat) => (coat === 'pet' ? bear(coat) : hew(() => bear(coat))), vine, treant, beetlequeen };
 const made = new Map<string, Bone[]>();
 
 /** A monster's shapes and joints (made once, then shared). */

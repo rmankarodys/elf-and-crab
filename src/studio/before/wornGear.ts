@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { CUIRASSES, bowTip, wornShapes, type Boot, type Cape, type Cuirass, type GearLook, type Glove, type WornShapes } from '../../game/gearModels';
+import { bowTip, wornShapes, type Boot, type Cape, type GearLook, type Glove, type WornShapes } from '../../game/gearModels';
+import { CUIRASSES, type Cuirass } from './cuirasses';
 import type { HeroSlot, Rarity } from '../../game/items';
 import { heroOutline, inkMaterial, paintMaterial } from '../../player/toon';
 import { tailor, type CloakLook, type Point, type Section, type Tailor } from './archer';

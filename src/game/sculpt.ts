@@ -22,16 +22,54 @@ export interface Bone {
   ink: THREE.BufferGeometry | null;
 }
 
+/**
+ * The bosses are hewn, not modelled in clay: while one is made, limbs get few flat sides and straight runs, balls become
+ * bevelled blocks, and every facet stays sharp.
+ */
+let hewn = false;
+export function hew(make: () => Sculpt): Sculpt {
+  const before = hewn;
+  hewn = true;
+  try {
+    return make();
+  } finally {
+    hewn = before;
+  }
+}
+/** Shapes that must stay round (eyes, lights) even on a boss. */
+export function smooth<A>(make: () => A): A {
+  const before = hewn;
+  hewn = false;
+  try {
+    return make();
+  } finally {
+    hewn = before;
+  }
+}
+/** Round a bevelled square: its eight corners, long sides facing front, back and out. */
+const BEVEL = [0.52, 1.05, 2.09, 2.62, 3.66, 4.19, 5.24, 5.76];
+/** Each facet of a boss in one of four tones, by where it looks: top, sides, turned away, under. */
+const tone = (n: THREE.Vector3): number => {
+  const k = n.y * 0.8 + n.z * 0.3 + n.x * 0.35;
+  return k > 0.62 ? 1.22 : k > 0.12 ? 1 : k > -0.4 ? 0.8 : 0.62;
+};
+
 const vec = (v: V) => new THREE.Vector3(v[0], v[1], v[2]);
 
 /** A smooth limb through points, rounded at both ends. The first radius is across (x for upright or forward limbs). */
 export function limb(points: readonly LimbPoint[], { radial = 10, steps = 2, round = 1 }: { radial?: number; steps?: number; round?: number } = {}): THREE.BufferGeometry {
   const key = points.map(([x, y, z, r, r2]) => [x, y, z, r, r2 ?? r]);
+  if (hewn) {
+    radial = radial >= 9 ? 8 : radial >= 7 ? 6 : Math.min(radial, 5);
+    steps = radial === 8 ? Math.min(steps, 2) : 1;
+    round = Math.min(round, 0.4);
+  }
   const n = key.length - 1;
   const sample = (u: number): number[] => {
     const i = Math.min(n - 1, Math.max(0, Math.floor(u)));
     const t = u - i;
     const [a, b, c, d] = [key[Math.max(0, i - 1)], key[i], key[i + 1], key[Math.min(n, i + 2)]];
+    if (hewn) return b.map((v, k) => v + (c[k] - v) * t); // straight from point to point
     return b.map((_, k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t));
   };
   const span = new THREE.Vector3(key[n][0] - key[0][0], key[n][1] - key[0][1], key[n][2] - key[0][2]);
@@ -61,8 +99,9 @@ export function limb(points: readonly LimbPoint[], { radial = 10, steps = 2, rou
     side.normalize();
     up.crossVectors(ring.t, side);
     for (let j = 0; j < radial; j++) {
-      const a = ((j + 0.5) / radial) * Math.PI * 2;
-      const [x, y] = [Math.cos(a) * ring.r, Math.sin(a) * ring.r2];
+      const a = hewn && radial === 8 ? BEVEL[j] : ((j + 0.5) / radial) * Math.PI * 2;
+      const out = hewn ? 1.08 : 1;
+      const [x, y] = [Math.cos(a) * ring.r * out, Math.sin(a) * ring.r2 * out];
       pos.push(ring.c.x + side.x * x + up.x * y, ring.c.y + side.y * x + up.y * y, ring.c.z + side.z * x + up.z * y);
     }
   }
@@ -78,9 +117,28 @@ export function limb(points: readonly LimbPoint[], { radial = 10, steps = 2, rou
   return geo;
 }
 
+/** A ball as a boss has it: a block with its edges and corners cut off. */
+function boulder(detail: number): THREE.BufferGeometry {
+  const rings = detail >= 7 ? [[-0.95, 0.66], [-0.58, 1.04], [0.5, 1.04], [0.95, 0.68]] : [[-0.96, 0.4], [-0.1, 1.04], [0.96, 0.4]];
+  const angles = detail >= 7 ? BEVEL : [0.52, 1.57, 2.62, 3.67, 4.71, 5.76];
+  const n = angles.length;
+  const pos = rings.flatMap(([y, r]) => angles.flatMap((a) => [Math.sin(a) * r, y, Math.cos(a) * r]));
+  const idx: number[] = [];
+  for (let i = 0; i < rings.length - 1; i++)
+    for (let j = 0; j < n; j++) {
+      const [a, b] = [i * n + j, i * n + ((j + 1) % n)];
+      idx.push(a, b, b + n, a, b + n, a + n);
+    }
+  const top = (rings.length - 1) * n;
+  for (let j = 1; j < n - 1; j++) idx.push(0, j + 1, j, top, top + j, top + j + 1);
+  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  return geo;
+}
+
 export function ball(at: V, r: number | V, turn: V = [0, 0, 0], detail = 12): THREE.BufferGeometry {
   const s = typeof r === 'number' ? [r, r, r] : r;
-  return new THREE.SphereGeometry(1, detail, Math.round(detail * 0.7)).applyMatrix4(
+  return (hewn ? boulder(detail) : new THREE.SphereGeometry(1, detail, Math.round(detail * 0.7))).applyMatrix4(
     new THREE.Matrix4().compose(vec(at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(s[0], s[1], s[2])),
   );
 }
@@ -105,7 +163,7 @@ export function block(at: V, size: V, turn: V = [0, 0, 0]): THREE.BufferGeometry
 
 /** A ring round the y axis (before `turn`), squashed front to back by `squash`. */
 export function hoop(at: V, r: number, thick: number, { turn = [0, 0, 0], squash = 1 }: { turn?: V; squash?: number } = {}): THREE.BufferGeometry {
-  return new THREE.TorusGeometry(r, thick, 5, 14)
+  return new THREE.TorusGeometry(r, thick, hewn ? 4 : 5, hewn ? 9 : 14)
     .rotateX(Math.PI / 2)
     .scale(1, 1, squash)
     .applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn)).setPosition(vec(at)));
@@ -205,7 +263,7 @@ export class Sculpt {
   }
 
   /** Hangs a shape on a bone. `ink: false` for small details; `flat` keeps the facets. */
-  put(bone: string, geo: THREE.BufferGeometry, paint: Paint, { ink = true, flat = false }: { ink?: boolean; flat?: boolean } = {}): this {
+  put(bone: string, geo: THREE.BufferGeometry, paint: Paint, { ink = true, flat = hewn }: { ink?: boolean; flat?: boolean } = {}): this {
     const quads = !!geo.userData.quads;
     const bare = geo.clone();
     bare.deleteAttribute('uv');
@@ -220,7 +278,7 @@ export class Sculpt {
     const [mid, look, v] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     const step = quads ? 6 : 3;
     for (let i = 0; i < p.count; i += step) {
-      if (typeof paint === 'number') c.set(paint);
+      if (typeof paint === 'number' && !(hewn && flat)) c.set(paint);
       else {
         mid.set(0, 0, 0);
         look.set(0, 0, 0);
@@ -228,7 +286,8 @@ export class Sculpt {
           mid.add(v.fromBufferAttribute(p, k));
           look.add(v.fromBufferAttribute(n, k));
         }
-        c.set(paint(mid.divideScalar(step), look.normalize()));
+        c.set(typeof paint === 'number' ? paint : paint(mid.divideScalar(step), look.normalize()));
+        if (hewn && flat && !bone.endsWith('glow')) c.multiplyScalar(tone(look.normalize()));
       }
       for (let k = i; k < i + step; k++) c.toArray(colors, k * 3);
     }
@@ -247,13 +306,17 @@ export class Sculpt {
 
   /** An angry cartoon eye on `head`, looking along `dir` from `through`; the lid slants down to the nose, and is lifted by `wide` (friendly, wide awake). */
   eye(bone: string, head: THREE.BufferGeometry, side: number, through: V, dir: V, r: number, { white = 0xfffdf2, lid = 0x222222, slant = 0.5, tall = 1, wide = 0 }: { white?: number; lid?: number; slant?: number; tall?: number; wide?: number } = {}): this {
+    const sides = hewn ? 8 : 12;
+    return smooth(() => this.roundEye(bone, head, side, through, dir, r, { white, lid, slant, tall, wide }, sides));
+  }
+  private roundEye(bone: string, head: THREE.BufferGeometry, side: number, through: V, dir: V, r: number, { white, lid, slant, tall, wide }: { white: number; lid: number; slant: number; tall: number; wide: number }, sides: number): this {
     const basis = facing(head, through, dir);
     const lay = (g: THREE.BufferGeometry, color: number) => this.put(bone, g.applyMatrix4(basis), color, { ink: false });
-    lay(ball([0, 0, 0], [r * 1.16, r * 1.14 * tall, r * 0.34]), 0x15110f);
-    lay(ball([0, 0, r * 0.06], [r, r * 0.98 * tall, r * 0.4]), white);
-    lay(ball([-side * r * 0.24, -r * 0.1, r * 0.3], [r * 0.46, r * 0.56 * tall, r * 0.24], [0, 0, 0], 10), 0x0d0b0d);
+    lay(ball([0, 0, 0], [r * 1.16, r * 1.14 * tall, r * 0.34], [0, 0, 0], sides), 0x15110f);
+    lay(ball([0, 0, r * 0.06], [r, r * 0.98 * tall, r * 0.4], [0, 0, 0], sides), white);
+    lay(ball([-side * r * 0.24, -r * 0.1, r * 0.3], [r * 0.46, r * 0.56 * tall, r * 0.24], [0, 0, 0], sides - 2), 0x0d0b0d);
     lay(ball([-side * r * 0.24 + r * 0.16, r * 0.1, r * 0.52], r * 0.11, [0, 0, 0], 6), 0xffffff);
-    const cap = new THREE.SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, Math.PI * 0.44).applyMatrix4(
+    const cap = new THREE.SphereGeometry(1, sides, sides > 8 ? 5 : 3, 0, Math.PI * 2, 0, Math.PI * 0.44).applyMatrix4(
       new THREE.Matrix4().compose(new THREE.Vector3(0, r * (wide - 0.02), -r * wide * 0.3), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), side * slant), new THREE.Vector3(r * 1.26, r * 1.24 * tall, r * 0.74)),
     );
     return lay(cap, lid);

@@ -2,7 +2,8 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { creatureMaterial, paintMaterial } from './toon';
 import { outlineOf, type ElfLook, type Piece } from './elfLook';
-import { BOOT_CUTS, CAPE_CUTS, CUIRASSES, GLOVE_CUTS } from '../game/gearModels';
+import { BOOT_CUTS, CAPE_CUTS, GLOVE_CUTS } from '../game/gearModels';
+import { CUIRASSES } from '../game/cuirasses';
 import { cuffs, footwear, hangGear, lookFor, plateBody, plateShoulder, shoulderCape, cloakLayers, materials, type Mats, type Worn } from './wornGear';
 
 /**
@@ -330,7 +331,7 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
   ]);
   neck.finish('Neck');
   const vest = tailor(bone('chest'), fill, ink);
-  if (plate) plateBody(vest, tailor(bone('spine'), fill, ink), tailor(bone('chest'), mats.shine, ink), plate);
+  if (plate) plateBody(vest, tailor(bone('spine'), fill, ink), plate);
   else {
   vest.shape(pine, [
     [-286, 158, 122],

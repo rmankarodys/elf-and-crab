@@ -7,12 +7,12 @@ import * as orcs from './orcs';
 import * as undead from './undead';
 import * as underworld from './underworld';
 import { glowTexture } from '../util/glow';
-import type { BeastPose } from './beastVisual';
+import { MOVE, type BeastPose } from './beastVisual';
 import type { MonsterKind } from './enemies';
 
 type Rig = 'biped' | 'crawler' | 'worm' | 'ghost' | 'blob';
 /** How a two-legged monster attacks. */
-type Move = 'swing' | 'slam' | 'punch' | 'bow' | 'cast' | 'gun' | 'throw' | 'dive';
+type Move = 'swing' | 'slam' | 'punch' | 'bow' | 'cast' | 'gun' | 'throw' | 'dive' | 'whirl' | 'pistons' | 'rise';
 
 /** How tall each monster stands in the world (m, to the top of its head) and how it moves. */
 export const MONSTER_MODELS: Record<Exclude<MonsterKind, 'inferno' | 'ashking' | 'horntotem' | 'runestone'>, { height: number; rig: Rig; hover?: boolean; move?: Move }> = {
@@ -22,21 +22,21 @@ export const MONSTER_MODELS: Record<Exclude<MonsterKind, 'inferno' | 'ashking' |
   riveter: { height: 1.45, rig: 'biped', move: 'gun' },
   lobber: { height: 1.45, rig: 'biped', move: 'throw' },
   tinkerer: { height: 1.55, rig: 'biped', move: 'swing' },
-  scrapboss: { height: 3.4, rig: 'biped', move: 'slam' },
+  scrapboss: { height: 3.4, rig: 'biped', move: 'pistons' },
   // Undead (Crypt)
   skeleton: { height: 1.9, rig: 'biped', move: 'swing' },
   skelarcher: { height: 1.9, rig: 'biped', move: 'bow' },
   ghost: { height: 1.9, rig: 'ghost', hover: true },
   zombie: { height: 2.3, rig: 'biped', move: 'slam' },
   knight: { height: 2.2, rig: 'biped', move: 'swing' },
-  necromancer: { height: 3.2, rig: 'biped', move: 'cast' },
+  necromancer: { height: 3.2, rig: 'biped', move: 'rise' },
   // Orcs (Orc Fort)
   orcscout: { height: 2.0, rig: 'biped', move: 'swing' },
   orcwarrior: { height: 2.2, rig: 'biped', move: 'swing' },
   orcarcher: { height: 2.1, rig: 'biped', move: 'bow' },
   shaman: { height: 2.1, rig: 'biped', move: 'cast' },
   shieldguard: { height: 2.4, rig: 'biped', move: 'swing' },
-  chieftain: { height: 3.5, rig: 'biped', move: 'swing' },
+  chieftain: { height: 3.5, rig: 'biped', move: 'whirl' },
   // Underworld dwellers (Crystal Cave)
   spider: { height: 1.3, rig: 'crawler' },
   ooze: { height: 1.5, rig: 'blob' },
@@ -67,6 +67,9 @@ export function prepareMonsters(): void {
   for (const kind of Object.keys(MONSTER_MODELS) as ModelKind[]) monsterModel(kind);
 }
 
+/** How long the chieftain's whirl takes to go round (s): inside the time he stands after a blow. */
+const WHIRL = 0.38;
+
 const GHOST_GLOW = new THREE.Color(0x0d3a28);
 
 /**
@@ -92,12 +95,18 @@ export class MonsterVisual {
   private readonly kind: ModelKind;
   private readonly headY: number;
   private readonly headZ: number;
+  private readonly neckY: number;
+  /** The left elbow, at rest. */
+  private readonly elbow = new THREE.Vector3();
   private phase = Math.random() * 10;
   /** Which way it falls when it dies. */
   private readonly seed = Math.random() * 10;
   /** Eased: how far it has wound up, and how far into its attack it is (0..1). */
   private wind = 0;
   private hit = 0;
+  /** How far round the chieftain's whirl has gone (0 … 1: once round, then 0 again). */
+  private whirl = 0;
+  private striking = false;
 
   constructor(kind: ModelKind) {
     const def = MONSTER_MODELS[kind];
@@ -116,6 +125,8 @@ export class MonsterVisual {
     this.joints = joints;
     this.headY = joints.get('head')?.position.y ?? 0;
     this.headZ = joints.get('head')?.position.z ?? 0;
+    this.neckY = joints.get('neck')?.position.y ?? 0;
+    this.elbow.copy(joints.get('forearm_1')?.position ?? this.elbow);
     this.material = material;
     for (const [name, joint] of joints) {
       const leg = /^leg_(-?1)_(\d)$/.exec(name);
@@ -169,6 +180,10 @@ export class MonsterVisual {
     const wind = p.mode === 1 ? p.act : 0;
     this.wind = wind > this.wind ? wind : THREE.MathUtils.damp(this.wind, wind, 18, dt);
     this.hit = THREE.MathUtils.damp(this.hit, p.mode === 2 ? 1 : 0, p.mode === 2 ? 28 : 8, dt);
+    const strike = p.mode === 2;
+    if (strike && !this.striking && p.move !== MOVE.charge && p.move !== MOVE.shoot) this.whirl = 0.001;
+    this.striking = strike;
+    if (this.whirl > 0) this.whirl = p.death > 0 || p.mode === 1 || this.whirl + dt / WHIRL >= 1 ? 0 : this.whirl + dt / WHIRL;
     const { phase, hit } = this;
     const w = this.wind;
     const s = Math.sin(phase);
@@ -181,7 +196,7 @@ export class MonsterVisual {
     b.scale.setScalar(size);
     this.turn('head', idle * 0.04 + hit * 0.12 - w * 0.12, Math.sin(time * 0.8 + seed) * 0.14 * (1 - move) * (1 - w));
 
-    if (rig === 'biped') this.walk(s, move, w, hit, idle, time);
+    if (rig === 'biped') this.walk(s, move, w, hit, idle, time, p.move ?? MOVE.usual);
     else if (rig === 'crawler') {
       for (const leg of this.crawl) {
         const a = phase * 1.5 + (leg.i + (leg.side > 0 ? 0 : 1)) * Math.PI;
@@ -196,8 +211,12 @@ export class MonsterVisual {
     } else if (rig === 'worm') {
       const sway = Math.sin(time * 1.6 + seed);
       b.rotation.z = sway * 0.05;
-      this.turn('neck', -w * 0.35 + hit * 0.42 + idle * 0.05, 0, Math.sin(time * 1.6 + seed - 0.7) * 0.09);
-      this.turn('head', -w * 0.3 + hit * 0.4 + idle * 0.07, Math.sin(time * 1.1 + seed) * 0.14 * (1 - w), Math.sin(time * 1.6 + seed - 1.4) * 0.1);
+      // Draws down and back like a spring, its mouth still on you, then snaps out long to bite.
+      b.scale.set(size * (1 + w * 0.06 - hit * 0.04), size * (1 - w * 0.12 + hit * 0.06), size * (1 + w * 0.06 - hit * 0.04));
+      b.rotation.x = -w * 0.1 + hit * 0.2;
+      this.joints.get('neck')!.position.y = this.neckY - w * 0.55;
+      this.turn('neck', -w * 1.0 + hit * 0.85 + idle * 0.05, 0, Math.sin(time * 1.6 + seed - 0.7) * 0.09 * (1 - w));
+      this.turn('head', w * 1.2 - hit * 0.4 + idle * 0.07 + Math.sin(time * 31) * 0.025 * w, Math.sin(time * 1.1 + seed) * 0.14 * (1 - w), Math.sin(time * 1.6 + seed - 1.4) * 0.1);
     } else if (rig === 'blob') {
       // Slumps to gather itself, springs up as it spits, and wobbles along.
       const squash = w * 0.24 - hit * 0.2 + Math.sin(phase * 1.2) * (0.035 + 0.06 * move);
@@ -216,6 +235,8 @@ export class MonsterVisual {
 
     const spin = this.joints.get('spin');
     if (spin) spin.rotation.y += dt * 25;
+    const saw = this.joints.get('saw');
+    if (saw) saw.rotation.x += dt * (2 + 30 * Math.max(w, hit));
     for (const [i, o] of this.bobs.entries()) o.joint.position.y = o.y + Math.sin(time * 2.5 + i * 2 + seed) * 0.07;
 
     moodTint(this.material, stunned, calm, p.flash, rig === 'ghost' ? GHOST_GLOW : null, stone);
@@ -291,7 +312,7 @@ export class MonsterVisual {
   }
 
   /** Two legs, two arms, and this one's way of fighting. */
-  private walk(s: number, move: number, w: number, hit: number, idle: number, time: number): void {
+  private walk(s: number, move: number, w: number, hit: number, idle: number, time: number, now: number): void {
     const b = this.body;
     const flying = this.hover;
     for (const k of [-1, 1]) {
@@ -357,6 +378,102 @@ export class MonsterVisual {
         l.out = 0.3 * w;
         lean += -0.12 * w + 0.16 * hit;
         break;
+      case 'whirl': {
+        if (now === MOVE.charge) {
+          // Head down behind his left shoulder, one foot scraping, the hammer trailing; then he comes.
+          const go = Math.max(w, hit);
+          r.arm = r.arm * (1 - go) + 0.75 * go;
+          r.out = -0.45 * go;
+          r.tool = 0.7 * go;
+          l.arm = l.arm * (1 - go) - 0.95 * go;
+          l.fore = l.fore * (1 - go) - 1.25 * go;
+          l.out = -0.35 * go;
+          lean += 0.36 * w + 0.42 * hit;
+          twist = -0.55 * go;
+          this.turn('head', -0.22 * go, 0.45 * go);
+          const scrape = Math.max(0, Math.sin(time * 14)) * Math.min(1, w * 4);
+          if (w > 0.01) {
+            this.turn('leg_-1', 0.35 * w + scrape * 0.4);
+            this.turn('shin_-1', scrape * 0.8);
+            this.turn('leg_1', -0.3 * w);
+          }
+          break;
+        }
+        if (now === MOVE.shoot) {
+          // The hammer stays low; his free hand goes back over the shoulder, and throws.
+          l.arm = l.arm * (1 - Math.max(w, hit)) - 2.75 * w - 0.75 * hit;
+          l.fore = l.fore * (1 - w) - 0.95 * w;
+          l.out = 0.35 * w - 0.25 * hit;
+          r.arm += -0.55 * w + 0.6 * hit;
+          r.out = -0.3 * Math.max(w, hit);
+          lean += -0.2 * w + 0.32 * hit;
+          twist = 0.6 * w - 0.65 * hit;
+          this.turn('head', -0.05 * w, -0.45 * w + 0.4 * hit);
+          break;
+        }
+        // Coils right round with the hammer held out, eyes on you; then it carries him once about.
+        const round = 1 - (1 - this.whirl) ** 2;
+        const out = Math.max(w, hit, this.whirl > 0 ? 1 - this.whirl ** 4 : 0);
+        r.arm = r.arm * (1 - out) - 1.3 * out;
+        r.fore *= 1 - out;
+        r.out = -0.35 * out;
+        r.tool = 2.6 * out;
+        l.arm = l.arm * (1 - out) + 0.35 * out;
+        l.out = 0.95 * out;
+        lean += -0.08 * w + 0.2 * hit;
+        twist = this.whirl > 0 ? -1.25 + (Math.PI * 2 + 1.25) * round : -1.25 * w;
+        if (w > 0.01 && !this.whirl) this.turn('head', -0.05 * w, 0.95 * w);
+        break;
+      }
+      case 'pistons': {
+        // Both arms pump in turn, faster and faster, the saw spinning up; then one fist is fired.
+        const pump = Math.sin(w * w * Math.PI * 5) * Math.min(1, w * 4) * (1 - w ** 6);
+        const load = w ** 6; // (the last beat: the right one drawn all the way back)
+        r.arm += -0.2 * w + 0.45 * pump + 0.75 * load - 0.95 * hit;
+        l.arm += -0.2 * w - 0.45 * pump - 0.35 * load + 0.45 * hit;
+        twist = -0.16 * pump - 0.6 * load + 0.55 * hit;
+        // The fists stay level and slide on their rods.
+        const drive = Math.max(w, hit);
+        const slide = (name: string, arm: number, out: number) => this.joints.get(name)!.position.set(this.elbow.x * (name === 'forearm_1' ? 1 : -1), this.elbow.y + Math.sin(arm) * out, this.elbow.z + Math.cos(arm) * out);
+        slide('forearm_-1', r.arm, -0.34 * pump - 0.34 * load + 0.62 * hit);
+        slide('forearm_1', l.arm, 0.34 * pump + 0.2 * load - 0.2 * hit);
+        r.fore += (-r.arm - r.fore - 0.26 * hit) * drive;
+        l.fore += (-l.arm - l.fore - 0.26 * hit) * drive;
+        lean += -0.05 * w + 0.22 * hit;
+        b.position.x = Math.sin(time * 47) * 0.02 * w;
+        break;
+      }
+      case 'rise': {
+        if (now === MOVE.vanish) {
+          // Wraps himself in his sleeves, turns on the spot and dwindles away; where he comes back, his arms fly open.
+          const gone = w ** 3;
+          const on = Math.max(w, hit);
+          r.arm = r.arm * (1 - on) - 1.15 * w - 0.5 * hit;
+          l.arm = l.arm * (1 - on) - 1.15 * w - 0.5 * hit;
+          r.out = 0.75 * w - 1.2 * hit;
+          l.out = -0.75 * w + 1.2 * hit;
+          r.fore = r.fore * (1 - on) - 0.9 * w;
+          l.fore = l.fore * (1 - on) - 0.9 * w;
+          r.tool = 1.9 * w + 0.5 * hit;
+          lean += 0.3 * w - 0.1 * hit;
+          twist = gone * Math.PI * 2;
+          b.scale.set(1 - 0.86 * gone, 1 - 0.72 * gone, 1 - 0.86 * gone).multiplyScalar(this.scale);
+          b.position.y += 0.5 * gone * this.scale;
+          if (w > 0.01) this.turn('head', 0.45 * w);
+          break;
+        }
+        // Lifts off the ground, staff overhead and his free hand open; then sweeps it across you.
+        b.position.y += (0.75 * w + 0.12 * hit) * this.scale;
+        r.arm = r.arm * 0.4 - 2.45 * w - 1.25 * hit;
+        r.out = -0.3 * w + 0.35 * hit;
+        r.tool = 2.1 * w + 1.9 * hit;
+        l.arm = l.arm * (1 - w) - 0.5 * w + 0.5 * hit;
+        l.out = 1.25 * w + 0.7 * hit;
+        lean += -0.14 * w + 0.2 * hit;
+        twist = -0.7 * w + 0.95 * hit;
+        for (const k of [-1, 1]) if (w > 0.01) this.turn(`leg_${k}`, 0.35 * w * (k > 0 ? 1 : 0.5));
+        break;
+      }
       case 'gun':
         r.arm = l.arm = -0.08 * w + 0.1 * hit;
         r.fore = l.fore = 0;

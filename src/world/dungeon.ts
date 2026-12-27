@@ -1,8 +1,9 @@
 import { pastBank, RIVER_WIDTH, wading } from './river';
 import { MOUTH } from './lostMine';
 import { inRavine, type Bridge } from './bridge';
+import { ropeSpot } from './rope';
 import { MIST, MIST_DEEP } from './greatBridge';
-import { landAt, makeHills, riverAt, setHills, type Hills } from './hills';
+import { landAt, makeHills, riverAt, setHills, whole, type Hills } from './hills';
 import * as THREE from 'three';
 import { setWalkMap, type Circle } from '../game/combat';
 import { TILE, type WalkMap } from '../game/walkmap';
@@ -30,7 +31,8 @@ import { Folk } from '../player/folk';
 import { freeze, refreeze } from '../util/matrices';
 import { SHRINE_RADIUS, Shrine } from './shrine';
 import { ROOMS, type RoomDef } from './rooms';
-import { gatehouse, keepTower, planFort, seenFromAfar, watchtower, type FortWork } from './fort';
+import { footprint, raised } from './ledge';
+import { gatehouse, keepTower, ledgeWork, planFort, seenFromAfar, watchtower, type FortWork } from './fort';
 import { bannerGeometry, boardwalkGeometry, boilerGeometry, carpetGeometry, gantryGeometry, pipesGeometry, throneGeometry, wheelGeometry, worksMaterial } from './works';
 import { basaltMaterial, clearTo, fallingLeaves, groundMaterial, keepFoot, lavaFallMaterial, level, riverMaterial, masonryMaterial, meadowGrass, surfaceUniforms, waterMaterial, type SurfaceUniforms } from './surface';
 
@@ -243,6 +245,8 @@ export class Dungeon {
   private readonly light: boolean;
   private readonly glowing: THREE.MeshStandardMaterial[] = [];
   private readonly chunks: WallChunk[] = [];
+  /** The ledge's timbers: they fade when they stand between the camera and somebody below. */
+  private timbers: { mats: THREE.Material[]; opacity: number } | null = null;
   /** The Woodland's trees: gathered while building, then drawn together. */
   private readonly trees: Tree[] = [];
   private forest: Forest | null = null;
@@ -441,7 +445,6 @@ export class Dungeon {
     top(this.exitBars);
     top(this.exitPortal);
     top(this.gateHome);
-    top(this.wayBars);
     top(this.tent?.group ?? null);
     top(this.shrine?.group ?? null);
     top(this.beacon);
@@ -466,14 +469,16 @@ export class Dungeon {
     const e = this.level.exit;
     const home = this.gateHome?.position;
     const o = this.level.outpost;
-    if (o) return this.inOutpost && !this.wayShut && Math.abs(x - o.gate.x) < 3 && z < o.gate.z + 1.7;
+    if (o) return this.inOutpost && !o.bridge && Math.abs(x - o.gate.x) < 3 && z < o.gate.z + 1.7;
     if (home) return this.exitOpen > 0.95 && Math.abs(x - home.x) < GATE_HALF_WIDTH && Math.abs(z - home.z) < 0.9;
     return !!e && this.exitTarget === 1 && Math.abs(x - e.x) < GATE_HALF_WIDTH && z < e.z + 1.6;
   }
 
   /** The way out of the level: its exit door, or in the lair the gate home. */
   get way(): { x: number; z: number } | null {
-    if (this.inOutpost) return this.level.outpost!.gate;
+    const o = this.inOutpost ? this.level.outpost : null;
+    if (o?.bridge) return this.ropeShown ? ropeSpot(o.bridge) : { x: o.bridge.x, z: o.bridge.broken.z1 + 2 };
+    if (o) return o.gate;
     return this.level.exit ?? this.gateHome?.position ?? null;
   }
 
@@ -489,16 +494,13 @@ export class Dungeon {
     }
   }
 
-  /** Is the outpost's way on still shut? (At the end of the Great Bridge: until everyone is over.) */
-  wayShut = false;
-  private wayBars: THREE.Mesh | null = null;
-  private wayPosts: Circle[] = [];
+  /** The Great Bridge is broken, and the party has seen it: the way on is the rope. */
+  ropeShown = false;
 
-  /** The way on opens: its bars sink into the ground. */
-  openWay(): void {
-    if (!this.wayShut) return;
-    this.wayShut = false;
-    for (const p of this.wayPosts) this.obstacles.splice(this.obstacles.indexOf(p), 1);
+  showRope(): void {
+    if (this.ropeShown) return;
+    this.ropeShown = true;
+    this.beaconToExit();
   }
 
   /** Has whoever stands at (x, z) come through the open gate into the outpost? */
@@ -542,7 +544,7 @@ export class Dungeon {
   beaconToExit(): void {
     const e = this.way;
     if (!this.beacon || !e) return;
-    this.beacon.position.set(e.x, 0, e.z + (this.gateHome ? 0 : 2));
+    this.beacon.position.set(e.x, 0, e.z + (this.gateHome || this.ropeShown ? 0 : 2));
     for (const c of this.beacon.children) ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).color.setHex(0xfff1c0);
   }
 
@@ -732,7 +734,6 @@ export class Dungeon {
       this.gateHome.position.y = -GATE_BURIED * (1 - Math.min(1, this.exitOpen * 1.03));
     }
     if (this.exitBars) this.exitBars.position.y = this.level.outpost ? -this.barsUp * (GATE_HEIGHT + 0.3) : this.barsUp * (GATE_HEIGHT - 0.3); // (there's no wall over it to go up into: it sinks)
-    if (this.wayBars && !this.wayShut) this.wayBars.position.y = Math.max(-6, this.wayBars.position.y - dt * 3.2);
     if (this.exitVeil) this.exitVeil.material.opacity = this.exitOpen * 0.75;
     if (this.exitPortal) (this.exitPortal.material as THREE.MeshBasicMaterial).opacity = this.exitOpen * (0.75 + Math.sin(time * 4) * 0.1);
     if (this.exitLight) {
@@ -758,6 +759,12 @@ export class Dungeon {
       const hit = segmentHitsBox(focus.x, focus.z, ex, ez, c.minX - 1, c.maxX + 1, c.minZ - 1, c.maxZ + 1);
       fade(c, hit ? (this.inside ? 0.05 : 0.14) : 1, dt);
     }
+    const { ledge } = this.level;
+    if (ledge && this.timbers) {
+      const k = rise > 0.01 ? Math.min(1, (ledge.high + 1 - fy) / rise) : 1;
+      const hidden = !raised(ledge, focus.x, focus.z) && segmentHitsBox(focus.x, focus.z, focus.x + (camera.x - focus.x) * k, focus.z + (camera.z - focus.z) * k, Math.min(ledge.deck.x0, ledge.ramp.x0), Math.max(ledge.deck.x1, ledge.ramp.x1), Math.min(ledge.deck.z0, ledge.ramp.z0), Math.max(ledge.deck.z1, ledge.ramp.z1));
+      fade(this.timbers, hidden ? 0.16 : 1, dt);
+    }
     const lx = camera.x - focus.x;
     const lz = camera.z - focus.z;
     const len2 = lx * lx + lz * lz || 1;
@@ -766,7 +773,7 @@ export class Dungeon {
       const t = ((p.x - focus.x) * lx + (p.z - focus.z) * lz) / len2;
       const cx = focus.x + lx * Math.max(0, Math.min(1, t));
       const cz = focus.z + lz * Math.max(0, Math.min(1, t));
-      const near = Math.hypot(p.x - cx, p.z - cz) < ((item.obj.userData.wide as number | undefined) ?? 3) && t > -0.05 && t < 0.6;
+      const near = Math.hypot(p.x - cx, p.z - cz) < ((item.obj.userData.wide as number | undefined) ?? 3) && t > -0.05 && t < (item.obj.userData.wide ? 1.05 : 0.6); // (the fort's works are tall enough to hide the hero right in front of the camera)
       // (Its foot stays: keepFoot.)
       fade(item, near || Math.hypot(p.x - focus.x, p.z - focus.z) < 2.5 ? 0.22 : 1, dt);
     }
@@ -893,6 +900,11 @@ export class Dungeon {
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, d, w / TILE, d / TILE).rotateX(-Math.PI / 2), groundMaterial(ground, hsl(floor.h, floor.s, floor.l), beyond, this.surface));
     sheet.position.set(m.originX + (m.cols * TILE) / 2, 0, m.originZ + (m.rows * TILE) / 2);
     if (bridge) cutAway(sheet, bridge);
+    // (Under the ledge's boards the ground stays down: they fade when they're in the camera's way.)
+    if (this.level.ledge) {
+      const at = sheet.geometry.getAttribute('position');
+      for (let i = 0; i < at.count; i++) at.setY(i, at.getY(i) - raised(this.level.ledge, at.getX(i) + sheet.position.x, at.getZ(i) + sheet.position.z));
+    }
     sheet.renderOrder = 1; // (painted last of the solid things: what they hide needn't be worked out)
     sheet.receiveShadow = true;
     this.group.add(sheet);
@@ -1205,14 +1217,6 @@ export class Dungeon {
       river.renderOrder = 1;
       this.group.add(river);
       this.nearOnly.push([river, 95]);
-    }
-    if (w.bars) {
-      this.wayShut = true;
-      const { x, z } = w.bars;
-      this.wayBars = place(w.bars.geo, mat, x, z, 0);
-      this.wayBars.castShadow = this.wayBars.receiveShadow = true;
-      this.wayPosts = [-3, -1.5, 0, 1.5, 3].map((dx) => ({ x: x + dx, z, radius: 0.9 }));
-      this.obstacles.push(...this.wayPosts);
     }
     if (w.mist) {
       // Layers of it, thicker the deeper; nothing shows through the last.
@@ -2052,9 +2056,37 @@ export class Dungeon {
       const [ax, az] = [Math.cos(g.turn), -Math.sin(g.turn)];
       for (const e of [-1, 1]) this.flame(g.x + ax * e * (g.span / 2 + 0.5) + Math.sin(g.turn) * 2.2, g.great ? 4.6 : 4.3, g.z + az * e * (g.span / 2 + 0.5) + Math.cos(g.turn) * 2.2, g.great ? 2 : 1.4, 20, 22, this.room.torchLight, this.room.torchFlame, 0);
     }
+    this.buildLedge(wood, glow);
     const stone = this.once('keepStone', () => seenFromAfar(worksMaterial(), 0.45));
     const windows = this.once('keepWindows', () => seenFromAfar(new THREE.MeshBasicMaterial({ color: 0xffb040 }), 0.1));
     for (const t of plan.keep) put(`keep${t.great}`, () => keepTower(t.great), t.x, t.z, 0, t.great ? 4.5 : 3.5, 0, stone, windows);
+  }
+
+  /** High ground: its timbers stand on the level ground before its ramp, in one piece. */
+  private buildLedge(wood: THREE.Material, glow: THREE.Material): void {
+    const l = this.level.ledge;
+    if (!l) return;
+    const { ramp: r, up, gap } = l;
+    // (Local x goes up the ramp; the front is on +z or -z, as it falls.)
+    const front = -up.z * gap.dx + up.x * gap.dz > 0 ? 1 : -1;
+    const work = ledgeWork(l, front);
+    const obj = whole(new THREE.Group());
+    for (const [geo, mat] of [[work.still, wood], [work.lit, glow]] as const) {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = mat === wood && !this.light;
+      mesh.receiveShadow = mat === wood;
+      obj.add(mesh);
+    }
+    const [mx, mz] = [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2];
+    const back = (up.x ? r.x1 - r.x0 : r.z1 - r.z0) / 2 + 2;
+    obj.position.set(mx - up.x * back, 0, mz - up.z * back);
+    obj.rotation.y = Math.atan2(-up.z, up.x);
+    this.group.add(obj);
+    this.nearOnly.push([obj, 90]);
+    this.timbers = { mats: ownMaterials(obj), opacity: 1 };
+    const f = footprint(l);
+    for (let x = f.x0 + 2; x < f.x1; x += 4) for (let z = f.z0 + 2; z < f.z1; z += 4) this.taken.push({ x, z, r: 3 });
+    for (const e of [-1, 1]) this.flame(gap.x + up.x * e * (gap.half + 0.25) + gap.dx * 0.3, l.high + 2.6, gap.z + up.z * e * (gap.half + 0.25) + gap.dz * 0.3, 1.3, 14, 13, 0xffb060, 0xffa040, 0.6);
   }
 
   /** How far there's something to see (m): the Orc Fort's keep stands over all of it. */

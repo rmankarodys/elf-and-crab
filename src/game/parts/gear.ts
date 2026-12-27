@@ -247,10 +247,15 @@ export class Gear {
     const p = this.g.player.position;
     const near = Math.hypot(p.x - at.x, p.z - at.z - 1) < TRADE_REACH;
     const pray = !near && this.atShrine;
-    if (!this.g.quests.sidePrompt) this.g.hud.actionBar.setPrompt(near ? 'Trade with the merchant' : pray ? 'Choose your spells' : null);
+    const rope = this.g.atRope;
+    if (!this.g.quests.sidePrompt) this.g.hud.actionBar.setPrompt(near ? 'Trade with the merchant' : pray ? 'Choose your spells' : rope ? 'Climb down the rope' : null);
     if (!this.g.interactHeld) this.tradeReady = true;
-    else if ((near || pray) && this.tradeReady && !this.g.panelOpen) {
+    else if ((near || pray || rope) && this.tradeReady && !this.g.panelOpen) {
       if (near) this.enterShop();
+      else if (rope) {
+        this.tradeReady = false;
+        this.g.takeRope();
+      }
       else {
         this.tradeReady = this.g.interactHeld = false;
         this.g.magic.toggleSpells();
