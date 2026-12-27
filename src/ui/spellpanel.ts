@@ -106,8 +106,14 @@ export class SpellPanel {
         this.onInscribe?.(id, k);
         this.render(false);
       } else if (d.raise) this.onRaise?.(d.raise as SpellKey);
-      else if (d.spell) this.choose(d.spell as SpellKey);
+      else if (d.spell) this.look(d.spell as SpellKey);
+      else if (d.out) this.onToggle?.(d.out as SpellKey);
       else if ('use' in d) this.choose(this.sel);
+    });
+    // A double click lights a spell or puts it out straight away.
+    this.el.addEventListener('dblclick', (e) => {
+      const k = (e.target as HTMLElement).closest<HTMLElement>('.wheel-spell')?.dataset.spell as SpellKey | undefined;
+      if (k && !this.arm) this.choose(k);
     });
   }
 
@@ -172,7 +178,28 @@ export class SpellPanel {
     return this.view!.known.filter((s) => s.active).length;
   }
 
-  /** A click on a spell: its details, and before the statue it's lit, put out or swapped in. */
+  /** A click on a spell shows it; while one waits for a place, a click on a lit one gives it that place. */
+  private look(k: SpellKey): void {
+    if (this.arm && this.isActive(k)) {
+      this.choose(k);
+      return;
+    }
+    this.arm = null;
+    this.sel = k;
+    this.render(false);
+  }
+
+  /** The spells ready to cast, with their letters, and the room left. */
+  private readyHtml(): string {
+    const v = this.view!;
+    const lit = v.known.filter((s) => s.active);
+    const awake = v.worn.filter((s) => s.awake && !s.active);
+    const slot = (k: SpellKey, how: string, out: boolean) => `<div class="ready${this.sel === k ? ' sel' : ''}${this.arm && out ? ' swap' : ''}" style="--c:${colorOf(k)}"><button type="button" data-spell="${k}"><span class="ic">${SPELLBOOK[k].icon}</span><span><b>${SPELLBOOK[k].name}</b>${how}</span></button>${out && v.here && !this.arm ? `<button type="button" class="out" data-out="${k}" title="Put it away" aria-label="Put away ${SPELLBOOK[k].name}">✕</button>` : ''}</div>`;
+    const free = Math.max(0, v.limit - lit.length - awake.length);
+    return `<div class="readies"><b class="readies-name">Ready to cast <small>${lit.length + awake.length} of ${v.limit}</small></b>${lit.map((s) => slot(s.key, lettersHtml(SPELLBOOK[s.key].letters), true)).join('')}${awake.map((s) => slot(s.key, '<small>from an artifact</small>', false)).join('')}${'<div class="ready free">Free place</div>'.repeat(free)}</div>`;
+  }
+
+  /** Before the statue: lights a spell, puts it out, or swaps it in. */
   private choose(k: SpellKey): void {
     const v = this.view!;
     const armed = this.arm;
@@ -214,13 +241,13 @@ export class SpellPanel {
       return;
     }
     const how = this.arm
-      ? `No room for ${SPELLBOOK[this.arm].name}: click the lit spell it should replace.`
+      ? `No room for ${SPELLBOOK[this.arm].name}: click the ready spell it should replace.`
       : v.here
-        ? 'Click a spell to light it up, click again to put it out. Lit spells are the ones you can cast. Gold raises a spell you know.'
-        : 'Lit spells are the ones you can cast. Change them at the god of magic’s statue, in the camps between levels.';
+        ? 'Click a spell to read about it. Double-click makes it ready, or puts it away.'
+        : 'Click a spell to read about it. Change which are ready at the god of magic’s statue, in the camps between levels.';
     const book = v.gifts?.findIndex((g) => g.what.kind === 'book') ?? -1;
     const bookBtn = book >= 0 ? `<button type="button" class="spell-book" data-gift="${book}" ${v.gifts![book].sold || v.gold < v.gifts![book].price ? 'disabled' : ''}><span>📖 Spell book: pick one of three</span><span class="price">${v.gifts![book].sold ? 'given' : `${v.gifts![book].price} gold`}</span></button>` : '';
-    this.el.innerHTML = `${head}<p class="spell-how${this.arm ? ' ask' : ''}">${how}</p><div class="spell-cols">${this.wheel(mine)}<div>${this.artifactsHtml()}${this.wornHtml()}${this.details(this.sel, this.actions(this.sel))}${bookBtn}</div></div>`;
+    this.el.innerHTML = `${head}<p class="spell-how${this.arm ? ' ask' : ''}">${how}</p>${this.readyHtml()}<div class="spell-cols">${this.wheel(mine)}<div>${this.details(this.sel, this.actions(this.sel))}${bookBtn}${this.wornHtml()}${this.artifactsHtml()}</div></div>`;
   }
 
   /** Which artifact should carry `k`? Picked, it's asked once more: it can't be undone. */
@@ -273,7 +300,7 @@ export class SpellPanel {
       const on = this.isActive(k);
       const gift = this.gift(k);
       const cls = `${v.level(k) ? '' : ' no'}${on ? ' on' : ''}${this.sel === k ? ' sel' : ''}${this.arm === k ? ' arm' : ''}${this.arm && on ? ' swap' : ''}`;
-      return `<button type="button" class="wheel-spell${cls}" data-spell="${k}" style="--c:${colorOf(k)};${place}" aria-label="${d.name}" aria-pressed="${on}"><span class="ic">${d.icon}</span><span class="nm">${d.name}</span>${this.levels(k)}${gift ? `<span class="price">${gift.price} gold</span>` : ''}</button>`;
+      return `<button type="button" class="wheel-spell${cls}" data-spell="${k}" style="--c:${colorOf(k)};${place}" aria-label="${d.name}" aria-pressed="${on}"><span class="ic">${d.icon}</span><span class="nm">${d.name}</span>${this.levels(k)}${v.level(k) ? `<span class="kl">${d.letters}</span>` : ''}${gift ? `<span class="price">${gift.price} gold</span>` : ''}</button>`;
     }).join('');
     return `<div class="wheel"><svg viewBox="0 0 100 100" aria-hidden="true">${schools}${beams}</svg><div class="wheel-god"><b>${this.active + v.worn.filter((s) => s.awake).length} of ${v.limit}</b></div>${spells}</div>`;
   }
@@ -292,7 +319,7 @@ export class SpellPanel {
   private actions(k: SpellKey): string {
     const v = this.view!;
     const l = v.level(k);
-    const use = v.here && l ? `<button type="button" class="spell-act${this.isActive(k) || this.arm === k ? '' : ' go'}" data-use>${this.arm === k ? 'Cancel' : this.isActive(k) ? 'Put out' : this.active < v.limit ? 'Light up' : 'Swap in'}</button>` : '';
+    const use = v.here && l ? `<button type="button" class="spell-act${this.isActive(k) || this.arm === k ? '' : ' go'}" data-use>${this.arm === k ? 'Cancel' : this.isActive(k) ? 'Put away' : this.active < v.limit ? 'Make ready' : 'Swap in'}</button>` : '';
     const g = this.gift(k);
     const buy = g ? `<button type="button" class="spell-act go" data-gift="${v.gifts!.indexOf(g)}" ${v.gold < g.price ? 'disabled' : ''}>Learn for ${g.price} gold</button>` : '';
     // A spell the hero knows can always be raised here, for gold.
@@ -307,7 +334,8 @@ export class SpellPanel {
     const d = SPELLBOOK[k];
     const l = v.level(k);
     const top = topLevel(v.hero, k);
-    const lines = Array.from({ length: top }, (_, i) => `<li class="${i + 1 === l ? 'have' : ''}">${top > 1 ? `Level ${i + 1}: ` : ''}${d.describe(i + 1)}${chargeTime(k, i + 1) ? ` · charges ${chargeTime(k, i + 1)} s` : ''}</li>`).join('');
+    const says = (n: number) => `${d.describe(n)}${chargeTime(k, n) ? ` · charges ${chargeTime(k, n)} s` : ''}`;
+    const lines = `<li class="${l ? 'have' : ''}"><b>${l ? `Now, level ${l}` : 'Level 1'}</b>${says(l || 1)}</li>${l && l < top ? `<li><b>Next, level ${l + 1}</b>${says(l + 1)}</li>` : ''}${top > (l || 1) + (l ? 1 : 0) ? `<li><b>In the end, level ${top}</b>${says(top)}</li>` : ''}`;
     return `<aside class="spell-info" style="--c:${colorOf(k)}">
         <h3>${d.icon} ${d.name}</h3>${lettersHtml(d.letters)}
         <p>${d.description}${d.mana && !d.manaGrows ? ` ${d.mana} mana.` : ''}</p>

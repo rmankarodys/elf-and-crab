@@ -623,14 +623,25 @@ kbd {
 .pip.full { background: #ffd24a; border-color: #ffe9a0; box-shadow: 0 0 6px rgba(255, 210, 74, 0.6); }
 .pip.filling { background: conic-gradient(rgba(255, 210, 74, 0.7) calc(var(--p) * 360deg), rgba(0, 0, 0, 0.35) 0); }
 
-/* The action bar: the skills, then the active spells. */
+/* The action bar: two trays, the skills left of the middle and the magic right of it. */
 .action-bar {
   position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
-  display: flex; gap: 6px; z-index: 12; pointer-events: auto;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 28px; z-index: 12; pointer-events: none;
 }
+.action-bar[hidden] { display: none; }
+.tray { --tray: #d9a441; position: relative; display: flex; gap: 6px; align-items: end; padding: 9px; border-radius: 16px; border: 2px solid color-mix(in srgb, var(--tray) 65%, transparent); background: rgba(14, 12, 20, 0.55); pointer-events: auto; }
+.left-trays { justify-self: end; display: flex; gap: 12px; }
+.weapon-tray { --tray: #b9bec9; }
+.spell-tray { --tray: #9a78f0; justify-self: start; }
+.tray > b { position: absolute; top: -9px; padding: 2px 8px; border-radius: 999px; background: #14101c; color: var(--tray); font: 800 11px/1.2 system-ui, sans-serif; }
+.skill-tray > b { right: 12px; }
+.weapon-tray > b { left: 8px; }
+.spell-tray > b { right: 12px; }
+.touch-bar .tray, .touch-bar .left-trays { display: contents; }
+.touch-bar .tray > b { display: none; }
 .action-bar.touch-bar {
   bottom: auto; top: calc(242px + env(safe-area-inset-top, 0px)); left: auto; right: 12px; transform: none;
-  display: grid; grid-template-columns: repeat(2, 52px); gap: 6px; direction: rtl; /* fills from the right edge, under the map */
+  display: grid; grid-template-columns: repeat(2, 52px); gap: 6px; pointer-events: auto; direction: rtl; /* fills from the right edge, under the map */
 }
 .action-bar.touch-bar > * { direction: ltr; }
 @media (max-height: 500px) {
@@ -644,10 +655,11 @@ kbd {
   .action-bar:not(.touch-bar) .slot, .action-bar:not(.touch-bar) .spell-tiles:not(.many) .spell-tile { width: 44px; height: 44px; }
   .action-bar:not(.touch-bar) .slot-icon { font-size: 21px; line-height: 40px; }
 }
+:root:has(.big-map:not([hidden])) .skill-pick { display: none; }
 /* The first skill of a run, picked over the bar while playing. */
-.skill-pick { position: fixed; z-index: 12; left: 50%; bottom: calc(78px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px; pointer-events: none; color: #f4ead8; text-shadow: 0 1px 3px #000; }
+.skill-pick { position: fixed; z-index: 12; left: 50%; bottom: calc(102px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px; pointer-events: none; color: #f4ead8; text-shadow: 0 1px 3px #000; }
 .skill-pick[hidden] { display: none; }
-:root:has(.skill-pick:not(.touch):not([hidden])) .start-prompt { bottom: calc(172px + env(safe-area-inset-bottom, 0px)); }
+:root:has(.skill-pick:not(.touch):not([hidden])) .start-prompt { bottom: calc(196px + env(safe-area-inset-bottom, 0px)); }
 .skill-pick > b { font: 800 13px/1 system-ui, sans-serif; color: #ffd36b; }
 .skill-pick > div { display: flex; gap: 6px; }
 .skill-pick button { position: relative; display: flex; align-items: center; gap: 7px; width: 194px; padding: 6px 8px; border-radius: 10px; border: 1.5px solid rgba(255, 211, 107, 0.7); background: rgba(14, 12, 20, 0.76); color: inherit; text-align: left; cursor: pointer; pointer-events: auto; }
@@ -660,7 +672,7 @@ kbd {
 .skill-pick.touch kbd { display: none; }
 @media (max-height: 500px) { .skill-pick.touch { top: calc(172px + env(safe-area-inset-top, 0px)); right: 164px; } .skill-pick.touch button { width: 160px; padding: 4px 8px; } }
 /* The active spells: tinted by their element, with the letters that cast them. */
-.spell-tiles { display: flex; gap: 6px; margin-left: 12px; }
+.spell-tiles { display: flex; gap: 6px; }
 .spell-tile { position: relative; width: 52px; height: 52px; padding: 0; border-radius: 10px; border: 2px solid color-mix(in srgb, var(--c) 75%, transparent); background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--c) 42%, #16111e), #100c17 78%); color: #fff; cursor: pointer; transition: transform 0.12s, opacity 0.12s; }
 .st-icon { display: block; font-size: 24px; line-height: 32px; }
 .st-letters { position: absolute; left: 0; right: 0; bottom: 3px; font: 900 12px/1 system-ui, sans-serif; letter-spacing: 1px; text-indent: 1px; color: color-mix(in srgb, var(--c) 80%, #fff); text-shadow: 0 1px 2px #000; }
@@ -690,6 +702,7 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 .menu-key { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); min-width: 19px; padding: 2px 4px; border-radius: 6px; background: #0b0910; border: 1.5px solid var(--ring); color: #fff; font: 800 11px/1 system-ui, sans-serif; text-align: center; }
 .menu-btn.has-points { --ring: #ffd36b; animation: menu-glow 1.6s ease-in-out infinite; }
 @keyframes menu-glow { 50% { filter: drop-shadow(0 0 9px rgba(255, 211, 107, 0.95)); } }
+@media (max-width: 1100px) { .menu-bar:not(.touch-menu) { gap: 9px; } .menu-bar:not(.touch-menu) .menu-btn { width: 50px; height: 50px; } }
 /* (Touch screens: at the bottom, beside the thumb buttons that stand next to the brain.) */
 .menu-bar.touch-menu { right: calc(278px + env(safe-area-inset-right, 0px)); bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
 .touch-menu .menu-btn { width: 54px; height: 54px; }
@@ -850,7 +863,7 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
   /* Anchored near the top (not centred), so it doesn't jump when the details below grow. */
   top: max(12px, 5vh);
   transform: translateX(-50%);
-  width: min(860px, calc(100vw - 24px));
+  width: min(980px, calc(100vw - 24px));
   max-height: calc(100vh - max(24px, 10vh));
   overflow: auto;
   z-index: 20;
@@ -866,8 +879,7 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 .bag-head h2 { margin: 0; font: 700 22px/1 'Cinzel', Georgia, serif; letter-spacing: 0.04em; }
 .bag-gold { font-weight: 800; color: #ffd24a; }
 .bag-close { margin-left: auto; width: 34px; height: 34px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.06); color: inherit; font-size: 16px; cursor: pointer; }
-.bag-body { display: grid; grid-template-columns: minmax(200px, 1fr) auto minmax(0, 1fr); gap: 14px; align-items: start; }
-.bag-panel:not(:has(.shop)) .bag-body { grid-template-columns: minmax(200px, 1fr) auto; }
+.bag-body { display: grid; grid-template-columns: 310px minmax(0, 1fr) 232px; gap: 16px; align-items: start; }
 .bag-body h3 { margin: 6px 0 4px; font: 700 11px/1 system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.12em; opacity: 0.6; }
 .bag-cell, .shop-row {
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -877,7 +889,7 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
   cursor: pointer;
   font: inherit;
 }
-.bag-grid { display: grid; grid-template-columns: repeat(4, 52px); grid-auto-rows: 52px; gap: 6px; }
+.bag-grid { display: grid; grid-template-columns: repeat(auto-fill, 52px); grid-auto-rows: 52px; gap: 6px; }
 .bag-cell { font-size: 24px; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rc, transparent) 70%, transparent); }
 .bag-cell.empty { cursor: default; opacity: 0.45; }
 .doll-slot.on, .bag-cell.on, .shop-row.on { outline: 2px solid #ffd24a; outline-offset: 1px; }
@@ -891,8 +903,8 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 .sr-price { font-weight: 800; color: #ffd24a; }
 .shop-go { margin-top: 10px; width: 100%; padding: 12px; border: 0; border-radius: 12px; background: #ffc24a; color: #2a1c08; font: 800 15px/1 system-ui, sans-serif; cursor: pointer; }
 .shop-wait { opacity: 0.7; font-size: 13px; }
-.bag-detail { margin-top: 12px; padding: 10px 12px; min-height: 150px; border-radius: 12px; background: rgba(0, 0, 0, 0.25); }
-.bag-detail .hint { margin: 0; opacity: 0.7; }
+.bag-detail { align-self: stretch; padding: 14px; border-radius: 14px; background: rgba(0, 0, 0, 0.28); }
+.bag-detail .hint { margin: 0 0 10px; opacity: 0.8; }
 .bd-title { display: flex; align-items: center; gap: 8px; font-size: 17px; color: var(--rc); }
 .bd-sub { margin: 2px 0 6px; font-size: 12px; opacity: 0.7; }
 .bag-detail ul { margin: 0 0 8px; padding-left: 18px; }
@@ -917,30 +929,20 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 }
 @media (max-width: 700px), (max-height: 500px) {
   .bag-btn { top: calc(172px + env(safe-area-inset-top, 0px)); width: 42px; height: 42px; font-size: 20px; }
-  .bag-body { grid-template-columns: 1fr; }
-  .bag-panel:not(:has(.shop)) .bag-body { grid-template-columns: 1fr; }
+  .bag-body { grid-template-columns: minmax(0, 1fr); }
   .bag-grid { grid-template-columns: repeat(8, 1fr); grid-auto-rows: 44px; }
 }
 
 /* The paper doll: the elf's gear round a faint figure, engraved frames like a hero sheet. */
 .doll { position: relative; padding: 10px; border-radius: 14px; background: radial-gradient(ellipse at 50% 40%, rgba(70, 56, 44, 0.55), rgba(20, 15, 12, 0.7)); border: 1px solid rgba(160, 130, 90, 0.25); }
-.doll-figure { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); font-size: 210px; line-height: 1; opacity: 0.08; filter: grayscale(1); pointer-events: none; }
-.doll-grid {
-  position: relative;
-  display: grid;
-  grid-template-columns: 82px 104px 82px;
-  grid-template-rows: 62px 62px 62px 62px 62px;
-  grid-template-areas: 'cape helmet amulet' 'weapon armor offhand' 'weapon armor offhand' 'gloves belt ring' '. boots ring2';
-  gap: 10px 16px;
-  justify-content: center;
-  align-items: center;
-  justify-items: center;
-}
+.doll-grid { display: grid; grid-template-columns: 58px minmax(0, 1fr) 58px; grid-template-rows: repeat(5, 58px); grid-template-areas: 'helmet hero amulet' 'armor hero cape' 'gloves hero ring' 'belt hero ring2' 'boots hero offhand'; gap: 8px; }
+.doll-hero { grid-area: hero; width: 100%; height: 100%; border-radius: 12px; background: #1d1720; pointer-events: none; }
 .doll-slot {
   position: relative;
-  width: 60px;
-  height: 60px;
-  border-radius: 8px;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border-radius: 10px;
   border: 2px solid #4d3b2b;
   background: linear-gradient(180deg, #2c231c, #17120e);
   box-shadow: inset 0 0 0 1px rgba(255, 220, 160, 0.08), inset 0 6px 14px rgba(0, 0, 0, 0.6);
@@ -950,11 +952,8 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
   display: grid;
   place-items: center;
 }
-.doll-slot.tall { width: 76px; height: 134px; }
-.doll-slot.body { width: 96px; height: 134px; }
 .doll-slot .ds-icon { font-size: 26px; filter: grayscale(1) brightness(1.6); opacity: 0.22; }
-.doll-slot.tall .ds-icon, .doll-slot.body .ds-icon { font-size: 40px; }
-.doll-slot .ds-label { position: absolute; bottom: 3px; left: 0; right: 0; font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.4; }
+.doll-slot .ds-label { position: absolute; bottom: 3px; left: 0; right: 0; font-size: 11px; opacity: 0.6; }
 .doll-slot.full { border-color: color-mix(in srgb, var(--rc) 70%, #4d3b2b); box-shadow: 0 0 12px color-mix(in srgb, var(--rc) 45%, transparent), inset 0 6px 14px rgba(0, 0, 0, 0.5); }
 .doll-slot.full .ds-icon { filter: none; opacity: 1; }
 .doll-fam { position: relative; display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(160, 130, 90, 0.2); }
@@ -971,11 +970,8 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 .bag-panel.dragging .bag-trash.drop-over { opacity: 1; background: rgba(255, 80, 80, 0.15); }
 .bag-panel.dragging .shop.drop-over { background: rgba(255, 210, 74, 0.06); border-radius: 12px; }
 @media (max-width: 700px), (max-height: 500px) {
-  .doll-grid { grid-template-columns: 64px 84px 64px; grid-template-rows: 50px 50px 50px 50px 50px; gap: 6px 10px; }
+  .doll-grid { grid-template-columns: 46px minmax(0, 1fr) 46px; grid-template-rows: repeat(5, 46px); gap: 6px; }
   .doll-slot { width: 46px; height: 46px; }
-  .doll-slot.tall { width: 60px; height: 106px; }
-  .doll-slot.body { width: 78px; height: 106px; }
-  .doll-figure { font-size: 160px; }
 }
 
 
@@ -984,7 +980,6 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 .bag-cell .item-art { width: 44px; height: 44px; }
 .doll-slot .ds-icon:has(.item-art) { width: 100%; height: 100%; display: grid; place-items: center; }
 .doll-slot .item-art { width: 92%; height: 92%; }
-.doll-slot.tall .item-art { transform: rotate(-38deg) scale(1.35); } /* bows stand upright in the tall slot */
 .sr-icon .item-art, .bd-title .item-art { width: 30px; height: 30px; vertical-align: middle; }
 .bag-ghost .item-art { width: 48px; height: 48px; }
 
@@ -1145,6 +1140,10 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 .letters { display: inline-flex; gap: 4px; }
 .letters i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 22%, #120e18); color: var(--c); font: 900 20px/1 system-ui, sans-serif; }
 .cast-bar { position: fixed; left: 50%; bottom: calc(108px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 13; display: flex; flex-direction: column; align-items: center; gap: 7px; pointer-events: none; color: #f4ead8; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+/* (With a mouse: over the magic tray, clear of the skills.) */
+:root:not(:has(.touch-bar)) .cast-bar { left: calc(50% + 14px); transform: none; align-items: flex-start; }
+:root:not(:has(.touch-bar)) .cast-name small { display: block; margin: 4px 0 0; }
+:root:not(:has(.touch-bar)) .cast-ahead { flex-wrap: wrap; gap: 8px 16px; max-width: 370px; }
 .cast-tiles .letters { gap: 12px; }
 .cast-tiles .letters i { width: 76px; height: 76px; border-radius: 17px; border-width: 4px; font-size: 46px; box-shadow: 0 0 14px color-mix(in srgb, var(--c) 45%, transparent); }
 .cast-tiles .letters i:last-child { animation: letter-in 0.16s ease-out; }
@@ -1158,7 +1157,7 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 .cast-ahead .letters { gap: 3px; }
 .cast-ahead .letters i { width: 27px; height: 27px; font-size: 16px; border-radius: 7px; }
 .cast-bar.fizzle { animation: fizzle 0.5s ease-out forwards; }
-@keyframes fizzle { 20% { transform: translateX(calc(-50% - 9px)); } 45% { transform: translateX(calc(-50% + 8px)); filter: grayscale(1); } 100% { transform: translateX(-50%) translateY(14px); opacity: 0; filter: grayscale(1); } }
+@keyframes fizzle { 20% { translate: -9px 0; } 45% { translate: 8px 0; filter: grayscale(1); } 100% { translate: 0 14px; opacity: 0; filter: grayscale(1); } }
 .cast-pad { position: fixed; z-index: 13; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(136px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 8px; touch-action: none; }
 .cast-pad button { width: 48px; height: 48px; border-radius: 12px; border: 2px solid var(--c, #ffd36b); background: rgba(14, 12, 20, 0.72); color: var(--c, #ffd36b); font: 900 21px/1 system-ui, sans-serif; touch-action: none; }
 .cast-pad [data-cast] { width: 60px; font-size: 16px; }
@@ -1169,8 +1168,8 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 .spell-panel .tree-head { margin-bottom: 4px; }
 .spell-how { margin: 0 0 12px; font-size: 15px; opacity: 0.85; }
 .spell-how.ask { color: #ffc24a; font-weight: 700; opacity: 1; }
-.spell-cols { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 18px; align-items: center; }
-.wheel { position: relative; container-type: inline-size; aspect-ratio: 1; width: min(100%, 90vh - 150px, 620px); margin: 0 auto; }
+.spell-cols { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 18px; align-items: start; }
+.wheel { position: relative; container-type: inline-size; aspect-ratio: 1; width: min(100%, 90vh - 226px, 620px); margin: 0 auto; }
 .wheel svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .wheel-god { position: absolute; inset: 33%; border-radius: 50%; border: 3px solid #cbb6ff; background: url(/art/god-of-magic.jpg) center/cover; box-shadow: 0 0 34px rgba(170, 130, 255, 0.55); display: grid; place-items: end center; }
 .wheel-god b { margin-bottom: 7%; padding: 3px 12px; border-radius: 99px; background: #120e18; font-size: 15px; }
@@ -1284,6 +1283,89 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 .rune { display: grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 35%, #100c17); box-shadow: 0 0 7px color-mix(in srgb, var(--c) 70%, transparent); font: normal 10px/1 system-ui, sans-serif; pointer-events: auto; }
 .rune.empty { width: 13px; height: 13px; border: 2px dashed rgba(255, 255, 255, 0.6); background: #100c17; box-shadow: none; }
 .doll-slot, .sr-icon, .cr-icon { position: relative; }
+
+/* The weapons at hand, compared. */
+.wpns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-height: 236px; overflow-y: auto; }
+.wpn { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.04); cursor: pointer; touch-action: none; }
+.wpn.held { border-color: rgba(255, 210, 74, 0.6); background: rgba(255, 210, 74, 0.08); }
+.wpn.on { outline: 2px solid #ffd24a; outline-offset: -1px; }
+.wpn.none { padding: 14px; opacity: 0.8; }
+.wpn .sr-icon { flex: 0 0 46px; height: 46px; display: grid; place-items: center; border-radius: 9px; background: radial-gradient(circle, color-mix(in srgb, var(--rc) 40%, #241b15), #120e0b); }
+.wpn .sr-icon .item-art { width: 40px; height: 40px; }
+.wpn-name { flex: 1; min-width: 0; }
+.wpn-name b { display: block; color: var(--rc); line-height: 1.15; }
+.wpn small { font-size: 12px; opacity: 0.85; }
+.wpn em { font-style: normal; color: #ffd36b; }
+.wpn-power { flex: 0 0 52px; text-align: right; font-variant-numeric: tabular-nums; }
+.wpn-power b { display: block; font-size: 17px; line-height: 1.1; }
+.wpn-power .up { color: #8dff9a; }
+.wpn-power .down { color: #ff8a8a; }
+.wpn button, .wpn-held { flex: 0 0 62px; text-align: center; font: 800 13px/1 system-ui, sans-serif; }
+.wpn button { min-height: 38px; border: 0; border-radius: 10px; background: #ffc24a; color: #2a1c08; cursor: pointer; }
+.wpn-held { color: #ffd36b; }
+/* (Trading: what's picked, with its Buy button, stays in sight along the bottom.) */
+.bag-body:has(.shop) > .bag-detail { grid-column: 1 / -1; position: sticky; bottom: -16px; z-index: 2; background: #1a141f; border: 1px solid rgba(255, 220, 160, 0.25); }
+.bag-body:has(.shop) > .bag-detail ul { columns: 3; column-gap: 28px; }
+.bag-body:has(.shop) > .bag-detail .bd-actions { position: absolute; right: 14px; top: 12px; }
+.wpn-hint { margin: 0; font-size: 13px; opacity: 0.7; }
+.bag-cell.fit { outline: 2px solid #ffd24a; outline-offset: 1px; }
+.bag-cell.unfit { opacity: 0.35; }
+.slot.weapon-slot { --rc: #8a8290; display: grid; place-items: center; border-color: var(--rc); background: radial-gradient(circle, color-mix(in srgb, var(--rc) 34%, #1c1620), #100c14); font-size: 24px; }
+.weapon-slot .item-art { width: 42px; height: 42px; }
+.weapon-slot .slot-key { z-index: 1; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+
+/* The spells ready to cast, over the wheel. */
+.readies { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin-bottom: 12px; }
+.readies-name { align-self: center; margin-right: 6px; font-size: 15px; }
+.readies-name small { display: block; font-weight: 600; opacity: 0.75; }
+.ready { position: relative; display: flex; border-radius: 12px; border: 2px solid color-mix(in srgb, var(--c, #fff) 70%, transparent); background: color-mix(in srgb, var(--c, #fff) 16%, #17121e); }
+.ready > button:first-child { display: flex; align-items: center; gap: 9px; min-height: 50px; padding: 6px 12px 6px 9px; border: 0; background: none; color: inherit; font: 600 14px/1.2 system-ui, sans-serif; text-align: left; cursor: pointer; }
+.ready b { display: block; margin-bottom: 4px; }
+.ready .ic { font-size: 24px; }
+.ready .letters { gap: 3px; }
+.ready .letters i { width: 20px; height: 20px; border-radius: 5px; border-width: 1.5px; font-size: 12px; }
+.ready .out { width: 34px; border: 0; border-left: 1px solid rgba(255, 255, 255, 0.14); background: none; color: inherit; font-size: 13px; cursor: pointer; opacity: 0.75; }
+.ready .out:hover { opacity: 1; background: rgba(255, 255, 255, 0.08); border-radius: 0 10px 10px 0; }
+.ready.sel { box-shadow: 0 0 0 2px #fff; }
+.ready.swap { animation: wheel-swap 0.7s ease-in-out infinite alternate; }
+.ready.free { align-items: center; padding: 0 18px; min-height: 50px; border-style: dashed; border-color: rgba(255, 255, 255, 0.28); background: none; font-size: 14px; color: rgba(244, 234, 216, 0.75); }
+.wheel-spell .kl { position: absolute; bottom: -16%; padding: 1px 6px; border-radius: 6px; background: #100c17; border: 1.5px solid var(--c); color: color-mix(in srgb, var(--c) 75%, #fff); font: 900 11px/1.2 system-ui, sans-serif; letter-spacing: 1px; }
+.wheel-spell:not(.on) .kl { opacity: 0.75; }
+.spell-info li b { display: block; font-size: 12px; opacity: 0.8; }
+
+/* The quests: the tracker under the level bar, and the log (J). */
+.q-track { display: grid; gap: 6px; width: min(270px, 34vw); margin-top: 4px; font: 600 14px/1.3 system-ui, sans-serif; color: #f4ead8; }
+.q-track[hidden] { display: none; }
+.q-now { display: flex; gap: 10px; padding: 10px 12px; border-radius: 13px; background: rgba(18, 13, 20, 0.74); border: 1px solid rgba(255, 196, 90, 0.4); }
+.q-now > div { flex: 1; min-width: 0; }
+.q-now b { font-size: 15px; color: #ffd98c; }
+.q-now p { margin: 3px 0 0; }
+.q-now.won { border-color: rgba(143, 227, 154, 0.7); background: rgba(18, 44, 26, 0.8); }
+.q-now.won b { color: #a9f0b3; }
+.q-icon { font-size: 22px; line-height: 1.1; }
+.q-way { float: right; display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.q-arrow { display: inline-block; width: 18px; height: 18px; }
+.q-arrow svg { display: block; fill: #ffae2e; stroke: #1a1018; stroke-width: 1.4; stroke-linejoin: round; }
+.q-more { display: grid; gap: 2px; padding-left: 13px; font-size: 13px; opacity: 0.85; }
+.q-reward { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.q-reward span { padding: 3px 8px; border-radius: 7px; background: rgba(255, 211, 107, 0.14); color: #ffe2a0; font: 700 12px/1.25 system-ui, sans-serif; text-shadow: none; }
+.quest-panel { width: min(680px, calc(100vw - 24px)); }
+.q-list { display: grid; gap: 9px; }
+.q-card { display: flex; align-items: center; gap: 14px; padding: 13px 15px; border-radius: 14px; border: 2px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.04); }
+.q-card .q-icon { flex: 0 0 34px; font-size: 28px; text-align: center; }
+.q-text { flex: 1; min-width: 0; }
+.q-text b { font-size: 16px; }
+.q-text p { margin: 3px 0 0; font-size: 15px; }
+.q-card.on { border-color: #ffc24a; background: rgba(255, 194, 74, 0.09); }
+.q-card.done .q-state { color: #8fe39a; }
+.q-card.done .q-reward, .q-card.missed { opacity: 0.6; }
+.q-state { font-weight: 800; white-space: nowrap; }
+.q-card .spell-act { flex: 0 0 auto; padding: 8px 16px; }
+.q-card.hidden-one { border-style: dashed; background: none; }
+.q-card.hidden-one .q-icon { font-weight: 800; opacity: 0.7; }
+.q-none { margin: 0; }
+.menu-btn.quests { --tint: #8c3a22; }
+@media (max-height: 500px) { .q-more { display: none; } .q-track { font-size: 12px; } .q-now { padding: 6px 9px; } }
 .bd-spell { margin: 6px 0; padding: 6px 9px; border-left: 3px solid var(--c); border-radius: 6px; background: color-mix(in srgb, var(--c) 12%, transparent); font-size: 13px; }
 .bd-spell small { display: block; margin-top: 3px; opacity: 0.75; }
 .bd-spell p { margin: 3px 0 0; }

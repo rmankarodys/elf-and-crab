@@ -7,7 +7,8 @@ import { ELEMENT_COLOR, SPELLBOOK, type SpellKey, raisePrice } from '../spells';
 import { makeStock, type InvOp, type StockEntry } from '../inventory';
 import { HEROES } from '../heroes';
 import { CAMP } from '../quests';
-import { POTIONS, makeItem, makePotion } from '../items';
+import { POTIONS, RARITY_INFO, makeItem, makePotion } from '../items';
+import { iconOf } from '../../ui/inventory';
 import { q, type Snapshot } from '../../net/snapshot';
 import type { Game } from '../Game';
 
@@ -42,6 +43,9 @@ export class Gear {
     this.wearSpells();
     this.g.elf.setGear(this.g.inv.gear);
     this.g.elf.setWeapon(this.g.weaponType());
+    const held = this.g.inv.gear.weapon;
+    this.g.hud.actionBar.setWeapon(held ? iconOf(held) : '✊', held?.name ?? 'Bare hands', held ? RARITY_INFO[held.rarity].color : '#8a8290');
+    if (this.g.bagPanel) this.g.bagPanel.hero = this.g.heroClass;
     this.g.resources.manaBonus = this.g.heroGear.manaRegen + HEROES[this.g.heroClass].mana;
     this.g.resources.poolBonus = this.g.heroGear.maxMana;
     this.g.resources.staminaBonus = this.g.heroGear.staminaRegen;
@@ -97,7 +101,7 @@ export class Gear {
     if (g.maxHp) parts.push(`+${g.maxHp} health`);
     if (g.armor) parts.push(`−${Math.round(g.armor * 100)}% damage taken`);
     if (g.moveSpeed) parts.push(`+${Math.round(g.moveSpeed * 100)}% speed`);
-    return parts.length ? `Elf: ${parts.join(' · ')}` : '';
+    return parts.length ? parts.join(' · ') : '';
   }
 
   /** A bag request from the elf's panel or the familiar's tablet. */
@@ -154,6 +158,7 @@ export class Gear {
     }
     this.g.skillPanel.close();
     this.g.spellPanel.close();
+    this.g.questPanel.close();
     this.g.bagPanel.update(this.g.inv.encode(), null, this.gearSummary());
     this.g.bagPanel.open();
     if (document.pointerLockElement) document.exitPointerLock();
@@ -310,6 +315,7 @@ export class Gear {
     this.g.phase = 'cleared';
     this.g.skillPanel.close();
     this.g.spellPanel.close();
+    this.g.questPanel.close();
     this.g.bagPanel.close();
     // The runes may have been solved (or the familiar gone) meanwhile.
     if (!this.g.sealPending && !this.g.riddle && this.g.dungeon.exitTarget !== 1) this.g.openDoor();

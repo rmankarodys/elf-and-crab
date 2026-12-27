@@ -50,6 +50,7 @@ export class ActionBar {
   onBag?: () => void;
   onTree?: () => void;
   onSpells?: () => void;
+  onQuests?: () => void;
   /** The interact prompt is held (pressed with a finger or the mouse) or let go. */
   onPromptHold?: (down: boolean) => void;
   private readonly bar: HTMLElement;
@@ -74,9 +75,9 @@ export class ActionBar {
     this.pips = root.querySelector('.stamina')!;
 
     const slotHtml = this.defs.map((_, i) => `<button type="button" class="slot" data-slot="${i}"></button>`).join('');
-    root.insertAdjacentHTML('beforeend', `<div class="action-bar${touch ? ' touch-bar' : ''}" hidden>${slotHtml}<div class="spell-tiles"></div></div>`);
+    root.insertAdjacentHTML('beforeend', `<div class="action-bar${touch ? ' touch-bar' : ''}" hidden><div class="left-trays"><div class="tray weapon-tray"><b>Weapon</b><button type="button" class="slot weapon-slot" data-weapon></button></div><div class="tray skill-tray"><b>Skills</b>${slotHtml}</div></div><div class="tray spell-tray"><b>Magic</b><div class="spell-tiles"></div></div></div>`);
     const button = (name: MenuIcon, title: string, key: string, attr: string) => `<button type="button" class="menu-btn ${name}" ${attr} title="${title} (${key})">${menuIcon(name)}<span class="menu-key">${key}</span><span class="tree-badge" hidden></span></button>`;
-    root.insertAdjacentHTML('beforeend', `<div class="menu-bar${touch ? ' touch-menu' : ''}" hidden>${button('skills', 'Skills', 'T', 'data-tree-open')}${button('magic', 'Magic', 'R', 'data-spells-open')}${button('bag', 'Bag', 'I', 'data-bag-open')}</div>`);
+    root.insertAdjacentHTML('beforeend', `<div class="menu-bar${touch ? ' touch-menu' : ''}" hidden>${button('quests', 'Quests', 'J', 'data-quests-open')}${button('skills', 'Skills', 'T', 'data-tree-open')}${button('magic', 'Magic', 'R', 'data-spells-open')}${button('bag', 'Bag', 'I', 'data-bag-open')}</div>`);
     this.menu = root.querySelector('.menu-bar')!;
     this.bar = root.querySelector('.action-bar')!;
     this.slots = [...this.bar.querySelectorAll<HTMLElement>('.slot[data-slot]')];
@@ -99,6 +100,7 @@ export class ActionBar {
       e.stopPropagation();
       if (b.matches('[data-bag-open]')) this.onBag?.();
       else if (b.matches('[data-spells-open]')) this.onSpells?.();
+      else if (b.matches('[data-quests-open]')) this.onQuests?.();
       else this.onTree?.();
     });
     this.bar.addEventListener('pointerdown', (e) => {
@@ -108,6 +110,12 @@ export class ActionBar {
         e.stopPropagation();
         if (spell.dataset.spell) this.onSpell?.(spell.dataset.spell as SpellKey);
         else this.onSpells?.();
+        return;
+      }
+      if ((e.target as HTMLElement).closest('[data-weapon]')) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.onBag?.();
         return;
       }
       const slot = (e.target as HTMLElement).closest<HTMLElement>('[data-slot]');
@@ -125,7 +133,7 @@ export class ActionBar {
       'beforeend',
       `<div class="keys-panel" data-keys-panel hidden>
          <div class="keys-head"><h2>⚙️ Keys</h2><button type="button" data-keys-close>✕</button></div>
-         <p class="keys-note">Click a slot, then press the key you want. Space always uses slot 1, and Shift with a skill’s key raises it; WASD, Esc, M (map), U (mute), Enter, I (bag), T (skills), R (spells), Z X C V B N (spell letters) and Q / E (potions) are taken.</p>
+         <p class="keys-note">Click a slot, then press the key you want. Space always uses slot 1, and Shift with a skill’s key raises it; WASD, Esc, M (map), U (mute), Enter, I (bag), J (quests), T (skills), R (spells), Z X C V B N (spell letters) and Q / E (potions) are taken.</p>
          <div class="keys-list"></div>
          <button type="button" class="keys-reset" data-keys-reset>Reset to 1–4</button>
        </div>`,
@@ -179,6 +187,14 @@ export class ActionBar {
       const poor = !!d && !d.locked && !d.passive && r.stamina < d.cost;
       if (this.slots[i].classList.contains('poor') !== poor) this.slots[i].classList.toggle('poor', poor);
     });
+  }
+
+  /** The weapon in hand (its picture, name and rarity colour); a tap opens the bag. */
+  setWeapon(icon: string, name: string, color: string): void {
+    const b = this.bar.querySelector<HTMLElement>('[data-weapon]')!;
+    b.innerHTML = `<span class="slot-key">I</span>${icon}`;
+    b.title = `${name}: change it in the bag (I)`;
+    b.style.setProperty('--rc', color);
   }
 
   /** Which slots can take a skill point now. */

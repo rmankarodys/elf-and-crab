@@ -82,7 +82,7 @@ async function boot(): Promise<void> {
   if (import.meta.env.DEV) {
     void import('three/addons/libs/stats.module.js').then(({ default: Stats }) => {
       const stats = new Stats();
-      stats.dom.style.cssText = 'position:fixed;left:8px;top:64px;z-index:10;';
+      stats.dom.style.cssText = 'position:fixed;left:240px;top:8px;z-index:10;';
       root.appendChild(stats.dom);
       game.setFrameHook(() => stats.update());
       (window as unknown as { __game: Game | FamiliarGame }).__game = game;

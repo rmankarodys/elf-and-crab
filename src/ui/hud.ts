@@ -1,7 +1,7 @@
 import type { Best } from '../game/highscore';
 import type { InputMode } from '../player/controls';
 import type { PowerUpType } from '../game/powerups';
-import { BossBar, Fade, Popups, TeamPops, powerChipsHtml, powerChipsKey, questTrackerHtml, xpBarHtml } from './shared';
+import { BossBar, Fade, Popups, TeamPops, powerChipsHtml, powerChipsKey, xpBarHtml } from './shared';
 import { ActionBar } from './actionbar';
 import { CastBar } from './castbar';
 import { Vitals, type HeldMana } from './vitals';
@@ -19,8 +19,6 @@ export class Hud {
   readonly castBar: CastBar;
   private readonly xp: HTMLElement;
   private xpKey = '';
-  private readonly quests: HTMLElement;
-  private questsKey = '';
   private readonly wave: HTMLElement;
   private readonly score: HTMLElement;
   private readonly gold: HTMLElement;
@@ -54,7 +52,7 @@ export class Hud {
            <div class="xp-row" data-xp></div>
            <div class="powers" data-powers></div>
          </div>
-         <div class="mid"><div class="wave" data-wave></div><div class="quest-list" data-quests></div></div>
+         <div class="mid"><div class="wave" data-wave></div></div>
          <div class="right">
            <span class="familiar-badge fam-meter" data-familiar hidden title="Familiar connected"><span>🦀</span></span>
            <span class="muted" data-muted hidden>🔇</span>
@@ -65,7 +63,6 @@ export class Hud {
        <div class="overlay start-menu"></div>`,
     );
     this.xp = root.querySelector('[data-xp]')!;
-    this.quests = root.querySelector('[data-quests]')!;
     this.wave = root.querySelector('[data-wave]')!;
     this.score = root.querySelector('[data-score]')!;
     this.gold = root.querySelector('[data-gold]')!;
@@ -152,14 +149,6 @@ export class Hud {
 
   showHighlights(card: Parameters<TeamPops['card']>[0]): void {
     this.team.card(card);
-  }
-
-  /** The quest tracker lines (docs/quests.md). */
-  setQuests(lines: readonly { text: string; done: boolean }[]): void {
-    const html = questTrackerHtml(lines);
-    if (html === this.questsKey) return;
-    this.questsKey = html;
-    this.quests.innerHTML = html;
   }
 
   /** The party level and the way to the next. */

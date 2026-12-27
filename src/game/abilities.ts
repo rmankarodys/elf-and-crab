@@ -98,7 +98,7 @@ const STORAGE_KEY = 'elf-and-crab:keys';
 export const DEFAULT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
 
 /** Keys that are already taken by movement, the spell letters and the menus. */
-export const RESERVED_KEYS = new Set(['Space', 'ShiftLeft', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape', 'KeyM', 'KeyN', 'KeyU', 'Enter', 'NumpadEnter', 'KeyI', 'KeyB', 'KeyQ', 'KeyE', 'KeyT', 'KeyF', 'KeyR', 'KeyZ', 'KeyX', 'KeyC', 'KeyV']);
+export const RESERVED_KEYS = new Set(['Space', 'ShiftLeft', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape', 'KeyM', 'KeyN', 'KeyU', 'Enter', 'NumpadEnter', 'KeyI', 'KeyJ', 'KeyB', 'KeyQ', 'KeyE', 'KeyT', 'KeyF', 'KeyR', 'KeyZ', 'KeyX', 'KeyC', 'KeyV']);
 
 /** The keys that touch the artifacts worn, in order: the number keys after the skills', but those a skill took. */
 export function artifactKeys(skills: readonly string[]): string[] {

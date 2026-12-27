@@ -53,9 +53,9 @@ If the hero's health runs out, the run is over. Hero level, skills, spells and g
 | 5, 6, … | Cast the spell in an artifact you wear |
 | Q / E | Drink a health / mana potion |
 | F | Talk, trade, open |
-| I / T / R | Bag / skills / spells |
+| I / T / R / J | Bag / skills / spells / quests |
 | Shift + 1–4 | Raise that skill after a level-up |
-| M | Big map |
+| M | Big map (orange dots are your quests) |
 | U | Sound off |
 | Esc | Pause |
 
@@ -217,6 +217,10 @@ raises spells and offers two new ones, for gold.
 | Gnome Mechanic | Fire, lightning | 2 |
 | Barbarian | Fire, air, lightning | 1 |
 
+**Choosing spells:** the strip at the top of Magic (R) shows which spells are ready to cast, with their letters. Click a spell on the wheel to
+read what it does now, at the next level and at the last one. At the god of magic's statue, *Make ready* and *Put away* change your choice
+(a double click does the same); when there's no room, pick the ready spell it should replace.
+
 **Spells in artifacts:** at the god of magic's statue you can copy a spell you know into something you own: open Magic (R), and under
 *Put a spell into an artifact* press *Choose a spell and a thing*, pick both, and press *Put it in*. Everywhere else, the same place tells you to go to the statue.
 
@@ -260,7 +264,8 @@ stronger gear, and chests far off the path hold more. Guardians always drop a ra
 - **The hero wears** a weapon, off-hand, helmet, armour, cape, belt, gloves, boots, amulet and two rings.
 - **The familiar wears** a collar and a charm.
 - **Bonuses:** damage, attack speed, critical hits, health, armour, speed, mana, stamina, and the familiar's strength.
-- **The bag** holds 16 things and is shared by both players.
+- **The bag** holds 16 things and is shared by both players. It shows the hero in what they wear; click a place on them and the things that fit it light up.
+- **Weapons** have a list of their own in the bag: the one in hand first, then the strongest, with damage a second and the change from the one you hold. *Use* takes one in hand.
 - **Potions:** health gives back 40, mana 50.
 
 **What the Elf wears is seen on her**, on both screens: helmet, armour, cape, belt, gloves, boots, amulet, rings, off-hand and weapon each look like their picture. In an empty slot she wears her own forest clothes. The other heroes change only their weapon so far.
@@ -501,7 +506,8 @@ through the way out. The gate closes behind you, so there's no going back.
 
 ## Quests
 
-Optional stories inside a level:
+Optional stories inside a level. The nearest one is followed at the top left, with an arrow and how far it is. The quest log (J) lists this
+level's quests and their rewards, and lets you pick another to follow.
 
 - 🦊 **The Lantern Fox** (level 1): lead a lost fox kit home to its den. It hides whenever a monster is awake nearby. Reward:
   300 experience, and the foxes' den opens.

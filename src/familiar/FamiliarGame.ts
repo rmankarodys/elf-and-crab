@@ -23,6 +23,7 @@ import { PingMarkers, TidalWave } from '../game/teamfx';
 import { CageSite } from '../game/cages';
 import { annexAt } from '../world/annexes';
 import { FoxKit, FoxSite } from '../game/fox';
+import { HeroPortrait } from '../ui/heroPortrait';
 import { PLACE_STATES, placeLine } from '../game/places';
 import { inView, makeQuests, questLine, type SideQuest } from '../quests';
 import { PlaceSite } from '../game/placeSite';
@@ -130,6 +131,7 @@ export class FamiliarGame {
   private onFrame?: () => void;
   private minimap!: Minimap;
   private bagPanel!: InventoryPanel;
+  private readonly portrait = new HeroPortrait();
   private invState: InvState | null = null;
   private shopStock: StockEntry[] | null = null;
   private lastPhase = '';
@@ -736,6 +738,7 @@ export class FamiliarGame {
     this.updateCamera(dt);
     this.dungeon.fadeBetween(this.camera.position, this.camFocus, dt);
     for (const v of this.slimes.values()) if (v instanceof DragonVisual) v.clearView(this.camera.position, this.camFocus, dt);
+    if (this.bagPanel.isOpen && this.bagPanel.picture) this.portrait.draw(this.renderer, this.elf.group, this.bagPanel.picture);
     // Shadows are nearly half of what there is to draw: every other frame is enough.
     this.renderer.shadowMap.needsUpdate = this.frames++ % 2 === 0;
     this.renderer.render(this.scene, this.camera);
@@ -749,6 +752,7 @@ export class FamiliarGame {
     // The hero's look (which hero), and the Beast Master's animals.
     const hero = HERO_CLASSES[s.hero.c ?? 0] ?? 'elf';
     if (hero !== this.elf.hero) this.elf.setHeroClass(hero);
+    this.bagPanel.hero = hero;
     this.elf.setWeapon(WEAPON_TYPES[s.hero.wt ?? -1] ?? null);
     const pose = s.state === 'over' ? 'dead' : s.state === 'won' ? 'victory' : 'none';
     if (pose !== this.heroPose) this.elf.setPose((this.heroPose = pose));

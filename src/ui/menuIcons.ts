@@ -1,4 +1,4 @@
-/** The drawn pictures for skills, magic and the bag: the round buttons over the brain, and the panels' headings. (Flat colours, no gradients: the same picture is on the page more than once.) */
+/** The drawn pictures for skills, magic, the bag and quests: the round buttons over the brain, and the panels' headings. (Flat colours, no gradients: the same picture is on the page more than once.) */
 
 const OUT = 'stroke="#1a1018" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"';
 
@@ -33,7 +33,13 @@ const BAG = `<path d="M23,15 C23,4 41,4 41,15" fill="none" stroke="#1a1018" stro
   <path d="M16,34 C21,37.5 26,38.6 32,38.6 C38,38.6 43,37.5 48,34" fill="none" stroke="#8a4d22" stroke-width="1.6" stroke-dasharray="3 2.6"/>
   <rect x="28" y="30" width="8" height="20" rx="2" fill="#6d3a18" ${OUT}/><rect x="25.5" y="37" width="13" height="10" rx="2.5" fill="#ffd34f" ${OUT}/><rect x="29.5" y="40" width="5" height="4" rx="1" fill="#6d3a18"/>`;
 
-export const MENU_ICONS = { skills: SKILLS, magic: MAGIC, bag: BAG };
+/** A rolled-out scroll with a red cross and the way to it. */
+const QUESTS = `<path d="M13,10 L51,10 L51,54 L13,54 Z" fill="#f4dfae" ${OUT}/><path d="M42,10 L51,10 L51,54 L42,54 Z" fill="#dcbd7c"/>
+  <rect x="7" y="5" width="50" height="10" rx="5" fill="#d9b06a" ${OUT}/><rect x="7" y="49" width="50" height="10" rx="5" fill="#c4944c" ${OUT}/>
+  <path d="M20,43 C20,34 30,38 30,30 C30,25 36,25 38,24" fill="none" stroke="#7a4a22" stroke-width="3" stroke-dasharray="4.5 4" stroke-linecap="round"/>
+  <path d="M37,19 L46,28 M46,19 L37,28" stroke="#1a1018" stroke-width="7" stroke-linecap="round"/><path d="M37,19 L46,28 M46,19 L37,28" stroke="#e2352f" stroke-width="3.8" stroke-linecap="round"/>`;
+
+export const MENU_ICONS = { skills: SKILLS, magic: MAGIC, bag: BAG, quests: QUESTS };
 export type MenuIcon = keyof typeof MENU_ICONS;
 
 export function menuIcon(name: MenuIcon): string {

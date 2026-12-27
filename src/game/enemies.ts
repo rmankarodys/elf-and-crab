@@ -623,8 +623,12 @@ export class Enemies {
     const strikes: Strike[] = [];
     for (const s of [...this.all]) {
       const b = this.brains.get(s)!;
+      if (b.asleep && !s.alive) {
+        // Killed before it noticed anything: its pack wakes, and it falls like any other.
+        this.wake(s);
+        b.asleep = false;
+      }
       if (b.asleep) {
-        if (!s.alive) continue;
         const d = Math.hypot(hero.x - s.x, hero.z - s.z);
         const notice = HABITS[s.kind]?.wake ?? WAKE_RANGE;
         if ((this.step + s.id) % THINK_EVERY === 0 && (s.hp < b.calmHp || (b.deep ? d < TIPTOE + s.radius : d < Math.min(HEAR_RANGE, notice) || (d < notice && map.lineOfSight(s, hero))))) {

@@ -3,6 +3,7 @@ import { generateLevel } from '../../world/levelgen';
 import { annexAt, ANNEX_ICONS, ANNEX_NAMES, DOOR_REACH, type Annex, type AnnexKind } from '../../world/annexes';
 import { inView, makeQuests, questLine, QUESTS, rewardItem, type QuestEvent, type SideQuest, type Step } from '../../quests';
 import { ShyLight } from '../../quests/cave';
+import { Race } from '../../quests/flood';
 import { PlaceSite } from '../placeSite';
 import { Eggs, heartroot, placeLine, PlaceQuest, PLACES } from '../places';
 import { ROOMS } from '../../world/rooms';
@@ -11,6 +12,7 @@ import { Monster } from '../monsters';
 import { walkMap } from '../combat';
 import { Ally } from '../ally';
 import { CAGE_STATES, CAMP, CAMP_STATUSES, CampQuest, FOX, FoxQuest, KNIGHT, KnightQuest, campTrackerLine, foxTrackerLine, knightTrackerLine, placeCampQuest, placeFoxQuest, placeKnightQuest, type CampPlan, type FoxPlan } from '../quests';
+import { plainTask, type QuestEntry } from '../questLog';
 import { KnightSite } from '../knight';
 import { CageSite } from '../cages';
 import { FoxKit, FoxSite } from '../fox';
@@ -141,14 +143,54 @@ export class Quests {
       });
       this.g.knight = { plan: knight, quest: new KnightQuest(), site, stones, riddle: null, stoneAt: -1, misses: 0, broke: false, fought: false, raised: false, soloHint: false };
     }
-    this.g.hud.setQuests([]);
+    this.g.questPanel?.reset();
+    this.g.tracking = null;
     this.g.hud.actionBar.setPrompt(null);
   }
 
   /** Runs the level's quests this step, and shows them on the tracker. */
   updateQuests(dt: number): void {
-    const lines = [...this.updateSides(dt), this.updateFox(dt), ...this.updatePlaces(dt), this.updateKnight(dt), this.updateCamp(dt)].filter((l): l is { text: string; done: boolean } => !!l);
-    this.g.hud.setQuests(lines);
+    this.updateSides(dt);
+    this.updateFox(dt);
+    this.updatePlaces(dt);
+    this.updateKnight(dt);
+    this.updateCamp(dt);
+  }
+
+  /** Every quest of the level, found or not, for the tracker, the log and the map. */
+  log(): QuestEntry[] {
+    const out: QuestEntry[] = [];
+    const xp = (n: number) => `⭐ ${n} experience`;
+    if (this.fox) {
+      const { plan, quest, kit } = this.fox;
+      const at = quest.state === 'hiding' ? { x: kit.x, z: kit.z } : plan.den;
+      const line = foxTrackerLine(quest.state, Math.hypot(kit.x - plan.den.x, kit.z - plan.den.z));
+      out.push({ id: 'fox', icon: '🦊', name: 'The Lantern Fox', task: plainTask(line?.text ?? ''), state: quest.state === 'waiting' ? 'hidden' : quest.state === 'home' ? 'done' : quest.state === 'closed' ? 'missed' : 'active', reward: [xp(FOX.xp), 'A way to the guardian'], at });
+    }
+    const hero = this.g.player.position;
+    const here = annexAt(this.g.level, hero.x, hero.z);
+    for (const { annex, quest, eggs } of this.places) {
+      const { kind } = annex;
+      const inside = here === annex;
+      const line = placeLine(kind, quest.state, quest.foes, quest.prize, eggs.whole.filter(Boolean).length, inside || quest.state === 'done');
+      const reward = { oak: ['Heartroot Amulet'], mill: [`🪙 ${PLACES.gold} gold`, 'The whole map'], den: ['Lantern Charm'] }[kind];
+      out.push({ id: kind, icon: ANNEX_ICONS[kind], name: ANNEX_NAMES[kind], task: plainTask(line?.text ?? ''), state: quest.state === 'unknown' ? 'hidden' : quest.state === 'done' ? 'done' : 'active', reward: [xp(PLACES.xp[kind]), ...reward], at: !inside ? annex.doors[0].out : quest.prize && annex.window ? annex.window : annex.prize });
+    }
+    for (const s of this.sides) {
+      const info = QUESTS[s.plot.kind];
+      out.push({ id: s.plot.kind, icon: info.icon, name: info.name, task: s.stage ? plainTask(s.line()) : '', state: s.stage === 0 ? 'hidden' : s.stage === 2 ? 'done' : 'active', reward: [xp(info.xp), ...(info.gold ? [`🪙 ${info.gold} gold`] : []), ...(info.item ? [info.item.name] : [])], at: (s instanceof Race && s.goal) || { x: s.plot.x, z: s.plot.z } });
+    }
+    if (this.g.knight) {
+      const { plan, quest } = this.g.knight;
+      const over = quest.state === 'freed' || quest.state === 'plundered';
+      out.push({ id: 'knight', icon: '🔵', name: 'The Knight Who Would Not Rest', task: plainTask(knightTrackerLine(quest)?.text ?? ''), state: quest.state === 'sleeping' ? 'hidden' : over ? 'done' : quest.state === 'left' ? 'missed' : 'active', reward: quest.state === 'plundered' ? [xp(KNIGHT.xpPlundered), 'Aldric’s Oath'] : [xp(KNIGHT.xpFreed), 'Sir Aldric’s help'], at: plan.tomb });
+    }
+    if (this.camp) {
+      const { plan, quest, horns } = this.camp;
+      const line = campTrackerLine(quest, horns.filter((h) => !h.alive).length);
+      out.push({ id: 'camp', icon: '🔓', name: 'Cages of the War Camp', task: plainTask(line?.text ?? ''), state: quest.status === 'unknown' ? 'hidden' : quest.status === 'done' ? 'done' : 'active', reward: [`⭐ ${CAMP.xpDirect} experience for each`, 'Cheaper wares'], at: plan.centre });
+    }
+    return out;
   }
 
   /** The level's side quests this step (src/quests): their rules, what comes of them, their pictures. Returns their tracker lines. */

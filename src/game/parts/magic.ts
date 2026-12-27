@@ -86,6 +86,7 @@ export class Magic {
     this.openBook();
     if (this.g.bagPanel.isOpen && this.g.phase !== 'shop') this.g.bagPanel.close();
     this.g.skillPanel.close();
+    this.g.questPanel.close();
     this.g.spellPanel.open(this.spellView());
     if (document.pointerLockElement) document.exitPointerLock();
   }

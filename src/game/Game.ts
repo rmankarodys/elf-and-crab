@@ -1,3 +1,6 @@
+import { HeroPortrait } from '../ui/heroPortrait';
+import { QuestPanel } from '../ui/questpanel';
+import { arrowTurn, trackedQuest } from './questLog';
 import { AIL, WEAK_AT } from '../player/alive';
 import { Gear } from './parts/gear';
 import { Magic } from './parts/magic';
@@ -250,6 +253,10 @@ export class Game {
   /** The run's first skill, picked over the skill bar while the game goes on. */
   private readonly skillPick: SkillPick;
   readonly spellPanel: SpellPanel;
+  /** The quests (J), their tracker, and the one the player chose to track. */
+  readonly questPanel: QuestPanel;
+  tracking: string | null = null;
+  private readonly portrait = new HeroPortrait();
   /** Extra health for the rest of the run, and speed for the rest of the level, that quests gave. */
   hardy = 0;
   /** Going through a doorway: `t` s so far, and where it leads. */
@@ -389,6 +396,13 @@ export class Game {
     this.skillPanel.onRespec = () => this.respecSkills();
     this.skillPanel.onClose = () => this.closeSkills();
     this.spellPanel = new SpellPanel(root);
+    this.questPanel = new QuestPanel(root, root.querySelector<HTMLElement>('.hud .left')!);
+    this.questPanel.onClose = () => this.closeQuests();
+    this.questPanel.onTrack = (id) => {
+      this.tracking = id;
+      this.showQuests();
+    };
+    this.hud.actionBar.onQuests = () => this.toggleQuests();
     this.spellPanel.onPick = (k) => this.magic.pickSpell(k);
     this.spellPanel.onToggle = (k) => this.magic.toggleActiveSpell(k);
     this.spellPanel.onSwap = (out, k) => this.magic.swapSpell(out, k);
@@ -440,6 +454,7 @@ export class Game {
       if (e.code === 'KeyM' && !e.repeat && !this.hud.actionBar.rebinding) this.minimap.toggle();
       else if (e.code === 'KeyU' && !e.repeat && !this.hud.actionBar.rebinding) this.hud.setMuted(this.sfx.toggleMute());
       else if (e.code === 'KeyI' && !e.repeat && !this.hud.actionBar.rebinding) this.gear.toggleBag();
+      else if (e.code === 'KeyJ' && !e.repeat && !this.hud.actionBar.rebinding) this.toggleQuests();
       else if (e.code === 'KeyT' && !e.repeat && !this.hud.actionBar.rebinding) this.toggleSkills();
       else if (e.code === 'KeyR' && !e.repeat && !e.metaKey && !e.ctrlKey && !this.hud.actionBar.rebinding) this.magic.toggleSpells();
       else if (LETTERS.some((l) => e.code === `Key${l}`) && !this.hud.actionBar.rebinding) {
@@ -451,6 +466,7 @@ export class Game {
       } else if (e.code === 'KeyF' && !this.hud.actionBar.rebinding) this.interactHeld = true;
       else if (e.code === 'Escape' && this.spellPanel.isOpen) this.magic.closeSpells();
       else if (e.code === 'Escape' && this.skillPanel.isOpen) this.closeSkills();
+      else if (e.code === 'Escape' && this.questPanel.isOpen) this.closeQuests();
       else if (e.code === 'Escape' && this.phase === 'shop') this.gear.leaveShop();
       else if (e.code === 'Escape' && this.bagPanel.isOpen) this.gear.closeBag();
       else if ((e.code === 'KeyQ' || e.code === 'KeyE') && !e.repeat && this.state === 'playing') this.gear.quickPotion(e.code === 'KeyQ' ? 'health' : 'mana');
@@ -582,6 +598,7 @@ export class Game {
     this.magic.enchantsChanged();
     this.spellPanel.close();
     this.skillPanel.close();
+    this.questPanel.close();
     this.ward = 0;
     this.riddle = null;
     this.sealPending = false;
@@ -952,6 +969,7 @@ export class Game {
       this.shake = Math.max(0, this.shake - real * 2.2);
       this.shakeOffset.set((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
       this.camera.position.add(this.shakeOffset);
+      if (this.bagPanel.isOpen && this.bagPanel.picture) this.portrait.draw(this.renderer, this.elf.group, this.bagPanel.picture);
       standAt(this.player.position.x, this.player.position.z);
       this.renderer.render(this.scene, this.camera);
       this.camera.position.sub(this.shakeOffset);
@@ -1793,6 +1811,8 @@ export class Game {
     if (Math.floor(this.health) !== before) this.hud.setHealth(this.health);
   }
 
+  private questMarks: { x: number; z: number; tracked: boolean }[] = [];
+
   private updateMinimap(dt: number): void {
     const p = this.player.position;
     const c = this.companion;
@@ -1800,6 +1820,7 @@ export class Game {
     const bossHall = this.level.halls.find((h) => h.kind === 'boss');
     const inside = this.quests.places.find((pl) => pl.annex === this.dungeon.inside);
     const race = this.quests.sides.find((s): s is Race => s instanceof Race);
+    if (this.steps % 6 === 0 && !this.headless) this.questMarks = this.showQuests();
     if (inside) {
       const { annex, quest } = inside;
       const out = annex.doors[quest.prize ? annex.doors.length - 1 : 0].in;
@@ -1818,6 +1839,7 @@ export class Game {
       landmarks: [...this.level.landmarks, ...this.quests.places.filter((pl) => pl.annex.kind === 'mill').map((pl) => pl.annex.doors[0].out), ...this.quests.sides.map((s) => s.plot)],
       tent: this.dungeon.tentAt,
       shrine: this.dungeon.shrineAt,
+      quests: this.questMarks,
       goal: race?.goal ?? (this.phase === 'cleared' && e ? e : bossHall ?? null),
       pings: this.pings.list(),
     });
@@ -2240,9 +2262,41 @@ export class Game {
     }
     if (this.bagPanel.isOpen && this.phase !== 'shop') this.bagPanel.close();
     this.spellPanel.close();
+    this.questPanel.close();
     this.skillPanel.update(this.skillView());
     this.skillPanel.open();
     if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  private toggleQuests(): void {
+    if (this.state !== 'playing' || this.headless || this.practice || this.phase === 'shop') return;
+    if (this.questPanel.isOpen) {
+      this.closeQuests();
+      return;
+    }
+    this.bagPanel.close();
+    this.spellPanel.close();
+    this.skillPanel.close();
+    this.questPanel.show();
+    this.showQuests();
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  private closeQuests(): void {
+    this.questPanel.close();
+    if (this.state === 'playing' && !this.panelOpen) this.player.activate();
+  }
+
+  /** The tracker and the log; returns what the map marks. */
+  private showQuests(): { x: number; z: number; tracked: boolean }[] {
+    const p = this.player.position;
+    const list = this.quests.log();
+    const on = trackedQuest(list, this.tracking, p);
+    const at = on?.at;
+    const look = this.player.aimDirection(new THREE.Vector3());
+    this.questPanel.track(list, on, at ? Math.hypot(at.x - p.x, at.z - p.z) : 0, at ? arrowTurn(p, look, at) : 0, this.time);
+    this.questPanel.update(ROOMS[this.room].name, list, on, on?.id === this.tracking ? this.tracking : null);
+    return list.flatMap((e) => (e.state === 'active' && e.at ? [{ ...e.at, tracked: e === on }] : []));
   }
 
   private closeSkills(): void {
@@ -2491,7 +2545,7 @@ export class Game {
 
   /** A panel over the game (the bag, the skills, the spells): it has the mouse. */
   get panelOpen(): boolean {
-    return this.bagPanel.isOpen || this.skillPanel.isOpen || this.spellPanel.isOpen;
+    return this.bagPanel.isOpen || this.skillPanel.isOpen || this.spellPanel.isOpen || this.questPanel.isOpen;
   }
 
   /** Opens the exit door. */

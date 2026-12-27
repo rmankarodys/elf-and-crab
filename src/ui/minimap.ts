@@ -10,7 +10,7 @@ const VIEW = 70;
 const BIG_VIEW = 60;
 const BIG_MARGIN = 5;
 
-const LEGEND: [string, string][] = [['#ffffff', 'You'], ['#7dffcf', 'Familiar'], ['#ff4d5e', 'Guardian'], ['#fff1c0', 'Exit'], ['#ffd34d', 'Chest'], ['#9fe0ff', 'Landmark'], ['#ffc24a', 'Merchant'], ['#c58bff', 'God of magic']];
+const LEGEND: [string, string][] = [['#ffffff', 'You'], ['#7dffcf', 'Familiar'], ['#ff4d5e', 'Guardian'], ['#fff1c0', 'Exit'], ['#ffd34d', 'Chest'], ['#9fe0ff', 'Landmark'], ['#ffae2e', 'Quest'], ['#ffc24a', 'Merchant'], ['#c58bff', 'God of magic']];
 
 /** A window onto the level map: its size on the canvas, the tile at its corner, the scale (px a tile), and the size of the marks. */
 interface View {
@@ -40,6 +40,8 @@ export interface MinimapMarks {
   landmarks?: readonly { x: number; z: number }[];
   /** Where to head (the guardian, then the exit): an arrow on the map's edge while it's off the map. */
   goal?: { x: number; z: number } | null;
+  /** Quests under way; the tracked one is ringed, and has an arrow of its own while it's off the map. */
+  quests?: readonly { x: number; z: number; tracked: boolean }[];
   /** The familiar's pings: a pulsing ring in their colour, with their icon. */
   pings?: readonly { x: number; z: number; color: string; icon: string }[];
 }
@@ -223,8 +225,7 @@ export class Minimap {
       ctx.strokeStyle = 'rgba(0,0,0,0.8)';
       ctx.stroke();
     }
-    const goal = marks.goal;
-    if (goal) {
+    const arrow = (goal: { x: number; z: number }, color: string) => {
       const gx = sx(goal.x);
       const gy = sz(goal.z);
       if (gx < 0 || gy < 0 || gx > w || gy > high) {
@@ -240,13 +241,29 @@ export class Minimap {
         ctx.lineTo(-5, -6);
         ctx.lineTo(-5, 6);
         ctx.closePath();
-        ctx.fillStyle = '#ff6a5a';
+        ctx.fillStyle = color;
         ctx.fill();
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = 'rgba(0,0,0,0.8)';
         ctx.stroke();
         ctx.restore();
       }
+    };
+    if (marks.goal) arrow(marks.goal, '#ff6a5a');
+    for (const t of marks.quests ?? []) {
+      dot(t.x, t.z, 5.5, '#ffae2e');
+      ctx.fillStyle = '#2a1c08';
+      ctx.font = `900 ${9 * mark}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', sx(t.x), sz(t.z) + 0.5 * mark);
+      if (!t.tracked) continue;
+      ctx.beginPath();
+      ctx.arc(sx(t.x), sz(t.z), 9 * mark, 0, Math.PI * 2);
+      ctx.lineWidth = 2 * mark;
+      ctx.strokeStyle = '#ffe2a0';
+      ctx.stroke();
+      arrow(t, '#ffae2e');
     }
     if (marks.exit && (marks.exit.open || this.explored(marks.exit.x, marks.exit.z + 2))) dot(marks.exit.x, marks.exit.z, 4, marks.exit.open ? '#fff1c0' : '#8a7a5a');
     if (marks.tent) dot(marks.tent.x, marks.tent.z, 4, '#ffc24a');

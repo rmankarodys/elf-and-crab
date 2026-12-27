@@ -1,4 +1,5 @@
 import { menuIcon } from './menuIcons';
+import { HEROES, PREFERRED_BONUS, WEAPON_ATTACKS, type HeroClass } from '../game/heroes';
 import { HERO_SLOTS, POTIONS, artKey, kindInfo, RARITY_INFO, SLOT_INFO, SPELL_ROOM, STAT_INFO, fits, itemScore, sellPrice, statLines, type BagEntry, type GearSlot, type Item, type StatKey, type PotionKind } from '../game/items';
 import { isMagic, type InvOp, type InvState, type Magic, type StockEntry } from '../game/inventory';
 import { ELEMENT_COLOR, SPELLBOOK, chargeTime, manaCost, isEnchant, type Inscribed, type SpellKey } from '../game/spells';
@@ -66,22 +67,13 @@ function colorOf(e: Thing): string {
   return '#c79bff';
 }
 
-/** Where each gear slot sits on the paper doll (grid areas): weapons tall at the sides, armor in the middle. */
-const DOLL: Record<GearSlot, { area: string; size: 'small' | 'tall' | 'body' }> = {
-  amulet: { area: 'amulet', size: 'small' },
-  helmet: { area: 'helmet', size: 'small' },
-  gloves: { area: 'gloves', size: 'small' },
-  weapon: { area: 'weapon', size: 'tall' },
-  armor: { area: 'armor', size: 'body' },
-  cape: { area: 'cape', size: 'small' },
-  belt: { area: 'belt', size: 'small' },
-  offhand: { area: 'offhand', size: 'tall' },
-  ring: { area: 'ring', size: 'small' },
-  boots: { area: 'boots', size: 'small' },
-  ring2: { area: 'ring2', size: 'small' },
-  collar: { area: 'collar', size: 'small' },
-  charm: { area: 'charm', size: 'small' },
-};
+/** What a hero's weapon does on average in a second, with the rest of what they wear. */
+export function weaponPower(it: Item, gear: InvState['gear'], hero: HeroClass | null): number {
+  const a = WEAPON_ATTACKS[it.weapon ?? 'onehand'];
+  const sum = (k: StatKey) => HERO_SLOTS.reduce((n, s) => n + (s === 'weapon' ? 0 : (gear[s]?.stats[k] ?? 0)), it.stats[k] ?? 0);
+  const own = hero && HEROES[hero].preferred === it.weapon ? 1 + PREFERRED_BONUS : 1;
+  return ((a.damage * (1 + sum('damage')) * own * (1 + Math.min(1, sum('crit')))) / a.interval) * (1 + sum('attackSpeed'));
+}
 
 /**
  * The bag: the elf's gear on a paper doll (and the familiar's two slots), the 16-slot bag shared
@@ -100,6 +92,8 @@ export class InventoryPanel {
   private state: InvState | null = null;
   private shop: StockEntry[] | null = null;
   private sel: Selection = null;
+  /** Who wears it all (their own kind of weapon is marked). */
+  hero: HeroClass | null = null;
   private statsLine = '';
   /** A word from the merchant (quests: docs/quests.md), shown over the wares. */
   private note = '';
@@ -355,6 +349,12 @@ export class InventoryPanel {
         this.onContinue?.();
         return;
       }
+      if (act === 'wield') {
+        this.onAction?.({ op: 'equip', i: Number(btn.dataset.i) });
+        this.sel = { from: 'gear', slot: 'weapon' };
+        this.key = '';
+        return;
+      }
       if (act === 'sort') {
         this.onAction?.({ op: 'sort' });
         this.sel = null;
@@ -406,23 +406,24 @@ export class InventoryPanel {
       this.el.innerHTML = '<div class="bag-wait">…</div>';
       return;
     }
-    const key = JSON.stringify([st.v, st.g, this.sel, this.shop?.map((s) => s.sold), this.statsLine]);
+    const key = JSON.stringify([st.v, st.g, this.hero, this.sel, this.shop?.map((s) => s.sold), this.statsLine]);
     if (key === this.key) return;
     this.key = key;
-    if (this.sel && !this.thingAt(this.sel)) this.sel = null;
+    if (this.sel && this.sel.from !== 'gear' && !this.thingAt(this.sel)) this.sel = null;
     const gearCell = (slot: GearSlot) => {
       const it = st.gear[slot];
       const on = this.sel?.from === 'gear' && this.sel.slot === slot;
-      const d = DOLL[slot];
-      return `<button type="button" class="doll-slot ${d.size}${it ? ' full' : ''}${on ? ' on' : ''}" data-gear="${slot}" style="grid-area:${d.area};${it ? `--rc:${colorOf(it)}` : ''}" title="${esc(it ? it.name : SLOT_INFO[slot].label)}">
+      return `<button type="button" class="doll-slot${it ? ' full' : ''}${on ? ' on' : ''}" data-gear="${slot}" style="grid-area:${slot};${it ? `--rc:${colorOf(it)}` : ''}" title="${esc(it ? it.name : SLOT_INFO[slot].label)}">
         <span class="ds-icon">${it ? iconOf(it) : SLOT_INFO[slot].icon}</span>${it ? '' : `<span class="ds-label">${SLOT_INFO[slot].label}</span>`}${it ? runesHtml(it) : ''}</button>`;
     };
+    // A place on the body picked: what could go there stands out.
+    const place = this.sel?.from === 'gear' ? this.sel.slot : null;
     const bag = st.bag
       .map((e, i) => {
         const on = this.sel?.from === 'bag' && this.sel.i === i;
         const fresh = e && !this.seen.has(e.id) ? ' new' : '';
         const better = e?.kind === 'item' && this.isUpgrade(e) ? '<span class="up-mark" title="Better than what’s worn">▲</span>' : '';
-        return `<button type="button" class="bag-cell${e ? '' : ' empty'}${on ? ' on' : ''}${fresh}" data-bag="${i}" style="${e ? `--rc:${colorOf(e)}` : ''}">${e ? iconOf(e) + runesHtml(e) : ''}${better}</button>`;
+        return `<button type="button" class="bag-cell${e ? '' : ' empty'}${on ? ' on' : ''}${fresh}${place && e ? (e.kind === 'item' && fits(e.slot, place) ? ' fit' : ' unfit') : ''}" data-bag="${i}" style="${e ? `--rc:${colorOf(e)}` : ''}">${e ? iconOf(e) + runesHtml(e) : ''}${better}</button>`;
       })
       .join('');
     const shopHtml = this.shop
@@ -442,20 +443,50 @@ export class InventoryPanel {
         <button type="button" class="bag-sort" data-act="sort" title="Sort the bag">⇅ Sort</button>${this.shop ? '' : '<button type="button" class="bag-close" data-act="close">✕</button>'}</header>
       <div class="bag-body">
         <section class="doll" data-buy-zone>
-          <div class="doll-figure" aria-hidden="true">🧝</div>
           <div class="doll-grid">
-            ${HERO_SLOTS.map(gearCell).join('')}
+            <canvas class="doll-hero" aria-hidden="true"></canvas>
+            ${HERO_SLOTS.filter((s) => s !== 'weapon').map(gearCell).join('')}
           </div>
           <div class="doll-fam"><span class="df-label">Familiar</span>${gearCell('collar')}${gearCell('charm')}</div>
           ${this.statsLine ? `<p class="bag-stats">${this.statsLine}</p>` : ''}
         </section>
         <section class="bag-side">
+          ${this.weaponsHtml()}
+          <h3>Bag</h3>
           <div class="bag-grid" data-buy-zone>${bag}</div>
           <div class="bag-trash" data-trash>🗑 drag here to drop</div>
         </section>
         ${shopHtml}
-      </div>
-      <div class="bag-detail">${this.detailHtml()}</div>`;
+        <div class="bag-detail">${this.detailHtml()}</div>
+      </div>`;
+    // (The hero's picture stays: only what's round it is new.)
+    if (this.picture) this.el.querySelector('.doll-hero')!.replaceWith(this.picture);
+    else this.picture = this.el.querySelector<HTMLCanvasElement>('.doll-hero');
+  }
+
+  /** Where the hero is drawn (HeroPortrait), once the bag has been open. */
+  picture: HTMLCanvasElement | null = null;
+
+  /** Every weapon at hand, the one held first, then the strongest: compared, and one click to change. */
+  private weaponsHtml(): string {
+    const st = this.state!;
+    const own = this.hero && HEROES[this.hero].preferred;
+    const held = st.gear.weapon;
+    const now = held ? weaponPower(held, st.gear, this.hero) : 0;
+    const row = (it: Item, i: number) => {
+      const power = i < 0 ? now : weaponPower(it, st.gear, this.hero);
+      const diff = Math.round(power) - Math.round(now);
+      const on = i < 0 ? this.sel?.from === 'gear' && this.sel.slot === 'weapon' : this.sel?.from === 'bag' && this.sel.i === i;
+      return `<div class="wpn${i < 0 ? ' held' : ''}${on ? ' on' : ''}" ${i < 0 ? 'data-gear="weapon"' : `data-bag="${i}"`} style="--rc:${colorOf(it)}"><span class="sr-icon">${iconOf(it)}${runesHtml(it)}</span>
+        <span class="wpn-name"><b>${esc(it.name)}</b><small>${kindInfo(it).label}${it.weapon === own ? ` · <em>★ ${HEROES[this.hero!].name}’s own</em>` : ''}</small></span>
+        <span class="wpn-power" title="Damage a second"><b>${Math.round(power)}</b>${i >= 0 && held && diff ? `<small class="${diff > 0 ? 'up' : 'down'}">${diff > 0 ? '▲' : '▼'} ${Math.abs(diff)}</small>` : '<small>a second</small>'}</span>
+        ${i < 0 ? '<span class="wpn-held">In hand</span>' : `<button type="button" data-act="wield" data-i="${i}">Use</button>`}</div>`;
+    };
+    const spare = st.bag
+      .flatMap((e, i) => (e?.kind === 'item' && e.slot === 'weapon' ? [{ e, i }] : []))
+      .sort((a, b) => weaponPower(b.e, st.gear, this.hero) - weaponPower(a.e, st.gear, this.hero));
+    const rows = [held ? row(held, -1) : '<div class="wpn none" data-gear="weapon">Bare hands. Pick a weapon.</div>', ...spare.map(({ e, i }) => row(e, i))];
+    return `<h3>Weapons</h3><div class="wpns">${rows.join('')}</div>${spare.length ? '' : '<p class="wpn-hint">Other weapons you find are listed here.</p>'}`;
   }
 
   /** Would wearing `it` beat what's worn now (an empty place counts as worse)? */
@@ -501,9 +532,10 @@ export class InventoryPanel {
   private detailHtml(): string {
     const e = this.thingAt(this.sel);
     const s = this.sel;
+    if (!e && s?.from === 'gear') return `<div class="bd-title" style="--rc:#c9b8a0"><b>${SLOT_INFO[s.slot].label}</b></div><p class="hint">Nothing worn here. ${this.state!.bag.some((b) => b?.kind === 'item' && fits(b.slot, s.slot)) ? 'What fits is lit up in the bag.' : 'Nothing in the bag fits.'}</p>`;
     if (!e || !s) {
       return this.role === 'hero'
-        ? '<p class="hint">Hover anything to see it · double-click (or right-click) to wear or drink · drag it where it goes · <kbd>Q</kbd> / <kbd>E</kbd> drink a potion · <kbd>Esc</kbd> closes.</p>'
+        ? '<p class="hint">Click a thing to see what it does. Double-click wears it or drinks it.</p><p class="hint">Click a place on the hero to see what fits there.</p><p class="hint"><kbd>Q</kbd> <kbd>E</kbd> drink a potion while playing.</p>'
         : '<p class="hint">Tap anything to see it · double-tap to wear or drink · drag it where it goes.</p>';
     }
     const buttons: string[] = [];
