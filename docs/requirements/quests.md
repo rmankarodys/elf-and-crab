@@ -3,7 +3,7 @@
 - **Version:** 0.1 · 2026-10-09
 - **Status:** approved, and all three are implemented: Q01 (`src/game/fox.ts`), Q02 (`src/game/knight.ts`) and Q03 (`src/game/cages.ts`), with the rules and placement in `src/game/quests.ts`.
 - **Owner:** design (written by Claude for review)
-- **Method:** written to `RPG_Quest_and_Campaign_Design_Guide.md`:
+- **Method:** written to [`guides/quest-and-campaign-design.md`](guides/quest-and-campaign-design.md):
   - a brief built from established canon and assumptions;
   - pitches compared before expanding (§3.4);
   - the quest template (§13);

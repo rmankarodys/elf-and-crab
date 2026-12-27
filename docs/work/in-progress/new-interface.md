@@ -1,0 +1,26 @@
+# New interface
+
+**Goal:** every screen in the new look, on the hero's side and the tablet's.
+**Requirement:** [Interface](../../requirements/interface.md)
+
+## Done when
+- [x] 1. Shared frame and buttons, Pause (and the end of a run), Controls
+- [x] 2. Play Together, and the familiar's tablet (joining, choosing, playing, resting while the game is paused)
+- [ ] Step 2 tried on a real tablet, with a child
+- [ ] 3. The fight screen: heart, gem, bar with the ready spells, artifact spells and potions
+- [ ] 4. Bag and merchant
+- [ ] 5. Skills, magic, the altar, pick a spell
+- [ ] 6. Main menu, hero choice, players, how to play, quests
+- [ ] The old styles and the Cinzel font are gone; `GAME.md` and `README.md` match
+
+## Decisions
+- 2026-12-27: only ready spells in the bar; heart and gem stay; build it step by step (user).
+- 2026-12-27: the crab naps on the pause card only when the familiar is the crab, or nobody plays one: the others have no sleeping picture yet.
+
+- 2026-12-27: for a little familiar, the button that protects the hero lights up when a foe is close; the four signals are always on screen, for little ones too.
+- 2026-12-27: a familiar that reconnects keeps its health, cooldowns and power (it used to come back healed).
+
+## Where we stopped
+Steps 1 and 2 are in the game. Next: step 3, the fight screen.
+Still in the old look on the tablet: the bag, the rune seal, the "Pick one!" cards, the practice room's monster list, the highlights card.
+Missing art: sleeping capybara, wolf, goldfish and iguana; a main-menu picture with a clear middle; 15 spell paintings.

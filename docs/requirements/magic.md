@@ -1,0 +1,35 @@
+# Magic rules
+
+How magic must work in this world. The full source is [`guides/spell-execution.md`](guides/spell-execution.md), written for
+an RTS; this file says what of it applies here. Where they differ, **this file wins**. Decided by the user, 2026-12-26.
+The spells and their numbers are in [`GAME.md`](../../GAME.md#magic).
+
+## Rules we use
+
+1. **Three needs:** intent, a magic circle and mana. Intent is typing the letters, or touching an object with a circle copied onto it.
+2. **Charging:** big spells take time while their mana flows in, and go off exactly once, when fully paid. How long depends
+   on the spell and its level. Today the four-letter spells charge; shorter ones are instant.
+3. **What breaks a charge:** losing one of its needs. Here that's no mana left, or a heavy blow. Walking and light hits don't.
+4. **Lost mana:** each spell decides what happens to mana already spent.
+5. **After release** a paid spell lives on its own.
+6. **Mana** is the hero's plus the artifacts'. It's one of an artifact's characteristics. Heroes never share it.
+7. **Cost** follows energy, complexity, distance, duration, precision and size, also as a spell grows.
+8. **Resists** need a physical reason.
+9. **Every magical effect in the world**, quests included, needs an energy source, someone or something in control, and a reason
+   it ends. Ask the user when one is unclear. Answers so far: [`side-quests.md`](side-quests.md#magic-how-each-effect-works).
+
+## Artifacts and scrolls
+
+- **Artifact:** cast by touch, with one key and no letters. **Scroll:** needs the letters.
+- One material holds one spell, and the wearer must touch it. So each piece holds one; gloves and boots, being pairs, two.
+- A spell is copied in only at an outpost, once, for good.
+
+## Different from the guide
+
+- Enchantments block part of the mana instead of draining it.
+- Drawing mana from an object needs no learned skill.
+
+## Later, or not now
+
+- **Later:** throughput (mana per second) of each hero's own.
+- **Not now:** original circles that cost less than copies; overload and its injuries.
