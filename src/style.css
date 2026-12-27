@@ -152,7 +152,6 @@ kbd {
 }
 .label { display: block; margin-bottom: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.55); }
 .hint { display: block; margin-top: 6px; font-size: 12px; color: rgba(255, 255, 255, 0.6); }
-.familiar-badge { font-size: 22px; filter: drop-shadow(0 0 6px rgba(111, 232, 214, 0.8)); }
 .card button {
   padding: 12px 28px;
   border: 0;
@@ -458,140 +457,10 @@ kbd {
 .parade-list button:active { transform: scale(0.96); }
 .parade-btn { pointer-events: auto; cursor: pointer; }
 
-/* Health and mana in the bottom corners: a body and a brain of glass that fill and drain. */
-.vessel { --vh: clamp(124px, 29vh, 250px); position: fixed; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); height: var(--vh); }
-.vessel.body { left: calc(20px + env(safe-area-inset-left, 0px)); --lq1: #ff5a5a; --lq2: #7d0612; --glow: rgba(255, 50, 60, 0.35); }
-.vessel.brain { right: calc(18px + env(safe-area-inset-right, 0px)); height: calc(var(--vh) * 0.72); --lq1: #7db8ff; --lq2: #4a1fb0; --glow: rgba(90, 120, 255, 0.4); }
-.vessel svg { display: block; height: 100%; width: auto; overflow: visible; filter: drop-shadow(0 0 9px var(--glow)) drop-shadow(0 3px 4px rgba(0, 0, 0, 0.6)); }
-.v-shadow { fill: #0d0a12; }
-.v-empty { fill: rgba(22, 16, 28, 0.92); }
-.v-level { transition: transform 0.25s ease-out; }
-.v-wave { animation: v-wave 5s linear infinite; }
-.v-wave.back { fill: var(--lq1); opacity: 0.45; animation-duration: 3.4s; animation-direction: reverse; }
-.vessel.body .v-wave { --shift: 50px; }
-.vessel.brain .v-wave { --shift: 75px; }
-.vessel.brain.streaming svg { animation: v-stream 0.9s ease-in-out infinite alternate; }
-@keyframes v-stream { from { filter: drop-shadow(0 0 4px #bfa4ff) brightness(1.05); } to { filter: drop-shadow(0 0 16px #bfa4ff) brightness(1.35); } }
-@keyframes v-wave { to { transform: translateX(var(--shift)); } }
-.lq-top { stop-color: var(--lq1); }
-.lq-low { stop-color: var(--lq2); }
-.v-lines { fill: none; stroke: rgba(12, 2, 10, 0.62); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.v-inner { fill: none; stroke: rgba(0, 0, 0, 0.42); stroke-width: 13; stroke-linejoin: round; }
-.v-rim { fill: none; stroke: #0b0910; stroke-width: 7; stroke-linejoin: round; }
-.v-metal { fill: none; stroke-width: 3.6; stroke-linejoin: round; }
-.held-back { fill: color-mix(in srgb, var(--held, #888) 70%, #17121c); }
-.held-bar { fill: rgb(23 18 28 / 62%); }
-.vessel b { position: absolute; left: 50%; bottom: 40%; transform: translate(-50%, 50%); font: 900 clamp(17px, 3vh, 25px)/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 0 5px #000, 0 1px 3px #000, 0 0 2px #000; }
-.vessel.body b { bottom: 59%; }
-.vessel.brain b { bottom: 52%; }
-.vessel .plates { position: absolute; left: 50%; bottom: 36%; transform: translateX(-50%); padding: 2px 7px; border-radius: 9px; background: #6d5a40; border: 2px solid #c9ae83; color: #fff; font: 800 clamp(12px, 2vh, 16px)/1.1 system-ui, sans-serif; white-space: nowrap; }
-.vessel .chance { position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%); padding: 2px 7px; border-radius: 9px; background: #7a5a10; border: 2px solid #ffe28a; color: #fff; font: 800 clamp(12px, 2vh, 16px)/1.1 system-ui, sans-serif; white-space: nowrap; }
-.vessel .plates[hidden], .vessel .chance[hidden] { display: none; }
-.vessel.body.blessed .v-metal { stroke: #ffe28a; stroke-width: 6; }
-.vessel.body.stone .v-metal { stroke: #c9ae83; stroke-width: 6; }
-.vessel.body.low svg { animation: v-low 0.8s ease-in-out infinite; }
-@keyframes v-low { 50% { filter: drop-shadow(0 0 18px rgba(255, 40, 50, 0.95)); } }
-
-/* Stamina: a column beside the body, filling from the bottom like it. */
-.stamina { position: fixed; left: calc(30px + clamp(124px, 29vh, 250px) * 0.52 + env(safe-area-inset-left, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); z-index: 12; display: flex; flex-direction: column-reverse; gap: 7px; pointer-events: none; }
-.pip { width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgba(255, 210, 90, 0.6); background: rgba(0, 0, 0, 0.35); }
-.pip.full { background: #ffd24a; border-color: #ffe9a0; box-shadow: 0 0 6px rgba(255, 210, 74, 0.6); }
-.pip.filling { background: conic-gradient(rgba(255, 210, 74, 0.7) calc(var(--p) * 360deg), rgba(0, 0, 0, 0.35) 0); }
-
-/* The action bar: two trays, the skills left of the middle and the magic right of it. */
-.action-bar {
-  position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
-  display: grid; grid-template-columns: 1fr 1fr; gap: 28px; z-index: 12; pointer-events: none;
-}
-.action-bar[hidden] { display: none; }
-.tray { --tray: #d9a441; position: relative; display: flex; gap: 6px; align-items: end; padding: 9px; border-radius: 16px; border: 2px solid color-mix(in srgb, var(--tray) 65%, transparent); background: rgba(14, 12, 20, 0.55); pointer-events: auto; }
-.left-trays { justify-self: end; display: flex; gap: 12px; }
-.weapon-tray { --tray: #b9bec9; }
-.spell-tray { --tray: #9a78f0; justify-self: start; }
-.tray > b { position: absolute; top: -9px; padding: 2px 8px; border-radius: 999px; background: #14101c; color: var(--tray); font: 800 11px/1.2 system-ui, sans-serif; }
-.skill-tray > b { right: 12px; }
-.weapon-tray > b { left: 8px; }
-.spell-tray > b { right: 12px; }
-.touch-bar .tray, .touch-bar .left-trays { display: contents; }
-.touch-bar .tray > b { display: none; }
-.action-bar.touch-bar {
-  bottom: auto; top: calc(242px + env(safe-area-inset-top, 0px)); left: auto; right: 12px; transform: none;
-  display: grid; grid-template-columns: repeat(2, 52px); gap: 6px; pointer-events: auto; direction: rtl; /* fills from the right edge, under the map */
-}
-.action-bar.touch-bar > * { direction: ltr; }
-@media (max-height: 500px) {
-  .action-bar.touch-bar { top: calc(172px + env(safe-area-inset-top, 0px)); grid-template-columns: repeat(3, 44px); gap: 4px; }
-  .action-bar.touch-bar :is(.slot, .spell-tile) { width: 44px; height: 44px; }
-  .action-bar.touch-bar .slot-icon { font-size: 21px; line-height: 40px; }
-}
-.slot.empty { display: none; }
-@media (max-width: 900px) and (min-height: 501px) {
-  .action-bar:not(.touch-bar) { gap: 4px; }
-  .action-bar:not(.touch-bar) .slot, .action-bar:not(.touch-bar) .spell-tiles:not(.many) .spell-tile { width: 44px; height: 44px; }
-  .action-bar:not(.touch-bar) .slot-icon { font-size: 21px; line-height: 40px; }
-}
-:root:has(.big-map:not([hidden])) .skill-pick { display: none; }
-/* The first skill of a run, picked over the bar while playing. */
-.skill-pick { position: fixed; z-index: 12; left: 50%; bottom: calc(102px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px; pointer-events: none; color: #f4ead8; text-shadow: 0 1px 3px #000; }
-.skill-pick[hidden] { display: none; }
-:root:has(.skill-pick:not(.touch):not([hidden])) .start-prompt { bottom: calc(196px + env(safe-area-inset-bottom, 0px)); }
-.skill-pick > b { font: 800 13px/1 system-ui, sans-serif; color: #ffd36b; }
-.skill-pick > div { display: flex; gap: 6px; }
-.skill-pick button { position: relative; display: flex; align-items: center; gap: 7px; width: 194px; padding: 6px 8px; border-radius: 10px; border: 1.5px solid rgba(255, 211, 107, 0.7); background: rgba(14, 12, 20, 0.76); color: inherit; text-align: left; cursor: pointer; pointer-events: auto; }
-.skill-pick kbd { flex: 0 0 auto; min-width: 18px; padding: 3px 4px; border-radius: 5px; background: #ffd36b; color: #2a1c08; font: 900 13px/1 system-ui, sans-serif; text-align: center; text-shadow: none; }
-.skill-pick i { font-size: 20px; font-style: normal; line-height: 1; }
-.skill-pick span { font: 800 13px/1.15 system-ui, sans-serif; }
-.skill-pick small { display: block; margin-top: 2px; font-weight: 600; font-size: 11px; opacity: 0.8; }
-.skill-pick.touch { left: auto; right: 130px; top: calc(242px + env(safe-area-inset-top, 0px)); bottom: auto; transform: none; }
-.skill-pick.touch > div { flex-direction: column; }
-.skill-pick.touch kbd { display: none; }
-@media (max-height: 500px) { .skill-pick.touch { top: calc(172px + env(safe-area-inset-top, 0px)); right: 164px; } .skill-pick.touch button { width: 160px; padding: 4px 8px; } }
-/* The active spells: tinted by their element, with the letters that cast them. */
-.spell-tiles { display: flex; gap: 6px; }
-.spell-tile { position: relative; width: 52px; height: 52px; padding: 0; border-radius: 10px; border: 2px solid color-mix(in srgb, var(--c) 75%, transparent); background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--c) 42%, #16111e), #100c17 78%); color: #fff; cursor: pointer; transition: transform 0.12s, opacity 0.12s; }
-.st-icon { display: block; font-size: 24px; line-height: 32px; }
-.st-letters { position: absolute; left: 0; right: 0; bottom: 3px; font: 900 12px/1 system-ui, sans-serif; letter-spacing: 1px; text-indent: 1px; color: color-mix(in srgb, var(--c) 80%, #fff); text-shadow: 0 1px 2px #000; }
-.spell-tile.poor { filter: grayscale(0.9) brightness(0.6); }
-.spell-tile.off { opacity: 0.35; }
-.spell-tile.on { border-color: #fff; box-shadow: 0 0 14px var(--c); }
-.spell-tile.typed { transform: translateY(-5px); border-color: #fff; box-shadow: 0 0 18px var(--c); }
-.spell-tile.free { border: 2px dashed rgba(255, 255, 255, 0.28); background: rgba(14, 12, 20, 0.4); }
-.spell-tiles.many { display: grid; grid-template-columns: repeat(9, 34px); gap: 4px; align-self: end; }
-.spell-tiles.many .spell-tile { width: 34px; height: 34px; border-radius: 8px; }
-.spell-tiles.many .st-icon { font-size: 15px; line-height: 19px; }
-.spell-tiles.many .st-letters { font-size: 9px; bottom: 2px; letter-spacing: 0; }
-.touch-bar .spell-tiles { display: contents; }
-
-/* Skills, magic and the bag: drawn on round metal buttons, over the brain. */
+/* The drawn pictures of the menus. */
 .menu-icon { display: block; width: 100%; height: 100%; }
 h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical-align: -0.3em; }
-.menu-bar { position: fixed; z-index: 12; right: calc(20px + env(safe-area-inset-right, 0px)); bottom: calc(clamp(124px, 29vh, 250px) * 0.72 + 26px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 14px; pointer-events: auto; }
-.menu-bar[hidden], .menu-btn[hidden] { display: none; }
-.menu-btn { --ring: #b9bec9; position: relative; width: 58px; height: 58px; padding: 4px; border: 0; border-radius: 50%; cursor: pointer; background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--tint) 55%, #1b1424), #120d1a 75%) padding-box; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.7), inset 0 5px 9px rgba(0, 0, 0, 0.5), 0 0 0 3px var(--ring), 0 0 0 5px #0b0910, 0 3px 9px 4px rgba(0, 0, 0, 0.4); transition: transform 0.12s; }
-.menu-btn.skills { --tint: #8a5a10; }
-.menu-btn.magic { --tint: #5a2ea8; }
-.menu-btn.bag { --tint: #3d6a3a; }
-.menu-btn .menu-icon { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6)); }
-.menu-btn:hover { transform: translateY(-2px) scale(1.06); --ring: #ffe9a0; }
-.menu-btn:active { transform: scale(0.95); }
-.menu-key { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); min-width: 19px; padding: 2px 4px; border-radius: 6px; background: #0b0910; border: 1.5px solid var(--ring); color: #fff; font: 800 11px/1 system-ui, sans-serif; text-align: center; }
-.menu-btn.has-points { --ring: #ffd36b; animation: menu-glow 1.6s ease-in-out infinite; }
-@keyframes menu-glow { 50% { filter: drop-shadow(0 0 9px rgba(255, 211, 107, 0.95)); } }
-@media (max-width: 1100px) { .menu-bar:not(.touch-menu) { gap: 9px; } .menu-bar:not(.touch-menu) .menu-btn { width: 50px; height: 50px; } }
-/* (Touch screens: at the bottom, beside the thumb buttons that stand next to the brain.) */
-.menu-bar.touch-menu { right: calc(278px + env(safe-area-inset-right, 0px)); bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
-.touch-menu .menu-btn { width: 54px; height: 54px; }
-.touch-menu .menu-key { display: none; }
 .tree-badge { position: absolute; right: -6px; top: -8px; min-width: 18px; padding: 1px 5px; border-radius: 999px; background: #ffd36b; color: #2a1c08; font: 800 11px/1.3 system-ui, sans-serif; }
-.slot {
-  position: relative; width: 52px; height: 52px; border-radius: 10px; padding: 0; cursor: pointer;
-  border: 2px solid rgba(255, 255, 255, 0.35); background: rgba(14, 12, 20, 0.72); color: #fff;
-}
-.slot.poor { filter: grayscale(0.9) brightness(0.6); }
-.slot-icon { font-size: 26px; line-height: 48px; }
-.slot-key { position: absolute; left: 4px; top: 2px; font: 700 11px/1 system-ui, sans-serif; color: rgba(255, 255, 255, 0.8); }
-.slot-cost { position: absolute; right: 3px; bottom: 2px; font: 700 10px/1 system-ui, sans-serif; color: #ffd24a; }
-
 /* The game's emblem above the title. */
 .emblem { display: block; width: 92px; height: 92px; margin: 0 auto 4px; border-radius: 22px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); }
 @media (max-height: 520px) { .emblem { width: 56px; height: 56px; border-radius: 14px; } }
@@ -667,17 +536,6 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 .seal.wrong .seal-stone { animation: seal-shake 0.4s; border-color: #b34a6a; }
 @keyframes seal-shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
 
-.slot-charges { position: absolute; right: -6px; top: -8px; padding: 1px 5px; border-radius: 999px; background: #ffd36b; color: #2a1c08; font: 800 11px/1.3 system-ui, sans-serif; }
-.slot-charges:empty { display: none; }
-.slot-held { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 2px; border-radius: inherit; background: #2a1d4a; pointer-events: none; }
-.slot-held:empty { display: none; }
-.slot-held i { font-style: normal; font-size: 22px; line-height: 1; }
-.slot-held i + i { font-size: 14px; opacity: 0.85; }
-.slot.holding { border-color: #c79bff; box-shadow: 0 0 14px rgba(199, 155, 255, 0.75); opacity: 1; filter: none; }
-.slot.holding .slot-key { z-index: 1; }
-.slot.holding .slot-cost { display: none; }
-.slot.charged { border-color: #ffd36b; box-shadow: 0 0 12px rgba(255, 211, 107, 0.6); }
-
 /* The level map, top right, revealed as you explore. */
 .minimap {
   position: fixed;
@@ -703,12 +561,6 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 @media (max-width: 700px), (max-height: 500px) {
   .minimap { width: 112px; height: 112px; top: calc(52px + env(safe-area-inset-top, 0px)); }
   .tbtn.pause { right: calc(138px + env(safe-area-inset-right, 0px)); }
-}
-.slot-rank { position: absolute; left: 4px; bottom: 1px; font: 900 12px/1 system-ui, sans-serif; color: #e8d4ff; letter-spacing: -1px; text-shadow: 0 0 4px #000; }
-.slot.learned { animation: slot-learned 1.2s ease-out; }
-@keyframes slot-learned {
-  0% { box-shadow: 0 0 0 0 rgba(199, 155, 255, 0.9); transform: scale(1.18); }
-  100% { box-shadow: 0 0 0 14px rgba(199, 155, 255, 0); transform: scale(1); }
 }
 .gold { font-weight: 800; color: #ffd24a; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
 
@@ -910,14 +762,6 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 @media (max-width: 900px) { .skill-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 460px) { .skill-cards { grid-template-columns: 1fr; } }
 
-/* Skills on the action bar: not learned yet, always on, cooling down, ready to grow. */
-.slot.locked .slot-icon { filter: grayscale(1); opacity: 0.35; }
-.slot.passive { border-radius: 50%; }
-.slot-cd { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: conic-gradient(from calc(360deg - var(--left)), rgba(8, 6, 14, 0.78) var(--left), transparent 0); font: 800 18px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 3px #000; }
-.slot-cd[hidden] { display: none; }
-.slot-plus { display: none; position: absolute; left: 50%; top: -13px; z-index: 1; width: 24px; height: 24px; margin-left: -12px; border-radius: 50%; background: #ffd36b; color: #2a1c08; font: 900 18px/23px system-ui, sans-serif; text-align: center; box-shadow: 0 0 10px rgba(255, 211, 107, 0.7); }
-.slot.can-learn { border-color: #ffd36b; }
-.slot.can-learn .slot-plus { display: block; }
 .tree-foot { margin-top: 12px; display: flex; justify-content: flex-end; }
 .tree-respec { padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(255, 220, 160, 0.4); background: rgba(60, 44, 20, 0.75); color: inherit; font: 600 14px/1 system-ui, sans-serif; cursor: pointer; }
 .tree-respec[disabled] { opacity: 0.45; cursor: default; }
@@ -935,18 +779,6 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 .quest-line.done { opacity: 0.75; border-color: rgba(143, 227, 154, 0.6); color: #c9f5cf; }
 .shop-note { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 211, 107, 0.1); border-left: 3px solid #ffd36b; font-style: italic; color: #fff0c8; }
 
-/* The interact prompt (quests): "Hold F — …" over the action bar. */
-.interact-prompt {
-  position: fixed; left: 50%; bottom: calc(212px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 13;
-  display: flex; align-items: center; gap: 10px; padding: 9px 16px; border-radius: 999px; overflow: hidden; cursor: pointer;
-  background: rgba(20, 14, 8, 0.82); border: 2px solid #ffd36b; color: #fff0c8; font: 700 15px/1 system-ui, sans-serif;
-  box-shadow: 0 0 18px rgba(255, 211, 107, 0.4); touch-action: none; user-select: none;
-}
-.interact-prompt kbd { padding: 3px 8px; border-radius: 6px; background: #ffd36b; color: #2a1c08; font: 800 13px/1 system-ui, sans-serif; }
-.interact-prompt span { position: relative; z-index: 1; }
-.interact-prompt i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255, 211, 107, 0.28); }
-/* (The letters come first.) */
-body:has(.cast-bar:not([hidden])) .interact-prompt { opacity: 0; pointer-events: none; }
 /* A boss bar is up: the tracker moves down out of its way. */
 body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 
@@ -979,9 +811,6 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 .letters i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 22%, #120e18); color: var(--c); font: 900 20px/1 system-ui, sans-serif; }
 .cast-bar { position: fixed; left: 50%; bottom: calc(108px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 13; display: flex; flex-direction: column; align-items: center; gap: 7px; pointer-events: none; color: #f4ead8; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
 /* (With a mouse: over the magic tray, clear of the skills.) */
-:root:not(:has(.touch-bar)) .cast-bar { left: calc(50% + 14px); transform: none; align-items: flex-start; }
-:root:not(:has(.touch-bar)) .cast-name small { display: block; margin: 4px 0 0; }
-:root:not(:has(.touch-bar)) .cast-ahead { flex-wrap: wrap; gap: 8px 16px; max-width: 370px; }
 .cast-tiles .letters { gap: 12px; }
 .cast-tiles .letters i { width: 76px; height: 76px; border-radius: 17px; border-width: 4px; font-size: 46px; box-shadow: 0 0 14px color-mix(in srgb, var(--c) 45%, transparent); }
 .cast-tiles .letters i:last-child { animation: letter-in 0.16s ease-out; }
@@ -1051,25 +880,6 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 }
 .bd-sub .letters { vertical-align: middle; margin: 0 2px; }
 
-/* Touch screens: the bar is at the side, so the corners hold the vessels, with the thumb buttons beside the brain. */
-.touch-hud .vessel { --vh: 104px; }
-.touch-hud .vessel.body { left: calc(10px + env(safe-area-inset-left, 0px)); }
-.touch-hud .vessel.brain { right: calc(10px + env(safe-area-inset-right, 0px)); }
-.touch-hud .vessel b { font-size: 16px; }
-.touch-hud .stamina { left: calc(70px + env(safe-area-inset-left, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); gap: 4px; }
-.touch-hud .pip { width: 15px; height: 15px; }
-.touch-hud .cast-tiles .letters i { width: 54px; height: 54px; border-radius: 13px; border-width: 3px; font-size: 32px; }
-.touch-hud .cast-name { font-size: 19px; }
-.touch-hud .cast-ahead { font-size: 13px; }
-.touch-hud .cast-ahead .letters i { width: 21px; height: 21px; font-size: 13px; }
-.touch-hud .tbtn.shoot { right: calc(112px + env(safe-area-inset-right, 0px)); width: 84px; height: 84px; }
-.touch-hud .tbtn.dash { right: calc(206px + env(safe-area-inset-right, 0px)); width: 56px; height: 56px; }
-.touch-hud .cast-bar { bottom: calc(200px + env(safe-area-inset-bottom, 0px)); }
-@media (max-height: 500px) {
-  .touch-hud .cast-pad { right: calc(166px + env(safe-area-inset-right, 0px)); bottom: calc(124px + env(safe-area-inset-bottom, 0px)); }
-  .touch-hud .cast-bar { left: 30%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
-}
-
 /* The familiar's own health, its cards, and the two ways to play it. */
 .grow { position: fixed; left: calc(24px + env(safe-area-inset-left, 0px)); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 12; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .grow-head { grid-column: span 2; text-align: center; font: 900 20px/1 system-ui, sans-serif; color: #ffd36b; text-shadow: 0 2px 6px #000; }
@@ -1121,9 +931,6 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 .wpn-hint { margin: 0; font-size: 13px; opacity: 0.7; }
 .bag-cell.fit { outline: 2px solid #ffd24a; outline-offset: 1px; }
 .bag-cell.unfit { opacity: 0.35; }
-.slot.weapon-slot { --rc: #8a8290; display: grid; place-items: center; border-color: var(--rc); background: radial-gradient(circle, color-mix(in srgb, var(--rc) 34%, #1c1620), #100c14); font-size: 24px; }
-.weapon-slot .item-art { width: 42px; height: 42px; }
-.weapon-slot .slot-key { z-index: 1; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 
 /* The spells ready to cast, over the wheel. */
 .readies { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin-bottom: 12px; }
@@ -1175,7 +982,6 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 .q-card.hidden-one { border-style: dashed; background: none; }
 .q-card.hidden-one .q-icon { font-weight: 800; opacity: 0.7; }
 .q-none { margin: 0; }
-.menu-btn.quests { --tint: #8c3a22; }
 @media (max-height: 500px) { .q-more { display: none; } .q-track { font-size: 12px; } .q-now { padding: 6px 9px; } }
 .bd-spell { margin: 6px 0; padding: 6px 9px; border-left: 3px solid var(--c); border-radius: 6px; background: color-mix(in srgb, var(--c) 12%, transparent); font-size: 13px; }
 .bd-spell small { display: block; margin-top: 3px; opacity: 0.75; }
@@ -1183,11 +989,6 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 .bd-spell .letters { gap: 2px; margin-left: 4px; vertical-align: middle; }
 .bd-spell .letters i { width: 18px; height: 18px; border-radius: 5px; border-width: 1px; font-size: 11px; }
 .bd-room { margin: 4px 0; font-size: 12px; opacity: 0.75; }
-.st-key { position: absolute; left: 3px; bottom: 3px; min-width: 15px; padding: 2px 3px; border-radius: 4px; background: #ffd24a; color: #2a1c08; font: 900 12px/1 system-ui, sans-serif; text-align: center; }
-.spell-tile.worn .st-key { left: 50%; transform: translateX(-50%); }
-.spell-tile.touch:not(.worn) .st-letters { left: 18px; letter-spacing: 0; }
-.touch-bar .st-key { display: none; }
-.spell-tile.touch::before { content: ''; position: absolute; left: 50%; top: -6px; width: 8px; height: 8px; margin-left: -5px; transform: rotate(45deg); background: #ffd24a; border: 1px solid #2a1c08; }
 .carriers { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 10px; padding-top: 8px; }
 .carrier { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 12px; border: 2px solid color-mix(in srgb, var(--rc) 55%, transparent); background: #17121e; color: inherit; font: 700 14px/1.25 system-ui, sans-serif; text-align: left; cursor: pointer; }
 .carrier.on { border-color: #ffd24a; box-shadow: 0 0 14px rgba(255, 210, 74, 0.45); }
@@ -1212,11 +1013,6 @@ x-ico {
   background: url('./assets/icons.webp') 0 0 / 1200% 1100% no-repeat; pointer-events: none;
 }
 :is(.slot-icon, .st-icon, .skill-icon, .gc-icon, .q-icon, .ic, .rune, .ds-icon, .sr-icon) x-ico { vertical-align: middle; }
-.slot-cost x-ico { width: 1.1em; height: 1.1em; margin-left: -0.15em; }
 /* On buttons they fill the room there is. */
-.slot-icon x-ico { width: 1.5em; height: 1.5em; }
-.st-icon x-ico { width: 1.45em; height: 1.45em; }
-.spell-tiles.many .st-icon { line-height: 22px; }
-.spell-tiles.many .st-icon x-ico { width: 1.6em; height: 1.6em; }
 .start-menu .kit x-ico { width: 1.6em; height: 1.6em; }
 .toast x-ico, .banner x-ico { width: 1.45em; height: 1.45em; vertical-align: -0.38em; }

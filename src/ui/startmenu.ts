@@ -60,10 +60,10 @@ export const THUMBS: [string, string][] = [
 const RULES = [
   '<b>Seven levels.</b> In each, find the guardian in the north and beat it. Then the door to the next level opens.',
   '<b>Monsters sleep in packs</b> until you come near, so take them one pack at a time.',
-  '<b>Skills use stamina</b> (yellow dots), <b>spells use mana</b> (the brain). Both come back by themselves.',
+  '<b>Skills use stamina</b> (yellow dots), <b>spells use mana</b> (the blue gem). Both come back by themselves.',
   '<b>Levelling up</b> gives a point to raise a skill. The strongest skill opens at level 8.',
   '<b>Monsters and chests</b> drop gold, gear, potions and spell scrolls. Gear works once you put it on in the bag.',
-  '<b>After a guardian</b> the merchant comes to trade, and the god of magic raises your spells for gold.',
+  '<b>After a guardian</b> the merchant comes to trade, and the god of magic teaches new spells for gold.',
   '<b>No health left?</b> The run is over, but you can start again from any level you have reached.',
 ];
 

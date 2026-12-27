@@ -24,6 +24,11 @@ The spells and their numbers are in [`GAME.md`](../../GAME.md#magic).
 - One material holds one spell, and the wearer must touch it. So each piece holds one; gloves and boots, being pairs, two.
 - A spell is copied in only at an outpost, once, for good.
 
+## Learning and raising
+
+- The god of magic teaches **new** spells for gold (two scrolls, and a book of three). It never raises a spell the hero knows (user, 2026-12-27).
+- Only scrolls and books found on the way raise a spell, up to the hero's top level for its school.
+
 ## Different from the guide
 
 - Enchantments block part of the mana instead of draining it.

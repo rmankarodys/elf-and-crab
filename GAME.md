@@ -204,8 +204,8 @@ the mana already spent is gone. If there's no monster left to cast it on, the ma
 | N | ☀️ Light |
 
 **Learning:** spells come from **scrolls** (one spell) and **books** (pick one of three). The more letters a spell has, the rarer it is.
-Every hero can learn every spell, but raises only its own schools above level 1, up to level 5. The god of magic also
-raises spells and offers two new ones, for gold.
+Every hero can learn every spell, but raises only its own schools above level 1, up to level 5. Only scrolls and books found on
+the way raise a spell. The god of magic teaches new ones for gold, but never raises those you know.
 
 | Hero | Schools it can raise | Spells active at once |
 | --- | --- | --- |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Burns, Charge, chargeTime, HERO_MAGIC, MAX_LETTERS, MAX_SPELL_LEVEL, SPELLBOOK, SPELL_KEYS, SPELL_VALUES, Spellbook, manaCost, liftHeight, topLevel, wallRocks, wetFactor, raisePrice, rollSpell } from './spells';
+import { Burns, Charge, chargeTime, HERO_MAGIC, MAX_LETTERS, MAX_SPELL_LEVEL, SPELLBOOK, SPELL_KEYS, SPELL_VALUES, Spellbook, manaCost, liftHeight, topLevel, wallRocks, wetFactor, rollSpell } from './spells';
 import { HERO_CLASSES } from './heroes';
 import { mulberry32 } from '../util/rng';
 
@@ -191,10 +191,18 @@ describe('how rare a spell is', () => {
     expect(n.meteor / 1000).toBeCloseTo(1, 0);
   });
 
-  it('raising costs more with every level and letter', () => {
-    expect([1, 2, 3, 4].map((l) => raisePrice('fireEnchant', l))).toEqual([100, 150, 200, 250]);
-    expect(raisePrice('fireball', 1)).toBe(120);
-    expect(raisePrice('meteor', 4)).toBe(400);
+  it('the god of magic’s book holds only spells the hero doesn’t know', () => {
+    const b = new Spellbook();
+    b.reset('mage');
+    const rng = mulberry32(3);
+    while (b.known.length < SPELL_KEYS.length) {
+      const pages = b.offer(rng, true);
+      expect(pages.length).toBe(Math.min(3, SPELL_KEYS.length - b.known.length));
+      for (const k of pages) expect(b.level(k)).toBe(0);
+      b.learn(pages[0]);
+    }
+    expect(b.offer(rng, true)).toEqual([]);
+    expect(b.offer(rng).length).toBe(3); // (a book that was found can still raise them)
   });
 });
 

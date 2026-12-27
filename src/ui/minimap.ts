@@ -22,6 +22,7 @@ interface View {
   r0: number;
   px: number;
   mark: number;
+  round?: boolean;
 }
 
 export interface MinimapMarks {
@@ -172,11 +173,10 @@ export class Minimap {
     this.timer -= dt;
     if (this.timer > 0) return;
     this.timer = REDRAW;
-    // The window of the map round the elf (kept inside the level where it can be).
-    const fit = (centre: number, size: number) => (size <= VIEW ? (size - VIEW) / 2 : Math.max(0, Math.min(size - VIEW, centre - VIEW / 2)));
-    const c0 = fit((marks.hero.x - m.originX) / TILE, m.cols);
-    const r0 = fit((marks.hero.z - m.originZ) / TILE, m.rows);
-    this.draw({ ctx: this.ctx, w: this.canvas.width, h: this.canvas.height, c0, r0, px: PX, mark: 1 }, m, marks);
+    // The window of the map round the elf, who's always in the middle: the map is round, its corners don't show.
+    const c0 = (marks.hero.x - m.originX) / TILE - VIEW / 2;
+    const r0 = (marks.hero.z - m.originZ) / TILE - VIEW / 2;
+    this.draw({ ctx: this.ctx, w: this.canvas.width, h: this.canvas.height, c0, r0, px: PX, mark: 1, round: true }, m, marks);
     if (this.open) this.drawBig(m, marks);
   }
 
@@ -193,7 +193,7 @@ export class Minimap {
     this.draw({ ctx: canvas.getContext('2d')!, w, h, c0: (left + right + 1 - w / px) / 2, r0: (top + bottom + 1 - h / px) / 2, px, mark: 1.5 * dpr }, m, marks);
   }
 
-  private draw({ ctx, w, h: high, c0, r0, px, mark }: View, m: WalkMap, marks: MinimapMarks): void {
+  private draw({ ctx, w, h: high, c0, r0, px, mark, round }: View, m: WalkMap, marks: MinimapMarks): void {
     ctx.clearRect(0, 0, w, high);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.base, -c0 * px, -r0 * px, m.cols * px, m.rows * px);
@@ -229,10 +229,10 @@ export class Minimap {
     const arrow = (goal: { x: number; z: number }, color: string) => {
       const gx = sx(goal.x);
       const gy = sz(goal.z);
-      if (gx < 0 || gy < 0 || gx > w || gy > high) {
+      if (round ? Math.hypot(gx - w / 2, gy - high / 2) > w / 2 - 4 : gx < 0 || gy < 0 || gx > w || gy > high) {
         // Off the map: an arrow on the edge, pointing the way.
         const a = Math.atan2(gy - sz(marks.hero.z), gx - sx(marks.hero.x));
-        const k = Math.min((w / 2 - 9 * mark) / Math.max(1e-6, Math.abs(Math.cos(a))), (high / 2 - 9 * mark) / Math.max(1e-6, Math.abs(Math.sin(a))));
+        const k = round ? w / 2 - 11 : Math.min((w / 2 - 9 * mark) / Math.max(1e-6, Math.abs(Math.cos(a))), (high / 2 - 9 * mark) / Math.max(1e-6, Math.abs(Math.sin(a))));
         ctx.save();
         ctx.translate(w / 2 + Math.cos(a) * k, high / 2 + Math.sin(a) * k);
         ctx.rotate(a);

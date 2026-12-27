@@ -1,7 +1,8 @@
 import { ribbon, trapTab } from './frame';
-import { pics, STAMINA, write } from './icon';
+import { pics, write } from './icon';
 import { DEFAULT_KEYS, SLOT_COUNT, bindKey, keyLabel, loadKeys, saveKeys, type Resources } from '../game/abilities';
 import { LETTER_COLOR, SPELLBOOK, type Letter, type SpellKey } from '../game/spells';
+import { POTIONS, type PotionKind } from '../game/items';
 import { menuIcon, type MenuIcon } from './menuIcons';
 import { KEYBOARD, THUMBS } from './startmenu';
 
@@ -38,7 +39,7 @@ export interface SpellTile {
 
 /**
  * The hero's skills and active spells on screen: the action bar along the bottom (tap a slot on touch
- * screens), the skills, magic and bag buttons over the brain, the stamina pips, and the key-binding
+ * screens), the quests, skills, magic and bag buttons beside the gem, the stamina pips, and the key-binding
  * panel opened from the title / pause screen.
  */
 export class ActionBar {
@@ -51,9 +52,11 @@ export class ActionBar {
   onUse?: (slot: number) => void;
   /** The + over a skill that can take a point (or Shift and its key). */
   onLearn?: (slot: number) => void;
+  /** A tap on a potion. */
+  onPotion?: (kind: PotionKind) => void;
   /** A tap on an active spell. */
   onSpell?: (k: SpellKey) => void;
-  /** The bag, spells and skills buttons over the brain. */
+  /** The bag, spells and skills buttons beside the gem. */
   onBag?: () => void;
   onTree?: () => void;
   onSpells?: () => void;
@@ -61,7 +64,11 @@ export class ActionBar {
   /** The interact prompt is held (pressed with a finger or the mouse) or let go. */
   onPromptHold?: (down: boolean) => void;
   private readonly bar: HTMLElement;
-  /** The skills, magic and bag buttons, over the brain. */
+  /** The row along the bottom, and its two corners (the heart and the gem go there). */
+  readonly low: HTMLElement;
+  readonly left: HTMLElement;
+  readonly right: HTMLElement;
+  /** The quests, skills, magic and bag buttons, beside the gem. */
   private readonly menu: HTMLElement;
   private spellKey = '';
   private readonly slots: HTMLElement[];
@@ -78,15 +85,20 @@ export class ActionBar {
 
 
   constructor(root: HTMLElement, touch: boolean) {
-    root.insertAdjacentHTML('beforeend', `<div class="stamina${touch ? ' touch-pips' : ''}" title="Stamina" hidden></div>`);
-    this.pips = root.querySelector('.stamina')!;
+    // Along the bottom: health, stamina and the familiar; the bar; the menus and mana. (One row, so nothing lies over anything else.)
+    root.insertAdjacentHTML('beforeend', '<div class="hud-low ec" hidden><div class="low-left"><div class="low-side"><div class="stamina" title="Stamina" hidden></div></div></div><div class="low-mid"></div><div class="low-right"></div></div>');
+    this.low = root.querySelector('.hud-low')!;
+    this.left = this.low.querySelector('.low-left')!;
+    this.right = this.low.querySelector('.low-right')!;
+    this.pips = this.low.querySelector('.stamina')!;
 
     const slotHtml = this.defs.map((_, i) => `<button type="button" class="slot" data-slot="${i}"></button>`).join('');
-    root.insertAdjacentHTML('beforeend', `<div class="action-bar${touch ? ' touch-bar' : ''}" hidden><div class="left-trays"><div class="tray weapon-tray"><b>Weapon</b><button type="button" class="slot weapon-slot" data-weapon></button></div><div class="tray skill-tray"><b>Skills</b>${slotHtml}</div></div><div class="tray spell-tray"><b>Magic</b><div class="spell-tiles"></div></div></div>`);
+    const potion = (kind: PotionKind, key: string) => `<button type="button" class="slot potion none" data-potion="${kind}" title="${POTIONS[kind].name} (${key})" aria-label="${POTIONS[kind].name}"><span class="slot-icon">${pics(POTIONS[kind].icon)}</span><span class="slot-n">0</span><span class="slot-key">${key}</span></button>`;
+    this.low.querySelector('.low-mid')!.insertAdjacentHTML('beforeend', `<div class="action-bar${touch ? ' touch-bar' : ''}" hidden><button type="button" class="slot weapon-slot" data-weapon></button>${slotHtml}<div class="spell-tiles"></div><div class="potions">${potion('health', 'Q')}${potion('mana', 'E')}</div></div>`);
     const button = (name: MenuIcon, title: string, key: string, attr: string) => `<button type="button" class="menu-btn ${name}" ${attr} title="${title} (${key})">${menuIcon(name)}<span class="menu-key">${key}</span><span class="tree-badge" hidden></span></button>`;
-    root.insertAdjacentHTML('beforeend', `<div class="menu-bar${touch ? ' touch-menu' : ''}" hidden>${button('quests', 'Quests', 'J', 'data-quests-open')}${button('skills', 'Skills', 'T', 'data-tree-open')}${button('magic', 'Magic', 'R', 'data-spells-open')}${button('bag', 'Bag', 'I', 'data-bag-open')}</div>`);
-    this.menu = root.querySelector('.menu-bar')!;
-    this.bar = root.querySelector('.action-bar')!;
+    this.right.insertAdjacentHTML('beforeend', `<div class="menu-bar${touch ? ' touch-menu' : ''}" hidden>${button('quests', 'Quests', 'J', 'data-quests-open')}${button('skills', 'Skills', 'T', 'data-tree-open')}${button('magic', 'Magic', 'R', 'data-spells-open')}${button('bag', 'Bag', 'I', 'data-bag-open')}</div>`);
+    this.menu = this.low.querySelector('.menu-bar')!;
+    this.bar = this.low.querySelector('.action-bar')!;
     this.slots = [...this.bar.querySelectorAll<HTMLElement>('.slot[data-slot]')];
     this.treeBadge = this.menu.querySelector('.skills .tree-badge')!;
     // The interact prompt (quests): "Hold F — …", over the bar; also held by touch / mouse.
@@ -115,8 +127,14 @@ export class ActionBar {
       if (spell) {
         e.preventDefault();
         e.stopPropagation();
-        if (spell.dataset.spell) this.onSpell?.(spell.dataset.spell as SpellKey);
-        else this.onSpells?.();
+        this.onSpell?.(spell.dataset.spell as SpellKey);
+        return;
+      }
+      const drink = (e.target as HTMLElement).closest<HTMLElement>('[data-potion]');
+      if (drink) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.onPotion?.(drink.dataset.potion as PotionKind);
         return;
       }
       if ((e.target as HTMLElement).closest('[data-weapon]')) {
@@ -213,7 +231,7 @@ export class ActionBar {
   /** The weapon in hand (its picture, name and rarity colour); a tap opens the bag. */
   setWeapon(icon: string, name: string, color: string): void {
     const b = this.bar.querySelector<HTMLElement>('[data-weapon]')!;
-    b.innerHTML = `<span class="slot-key">I</span>${icon}`;
+    b.innerHTML = icon;
     b.title = `${name}: change it in the bag (I)`;
     b.style.setProperty('--rc', color);
   }
@@ -246,9 +264,18 @@ export class ActionBar {
     (this.prompt.querySelector('i') as HTMLElement).style.width = `${Math.round(progress * 100)}%`;
   }
 
-  /** The active spells, after the skills; `free`: places for more. `letters`: what's typed (the spells it can't become dim). */
-  setSpells(spells: readonly SpellTile[], free: number, letters: string): void {
-    const key = `${spells.map((s) => `${s.key}${s.level}${s.poor ? 'p' : ''}${s.on ? 'o' : ''}${s.worn ? 'w' : ''}${s.touch ?? ''}`).join()}:${free}:${letters}`;
+  /** How many potions the bag holds. */
+  setPotions(count: Record<PotionKind, number>): void {
+    for (const b of this.bar.querySelectorAll<HTMLElement>('[data-potion]')) {
+      const n = count[b.dataset.potion as PotionKind];
+      b.classList.toggle('none', !n);
+      b.querySelector('.slot-n')!.textContent = String(n);
+    }
+  }
+
+  /** The spells ready to cast, after the skills. `letters`: what's typed (the spells it can't become dim). */
+  setSpells(spells: readonly SpellTile[], letters: string): void {
+    const key = `${spells.map((s) => `${s.key}${s.level}${s.poor ? 'p' : ''}${s.on ? 'o' : ''}${s.worn ? 'w' : ''}${s.touch ?? ''}`).join()}:${letters}`;
     if (key === this.spellKey) return;
     this.spellKey = key;
     const el = this.bar.querySelector<HTMLElement>('.spell-tiles')!;
@@ -260,7 +287,7 @@ export class ActionBar {
         const color = `#${LETTER_COLOR[d.letters[0] as Letter].toString(16).padStart(6, '0')}`;
         return `<button type="button" class="spell-tile${state}" data-spell="${k}" style="--c:${color}" title="${d.name}${worn ? ' (in an artifact: no letters)' : ''} — ${d.describe(level)}"><span class="st-icon">${pics(d.icon)}</span>${touch ? `<span class="st-key">${touch}</span>` : ''}${worn ? '' : `<span class="st-letters">${d.letters}</span>`}</button>`;
       })
-      .join('') + '<button type="button" class="spell-tile free" data-spell="" title="Room for a spell"></button>'.repeat(free);
+      .join('');
   }
 
   /** The skills button's badge: points waiting to be spent (0 hides it). */
@@ -299,12 +326,11 @@ export class ActionBar {
   private renderSlot(i: number): void {
     const d = this.defs[i];
     const s = this.slots[i];
-    const cost = d && !d.passive && d.cost ? `<span class="slot-cost">${STAMINA.repeat(d.cost)}</span>` : '';
-    const rank = d?.rank ? `<span class="slot-rank">${'•'.repeat(d.rank)}</span>` : '';
+    const cost = d && !d.passive && !d.locked && d.cost ? `<span class="slot-cost">${'<i></i>'.repeat(d.cost)}</span>` : '';
     s.className = `slot${d ? '' : ' empty'}${d?.locked ? ' locked' : ''}${d?.passive ? ' passive' : ''}${s.classList.contains('can-learn') ? ' can-learn' : ''}`;
     this.cooling[i] = '';
     s.title = d ? `${d.name} — ${d.description}` : '';
-    s.innerHTML = `<span class="slot-key">${keyLabel(this.keys[i])}</span><span class="slot-icon">${pics(d?.icon ?? '')}</span>${cost}${rank}<span class="slot-cd" hidden></span><span class="slot-plus">+</span>`;
+    s.innerHTML = `<span class="slot-icon">${pics(d?.icon ?? '')}</span>${cost}<span class="slot-key">${this.slotKey(i)}</span><span class="slot-cd" hidden></span><span class="slot-plus">+</span>`;
   }
 
   /** A little counter on slot `i` (charges left; 0 hides it). */
@@ -341,7 +367,11 @@ export class ActionBar {
   }
 
   private renderKeys(): void {
-    this.slots.forEach((s, i) => (s.querySelector('.slot-key')!.textContent = keyLabel(this.keys[i])));
+    this.slots.forEach((s, i) => (s.querySelector('.slot-key')!.textContent = this.slotKey(i)));
+  }
+
+  private slotKey(i: number): string {
+    return this.defs[i]?.passive ? 'always' : keyLabel(this.keys[i]);
   }
 
   private skillName(i: number): string {

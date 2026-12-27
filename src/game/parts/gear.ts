@@ -3,11 +3,11 @@ import { TRADE_REACH, tentSpot } from '../../world/merchant';
 import { PRAY_REACH } from '../../world/shrine';
 import { ROOMS } from '../../world/rooms';
 import { FAMILIARS } from '../familiars';
-import { ELEMENT_COLOR, SPELLBOOK, type SpellKey, raisePrice } from '../spells';
+import { ELEMENT_COLOR, SPELLBOOK, type SpellKey } from '../spells';
 import { makeStock, type InvOp, type StockEntry } from '../inventory';
 import { HEROES } from '../heroes';
 import { CAMP } from '../quests';
-import { POTIONS, RARITY_INFO, makeItem, makePotion } from '../items';
+import { POTIONS, RARITY_INFO, makeItem, makePotion, type PotionKind } from '../items';
 import { iconOf } from '../../ui/inventory';
 import { q, type Snapshot } from '../../net/snapshot';
 import type { Game } from '../Game';
@@ -53,6 +53,8 @@ export class Gear {
     this.g.health = Math.min(this.g.health, this.g.maxHealth);
     this.g.hud.setHealth(this.g.health);
     this.g.hud.setGold(this.g.inv.gold);
+    const potions = (kind: PotionKind) => this.g.inv.bag.filter((e) => e?.kind === 'potion' && e.potion === kind).length;
+    this.g.hud.actionBar.setPotions({ health: potions('health'), mana: potions('mana') });
     this.g.bagPanel?.update(this.g.inv.encode(), this.shop, this.gearSummary());
   }
 
@@ -143,7 +145,7 @@ export class Gear {
     this.applyInv({ op: 'use', i }, false);
   }
 
-  /** The bag button over the brain (not in the practice room). */
+  /** The bag button beside the gem (not in the practice room). */
   setBagButton(show: boolean): void {
     const btn = document.querySelector<HTMLElement>('.menu-bar [data-bag-open]');
     if (btn && btn.hidden === show) btn.hidden = !show;
@@ -202,13 +204,14 @@ export class Gear {
     return !!at && Math.hypot(p.x - at.x, p.z - at.z - 0.6) < PRAY_REACH;
   }
 
-  /** Gold for a scroll or a book. */
+  /** Gold for a scroll or a book: only for spells that are new (known ones grow from what's found on the way). */
   makeOffering(i: number): void {
     const what = this.gifts?.[i]?.what;
     if (this.g.state !== 'playing' || !what || !this.atShrine) return;
-    // Nothing to learn from it any more: keep the gold.
-    if ((what.kind === 'scroll' && !this.g.spellbook.learnable.includes(what.spell)) || (what.kind === 'book' && this.g.spellbook.learnable.length === 0)) {
-      this.g.hud.toast('You’ve already mastered that', 0x9a9a9a);
+    // Nothing new in it any more: keep the gold.
+    const fresh = this.g.spellbook.learnable.filter((k) => !this.g.spellbook.level(k));
+    if ((what.kind === 'scroll' && !fresh.includes(what.spell)) || (what.kind === 'book' && !fresh.length)) {
+      this.g.hud.toast('You know that already', 0x9a9a9a);
       return;
     }
     if (!this.g.inv.apply({ op: 'buy', i }, this.gifts)) return;
@@ -216,22 +219,8 @@ export class Gear {
     if (what.kind === 'scroll') this.g.learnSpell(what.spell, p.x, p.z);
     else if (what.kind === 'book') {
       this.g.setBooks(this.g.magic.books + 1);
-      this.g.magic.openBook();
+      this.g.magic.openBook(true);
     }
-    this.g.sfx.coin();
-    this.g.spellPanel.update(this.g.magic.spellView());
-  }
-
-  /** Gold to raise a known spell a level. */
-  raiseSpell(k: SpellKey): void {
-    const l = this.g.spellbook.level(k);
-    if (this.g.state !== 'playing' || !this.atShrine || !l || !this.g.spellbook.learnable.includes(k)) return;
-    const price = raisePrice(k, l);
-    if (this.g.inv.gold < price) return;
-    this.g.inv.addGold(-price);
-    this.g.hud.setGold(this.g.inv.gold);
-    const p = this.g.player.position;
-    this.g.learnSpell(k, p.x, p.z);
     this.g.sfx.coin();
     this.g.spellPanel.update(this.g.magic.spellView());
   }

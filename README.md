@@ -113,11 +113,11 @@ Death / Victory): see [`docs/requirements/hero-model-spec.md`](docs/requirements
 ## Skills and spells
 
 A hero has **stamina** (4 charges, 5 for humans; one back every 4 s) for skills and **mana** (a 100-point pool, refilling 1
-per second; gear can add to both) for spells. Health is the body in the bottom left corner, mana the brain in the bottom right. Skills sit on keys
+per second; gear can add to both) for spells. Health is the heart in the bottom left corner, mana the blue gem in the bottom right; one bar between them holds the weapon, the skills, the spells that are ready, and the potions (**Q** health, **E** mana) with how many are left. Skills sit on keys
 **1–4** (rebind them under **Controls** in How to play or on the pause screen; saved in your browser), or tap them. **Space** always
 uses slot 1. Next to them are the active spells with their letters: they have to be typed.
-Those in artifacts have a gold diamond and a key (**5**, **6**, …): the key or a tap casts them, without letters.
-The skills (**T**), magic (**R**) and bag (**I**) buttons are over the brain.
+Those in artifacts have a gold key (**5**, **6**, …): the key or a tap casts them, without letters.
+The skills (**T**), magic (**R**) and bag (**I**) buttons are beside the gem.
 
 ### Levels and skills
 
@@ -225,9 +225,9 @@ once differs too: Mage 5 (starts with Fireball), Beast Master 3, Archer 2, Knigh
 ### The god of magic
 
 When a guardian falls, a statue of the **god of magic** rises on the other side of the exit door (a violet dot on the map).
-Walk up and press **F** for the **spell wheel**: click a spell to light it up (make it active) or put it out; any spell
-you know can be raised a level for gold (50 × the new level, a fifth more for each letter after the first); scrolls of two
-new spells show their price on the wheel, and a book lets you pick one of three. **R** shows the same wheel anywhere, to look at.
+Walk up and press **F** for the **spell wheel**: click a spell to light it up (make it active) or put it out; scrolls of two
+new spells show their price on the wheel, and a book lets you pick one of three new ones. Spells you know can't be raised here:
+only the scrolls and books found on the way do that. **R** shows the same wheel anywhere, to look at.
 
 ### Outposts
 
@@ -246,7 +246,7 @@ The others are made the same way: the **Miners' Post** (Cave → Crypt), the **O
 
 Monsters, guardians and chests also drop **gear**, lying there as a 3D model of its own (`src/game/gearModels.ts`) — common (white), rare (blue) or epic (purple), with more and
 bigger bonuses the rarer it is and the later the level — and **potions**. Everything goes into the party's
-**16-slot bag** (**I**, or its button over the brain; on the tablet too). Tap an item to see it (compared with what's
+**16-slot bag** (**I**, or its button beside the gem; on the tablet too). Tap an item to see it (compared with what's
 worn), then equip it, drink it or drop it — or drag it: onto a slot on the paper doll to wear it, back into the
 bag, onto the merchant to sell, onto the bin to drop. **Q** / **E** drink a health / mana potion.
 

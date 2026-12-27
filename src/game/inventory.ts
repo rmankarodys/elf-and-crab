@@ -204,11 +204,11 @@ export function makeStock(level: number, rng: () => number): StockEntry[] {
   return stock;
 }
 
-/** What the god of magic gives for an offering after level `level`, to a hero with `spells` it doesn't know yet: scrolls of two of them, and a book while there's anything to learn (`book`). (Spells it knows are raised there for gold: raisePrice.) */
-export function makeGifts(level: number, rng: () => number, spells: readonly SpellKey[], book = spells.length > 0): StockEntry[] {
+/** What the god of magic gives for an offering after level `level`, to a hero with `spells` it doesn't know yet: scrolls of two of them, and a book of new ones. (Spells it knows can't be raised there.) */
+export function makeGifts(level: number, rng: () => number, spells: readonly SpellKey[]): StockEntry[] {
   const stock: StockEntry[] = [];
   const from = [...spells];
   for (let i = 0; i < 2 && from.length; i++) stock.push({ what: { kind: 'scroll', spell: from.splice(from.indexOf(rollSpell(rng, from)), 1)[0] }, price: 60 + level * 20, sold: false });
-  if (book) stock.push({ what: { kind: 'book' }, price: 90 + level * 30, sold: false });
+  if (spells.length) stock.push({ what: { kind: 'book' }, price: 90 + level * 30, sold: false });
   return stock;
 }

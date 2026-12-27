@@ -74,7 +74,7 @@ export class Magic {
 
   spellView(): SpellView {
     const b = this.g.spellbook;
-    return { hero: this.g.heroClass, known: b.known.map((key) => ({ key, level: b.level(key), active: b.isActive(key) })), limit: b.limit, offer: this.offer, level: (k) => b.level(k), here: this.g.gear.atShrine, gifts: this.g.gear.atShrine ? (this.g.gear.gifts ??= makeGifts(this.g.room + 1, Math.random, b.learnable.filter((k) => !b.level(k)), b.learnable.length > 0)) : null, gold: this.g.inv.gold, artifacts: this.g.inv.artifacts, worn: b.wornSpells, artifactRoom: b.artifactRoom };
+    return { hero: this.g.heroClass, known: b.known.map((key) => ({ key, level: b.level(key), active: b.isActive(key) })), limit: b.limit, offer: this.offer, level: (k) => b.level(k), here: this.g.gear.atShrine, gifts: this.g.gear.atShrine ? (this.g.gear.gifts ??= makeGifts(this.g.room + 1, Math.random, b.learnable.filter((k) => !b.level(k)))) : null, gold: this.g.inv.gold, artifacts: this.g.inv.artifacts, worn: b.wornSpells, artifactRoom: b.artifactRoom };
   }
 
   /** Opens / closes the spells; a waiting book opens with them. */
@@ -92,10 +92,10 @@ export class Magic {
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
-  /** The next waiting book lays out its three. */
-  openBook(): void {
+  /** The next waiting book lays out its three (`fresh`: the god of magic's own holds only new spells). */
+  openBook(fresh = false): void {
     if (this.books && !this.offer) {
-      this.offer = this.g.spellbook.offer(Math.random);
+      this.offer = this.g.spellbook.offer(Math.random, fresh);
       if (!this.offer.length) {
         // All of it mastered since: the books are worth gold instead.
         this.offer = null;
@@ -176,7 +176,7 @@ export class Magic {
     const keys = artifactKeys(this.g.hud.actionBar.keys);
     const touch = b.touchable;
     const tiles = b.castable.map((key) => ({ touch: touch.includes(key) ? keyLabel(keys[touch.indexOf(key)] ?? 'Unbound') : undefined, key, level: b.power(key), poor: !isEnchant(key) && this.g.resources.mana < manaCost(key, b.power(key)), on: isEnchant(key) && this.enchants.has(key), worn: !b.isActive(key) }));
-    this.g.hud.actionBar.setSpells(tiles, Math.max(0, b.limit - tiles.length), this.letters);
+    this.g.hud.actionBar.setSpells(tiles, this.letters);
   }
 
   /** A spell letter (Z X C V B N, or its button). */

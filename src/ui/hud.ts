@@ -33,6 +33,7 @@ export class Hud {
   readonly actionBar: ActionBar;
   readonly fade: Fade;
   private readonly hud: HTMLElement;
+  private readonly low: HTMLElement;
   private readonly overlay: HTMLElement;
   readonly menu: StartMenu;
   private readonly best: HTMLElement;
@@ -58,10 +59,9 @@ export class Hud {
          </div>
          <div class="mid"><div class="wave" data-wave></div></div>
          <div class="right">
-           <span class="familiar-badge fam-meter" data-familiar hidden title="Familiar connected"><span>🦀</span></span>
            <span class="muted" data-muted hidden>🔇</span>
+           <div class="score" data-score title="Points">0</div>
            <div class="gold" data-gold title="Gold">${GOLD} 0</div>
-           <div class="score" data-score>0</div>
          </div>
        </div>
        <div class="overlay start-menu"></div>`,
@@ -75,7 +75,11 @@ export class Hud {
     this.popups = new Popups(root);
     this.actionBar = new ActionBar(root, mode === 'touch');
     this.castBar = new CastBar(root, mode === 'touch');
-    this.vitals = new Vitals(root.querySelector('.hud')!);
+    const { low, left, right } = this.actionBar;
+    this.vitals = new Vitals(left, right);
+    left.querySelector('.low-side')!.insertAdjacentHTML('afterbegin', '<div class="low-friend" data-familiar hidden><span class="ec-face"></span><i></i></div>');
+    this.low = low;
+    root.classList.add('hero-ui');
     root.classList.toggle('touch-hud', mode === 'touch');
     this.bossBar = new BossBar(root);
     this.fade = new Fade(root);
@@ -125,13 +129,13 @@ export class Hud {
   setPaused(paused: boolean, inGame: boolean): void {
     this.overlay.hidden = !paused;
     if (paused) this.setStartPrompt(false);
-    else this.hud.hidden = false;
+    else this.hud.hidden = this.low.hidden = false;
     if (paused && inGame) this.menu.card('Paused', this.lost ? `${FAMILIARS[this.lost].name} disconnected. The code to come back is <strong>${this.inviteCode}</strong>.` : 'The monsters will wait. Probably.', 'Resume', true);
   }
 
   /** Back to the title: nothing of the run is left on the screen. */
   showTitle(): void {
-    this.hud.hidden = true;
+    this.hud.hidden = this.low.hidden = true;
     this.overlay.hidden = false;
     this.setStartPrompt(false);
   }
@@ -210,14 +214,18 @@ export class Hud {
   setInviteStatus(status: ConnStatus, familiarConnected: boolean, kind: FamiliarKind | null): void {
     this.menu.crab = !kind || kind === 'crab';
     const def = kind ? FAMILIARS[kind] : null;
-    this.familiarBadge.hidden = !def;
-    if (def) {
-      this.familiarBadge.querySelector('span')!.textContent = def.emoji;
-      this.familiarBadge.title = `${def.name} familiar — its power meter`;
-    }
     if (familiarConnected) this.lost = null;
     else this.lost ??= this.friend; // (it was here a moment ago)
     this.friend = familiarConnected ? kind : null;
+    // Its picture beside the stamina, with its power round it; dim, with a warning, while its tablet is away.
+    const shown = this.friend ?? this.lost;
+    this.familiarBadge.hidden = !shown;
+    this.familiarBadge.classList.toggle('lost', !this.friend);
+    if (shown) {
+      this.familiarBadge.title = this.friend ? `${FAMILIARS[shown].name}: the ring is its power` : `${FAMILIARS[shown].name} disconnected`;
+      this.familiarBadge.querySelector<HTMLElement>('.ec-face')!.style.backgroundImage = `url(${import.meta.env.BASE_URL}${FAMILIARS[shown].art})`;
+      this.familiarBadge.querySelector('i')!.innerHTML = this.friend ? '' : glyph('off');
+    }
     const face = (k: FamiliarKind, cls = '') => `<div class="ec-face ${cls}" style="background-image:url(${import.meta.env.BASE_URL}${FAMILIARS[k].art})"></div>`;
     const lines = (title: string, more: string) => `<b>${title}</b><p>${more}</p>`;
     const html = def

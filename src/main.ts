@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 import './ui/frame.css';
+import './ui/fight.css';
 import './familiar/tablet.css';
 import { Game } from './game/Game';
 import { Elf } from './player/elf';

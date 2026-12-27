@@ -27,7 +27,7 @@ const WHY: Record<LearnBlock, string> = {
 };
 
 /**
- * The hero's skills (T, or its button over the brain): a card for each, with what every level does. A click on
+ * The hero's skills (T, or its button beside the gem): a card for each, with what every level does. A click on
  * a card that can grow spends a point. At the merchant's camp the points can be reset for gold.
  */
 export class SkillPanel {

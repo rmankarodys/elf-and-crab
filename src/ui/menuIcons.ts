@@ -1,4 +1,4 @@
-/** The drawn pictures for skills, magic, the bag and quests: the round buttons over the brain, and the panels' headings. (Flat colours, no gradients: the same picture is on the page more than once.) */
+/** The drawn pictures for skills, magic, the bag and quests: the round buttons beside the gem, and the panels' headings. (Flat colours, no gradients: the same picture is on the page more than once.) */
 
 const OUT = 'stroke="#1a1018" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"';
 

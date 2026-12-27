@@ -7,7 +7,7 @@
 - [x] 1. Shared frame and buttons, Pause (and the end of a run), Controls
 - [x] 2. Play Together, and the familiar's tablet (joining, choosing, playing, resting while the game is paused)
 - [ ] Step 2 tried on a real tablet, with a child
-- [ ] 3. The fight screen: heart, gem, bar with the ready spells, artifact spells and potions
+- [x] 3. The fight screen: heart, gem, bar with the ready spells, artifact spells and potions
 - [ ] 4. Bag and merchant
 - [ ] 5. Skills, magic, the altar, pick a spell
 - [ ] 6. Main menu, hero choice, players, how to play, quests
@@ -21,6 +21,7 @@
 - 2026-12-27: a familiar that reconnects keeps its health, cooldowns and power (it used to come back healed).
 
 ## Where we stopped
-Steps 1 and 2 are in the game. Next: step 3, the fight screen.
+Steps 1 to 3 are in the game. Next: step 4, the bag and the merchant.
+Old look on the hero's side: the big map (M), the texts that pop up over the game, all panels of steps 4 to 6.
 Still in the old look on the tablet: the bag, the rune seal, the "Pick one!" cards, the practice room's monster list, the highlights card.
 Missing art: sleeping capybara, wolf, goldfish and iguana; a main-menu picture with a clear middle; 15 spell paintings.

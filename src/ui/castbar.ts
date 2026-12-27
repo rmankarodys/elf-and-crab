@@ -80,7 +80,7 @@ export class CastBar {
     name.innerHTML = d
       ? `${pics(d.icon)} ${v.on ? `Put out ${d.name}` : d.name}${v.charging ? '<small>charging…</small>' : v.affordable ? `<small>${v.aiming ? (this.touch ? (v.touch ? 'aim, tap it again' : 'aim, tap Cast') : `aim, ${v.touch ? `${v.touch}, ` : ''}Shift or right click`) : this.touch ? 'tap Cast' : 'Shift or right click'}${v.keep && !this.touch ? ` · ${v.keep}: keep for later` : ''}</small>` : `<small class="poor">needs ${v.cost} mana</small>`}`
       : v.ahead.length
-        ? '…'
+        ? ''
         : '<span class="poor">no such spell</span>';
     ahead.innerHTML = (v.aiming || v.charging ? [] : v.ahead).map((k) => `<span>${lettersHtml(SPELLBOOK[k].letters)} ${SPELLBOOK[k].name}</span>`).join('');
   }

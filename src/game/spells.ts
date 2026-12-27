@@ -399,11 +399,6 @@ export function rollSpell(rng: () => number, from: readonly SpellKey[]): SpellKe
   return from.find((k) => (x -= spellWeight(k)) < 0) ?? from[from.length - 1];
 }
 
-/** Gold for the god of magic to raise `k` from level `l`: more for each level, and for longer spells. */
-export function raisePrice(k: SpellKey, l: number): number {
-  return Math.round((50 * (l + 1) * (1 + 0.2 * (SPELLBOOK[k].letters.length - 1))) / 10) * 10;
-}
-
 /** A spell copied onto something, at the level it had then. */
 export interface Inscribed {
   k: SpellKey;
@@ -554,9 +549,9 @@ export class Spellbook {
     return true;
   }
 
-  /** A book's pages: up to `n` different spells to pick from. */
-  offer(rng: () => number, n = 3): SpellKey[] {
-    const from = this.learnable;
+  /** A book's pages: up to `n` different spells to pick from (`fresh`: only ones the hero doesn't know). */
+  offer(rng: () => number, fresh = false, n = 3): SpellKey[] {
+    const from = this.learnable.filter((k) => !fresh || !this.level(k));
     const out: SpellKey[] = [];
     while (out.length < n && from.length) out.push(from.splice(from.indexOf(rollSpell(rng, from)), 1)[0]);
     return out;

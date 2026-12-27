@@ -1,0 +1,235 @@
+/* The fight screen (docs/requirements/interface.md): level and quest top left, points, gold and map top right; along the bottom
+   the heart, stamina and familiar, one bar with everything there is to press, and the menus beside the gem. */
+.hero-ui {
+  --ink: #160f0a; --navy: #0c2834f2; --gold: #ffbf36; --cream: #fff4d6; --line: #3b7284; --title: 'Bree Serif', 'Bitter', Georgia, serif;
+  --ab: clamp(38px, min(3.7vw, 8vh), 54px); --stone: clamp(74px, min(7.6vw, 15vh), 108px);
+  --l: env(safe-area-inset-left, 0px); --r: env(safe-area-inset-right, 0px); --b: env(safe-area-inset-bottom, 0px); --t: env(safe-area-inset-top, 0px);
+}
+.hero-ui .hud { font-family: 'Nunito Sans', system-ui, sans-serif; color: var(--cream); align-items: flex-start; }
+.hero-ui :where(.gold, .score, .wave, .q-now, .stamina, .action-bar, .cast-name, .cast-ahead > span, .skill-pick button) { border: 3px solid var(--ink); outline: 2px solid var(--gold); outline-offset: -5px; border-radius: 10px; background: var(--navy); backdrop-filter: none; }
+
+/* Along the bottom. */
+.hud-low { position: fixed; z-index: 12; left: calc(14px + var(--l)); right: calc(14px + var(--r)); bottom: calc(12px + var(--b)); display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 12px; pointer-events: none; }
+.hud-low button { pointer-events: auto; }
+.low-left, .low-right { display: flex; align-items: flex-end; gap: 10px; min-width: 0; }
+.low-right { justify-content: flex-end; grid-column: 3; }
+.low-mid { grid-column: 2; }
+.low-side { display: grid; justify-items: start; gap: 8px; padding-bottom: 6px; }
+
+.vessel { position: relative; flex: none; width: var(--stone); height: calc(var(--stone) * 0.95); display: grid; place-items: center; }
+.vessel svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.vessel.heart { --full: #e23b41; --none: #4b1014; }
+.vessel.mana { --full: #2f8df0; --none: #0d2f63; }
+.v-back { fill: var(--ink); stroke: var(--ink); stroke-width: 10; stroke-linejoin: round; }
+.v-empty { fill: var(--none); }
+.v-full { fill: var(--full); }
+.v-top { fill: #fff; opacity: 0.35; }
+.v-level { transition: transform 0.25s ease-out; }
+.v-gloss { fill: #fff; opacity: 0.17; }
+.v-rim { fill: none; stroke: var(--gold); stroke-width: 4; stroke-linejoin: round; }
+.held-back { fill: color-mix(in srgb, var(--held, #888) 70%, #17121c); }
+.held-bar { fill: rgb(23 18 28 / 62%); }
+.vessel > b { position: relative; font: 400 calc(var(--stone) * 0.3)/1 var(--title); -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; font-variant-numeric: tabular-nums; }
+.v-chips { position: absolute; left: 0; bottom: calc(100% + 6px); display: grid; gap: 4px; justify-items: start; }
+.v-chips i { padding: 3px 9px; border-radius: 9px; border: 2px solid var(--gold); background: var(--navy); font: 800 15px/1.2 'Nunito Sans', system-ui, sans-serif; white-space: nowrap; }
+.vessel.stone .v-rim { stroke: #d8c19a; stroke-width: 8; }
+.vessel.blessed .v-rim { stroke: #fff3b0; stroke-width: 8; }
+.vessel.low svg { animation: v-low 0.8s ease-in-out infinite; }
+@keyframes v-low { 50% { transform: scale(1.08); filter: brightness(1.35); } }
+.vessel.streaming svg { animation: v-stream 0.9s ease-in-out infinite alternate; }
+@keyframes v-stream { to { filter: drop-shadow(0 0 12px #8fd0ff) brightness(1.35); } }
+
+.hero-ui .stamina { display: flex; gap: 5px; padding: 8px 10px; }
+.pip { width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--ink); background: #33454c; }
+.pip.full { background: radial-gradient(circle at 35% 30%, #fff3b8, #ffbf36 55%, #e08a12); }
+.pip.filling { background: conic-gradient(#c99a35 calc(var(--p) * 360deg), #33454c 0); }
+
+/* The familiar, its power filling the ring round it. */
+.low-friend { position: relative; width: 58px; height: 58px; display: grid; place-items: center; border-radius: 50%; background: conic-gradient(var(--gold) calc(var(--p, 0) * 360deg), #33454c 0); box-shadow: 0 0 0 3px var(--ink); }
+.low-friend .ec-face { background-size: 190%; background-position: 52% 40%; width: 46px; height: 46px; border: 2px solid var(--ink); box-shadow: none; }
+.low-friend.full { box-shadow: 0 0 0 3px var(--ink), 0 0 16px 4px var(--gold); }
+.low-friend i { position: absolute; right: -6px; bottom: -4px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--ink); background: #ff9d8f; color: var(--ink); font-size: 13px; }
+.low-friend i:empty { display: none; }
+.low-friend.lost .ec-face { filter: grayscale(1) brightness(0.6); }
+
+/* The bar. */
+.hero-ui .action-bar { display: flex; align-items: center; gap: 7px; padding: 12px 13px 17px; border-radius: 14px; }
+.slot, .spell-tile { position: relative; width: var(--ab); height: var(--ab); box-sizing: border-box; flex: none; padding: 0; display: grid; place-items: center; border: 2px solid var(--line); border-radius: 11px; background: #0a212b; }
+.slot.empty { display: none; }
+.slot.passive { border-radius: 50%; }
+:is(.slot-icon, .st-icon) { font-size: calc(var(--ab) * 0.5); line-height: 1; }
+:is(.slot-icon, .st-icon) x-ico { width: 1.45em; height: 1.45em; vertical-align: top; }
+.action-bar :is(.slot-key, .st-letters, .st-key) { position: absolute; left: 50%; bottom: -12px; translate: -50% 0; z-index: 1; min-width: 21px; height: 21px; box-sizing: border-box; display: grid; place-items: center; padding: 0 5px; border-radius: 6px; border: 2px solid var(--ink); background: var(--cream); color: var(--ink); font: 800 12px/1 'Nunito Sans', system-ui, sans-serif; white-space: nowrap; }
+.slot.passive .slot-key { background: #a9c3c4; font-size: 11px; padding: 0 3px; }
+.slot-cost { position: absolute; right: 3px; top: 4px; display: flex; gap: 2px; }
+.slot-cost i { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 1.5px var(--ink); }
+.slot.poor .slot-icon, .spell-tile.poor .st-icon, .potion.none .slot-icon { filter: grayscale(1); opacity: 0.45; }
+.slot.locked .slot-icon { filter: grayscale(1); opacity: 0.5; }
+.slot-cd { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: conic-gradient(from calc(360deg - var(--left)), #04121ad0 var(--left), transparent 0); font: 400 calc(var(--ab) * 0.44)/1 var(--title); -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
+.slot-plus { display: none; position: absolute; left: 50%; top: -15px; z-index: 1; width: 24px; height: 24px; margin-left: -12px; border-radius: 50%; background: var(--gold); border: 2px solid var(--ink); box-sizing: border-box; color: var(--ink); font: 900 18px/19px 'Nunito Sans', system-ui, sans-serif; }
+.slot.can-learn { border-color: var(--gold); }
+.slot.can-learn .slot-plus { display: block; }
+.slot.learned { animation: slot-learned 1.2s ease-out; }
+@keyframes slot-learned { 0% { box-shadow: 0 0 0 0 #ffbf36e6; transform: scale(1.18); } 100% { box-shadow: 0 0 0 14px #ffbf3600; transform: scale(1); } }
+:is(.slot-charges, .slot-n) { position: absolute; right: -6px; top: -8px; z-index: 1; min-width: 20px; box-sizing: border-box; padding: 1px 4px; border-radius: 999px; border: 2px solid var(--ink); background: var(--gold); color: var(--ink); font: 800 12px/1.2 'Nunito Sans', system-ui, sans-serif; text-align: center; }
+.slot-charges:empty, .slot-held:empty, .potion.none .slot-n { display: none; }
+.slot.charged { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
+.slot-held { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: inherit; background: #2a1d4a; }
+.slot-held i { font-style: normal; font-size: calc(var(--ab) * 0.5); line-height: 1; }
+.slot-held i + i { font-size: calc(var(--ab) * 0.3); }
+.slot.holding { border-color: #c79bff; box-shadow: 0 0 0 2px #c79bff; }
+.slot.holding .slot-cost { display: none; }
+.weapon-slot { border-color: var(--rc, var(--line)); background: radial-gradient(circle, color-mix(in srgb, var(--rc, #888) 38%, #0a212b), #0a212b); font-size: calc(var(--ab) * 0.5); }
+.weapon-slot .item-art { width: 84%; height: 84%; }
+.spell-tiles, .potions { display: flex; align-items: center; gap: 7px; }
+.spell-tiles:not(:empty), .potions { padding-left: 11px; border-left: 2px solid var(--line); }
+.spell-tiles:empty { display: none; }
+.spell-tile { border-color: color-mix(in srgb, var(--c) 70%, #0a212b); background: color-mix(in srgb, var(--c) 18%, #0a212b); transition: transform 0.12s, opacity 0.12s; }
+.action-bar .st-letters { background: color-mix(in srgb, var(--c) 45%, #fff); letter-spacing: 1px; text-indent: 1px; }
+.action-bar .st-key { background: var(--gold); }
+.spell-tile:not(.worn) .st-key { left: auto; right: -8px; bottom: auto; top: -10px; translate: none; } /* (its letters and its artifact's key both cast it) */
+.spell-tile.on { border-color: #fff; box-shadow: 0 0 0 2px var(--c), 0 0 12px var(--c); }
+.spell-tile.off { opacity: 0.35; }
+.spell-tile.typed { transform: translateY(-6px); border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
+.spell-tiles.many { display: grid; grid-template-columns: repeat(9, 32px); gap: 4px; --ab: 32px; }
+.spell-tiles.many .st-letters { bottom: -5px; min-width: 0; height: 13px; padding: 0 2px; border-width: 1px; font-size: 9px; letter-spacing: 0; }
+/* Low on health, with something to drink: its key says so. */
+.hud-low:has(.heart.low) .potion[data-potion='health']:not(.none) { border-color: #ff9d8f; animation: drink 0.8s ease-in-out infinite; }
+@keyframes drink { 50% { box-shadow: 0 0 0 4px #ff9d8f; } }
+
+/* The menus. */
+.menu-bar { display: grid; grid-template-columns: repeat(2, auto); gap: 18px 10px; padding-bottom: 10px; }
+.menu-btn { position: relative; width: 44px; height: 44px; box-sizing: border-box; padding: 5px; border: 3px solid var(--gold); border-radius: 50%; background: #0c2834; box-shadow: 0 0 0 3px var(--ink); }
+.menu-key { position: absolute; left: 50%; bottom: -13px; translate: -50% 0; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 4px; display: grid; place-items: center; border-radius: 6px; border: 2px solid var(--ink); background: var(--cream); color: var(--ink); font: 800 12px/1 'Nunito Sans', system-ui, sans-serif; }
+.menu-btn .tree-badge { background: var(--gold); color: var(--ink); border: 2px solid var(--ink); font: 800 12px/1.2 'Nunito Sans', system-ui, sans-serif; }
+.menu-btn.has-points { animation: menu-glow 1.6s ease-in-out infinite; }
+@keyframes menu-glow { 50% { box-shadow: 0 0 0 3px var(--ink), 0 0 16px 6px var(--gold); } }
+
+/* Along the top. */
+.hero-ui .xp { gap: 0; margin: 0; }
+.hero-ui .xp-level { display: flex; align-items: center; gap: 5px; font: 400 24px/1 var(--title); color: var(--cream); -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
+.hero-ui .xp-level x-ico { font-size: 28px; }
+.hero-ui .xp-track { width: min(190px, 24vw); height: 16px; box-sizing: border-box; margin-left: 9px; border: 3px solid var(--ink); border-radius: 6px; background: #0c2834; box-shadow: 0 0 0 2px var(--gold); }
+.hero-ui .xp-fill { background: linear-gradient(#6af0ff, #14b8d8); }
+.hero-ui .xp.maxed .xp-fill { background: linear-gradient(#fff3b8, #ffbf36); }
+.hero-ui .q-track { width: min(290px, 34vw); margin-top: 2px; font: 600 15px/1.3 'Nunito Sans', system-ui, sans-serif; color: var(--cream); text-shadow: none; }
+.hero-ui .q-now { gap: 11px; padding: 10px 14px; }
+.hero-ui .q-now b { font: 400 17px/1.15 var(--title); color: var(--cream); }
+.hero-ui .q-now.won { outline-color: #87f0be; background: #0f3b33f2; }
+.hero-ui .q-now.won b { color: #87f0be; }
+.hero-ui .q-icon { font-size: 26px; }
+.hero-ui .q-way { color: var(--gold); }
+.hero-ui .q-more { text-shadow: 0 1px 3px #000, 0 0 2px #000; opacity: 1; }
+.hero-ui .wave { padding: 6px 16px; font-weight: 700; text-shadow: none; }
+.hero-ui .wave:empty { display: none; }
+.hero-ui .right { flex: none; }
+.hero-ui :is(.gold, .score) { white-space: nowrap; padding: 6px 14px; font: 400 19px/1.2 var(--title); color: var(--cream); text-shadow: none; }
+.hero-ui .minimap { border-radius: 50%; border: 5px solid var(--gold); background: #0c2834d9; box-shadow: 0 0 0 3px var(--ink), inset 0 0 0 2px var(--ink); }
+.hero-ui .boss-bar { width: clamp(200px, calc(100% - 650px), 560px); font: 400 21px/1.2 var(--title); letter-spacing: 0; color: var(--cream); -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; text-shadow: none; }
+.hero-ui .boss-track { height: 20px; border: 3px solid var(--ink); border-radius: 8px; background: #3a0d11; box-shadow: 0 0 0 2px var(--gold); }
+.hero-ui .boss-fill { background: linear-gradient(#ff7b72, #d8343a); }
+.hero-ui .chip { background: var(--navy); border: 2px solid var(--c); font-weight: 700; }
+
+/* What's typed, the spell it makes, and those it could still become. */
+.hero-ui .cast-bar { left: 50%; bottom: calc(var(--ab) + 72px + var(--b)); transform: translateX(-50%); align-items: center; gap: 9px; font-family: 'Nunito Sans', system-ui, sans-serif; color: var(--cream); text-shadow: none; }
+.hero-ui .cast-tiles .letters { gap: 8px; }
+.hero-ui .cast-tiles .letters i { width: 54px; height: 54px; border-width: 3px; border-radius: 12px; font: 400 32px/1 var(--title); }
+.hero-ui .cast-name { padding: 8px 18px; font: 400 21px/1.2 var(--title); }
+.hero-ui .cast-name:empty { display: none; }
+body:has(.cast-bar:not([hidden])) .hero-ui .toast, body.hero-ui:has(.cast-bar:not([hidden])) .toast { bottom: calc(var(--ab) + 270px + var(--b)); }
+.hero-ui .cast-name small { display: inline; margin: 0 0 0 10px; font: 600 15px/1.2 'Nunito Sans', system-ui, sans-serif; opacity: 1; }
+.hero-ui .cast-ahead { flex-wrap: wrap; justify-content: center; gap: 7px; max-width: min(640px, 92vw); opacity: 1; font: 700 15px/1 'Nunito Sans', system-ui, sans-serif; }
+.hero-ui .cast-ahead > span { padding: 7px 11px; outline: 0; }
+.hero-ui .cast-ahead .letters i { width: 24px; height: 24px; font-size: 14px; }
+.interact-prompt { position: fixed; left: 50%; bottom: calc(var(--ab) + 112px + var(--b)); transform: translateX(-50%); z-index: 13; display: flex; align-items: center; gap: 10px; padding: 9px 18px; overflow: hidden; cursor: pointer; border: 3px solid var(--ink); border-radius: 12px; background: var(--navy); box-shadow: 0 0 0 2px var(--gold); color: var(--cream); font: 400 18px/1.15 var(--title); touch-action: none; user-select: none; }
+.interact-prompt kbd { padding: 4px 8px; border-radius: 6px; border: 2px solid var(--ink); background: var(--cream); color: var(--ink); font: 800 13px/1 'Nunito Sans', system-ui, sans-serif; }
+.interact-prompt span, .interact-prompt kbd { position: relative; z-index: 1; }
+.interact-prompt i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #ffbf3666; }
+body:has(.cast-bar:not([hidden])) .interact-prompt { opacity: 0; pointer-events: none; } /* (the letters come first) */
+
+/* The first skill of a run, picked over the bar while playing. */
+.skill-pick { position: fixed; z-index: 12; left: 50%; bottom: calc(var(--ab) + 66px + var(--b)); transform: translateX(-50%); display: grid; justify-items: center; gap: 8px; pointer-events: none; color: var(--cream); }
+.skill-pick > b { font: 400 22px/1 var(--title); -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
+.skill-pick > div { display: flex; gap: 8px; }
+.skill-pick button { display: flex; align-items: center; gap: 9px; width: min(214px, 23vw); padding: 9px 12px; color: inherit; text-align: left; cursor: pointer; pointer-events: auto; }
+.skill-pick kbd { flex: none; min-width: 20px; padding: 4px; border-radius: 6px; border: 2px solid var(--ink); background: var(--cream); color: var(--ink); font: 800 13px/1 'Nunito Sans', system-ui, sans-serif; text-align: center; }
+.skill-pick i { font-size: 26px; font-style: normal; line-height: 1; }
+.skill-pick span { font: 400 16px/1.15 var(--title); }
+.skill-pick small { display: block; margin-top: 3px; font: 600 13px/1.25 'Nunito Sans', system-ui, sans-serif; }
+:root:has(.big-map:not([hidden])) .skill-pick { display: none; }
+:root:has(.skill-pick:not(.touch):not([hidden])) .start-prompt { bottom: calc(var(--ab, 54px) + 210px); }
+
+@media (max-width: 1240px) {
+  .hero-ui:not(.touch-hud) { --ab: clamp(34px, 3.5vw, 44px); }
+  .hero-ui:not(.touch-hud) .action-bar { gap: 5px; padding: 10px 10px 16px; }
+  .hero-ui:not(.touch-hud) :is(.spell-tiles, .potions) { gap: 5px; }
+  .hero-ui:not(.touch-hud) :is(.spell-tiles:not(:empty), .potions) { padding-left: 7px; }
+  .hero-ui:not(.touch-hud) .low-left { position: relative; }
+  .hero-ui:not(.touch-hud) .low-side { position: absolute; left: 4px; bottom: calc(100% + 4px); } /* (over the heart) */
+  .hero-ui:not(.touch-hud) .low-side .pip { width: 15px; height: 15px; }
+  .hero-ui:not(.touch-hud) .v-chips { bottom: 6px; left: calc(100% + 4px); }
+  .hero-ui:not(.touch-hud) .menu-btn { width: 38px; height: 38px; padding: 3px; }
+  .hud-low { gap: 8px; }
+}
+@media (max-width: 1060px) { .hero-ui:not(.touch-hud) .low-right { flex-direction: column-reverse; align-items: flex-end; } .hero-ui:not(.touch-hud) .menu-bar { padding: 0 0 6px; } }
+
+/* Touch screens: the thumbs hold the bottom corners, so the skills and spells go under the map and the potions beside the heart. */
+.touch-hud { --stone: 76px; --ab: 52px; }
+.touch-hud .vessel > b { -webkit-text-stroke-width: 5px; }
+.touch-hud .pip { width: 15px; height: 15px; }
+.touch-hud .action-bar { position: fixed; right: calc(14px + var(--r)); top: calc(246px + var(--t)); padding: 0; border: 0; outline: 0; background: none; display: grid; grid-template-columns: repeat(2, var(--ab)); gap: 8px; direction: rtl; }
+.touch-hud .action-bar > * { direction: ltr; }
+.touch-hud .spell-tiles:not(.many) { display: contents; }
+.touch-hud :is(.menu-key, .st-key, .slot-key, .weapon-slot) { display: none; }
+.touch-hud .action-bar .st-letters { bottom: -7px; }
+.touch-hud .potions { position: fixed; left: calc(100px + var(--l)); bottom: calc(14px + var(--b)); padding: 0; border: 0; gap: 10px; }
+.touch-hud .low-side { position: absolute; left: 2px; bottom: calc(100% + 6px); }
+.touch-hud .v-chips { left: 0; right: 0; bottom: -6px; justify-items: center; }
+.touch-hud .v-chips i { padding: 0 6px; font-size: 13px; }
+.touch-hud .menu-bar { position: fixed; right: calc(280px + var(--r)); bottom: calc(26px + var(--b)); display: flex; gap: 12px; padding: 0; }
+.touch-hud .menu-btn { width: 52px; height: 52px; }
+.touch-hud .tbtn.shoot { right: calc(112px + var(--r)); width: 84px; height: 84px; }
+.touch-hud .tbtn.dash { right: calc(206px + var(--r)); width: 56px; height: 56px; }
+.touch-hud .tbtn { border: 4px solid var(--gold); background: var(--navy); box-shadow: 0 0 0 3px var(--ink); backdrop-filter: none; }
+.touch-hud .tbtn.pause { border-width: 3px; }
+.touch-hud .cast-bar { bottom: calc(150px + var(--b)); }
+.touch-hud .interact-prompt { bottom: calc(150px + var(--b)); }
+.touch-hud .cast-pad button { border: 3px solid var(--ink); box-shadow: 0 0 0 2px var(--c, var(--gold)); background: var(--navy); font: 400 24px/1 var(--title); }
+.touch-hud .cast-pad [data-cast] { font-size: 18px; }
+.skill-pick.touch { left: auto; right: calc(140px + var(--r)); top: calc(246px + var(--t)); bottom: auto; transform: none; }
+.skill-pick.touch > div { flex-direction: column; }
+.skill-pick.touch button { width: 200px; }
+.skill-pick.touch kbd { display: none; }
+@media (max-width: 1120px) { /* (what level it is goes under the level bar, and away while a boss has the top) */
+  .hero-ui .hud { flex-wrap: wrap; row-gap: 8px; }
+  .hero-ui .mid { order: 3; width: 100%; align-items: flex-start; }
+  .hero-ui .wave { max-width: calc(100% - 256px); box-sizing: border-box; }
+  body:has(.boss-bar:not([hidden])) .wave { display: none; }
+}
+@media (max-width: 760px) {
+  body:has(.boss-bar:not([hidden])) .q-track { display: none; } /* (no room for both) */
+  .hero-ui .q-track { width: calc(100vw - 210px); }
+  .hero-ui .wave { max-width: calc(100% - 180px); font-size: 13px; padding: 5px 10px; }
+  .hero-ui .xp-track { width: 20vw; }
+}
+@media (max-width: 760px) and (min-height: 501px) {
+  .hero-ui .score { display: none; }
+  .hero-ui .boss-bar { top: calc(176px + var(--t)); left: calc(16px + var(--l)); transform: none; }
+  .touch-hud .menu-bar { left: calc(14px + var(--l)); right: auto; bottom: calc(212px + var(--b)); display: grid; gap: 14px; }
+  .touch-hud .potions { left: calc(146px + var(--l)); bottom: calc(120px + var(--b)); }
+  .touch-hud .cast-pad { bottom: calc(190px + var(--b)); }
+  .touch-hud .action-bar { top: calc(190px + var(--t)); }
+  .skill-pick.touch { top: calc(190px + var(--t)); }
+  .touch-hud .cast-bar, .touch-hud .interact-prompt { bottom: calc(337px + var(--b)); }
+}
+@media (max-height: 500px) {
+  .touch-hud { --ab: 44px; --stone: 68px; }
+  .touch-hud .action-bar { top: calc(174px + var(--t)); grid-template-columns: repeat(5, var(--ab)); }
+  .touch-hud .tbtn.shoot { bottom: calc(16px + var(--b)); }
+  .touch-hud .cast-pad { display: none; } /* (no room: a tap on the spell casts it) */
+  .skill-pick.touch { top: calc(60px + var(--t)); right: calc(200px + var(--r)); }
+  .skill-pick.touch button { padding: 5px 10px; }
+  .touch-hud .cast-bar, .touch-hud .interact-prompt { left: 40%; bottom: calc(100px + var(--b)); }
+}
+@media (max-width: 760px) and (max-height: 500px) { .touch-hud .menu-bar { right: calc(272px + var(--r)); gap: 9px; } .touch-hud .menu-btn { width: 40px; height: 40px; padding: 2px; } .touch-hud .interact-prompt { left: 38%; bottom: calc(132px + var(--b)); max-width: 220px; } }
+@media (prefers-reduced-motion: reduce) { .vessel svg, .potion, .menu-btn { animation: none !important; } }

@@ -411,6 +411,9 @@ export class Game {
     this.spellPanel.onSwap = (out, k) => this.magic.swapSpell(out, k);
     this.spellPanel.onClose = () => this.magic.closeSpells();
     this.hud.actionBar.onSpells = () => this.magic.toggleSpells();
+    this.hud.actionBar.onPotion = (kind) => {
+      if (this.state === 'playing') this.gear.quickPotion(kind);
+    };
     this.hud.actionBar.onSpell = (k) => this.magic.tapSpell(k);
     this.spellPanel.onOffer = (i) => this.gear.makeOffering(i);
     this.spellPanel.onInscribe = (id, k) => this.gear.inscribe(id, k);
@@ -422,7 +425,6 @@ export class Game {
       this.sfx.coin();
       this.gear.checkMagic();
     };
-    this.spellPanel.onRaise = (k) => this.gear.raiseSpell(k);
     this.hud.castBar.onLetter = (l) => this.magic.typeLetter(l);
     this.hud.castBar.onCast = () => this.magic.cast();
     this.hud.actionBar.onTree = () => this.toggleSkills();
