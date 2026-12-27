@@ -47,6 +47,16 @@ export class Heft {
   }
 }
 
+/** How long a heavy blow holds the pose of whoever took it (s). Only the pose: they can still move. */
+export const HEAVY_HOLD = 0.055;
+/** A guardian stands for this long (s) before it falls. */
+const BOSS_HOLD = 0.28;
+
+/** How far a foe has fallen (0 … 1), so long after its last blow. */
+export function deathShare(seconds: number, boss: boolean): number {
+  return clamp01(boss ? (seconds - BOSS_HOLD) / BOSS_DEATH_SECONDS : seconds / DEATH_SECONDS);
+}
+
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const easeIn = (x: number) => x * x;
 const easeOut = (x: number) => 1 - (1 - x) * (1 - x);

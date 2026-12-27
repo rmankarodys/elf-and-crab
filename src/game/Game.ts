@@ -18,6 +18,8 @@ import { Race } from '../quests/flood';
 import { FIRE_HEAL, FIRE_REACH, OUTPOST_CALLS, OUTPOST_ICONS, OUTPOST_NAMES } from '../world/outposts';
 import { ROOMS, runLabel, type RunPhase } from '../world/rooms';
 import { TelegraphRings } from './telegraph';
+import { CameraPush } from './cameraPush';
+import { HEAVY_HOLD } from './reactions';
 import { Player, type Arena, type InputMode } from '../player/controls';
 import { TouchControls } from '../ui/touch';
 import type { Elf } from '../player/elf';
@@ -219,11 +221,11 @@ export class Game {
   /** Jade Ward: seconds left on the healing circle around the elf (and its mesh). */
   private ward = 0;
   private readonly wardRing: THREE.Group;
-  /** Floating damage numbers, camera shake (metres, decays), and hit-stop (seconds the action freezes). */
+  /** Floating damage numbers; how hard this frame's blows push the camera (0 … 1). */
   readonly numbers = new DamageNumbers();
   private quality!: AutoQuality;
   shake = 0;
-  hitStop = 0;
+  private readonly push = new CameraPush();
   private readonly shakeOffset = new THREE.Vector3();
   /** Rune Seal on the exit door (familiar's riddles), and how many are solved. */
   riddle: Riddle | null = null;
@@ -955,8 +957,7 @@ export class Game {
   private frame(timestamp: number): void {
     this.timer.update(timestamp);
     const real = Math.min(this.timer.getDelta(), MAX_FRAME);
-    if (this.hitStop > 0) this.hitStop = Math.max(0, this.hitStop - real); // the action freezes for a beat
-    else this.accumulator += real;
+    this.accumulator += real;
     while (this.accumulator >= STEP) {
       this.update(STEP);
       this.accumulator -= STEP;
@@ -976,9 +977,10 @@ export class Game {
       // Walls and trees between the camera and the elf fade out.
       this.dungeon.fadeBetween(this.camera.position, this.player.position, real);
       for (const e of this.enemies.all) if (e instanceof Monster) e.visual.clearView?.(this.camera.position, this.player.position, real);
-      // Camera shake: a jitter that fades out (applied only for this render).
-      this.shake = Math.max(0, this.shake - real * 2.2);
-      this.shakeOffset.set((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
+      // Big blows push the camera a little (only for this render).
+      this.push.push(this.shake);
+      this.shake = 0;
+      this.push.step(real, this.shakeOffset);
       this.camera.position.add(this.shakeOffset);
       if (this.bagPanel.isOpen && this.bagPanel.picture) this.portrait.draw(this.renderer, this.elf.group, this.bagPanel.picture);
       standAt(this.player.position.x, this.player.position.z);
@@ -1044,7 +1046,7 @@ export class Game {
     this.player.update(dt, !panel && !this.crossing);
     this.playTime += dt;
     this.invulnerable = Math.max(0, this.invulnerable - dt);
-    this.elf.group.visible = this.invulnerable === 0 || Math.floor(this.time * 16) % 2 === 0;
+    this.elf.setGuarded(this.invulnerable > 0);
 
     this.shoot(dt);
     this.updateZones(dt);
@@ -1756,7 +1758,7 @@ export class Game {
       t: q(this.time),
       state,
       ...(this.practice ? { practice: 1 } : {}),
-      hero: { c: HERO_CLASSES.indexOf(this.heroClass), wt: WEAPON_TYPES.indexOf(this.weaponType() ?? ('' as WeaponType)), x: q(p.x), z: q(p.z), f: q(m.facing), s: q(m.speed), m: q(m.moveYaw), a: m.aiming ? 1 : 0, d: m.dashing ? 1 : 0, v: this.elf.group.visible ? 1 : 0, ...(this.player.hop > 0.02 ? { y: q(this.player.hop) } : {}), ...(m.ail ? { st: m.ail } : {}), ...(this.skills.auraColor ? { u: this.skills.auraColor } : {}), ...(this.magic.enchants.size ? { en: this.magic.enchantBits } : {}), ...(this.ward > 0 ? { w: 1 } : {}), ...(this.magic.plates ? { sk: this.magic.plates } : {}), ...(this.charging ? { cg: [SPELL_KEYS.indexOf(this.charging.key), q(this.charging.share)] as [number, number] } : {}), ...(this.magic.chanceLeft > 0 ? { ch: 1 as const } : {}), ...(this.bearLeft > 0 ? { wb: 1 as const } : {}), ...(this.kingLeft > 0 ? { mk: 1 as const } : {}), ...(this.robotLeft > 0 ? { rb: q(this.skills.robotHealth / SKILL_VALUES.steamrobot.health) } : {}), ...(this.skills.stored.length ? { rs: this.skills.storedColors } : {}) },
+      hero: { c: HERO_CLASSES.indexOf(this.heroClass), wt: WEAPON_TYPES.indexOf(this.weaponType() ?? ('' as WeaponType)), x: q(p.x), z: q(p.z), f: q(m.facing), s: q(m.speed), m: q(m.moveYaw), a: m.aiming ? 1 : 0, d: m.dashing ? 1 : 0, v: this.invulnerable > 0 ? 0 : 1, ...(this.player.hop > 0.02 ? { y: q(this.player.hop) } : {}), ...(m.ail ? { st: m.ail } : {}), ...(this.skills.auraColor ? { u: this.skills.auraColor } : {}), ...(this.magic.enchants.size ? { en: this.magic.enchantBits } : {}), ...(this.ward > 0 ? { w: 1 } : {}), ...(this.magic.plates ? { sk: this.magic.plates } : {}), ...(this.charging ? { cg: [SPELL_KEYS.indexOf(this.charging.key), q(this.charging.share)] as [number, number] } : {}), ...(this.magic.chanceLeft > 0 ? { ch: 1 as const } : {}), ...(this.bearLeft > 0 ? { wb: 1 as const } : {}), ...(this.kingLeft > 0 ? { mk: 1 as const } : {}), ...(this.robotLeft > 0 ? { rb: q(this.skills.robotHealth / SKILL_VALUES.steamrobot.health) } : {}), ...(this.skills.stored.length ? { rs: this.skills.storedColors } : {}) },
       fam: c.kind
         ? { k: FAMILIAR_KINDS.indexOf(c.kind), x: q(c.position.x), z: q(c.position.z), h: q(c.facing), s: q(c.speed), y: q(c.height), hp: Math.ceil(c.life.health), mx: c.life.max, m: FAMILIAR_MODES.indexOf(c.life.mode), ...(c.life.up ? {} : { d: q(c.life.waking) }) }
         : null,
@@ -1940,8 +1942,7 @@ export class Game {
     if (type === 'fire') this.burnWebs(slime.x, slime.z, 2);
     if (stone && !killed) this.damage(slime, 0, 0, stone, false, 'earth');
     if (killed && slime.bossName) {
-      // A boss falls: freeze for a beat, and shake.
-      this.hitStop = 0.28;
+      // (A boss is held for a beat before it falls: deathShare. Nobody else stops.)
       this.shake = Math.max(this.shake, 0.9);
     }
     if (killed) {
@@ -2177,9 +2178,9 @@ export class Game {
     this.health -= taken;
     this.numbers.show(taken, p.x, 2.4, p.z, 'hurt');
     this.events.push({ e: 'num', x: q(p.x), y: 2.4, z: q(p.z), n: taken, k: 2 });
-    // Heavy hits shake the camera and freeze the action for a beat.
+    // Heavy hits push the camera, and hold the hero's pose for a beat (never their feet, nor their partner).
     this.shake = Math.max(this.shake, Math.min(0.7, taken / 40));
-    if (taken >= 20) this.hitStop = Math.max(this.hitStop, 0.07);
+    if (taken >= 20) this.elf.hold(HEAVY_HOLD);
     this.invulnerable = HERO.hurtInvulnerable;
     this.player.knockback(dirX, dirZ, knock);
     if (knock >= HEAVY_BLOW) this.magic.breakCharge('Your spell was broken!');
@@ -2828,7 +2829,7 @@ export class Game {
   }
 
   private telegraphTuples(): Snapshot['tels'] {
-    return this.enemies.telegraphs.map((t) => [q(t.x), q(t.z), t.r, q(t.p)]);
+    return this.enemies.telegraphs.map((t) => (t.path ? [q(t.x), q(t.z), t.r, q(t.p), q(t.path.yaw), q(t.path.length)] : [q(t.x), q(t.z), t.r, q(t.p)]));
   }
 
   private syncBoss(): void {
@@ -2854,7 +2855,7 @@ export class Game {
     this.victoryPending = false;
     this.state = 'won';
     this.bearLeft = this.kingLeft = this.robotLeft = 0;
-    this.elf.group.visible = true;
+    this.elf.setGuarded(false);
     this.elf.setPose('victory');
     this.score += Math.max(0, this.health) * VICTORY_SCORE_PER_HP; // a bonus for health left
     this.hud.setScore(this.score);
@@ -2886,7 +2887,7 @@ export class Game {
     }
     this.state = 'over';
     this.bearLeft = this.kingLeft = this.robotLeft = 0;
-    this.elf.group.visible = true;
+    this.elf.setGuarded(false);
     this.elf.setPose('dead');
     const run = { score: this.score, wave: this.wave };
     const isBest = recordRun(run);

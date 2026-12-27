@@ -46,6 +46,7 @@ export interface HeroState {
   /** Dashing (0/1). */
   d: number;
   /** Visible (0 while blinking after a hit). */
+  /** 0: just hurt, and can't be again for a moment (drawn with a glow). */
   v: number;
   /** Height off the ground (a leap). */
   y?: number;

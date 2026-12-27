@@ -269,6 +269,15 @@ export class Elf {
   }
 
   /** A glow at the hero's feet while a skill's effect lasts (0: none). */
+  setGuarded(on: boolean): void {
+    this.active?.setGuarded(on);
+  }
+
+  /** A heavy blow: the pose is held for a beat. */
+  hold(seconds: number): void {
+    this.active?.hold(seconds);
+  }
+
   setAura(color: number): void {
     if (!color && !this.aura) return;
     this.aura ??= new Aura(this.group);

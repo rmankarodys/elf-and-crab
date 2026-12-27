@@ -53,6 +53,9 @@ export class Alive {
   private sick = 0;
   private bogged = 0;
   private flash = 0;
+  /** Can't be hurt just now: a soft glow that comes and goes. */
+  guarded = false;
+  private glow = 0;
   private glance = 0;
   private glanceAt = 0;
   private nextGlance = 2;
@@ -81,7 +84,8 @@ export class Alive {
   /** Everything settles at once (a fall, a win, a new start). */
   calm(): void {
     for (const s of [this.lean, this.bank, this.pitch, this.roll, this.twist, this.dip, this.nod, this.flail]) s.value = s.velocity = 0;
-    this.hips = this.flash = this.weak = this.sick = this.bogged = 0;
+    this.guarded = false;
+    this.glow = this.hips = this.flash = this.weak = this.sick = this.bogged = 0;
     this.tint();
     this.tilt.x = this.tilt.z = 0;
     this.facing = null;
@@ -136,7 +140,11 @@ export class Alive {
   private tint(): void {
     const f = this.flash;
     const s = this.sick * (0.75 + 0.25 * Math.sin(this.time * 4));
-    for (const m of this.tints) m.color.setRGB(1 + f * 0.9 - s * 0.35, 1 - f * 0.35 + s * 0.05, 1 - f * 0.35 - s * 0.45);
+    const g = this.glow * (0.65 + 0.35 * Math.cos(this.time * 13));
+    for (const m of this.tints) {
+      m.color.setRGB(1 + f * 0.9 - s * 0.35, 1 - f * 0.35 + s * 0.05, 1 - f * 0.35 - s * 0.45);
+      m.emissive.setRGB(0.13 * g, 0.1 * g, 0.045 * g);
+    }
   }
 
   /** `legs`, `arms`: how much of them the clips for walking and standing have (0: a skill or an attack has them). */
@@ -212,7 +220,10 @@ export class Alive {
     );
     this.drift.y = Math.min(1, Math.hypot(this.drift.x, this.drift.z)) ** 2;
 
-    if (this.flash > 0 || this.sick > 0.005) {
+    const lit = this.glow > 0.005;
+    this.glow = damp(this.glow, this.guarded ? 1 : 0, this.guarded ? 30 : 12, dt);
+    if (this.flash > 0 || this.sick > 0.005 || this.glow > 0.005 || lit) {
+      if (this.glow <= 0.005) this.glow = 0;
       this.flash = Math.max(0, this.flash - dt * 5);
       if (this.sick < 0.005) this.sick = 0;
       this.tint();

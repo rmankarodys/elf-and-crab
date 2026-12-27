@@ -363,8 +363,8 @@ up, grasshoppers leap aside and deer bolt when you come near. (Elsewhere: moths 
 | Armored Beetle | 10 | 8 | Comes in swarms. A strong push turns it on its back for 3 s: no armour there, and double damage | Weapons 40% |
 | Venomous Snake | 30 | 12, then 2 a second for 4 s | Coils up, then strikes; its bite is poisonous | Earth 30% |
 | Thorn Vine | 22 | 10 | Lashes up close; from up to 7.5 m it grabs you and drags you in (5 damage; a ring warns you) | Water 50%, earth 50% |
-| Dire Wolf | 50 | 15 | Very fast: leaps to bite, backs off, comes again. In a pack it howls, and they all run a third faster for 4.5 s | Water 40% |
-| Thorn Boar | 90 | 30 | Paws the ground, then charges. Hitting it up close pricks you (4). If it hits a tree or a wall it's dazed and its thorns break | Earth 40% |
+| Dire Wolf | 50 | 15 | Very fast: gets right down, leaps to bite (a ring shows where it will land), backs off, comes again. In a pack it howls, and they all run a third faster for 4.5 s | Water 40% |
+| Thorn Boar | 90 | 30 | Paws the ground (a red lane shows the way it will come), then charges. Hitting it up close pricks you (4). If it hits a tree or a wall it's dazed and its thorns break | Earth 40% |
 | Treant | 90 | 16 | Roots burst up where you stand and slow you; a ring on the ground warns you. Below half health it takes root and heals, twice at most; fire stops it | Water 50%, earth 60% |
 
 **🐻 The Crystal Bear** · 450 health · resists weapons 50%, earth 50% while its crystals hold  

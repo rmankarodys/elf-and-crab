@@ -6,6 +6,9 @@ import type { Elf, ElfMotion } from './elf';
 import { angleDelta } from './crab';
 
 const WALK_SPEED = 7.5;
+/** How quickly the feet get going (and turn round), and how quickly they stop (per second). */
+const START_RATE = 14;
+const STOP_RATE = 22;
 /** The plain dash (heroes without a roll of their own). */
 const DASH_DISTANCE = 4.3;
 const DASH_TIME = 0.18;
@@ -269,8 +272,12 @@ export class Player {
     this.slowTimer = 0;
     this.slowFactor = 1;
     this.cameraDistance = this.distance;
+    this.headway = 1;
     this.update(0, false);
   }
+
+  /** How much of the wished-for speed the walls let through (0 … 1). */
+  private headway = 1;
 
   update(dt: number, controlling: boolean): void {
     const k = controlling ? this.keys : NO_KEYS;
@@ -304,12 +311,14 @@ export class Player {
     } else {
       const slow = this.slowTimer > 0 ? this.slowFactor : 1;
       const speed = wlen > 0 ? (WALK_SPEED * this.speedScale * magnitude * slow) / wlen : 0;
-      const blend = 1 - Math.exp(-14 * dt);
+      const blend = 1 - Math.exp(-(wlen > 0 ? START_RATE : STOP_RATE) * dt);
       this.velocity.x += (wx * speed - this.velocity.x) * blend;
       this.velocity.z += (wz * speed - this.velocity.z) * blend;
     }
 
     const pos = this.position;
+    const [knockX, knockZ] = [this.knock.x * dt, this.knock.z * dt];
+    const [fromX, fromZ] = [pos.x + knockX, pos.z + knockZ];
     pos.x += (this.velocity.x + this.knock.x) * dt;
     pos.z += (this.velocity.z + this.knock.z) * dt;
     this.knock.multiplyScalar(Math.exp(-9 * dt));
@@ -333,7 +342,10 @@ export class Player {
     g.position.copy(pos).y = this.hop;
     g.rotation.y = this.facing;
     const m = this.motion;
-    m.speed = Math.min(groundSpeed, WALK_SPEED * this.speedScale);
+    // The legs go as fast as the hero really gets on: against a wall they slow down and stop.
+    const share = dt > 0 && groundSpeed > 0.3 ? ((pos.x - fromX) * this.velocity.x + (pos.z - fromZ) * this.velocity.z) / (groundSpeed * groundSpeed * dt) : 1;
+    this.headway += (clamp(share, 0, 1) - this.headway) * (1 - Math.exp(-18 * dt));
+    m.speed = Math.min(groundSpeed * this.headway, WALK_SPEED * this.speedScale);
     m.moveYaw = groundSpeed > 0.3 ? Math.atan2(this.velocity.x, this.velocity.z) : this.facing;
     m.facing = this.facing;
     m.aiming = aiming;

@@ -530,7 +530,9 @@ export function fallingLeaves(count: number, u: SurfaceUniforms): THREE.Instance
         float h = 9.0 - mod(t, 9.0);
         vec2 off = mod(home.xz + vec2(0.93, 0.36) * uTime * (1.1 + 0.4 * sin(home.y)) - uFocus.xz + 23.0, 46.0) - 23.0; /* (down the wind) */
         transformed *= smoothstep(0.0, 1.0, min(h, 9.0 - h)) * (1.0 - smoothstep(18.0, 22.0, length(off)));
-        transformed += vec3(uFocus.x + off.x + 1.5 * sin(t), h, uFocus.z + off.y + 0.8 * cos(t * 1.4)) - home;`,
+        vec3 place = vec3(uFocus.x + off.x + 1.5 * sin(t), h, uFocus.z + off.y + 0.8 * cos(t * 1.4));
+        transformed *= smoothstep(5.0, 9.0, distance(place, cameraPosition)); /* (none right before the lens) */
+        transformed += place - home;`,
       );
   };
   const mesh = new THREE.InstancedMesh(geo, mat, count);

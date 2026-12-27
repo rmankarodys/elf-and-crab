@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOSS_DEATH_SECONDS, DEATH_SECONDS } from './reactions';
+import { deathShare } from './reactions';
 import { scaledHp } from './difficulty';
 import { clampToArena, insideArena, pushOutOfCircles, rangeIntent, type Circle } from './combat';
 import { steerMove } from './steer';
@@ -285,7 +285,7 @@ export class Elemental implements Enemy {
           this.telegraph = null;
         }
       }
-      p.death = Math.min(1, this.deathTimer / (this.bossName ? BOSS_DEATH_SECONDS : DEATH_SECONDS));
+      p.death = deathShare(this.deathTimer, !!this.bossName);
       p.speed = 0;
       p.y = Math.max(0, p.y - dt * 14); // (killed in the air, it falls)
       if (p.death === 1) this.removed = true;

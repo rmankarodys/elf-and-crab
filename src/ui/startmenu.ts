@@ -1,3 +1,4 @@
+import { cameraPushOn, setCameraPush } from '../game/cameraPush';
 import { keyLabel, loadKeys } from '../game/abilities';
 import { SPELLS } from '../game/familiars';
 import { ULTIMATES } from '../game/teamplay';
@@ -187,7 +188,8 @@ export class StartMenu {
           <div class="sleeper" data-sleeper aria-hidden="true"><img src="${import.meta.env.BASE_URL}art/sleep.webp" alt="" /><b>zZZ</b></div>
           <div class="ec-body" data-card><p class="ec-lede" data-message></p>
             <div class="ec-rows"><button type="button" class="ec-btn primary" data-resume>${glyph('play')}<span></span></button>
-              <div class="ec-two"><button type="button" class="ec-btn" data-keys>${glyph('key')}Controls</button><button type="button" class="ec-btn" data-leave>${glyph('home')}Main Menu</button></div></div>
+              <div class="ec-two"><button type="button" class="ec-btn" data-keys>${glyph('key')}Controls</button><button type="button" class="ec-btn" data-leave>${glyph('home')}Main Menu</button></div>
+              <button type="button" class="ec-btn" data-push></button></div>
           </div>
           <div class="ec-body" data-sure hidden><p class="ec-lede">This run will be over. Its score still counts.</p>
             <div class="ec-rows"><button type="button" class="ec-btn primary" data-stay>Keep playing</button><button type="button" class="ec-btn danger" data-leave>Leave the run</button></div>
@@ -271,9 +273,16 @@ export class StartMenu {
     this.cardTitle = title;
     this.q('[data-message]').innerHTML = message;
     this.q('[data-resume] span').textContent = button;
+    this.drawPush();
     this.show('pause');
     // (A finished run: not on the button, or a player still tapping Space for a dash would start the next one unseen.)
     this.q(going ? '[data-resume]' : '[data-frame]').focus({ preventScroll: true });
+  }
+
+  private drawPush(): void {
+    const on = cameraPushOn();
+    const b = this.q('[data-push]');
+    b.textContent = `Camera shake: ${on ? 'on' : 'off'}`;
   }
 
   /** Which hero is drawn at this spot of the window (the stage knows). */
@@ -319,6 +328,10 @@ export class StartMenu {
       this.play();
     }
     else if (has('resume') !== null) this.on.play();
+    else if (has('push') !== null) {
+      setCameraPush(!cameraPushOn());
+      this.drawPush();
+    }
     else if (has('leave') !== null) this.leave();
     else if (has('stay') !== null) this.stay();
     else if ((v = has('hero')) !== null) this.pickHero(v as HeroClass);
@@ -562,8 +575,8 @@ export class StartMenu {
     this.q('[data-name-form]').hidden = !this.fresh;
     this.q('[data-setup-me]').hidden = this.fresh;
     this.q('[data-setup-me]').innerHTML = me ? `${crest(me)}<b>${esc(me.name)}</b>${btn('data-go="who"', 'Change', 'small')}` : '';
-    const press = (b: HTMLElement, on: boolean) => b.setAttribute('aria-pressed', String(on));
     const d = HEROES[this.hero];
+    const press = (b: HTMLElement, on: boolean) => b.setAttribute('aria-pressed', String(on));
     for (const b of this.el.querySelectorAll<HTMLElement>('[data-hero]')) press(b, b.dataset.hero === this.hero);
     for (const b of this.el.querySelectorAll<HTMLElement>('[data-diff]')) press(b, b.dataset.diff === difficulty());
     this.q('[data-diff-about]').textContent = DIFFICULTIES[difficulty()].blurb;

@@ -163,6 +163,8 @@ export interface Telegraph {
   z: number;
   r: number;
   p: number;
+  /** A charge: not a ring but the way it will come, from (x, z) this way and this far, `r` to each side. */
+  path?: { yaw: number; length: number };
 }
 
 /** An enemy kind's display name ("Cave Spider", "The Necromancer"). */

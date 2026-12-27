@@ -39,9 +39,10 @@ is acting, what they are about to do, and what it did?
 | Familiars' bodies | `src/player/crab.ts`, `beasts.ts` |
 | Monsters | `src/game/monsterVisual.ts`, `beastVisual.ts`, `elementalVisual.ts`, `dragonVisual.ts`, `totemVisual.ts` |
 | Weight, flinch, deaths | `src/game/reactions.ts` (`Heft`, `applyReaction`, `DeathStyle`) |
-| Attack warnings on the ground | `src/game/telegraph.ts` |
+| Attack warnings on the ground | `src/game/telegraph.ts`: a ring, or the lane of a charge (`Telegraph.path`) |
 | Sparks, numbers, team effects | `src/game/effects.ts`, `numbers.ts`, `teamfx.ts` |
-| Hit stop, shake, camera | `hitStop`, `shake` in `src/game/Game.ts`; each screen has its own camera |
+| Pose hold, camera push | `HEAVY_HOLD` in `reactions.ts`, `cameraPush.ts`; each screen has its own camera |
+| Beasts' feet on the ground | `src/game/legs.ts` (stride and leg reach; tested, no three.js) |
 | Models made in code | `src/game/sculpt.ts` (limb, ball, spike, bone), `figures.ts` (legs, arms, weapons), looks in `woodland.ts`, `orcs.ts`, `goblins.ts`, `undead.ts`, `underworld.ts` |
 | Cartoon shading and outline | `src/player/toon.ts` |
 | A delivered hero model | `docs/requirements/hero-model-spec.md` |
@@ -52,11 +53,11 @@ Search for the names: line numbers move.
 
 Know these; don't change them in passing. Each is a decision for the user.
 
-- **Hit stop freezes the whole simulation**, the partner included (heavy blow 0.07 s, a skill 0.06 s, a guardian's fall
-  0.28 s). The guide wants only a local pose hold. Add no new global freezes.
-- **Camera shake is on** and is random jitter, up to 1 m on the biggest events. The guide wants it off by default, or one
-  small push that is gone in 100 ms. Add no new shakes.
-- **`prefers-reduced-motion` is only honoured by the interface**, not by the shake or flashes.
+- **Camera push** (`src/game/cameraPush.ts`): one small push (4.5 cm, 0.1 s) for big blows, on unless the player turns it off in
+  the pause card or their device asks for less motion. The guide would have it off by default. Feed it through `Game.shake`.
+- **The wolf's leap warns for 0.4 s**, not the guide's 0.75 s: longer would make it easier (user's call).
+- Nothing freezes the whole game any more. A heavy blow holds the hero's pose (`HEAVY_HOLD`), a guardian stands a beat
+  before it falls (`deathShare`). Add no global freezes.
 - **There is no shared camera:** hero and familiar each have a screen. The framing rules of §6 don't apply; the fade of
   what's in the way does (`fadeBetween`).
 

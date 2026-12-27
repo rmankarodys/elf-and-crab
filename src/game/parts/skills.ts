@@ -299,7 +299,6 @@ export class Skills {
     this.g.events.push({ e: 'manablast', x: q(p.x), z: q(p.z), r: q(radius) });
     this.g.sfx.manaBlast();
     this.g.shake = Math.max(this.g.shake, 0.75);
-    this.g.hitStop = Math.max(this.g.hitStop, 0.06);
     for (const s of foes) {
       this.g.enemies.wake(s);
       this.g.damage(s, 0, 0, mana * V.damage[r], true, 'pure'); // (no direction: a shield in front doesn't help)

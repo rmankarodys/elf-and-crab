@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { solid } from '../world/hills';
+import { reach, stepAt, stepRate, stride, type LegShape } from './legs';
 import { applyReaction, Heft, type DeathStyle } from './reactions';
 import { assemble, crumble, moodTint } from './sculpt';
 import { woodlandModel, type Coat } from './woodland';
@@ -75,6 +76,25 @@ interface Leg {
   side: number;
   /** Four legs: 0 back, 1 front. The beetle's: 0-2. */
   i: number;
+  shape: LegShape;
+  /** How far out to the side the foot stands (m). */
+  out: number;
+}
+
+/** The sole of each leg of each model, found once: the lowest point of its last piece. */
+const soles = new Map<string, THREE.Vector3>();
+function soleOf(key: string, last: THREE.Object3D): THREE.Vector3 {
+  let sole = soles.get(key);
+  if (!sole) {
+    sole = new THREE.Vector3(0, Infinity, 0);
+    for (const o of last.children) {
+      const at = (o as THREE.Mesh).geometry?.getAttribute('position');
+      if (!at || o.userData.outline) continue;
+      for (let i = 0; i < at.count; i++) if (at.getY(i) < sole.y) sole.fromBufferAttribute(at, i);
+    }
+    soles.set(key, sole);
+  }
+  return sole;
 }
 
 /** Where the hind feet stand (m behind the middle): the bear rears up round them. */
@@ -116,7 +136,13 @@ export class BeastVisual {
     this.joint = (name) => joints.get(name);
     for (const [name, hip] of joints) {
       const m = /^leg_(-?1)_(\d)$/.exec(name);
-      if (m) this.legs.push({ hip, shin: joints.get(name.replace('leg', 'shin')), side: Number(m[1]), i: Number(m[2]) });
+      if (!m) continue;
+      const shin = joints.get(name.replace('leg', 'shin'));
+      const sole = soleOf(`${kind}/${coat}/${name}`, shin ?? hip);
+      const h = hip.position;
+      const k = shin?.position ?? new THREE.Vector3();
+      const knee = { y: h.y + k.y, z: h.z + k.z };
+      this.legs.push({ hip, shin, side: Number(m[1]), i: Number(m[2]), out: Math.abs(k.x + sole.x), shape: { hip: { y: h.y, z: h.z }, knee, foot: { y: knee.y + sole.y, z: knee.z + sole.z } } });
     }
     // Dizzy stars above the head while stunned.
     const starMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff27a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
@@ -177,7 +203,15 @@ export class BeastVisual {
     const calm = !stunned && p.calm > 0.5 && p.calm < 1.5 && p.death === 0;
     // Only a beast that hit a wall is dazed; the wolf's "mode 3" is a quick step back.
     const dazed = stunned || (p.mode === 3 && kind !== 'direwolf');
-    if (!stunned) this.phase += dt * (1.5 + pace * (kind === 'beetle' ? 3.4 : kind === 'beetlequeen' ? 1.3 : kind === 'bear' ? 1.5 : 1.9));
+    // The feet keep up with the ground: `half` a stride (m, in the model's own size) each way, on the ground for `duty` of each step.
+    const crawls = kind === 'beetle' || kind === 'beetlequeen';
+    const gallop = crawls || kind === 'snake' ? 0 : kind === 'direwolf' ? THREE.MathUtils.smoothstep(pace, 4, 7) : p.mode === 2 ? 1 : 0;
+    const duty = 0.5 - 0.14 * gallop;
+    const own = pace / this.size;
+    const longest = crawls ? this.legs[0].out * 0.5 : kind === 'snake' ? 1 : (this.legs[0].shape.hip.y - this.legs[0].shape.foot.y) * 0.55;
+    const rate = stepRate(own, duty, longest);
+    const half = stride(own, duty, rate);
+    if (!stunned) this.phase += dt * rate;
     // Rises with the wind-up, comes down fast.
     const wind = p.mode === 1 ? p.act : 0;
     this.wind = wind > this.wind ? wind : THREE.MathUtils.damp(this.wind, wind, 16, dt);
@@ -225,8 +259,8 @@ export class BeastVisual {
     } else if (kind === 'beetle' || kind === 'beetlequeen') {
       for (const leg of this.legs) {
         // Alternating tripods.
-        const a = phase + (leg.i + (leg.side > 0 ? 0 : 1)) * Math.PI;
-        leg.hip.rotation.set(0, Math.sin(a) * 0.38 * move, Math.max(0, Math.cos(a)) * 0.3 * move * leg.side);
+        const { ahead, lift } = stepAt((phase + (leg.i + (leg.side > 0 ? 0 : 1)) * Math.PI) / (Math.PI * 2), duty);
+        leg.hip.rotation.set(0, -Math.asin(THREE.MathUtils.clamp((ahead * half) / leg.out, -0.8, 0.8)) * leg.side, lift * 0.3 * move * leg.side);
         if (flip > 0.01) leg.hip.rotation.set(0, Math.sin(time * 17 + leg.i * 2.1 + leg.side) * 0.5 * flip, (Math.sin(time * 13 + leg.i) * 0.25 - 0.35) * leg.side * flip);
         // On its back its legs kick, then curl up.
         if (p.death > 0) leg.hip.rotation.set(0, Math.sin(p.death * 60 + leg.i * 2 + leg.side) * 0.4 * (1 - limp), -leg.side * (1.15 * limp + 0.3 * weak));
@@ -245,22 +279,26 @@ export class BeastVisual {
       const open = 0.05 + move * (0.1 + Math.abs(Math.sin(time * 21 + this.seed)) * 0.09) + (kind === 'beetlequeen' ? w * 0.5 : 0);
       for (const k of [-1, 1]) this.joint(`wing_${k}`)!.rotation.set(open * 0.5, k * -open, k * open);
     } else {
-      const gallop = kind === 'direwolf' ? THREE.MathUtils.smoothstep(pace, 4, 7) : p.mode === 2 ? 1 : 0;
-      const stride = (kind === 'bear' ? 0.42 : 0.55) * move * (1 + gallop * 0.35);
+      const bob = kind === 'bear' ? 0.09 : 0.05;
+      // The wolf gets right down before it leaps, and stays down: chest low, haunches up.
+      const crouch = kind === 'direwolf' && howl < 0.5 ? ease(w / 0.4) : 0;
+      const low = -crouch * 0.3;
+      body.position.y = Math.abs(Math.sin(phase)) * bob * move + low;
+      body.rotation.x = Math.sin(phase + 0.6) * 0.1 * gallop * move + crouch * 0.17;
+      const [cos, sin] = [Math.cos(body.rotation.x), Math.sin(body.rotation.x)];
       for (const leg of this.legs) {
         const front = leg.i === 1;
         // Walking: diagonal pairs; galloping: both hind legs, then both front legs.
         const trot = (front ? 0 : Math.PI) + (leg.side > 0 ? 0 : Math.PI);
         const run = (front ? Math.PI * 0.9 : 0) + (leg.side > 0 ? 0 : 0.5);
-        const [a, b] = [phase + trot, phase + run];
-        const swing = THREE.MathUtils.lerp(Math.sin(a), Math.sin(b), gallop);
-        const lift = THREE.MathUtils.lerp(Math.max(0, -Math.cos(a)), Math.max(0, -Math.cos(b)), gallop);
-        leg.hip.rotation.x = swing * stride;
-        leg.shin!.rotation.x = lift * stride * 1.7;
+        const { ahead, lift } = stepAt((phase + THREE.MathUtils.lerp(trot, run, gallop)) / (Math.PI * 2), duty);
+        // Where the sole should be on the ground, seen from the body (which bobs and pitches over it).
+        const y = (leg.shape.foot.y * this.size + lift * (0.16 + 0.14 * gallop) * move * this.size - body.position.y) / this.size;
+        const z = leg.shape.foot.z + ahead * half;
+        const turn = reach(leg.shape, { y: y * cos + z * sin, z: z * cos - y * sin });
+        leg.hip.rotation.x = turn.hip;
+        leg.shin!.rotation.x = turn.knee;
       }
-      const bob = kind === 'bear' ? 0.09 : 0.05;
-      body.position.y = Math.abs(Math.sin(phase)) * bob * move;
-      body.rotation.x = Math.sin(phase + 0.6) * 0.1 * gallop * move;
       let nod = Math.sin(time * 1.6 + this.seed) * 0.035 - Math.sin(phase + 0.6) * 0.07 * move;
       let gape = 0.04 + move * 0.06;
       if (kind === 'direwolf') {
@@ -268,19 +306,19 @@ export class BeastVisual {
         nod += 0.1 * move + w * 0.16 - hit * 0.3 + toss * 0.3;
         gape += gallop * (0.16 + Math.sin(time * 7) * 0.08) + w * 0.35 + hit * 0.5;
         // It crouches as it closes in, then springs with its forepaws out.
-        body.position.y += -w * 0.14 + hit * 0.3;
-        body.position.z += -w * 0.12 + hit * 0.42;
-        body.rotation.x += w * 0.1 - hit * 0.42;
+        body.position.y += hit * 0.3;
+        body.position.z += -crouch * 0.12 + hit * 0.42;
+        body.rotation.x -= hit * 0.42;
+        nod += crouch * 0.1 + Math.sin(time * 34) * 0.03 * crouch; // (its head low, quivering)
         for (const leg of this.legs) {
-          leg.hip.rotation.x += leg.i === 1 ? -hit * 1.05 - w * 0.25 : hit * 0.75 + w * 0.2;
-          leg.shin!.rotation.x += (leg.i === 1 ? 0.55 : 0.1) * hit + w * 0.35;
+          leg.hip.rotation.x += leg.i === 1 ? -hit * 1.05 : hit * 0.75;
+          leg.shin!.rotation.x += (leg.i === 1 ? 0.55 : 0.1) * hit;
         }
         if (howl > 0.01) {
           // It plants its feet and howls at the sky.
           nod += -0.95 * howl;
           gape = 0.04 + howl * (0.42 + Math.sin(time * 9) * 0.05);
-          body.rotation.x += -0.16 * howl - w * 0.1 * howl;
-          body.position.y += w * 0.14 * howl;
+          body.rotation.x += -0.16 * howl;
           for (const leg of this.legs) {
             leg.hip.rotation.x *= 1 - howl;
             leg.shin!.rotation.x *= 1 - howl;

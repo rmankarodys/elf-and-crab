@@ -875,7 +875,7 @@ export class FamiliarGame {
     const bossT = bossKind ? s.slimes.find((t) => SLIME_KIND_CODES[t[1]] === bossKind) : undefined;
     this.pointers.boss.at = bossT ? (this.pointers.boss.at ?? new THREE.Vector3()).set(bossT[2], 2, bossT[3]) : null;
     this.elf.group.position.set(h.x, h.y ?? 0, h.z);
-    this.elf.group.visible = h.v === 1;
+    this.elf.setGuarded(h.v === 0);
     this.elf.setAura(h.u ?? 0);
     this.elf.setEnchant(h.en ?? 0);
     this.elf.setPlates(h.sk ?? 0);

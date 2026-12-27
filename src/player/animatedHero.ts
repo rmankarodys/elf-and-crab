@@ -405,6 +405,17 @@ export class AnimatedHero {
     if (!this.one('Hit', 0.35, 0.04)) this.flinchT = 1;
   }
 
+  /** Just hurt, and can't be again for a moment: a soft glow. */
+  setGuarded(on: boolean): void {
+    if (this.alive) this.alive.guarded = on;
+  }
+
+  /** Holds the pose this long (s) for a heavy blow. Only the picture: where the hero is goes on. */
+  hold(seconds: number): void {
+    this.held = Math.max(this.held, seconds);
+  }
+  private held = 0;
+
   setPose(pose: 'none' | 'dead' | 'victory'): void {
     if (pose === this.pose) return;
     this.pose = pose;
@@ -449,6 +460,10 @@ export class AnimatedHero {
     if (dt <= 0) return;
     if (this.pose !== 'none') {
       this.updatePose(dt);
+      return;
+    }
+    if (this.held > 0) {
+      this.held -= dt;
       return;
     }
     // Locomotion: idle → walk → run by speed; played backwards when backing away.

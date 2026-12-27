@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { BOSS_DEATH_SECONDS, DEATH_SECONDS } from './reactions';
+import { deathShare } from './reactions';
 import { scaledHp } from './difficulty';
-import { clampToArena, pushOutOfCircles, type Circle } from './combat';
+import { clampToArena, pushOutOfCircles, walkMap, type Circle } from './combat';
 import { steerMove } from './steer';
 import { BeastVisual, type BeastPose } from './beastVisual';
 import type { BeastKind, Enemy, EnemyTuple, Spit, Strike, Summon, Telegraph } from './enemies';
@@ -328,7 +328,7 @@ export class Beast implements Enemy {
 
     if (this.dying) {
       this.deathTimer += dt;
-      p.death = Math.min(1, this.deathTimer / (this.bossName ? BOSS_DEATH_SECONDS : DEATH_SECONDS));
+      p.death = deathShare(this.deathTimer, !!this.bossName);
       p.speed = 0;
       p.y = Math.max(0, p.y - dt * 14); // (killed in the air, it falls)
       if (p.death === 1) this.removed = true;
@@ -398,6 +398,7 @@ export class Beast implements Enemy {
       this.leaping = false;
       this.pose.y = 0;
     }
+    if (mode === 'chase' || mode === 'retreat') this.telegraph = null;
     this.mode = mode;
     this.timer = time;
   }
@@ -449,7 +450,10 @@ export class Beast implements Enemy {
         p.act = 1 - Math.max(0, this.timer) / this.windupTime();
         if (this.kind === 'snake' || this.kind === 'direwolf' || (this.big && this.bearMove !== 'charge')) face(tx, tz);
         else face(this.lockDir.x, this.lockDir.z); // a charge keeps its aim
-        if (this.telegraph) this.telegraph.p = p.act;
+        if (this.telegraph) {
+          this.telegraph.p = p.act;
+          if (this.kind === 'direwolf') Object.assign(this.telegraph, this.leapEnd(dist, tx, tz));
+        }
         if (this.timer <= 0) this.release(tx, tz, others, dist);
         return 0;
       }
@@ -536,6 +540,21 @@ export class Beast implements Enemy {
     return others.filter((o) => o !== this && o.kind === 'direwolf' && o.alive && Math.hypot(o.x - this.x, o.z - this.z) < DIREWOLF.howlRadius);
   }
 
+  /** The way a charge will come: as far as it runs, or to the wall in its way. */
+  private warnCharge(speed: number, seconds: number): void {
+    const { x, z } = this.pose;
+    const { x: dx, z: dz } = this.lockDir;
+    const far = speed * seconds;
+    const wall = walkMap().raycast(x, z, x + dx * far, z + dz * far);
+    this.telegraph = { x, z, r: this.radius, p: 0, path: { yaw: Math.atan2(dx, dz), length: wall === null ? far : Math.max(this.radius, far * wall) } };
+  }
+
+  /** Where a wolf that leapt now would come down (it's led to its prey until it jumps). */
+  private leapEnd(dist: number, tx: number, tz: number): { x: number; z: number } {
+    const d = Math.min(DIREWOLF.leapSpeed * DIREWOLF.leapTime, Math.max(0, dist - 0.8)) + 0.5;
+    return { x: this.pose.x + tx * d, z: this.pose.z + tz * d };
+  }
+
   /** Decides whether to start this kind's special move. */
   private startSpecial(dist: number, tx: number, tz: number, dt: number, others: readonly Enemy[]): void {
     if (this.kind === 'direwolf') {
@@ -549,6 +568,7 @@ export class Beast implements Enemy {
         }
       } else if (this.cooldown === 0 && dist > DIREWOLF.leapMin && dist < DIREWOLF.leapMax) {
         this.wolfMove = 'leap';
+        this.telegraph = { ...this.leapEnd(dist, tx, tz), r: DIREWOLF.leapReach, p: 0 };
         this.setMode('windup', DIREWOLF.leapWindup);
       }
       return;
@@ -559,13 +579,13 @@ export class Beast implements Enemy {
     } else if (this.kind === 'boar' && this.cooldown === 0 && dist > BOAR.minRange && dist < BOAR.maxRange) {
       this.lockDir = { x: tx, z: tz };
       this.setMode('windup', BOAR.paw);
-      this.telegraph = { x: this.pose.x, z: this.pose.z, r: 1.6, p: 0 };
+      this.warnCharge(BOAR.chargeSpeed, BOAR.chargeTime);
     } else if (this.kind === 'beetlequeen') {
       if (this.chargeTimer <= 0 && dist > QUEEN.chargeMin && dist < QUEEN.chargeMax) {
         this.chargeTimer = QUEEN.chargeEvery * (this.roared ? 0.7 : 1);
         this.bearMove = 'charge';
         this.lockDir = { x: tx, z: tz };
-        this.telegraph = { x: this.pose.x, z: this.pose.z, r: 2.2, p: 0 };
+        this.warnCharge(QUEEN.chargeSpeed, QUEEN.chargeTime);
         this.setMode('windup', QUEEN.chargeWindup);
       } else if (this.cooldown === 0 && dist < QUEEN.biteRange) {
         this.bearMove = 'swipe';
@@ -586,7 +606,7 @@ export class Beast implements Enemy {
         this.followUp = false;
         this.bearMove = 'charge';
         this.lockDir = { x: tx, z: tz };
-        this.telegraph = { x: this.pose.x, z: this.pose.z, r: 2.4, p: 0 };
+        this.warnCharge(BEAR.chargeSpeed, BEAR.chargeTime);
         this.setMode('windup', BEAR.chargeWindup);
       } else if (this.cooldown === 0 && dist < BEAR.swipeRange) {
         this.bearMove = 'swipe';
