@@ -383,6 +383,10 @@ export class Game {
           this.hud.showTitle();
         },
         profile: () => this.hud.setBest(loadBest()),
+        mute: () => {
+          this.sfx.unlock();
+          this.hud.setMuted(this.sfx.toggleMute());
+        },
       },
       () => this.pressStart(),
     );
@@ -992,7 +996,7 @@ export class Game {
       stage.load().then(() => menu.stageReady(), (err) => console.error(err));
       menu.onStageClick = (x, y) => stage.at((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
     }
-    if (menu.screen !== 'home' || !this.stage.ready) return; // (the painting is shown)
+    if (menu.screen !== 'setup' || !this.stage.ready) return; // (the painting is shown)
     this.stage.choose(menu.hero);
     const { right, below } = menu.covered();
     this.stage.resize(innerWidth, innerHeight, right, below);
@@ -2306,7 +2310,7 @@ export class Game {
     const at = on?.at;
     const look = this.player.aimDirection(new THREE.Vector3());
     this.questPanel.track(list, on, at ? Math.hypot(at.x - p.x, at.z - p.z) : 0, at ? arrowTurn(p, look, at) : 0, this.time);
-    this.questPanel.update(ROOMS[this.room].name, list, on, on?.id === this.tracking ? this.tracking : null);
+    this.questPanel.update(ROOMS[this.room].name, list, on, on?.id === this.tracking ? this.tracking : null, p);
     return list.flatMap((e) => (e.state === 'active' && e.at ? [{ ...e.at, tracked: e === on }] : []));
   }
 

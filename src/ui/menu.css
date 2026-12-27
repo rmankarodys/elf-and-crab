@@ -1,0 +1,96 @@
+/* The menu's screens (startmenu.ts) and the quests' window (questpanel.ts); frames and buttons: frame.css. */
+.start-menu:not([data-at='pause']) { padding: 0; cursor: default; background: var(--landing-art) 50% 45% / cover no-repeat, #10141f; }
+.start-menu[data-at='pause'] { cursor: default; }
+.start-menu.staged[data-at='setup'] { background: linear-gradient(90deg, transparent 55%, rgba(7, 14, 20, 0.45)); }
+.start-menu:is([data-at='who'], [data-at='help'], [data-at='together']) { background: linear-gradient(rgba(7, 14, 20, 0.5), rgba(7, 14, 20, 0.5)), var(--landing-art) 50% 45% / cover no-repeat, #10141f; }
+.start-menu .screen { position: relative; width: 100%; height: 100%; }
+.start-menu .framed .ec-wrap { height: 100%; }
+.crest { width: 36px; height: 42px; flex: none; }
+
+/* A line with a picture, a name and a button at its end. */
+.ec-row { display: flex; align-items: center; gap: 14px; min-height: 66px; box-sizing: border-box; padding: 9px 14px; border-radius: 12px; border: 2px solid var(--line); background: #103340; }
+.ec-row.sel { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.ec-row > .ic { flex: 0 0 44px; font-size: 40px; line-height: 1; text-align: center; }
+.ec-row > div { flex: 1; min-width: 0; }
+.ec-row > div > b { display: block; font: 400 20px/1.2 var(--title); }
+.ec-row p { font-size: 15px; line-height: 1.35; }
+.ec-row .end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.on-now { display: inline-flex; align-items: center; gap: 7px; color: var(--mint); font-weight: 800; white-space: nowrap; }
+
+/* The title, and where to go. */
+.home { display: grid; place-items: center; }
+.home-col { position: relative; z-index: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: clamp(8px, 1.8vh, 16px); max-height: 100%; padding: max(10px, env(safe-area-inset-top)) 16px max(10px, env(safe-area-inset-bottom)); }
+.home-col::before { content: ''; position: absolute; z-index: -1; inset: 12% -60% -6%; background: radial-gradient(closest-side, #08161ec4, #08161e00); pointer-events: none; }
+.home h1 { margin: 0; line-height: 0; }
+.home .logo { width: min(460px, 82vw, 70vh); height: auto; filter: drop-shadow(0 6px 8px #0008); }
+.ec.home .home-col .ec-btn { width: min(320px, 86vw); justify-content: flex-start; gap: 16px; padding-left: 50px; min-height: clamp(46px, 7.6vh, 62px); font-size: 22px; }
+.home .home-col .ec-g { font-size: 25px; }
+.home-who { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px; padding: 3px 16px; border-radius: 20px; background: #08161ecc; font-size: 15px; }
+.home-who:not(:has(:not([hidden]):not(:empty))) { display: none; }
+.home-who span:empty { display: none; }
+.ec .home-sound { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border-radius: 50%; border: 3px solid var(--gold); background: var(--panel); box-shadow: 0 0 0 3px var(--ink); font-size: 24px; }
+
+/* The hero by the fire, and what to settle before going. */
+.ec-panel.setup-card { position: absolute; right: max(26px, env(safe-area-inset-right)); top: 50%; translate: 0 calc(-50% + 14px); width: 400px; max-height: calc(100% - 84px); padding: 46px 26px 24px; }
+.setup-card .ec-body > *:not(:first-child) { margin-top: 12px; }
+.setup-card h3 { font: 400 18px/1.2 var(--title); margin-bottom: 6px; }
+.setup-card .small { font-size: 14px; margin-top: 6px; }
+.setup-card .perk { color: var(--mint); }
+.setup-card .kit { margin: 12px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.setup-card .kit li { display: flex; align-items: center; gap: 9px; font-size: 15px; line-height: 1.15; }
+.setup-card .kit span { font-size: 30px; line-height: 1; }
+.setup-me { display: flex; align-items: center; gap: 12px; }
+.setup-me b { flex: 1; min-width: 0; font: 400 21px/1.2 var(--title); overflow: hidden; text-overflow: ellipsis; }
+.seg { display: flex; gap: 8px; }
+.ec .seg .ec-btn { flex: 1; min-width: 0; padding-left: 4px; padding-right: 4px; }
+.ec .seg .ec-btn:disabled { opacity: 0.4; cursor: default; }
+.ec .levels { gap: 3px; }
+.ec .setup-card .levels .ec-btn { min-width: 40px; }
+.setup-card .refused { margin-top: 9px; font-size: 15px; }
+.setup-card .ec-acts { flex-wrap: nowrap; }
+.setup-card .ec-acts .primary { flex: 1; }
+.ec :is([data-name], [data-new-name]) { text-align: left; text-transform: none; letter-spacing: 0; padding: 0 14px; }
+.stage-foot { position: absolute; left: 0; right: 430px; bottom: 16px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+/* How to play. */
+.framed .tabs { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 14px; }
+.framed .keys-fixed { max-width: 620px; margin: 0 auto; }
+
+/* Quests. */
+.quest-where { text-align: center; margin-bottom: 12px !important; font-weight: 800; }
+.quest-panel h3 { font: 400 20px/1.2 var(--title); margin-top: 8px; }
+.quest-panel .far { color: var(--gold); white-space: nowrap; }
+.quest-panel .past { opacity: 0.8; }
+.quest-panel .late { color: inherit; }
+.quest-panel .find { border-style: dashed; background: none; }
+.quest-panel .find .ic { font: 400 36px/1 var(--title); color: var(--gold); }
+.quest-panel .end { flex-direction: column; align-items: center; gap: 4px; }
+.quest-panel .end small { font-size: 12px; max-width: 110px; text-align: center; line-height: 1.2; }
+
+@media (max-width: 700px) {
+  .start-menu .framed .ec-acts .ec-btn { flex: 1; font-size: 17px; }
+  .ec-row { gap: 10px; padding: 8px 10px; } .ec-row > .ic { flex-basis: 34px; font-size: 32px; } .ec-row .end:has(.ec-btn + .ec-btn) { flex-direction: column; }
+}
+/* (An upright phone or tablet: the hero above, the card below.) */
+@media (max-width: 820px) and (orientation: portrait) {
+  .ec-panel.setup-card { top: auto; translate: 0; bottom: max(8px, env(safe-area-inset-bottom)); left: 8px; right: 8px; width: auto; max-height: 62%; padding: 40px 22px 18px; }
+  .stage-foot { right: 0; bottom: 64%; }
+}
+@media (max-height: 760px) { .setup-card [data-diff-about] { display: none; } }
+@media (max-width: 420px) { .setup-card .kit b { font-size: 14px; } }
+@media (max-width: 360px) { .ec .levels { flex-wrap: wrap; } }
+/* (Too narrow for a button beside the text: it goes under it.) */
+@media (max-width: 480px) { .ec-row:not(form) { flex-wrap: wrap; } .ec-row > div { flex-basis: 60%; } .ec-row .end, .ec-row .end:has(.ec-btn + .ec-btn) { flex: 1 0 100%; flex-direction: row; justify-content: flex-end; } }
+/* (A phone on its side: the title beside the buttons.) */
+@media (max-height: 520px) {
+  .start-menu .ec-ribbon::before, .start-menu .ec-ribbon::after { display: none; }
+  .home-col { display: grid; grid-template-columns: auto auto; align-content: center; column-gap: 34px; }
+  .home h1 { grid-row: 1 / 5; align-self: center; } .home .logo { width: min(40vw, 80vh); }
+  .ec.home .home-col .ec-btn { width: min(280px, 38vw); min-height: 48px; font-size: 19px; padding-left: 28px; }
+  .home-who { grid-column: 1 / -1; justify-self: center; }
+  .ec .home-sound { width: 46px; height: 46px; right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); }
+  .ec-panel.setup-card { max-height: calc(100% - 44px); width: 380px; padding: 34px 22px 14px; } .setup-card .pick-about p { display: none; }
+  .setup-card .kit { margin-top: 0; }
+}
+/* (A long name: the ribbon never grows wider than the frame.) */
+.who .ec-ribbon { max-width: calc(100% - 30px); } .who .ec-ribbon h2 { overflow: hidden; text-overflow: ellipsis; padding: 6px 4px; }

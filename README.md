@@ -66,7 +66,7 @@ play and the final level have no seal. In the practice room, the 🔮 button sta
 ## Heroes
 
 Only the Elf can be played for now: the others are on the shelf (`PLAYED` in `src/game/heroes.ts` says who can be chosen).
-Type your name at the campfire (up to 6 players, each with their own hero, difficulty, levels and best score). Each fights differently; skills sit in slots 1–4
+*Play* leads to the campfire, where you type your name (up to 6 players, each with their own hero, difficulty, levels and best score). Each fights differently; skills sit in slots 1–4
 (stamina), spells are cast with letters (mana). Each hero has its own animated model, delivered to the
 spec below with idle, walk, run, an attack per weapon type, skill, hit, death, victory and jump clips (older
 built-in-code versions, `scripts/models/build-heroes.mjs`, are the fallback).
@@ -261,7 +261,7 @@ Bows, armor, helmets, capes, belts, gloves, boots, rings and amulets have painte
 Skills, spells, familiar abilities, power-ups, quests, places, signals and counters have painted icons too (`art/icons/`, packed into one
 picture by `python3 scripts/icons.py`; the list is in `docs/requirements/icons.md`).
 
-The **merchant** waits in every outpost (a golden dot on the map; the tent and his clothes suit each level). Walk up and press
+The **merchant** waits in every outpost (a golden dot on the map; a goblin in a red waistcoat; his tent suits each level). Walk up and press
 **F** (or tap the prompt) to trade, as often as you like before you leave: four pieces of gear, two potions for sale,
 and anything in the bag sells for 30% of its worth. Both players can buy from the shared purse. The bag pauses a solo game; with a familiar along, the game keeps going.
 

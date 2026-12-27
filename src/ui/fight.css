@@ -157,6 +157,7 @@ body:has(.cast-bar:not([hidden])) .interact-prompt { opacity: 0; pointer-events:
 .skill-pick span { font: 400 16px/1.15 var(--title); }
 .skill-pick small { display: block; margin-top: 3px; font: 600 13px/1.25 'Nunito Sans', system-ui, sans-serif; }
 :root:has(.big-map:not([hidden])) .skill-pick { display: none; }
+:root:has(.skill-pick:not(.touch):not([hidden])) .interact-prompt { bottom: calc(var(--ab) + 184px + var(--b)); }
 :root:has(.skill-pick:not(.touch):not([hidden])) .start-prompt { bottom: calc(var(--ab, 54px) + 210px); }
 
 @media (max-width: 1240px) {

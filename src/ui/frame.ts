@@ -9,6 +9,11 @@ const GLYPHS = {
   off: 'M12 2l11 19H1zm-1.5 6v6h3V8zm0 8v3h3v-3z',
   back: 'M11 3v5h11v8H11v5L1 12z',
   x: 'M5 2l7 7 7-7 3 3-7 7 7 7-3 3-7-7-7 7-3-3 7-7-7-7z',
+  people: 'M8 11a4 4 0 100-8 4 4 0 000 8zm8 0a4 4 0 100-8 4 4 0 000 8zM1 21c0-5 3-8 7-8 2 0 3 .6 4 1.700C13 13.600 14 13 16 13c4 0 7 3 7 8z',
+  shield: 'M12 2l9 3v7c0 5-4 8.500-9 10-5-1.500-9-5-9-10V5z',
+  book: 'M2 4c4-1 7-.5 9 1.500V21c-2-2-5-2.500-9-1.500zm20 0c-4-1-7-.5-9 1.500V21c2-2 5-2.500 9-1.500z',
+  sound: 'M3 9h4l6-5v16l-6-5H3zm12-1c3 2 3 6 0 8zm2-4c6 4 6 12 0 16l-1-2c4-3 4-9 0-12z',
+  mute: 'M3 9h4l6-5v16l-6-5H3zm12 0l2-2 2.500 2.500L22 7l2 2-2.500 2.500L24 14l-2 2-2.500-2.500L17 16l-2-2 2.500-2.500z',
   leaf: 'M3 21C2 9 9 3 22 2c0 13-6 20-15 17l6-8-8 7z',
 };
 export const glyph = (name: keyof typeof GLYPHS): string => `<svg class="ec-g" viewBox="0 0 24 24" fill-rule="evenodd" aria-hidden="true"><path d="${GLYPHS[name]}"/></svg>`;

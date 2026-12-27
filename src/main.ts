@@ -3,6 +3,7 @@ import './style.css';
 import './ui/frame.css';
 import './ui/fight.css';
 import './ui/sheets.css';
+import './ui/menu.css';
 import './familiar/tablet.css';
 import { Game } from './game/Game';
 import { Elf } from './player/elf';

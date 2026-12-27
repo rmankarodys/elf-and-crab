@@ -31,7 +31,7 @@ export function tentSpot(map: WalkMap, exit: { x: number; z: number }, obstacles
   return best;
 }
 
-const made = new Map<RoomFeature, Bone[]>();
+let made: Bone[] | null = null;
 
 /** The merchant's tent, dressed for the level it stands in: a roof on posts open to the south, his counter of wares (some of them floating), and himself. */
 export class MerchantTent {
@@ -61,6 +61,7 @@ export class MerchantTent {
     put(stall, new THREE.CylinderGeometry(2.35, 2.35, 0.05, 16), mat(style.rug), 0, 0.03, 0);
     put(stall, new THREE.TorusGeometry(2.1, 0.05, 4, 24).rotateX(Math.PI / 2).scale(1, 0.4, 1), mat(style.trim), 0, 0.06, 0);
     // The counter: a cloth with his sign on it, scales, rings and a sword, and potions that float.
+    // (His own corner of it is clear: he leans there.)
     put(stall, new THREE.BoxGeometry(2.5, 0.75, 0.6), wood, 0, 0.4, 1.35);
     put(stall, new THREE.BoxGeometry(2.7, 0.1, 0.78), dark, 0, 0.82, 1.35);
     put(stall, new THREE.BoxGeometry(1.1, 0.55, 0.03), mat(style.accent), 0, 0.6, 1.745);
@@ -78,6 +79,19 @@ export class MerchantTent {
     put(stall, new THREE.CylinderGeometry(0.12, 0.17, 0.08, 6), mat(style.trim), 0.55, 0.91, 1.4);
     put(stall, new THREE.BoxGeometry(0.07, 0.03, 0.8), mat(0xc8d0dc, { metalness: 0.4, roughness: 0.4 }), 1.0, 0.9, 1.35, [0, 0.5, 0]);
     put(stall, new THREE.BoxGeometry(0.26, 0.05, 0.06), mat(style.trim), 0.84, 0.9, 1.08, [0, 0.5, 0]);
+    // His scales, his takings, and a small crab for company.
+    const gold = mat(0xf0b030, { metalness: 0.3, roughness: 0.4 });
+    put(stall, new THREE.CylinderGeometry(0.025, 0.09, 0.42, 6), gold, -0.72, 1.08, 1.6);
+    put(stall, new THREE.BoxGeometry(0.4, 0.03, 0.03), gold, -0.72, 1.27, 1.6);
+    for (const k of [-1, 1]) put(stall, new THREE.ConeGeometry(0.1, 0.16, 8, 1, true), gold, -0.72 + k * 0.19, 1.16, 1.6);
+    [3, 2, 1].forEach((n, i) => put(stall, new THREE.CylinderGeometry(0.06, 0.06, n * 0.035, 8), gold, -0.42 + i * 0.13, 0.87 + n * 0.0175, 1.64 + (i % 2) * 0.05));
+    const shell = mat(0xe8662a);
+    put(stall, new THREE.SphereGeometry(0.11, 8, 6).scale(1.2, 0.7, 0.9), shell, 0.28, 0.96, 1.62);
+    for (const k of [-1, 1]) {
+      put(stall, new THREE.SphereGeometry(0.055, 6, 5), shell, 0.28 + k * 0.17, 1.06, 1.66);
+      put(stall, new THREE.SphereGeometry(0.025, 6, 5), mat(0xffffff), 0.28 + k * 0.045, 1.07, 1.68);
+      for (const z of [-0.05, 0.05]) put(stall, new THREE.BoxGeometry(0.12, 0.02, 0.02), shell, 0.28 + k * 0.15, 0.9, 1.62 + z, [0, 0, -k * 0.5]);
+    }
     // Crates and an iron-bound chest.
     put(stall, new THREE.BoxGeometry(0.75, 0.75, 0.75), wood, 2.3, 0.38, 1.05, [0, 0.4, 0]);
     put(stall, new THREE.BoxGeometry(0.5, 0.5, 0.5), dark, 2.25, 1.0, 1.0, [0, -0.2, 0]);
@@ -97,9 +111,7 @@ export class MerchantTent {
     const man = new THREE.Group();
     man.position.set(0, 0.12, 0.72);
     man.scale.setScalar(1.25);
-    let bones = made.get(feature);
-    if (!bones) made.set(feature, (bones = merchant(style).build()));
-    this.joints = assemble(bones, man).joints;
+    this.joints = assemble((made ??= merchant().build()), man).joints;
     this.group.add(man);
     // (Drawn from the start, a speck under the floor: his materials are ready before he comes.)
     this.group.scale.setScalar(0.001);
@@ -123,7 +135,7 @@ export class MerchantTent {
     const d = Math.hypot(dx, dz);
     // The awning lifts away from anyone standing under or behind it (the camera looks from the south).
     this.roof.visible = !(Math.abs(dx) < 3.4 && dz < 0.5 && dz > -7);
-    // He follows you with his eyes, waves you over from afar, and rubs his hands when you're near.
+    // He turns his head after you, waves you over from afar, and leans on the counter, chin in hand, when you're near.
     this.look = THREE.MathUtils.damp(this.look, d < 16 ? THREE.MathUtils.clamp(Math.atan2(dx, Math.max(0.5, dz)), -0.9, 0.9) : 0, 5, dt);
     this.floating.forEach((f, i) => {
       f.obj.position.y = f.y + Math.sin(time * 1.8 + i * 1.7) * 0.06;
@@ -131,11 +143,13 @@ export class MerchantTent {
     });
     const j = (name: string, x: number, y = 0, z = 0) => this.joints.get(name)!.rotation.set(x, y, z);
     const wave = THREE.MathUtils.smoothstep(d, 4.5, 7) * (d < 30 ? 1 : 0);
-    j('head', Math.sin(time * 1.3) * 0.04, this.look, Math.sin(time * 0.9) * 0.04);
-    j('arm_1', -0.2 * wave, 0, 2.1 * wave);
-    j('forearm_1', 0, -0.35 * (1 - wave) + Math.sin(time * 14) * 0.03 * (1 - wave), (Math.sin(time * 7) * 0.35 + 0.2) * wave);
+    const lean = 1 - wave;
+    j('head', Math.sin(time * 1.3) * 0.03, this.look * (0.25 + 0.75 * wave), -0.16 * lean + Math.sin(time * 0.9) * 0.03);
+    j('arm_1', 0, 0, 1.3 * wave);
+    j('forearm_1', 0, 0, (-1.5 + Math.sin(time * 7) * 0.35) * wave);
     j('arm_-1', 0);
-    j('forearm_-1', 0, 0.35 - Math.sin(time * 14) * 0.03);
-    this.joints.get('body')!.position.y = Math.abs(Math.sin(time * 2.2)) * 0.025;
+    // (His fingers drum on the wood.)
+    j('forearm_-1', Math.max(0, Math.sin(time * 9)) * -0.06 * lean);
+    this.joints.get('body')!.position.y = Math.sin(time * 2.2) * 0.012;
   }
 }

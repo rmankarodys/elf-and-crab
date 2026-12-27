@@ -1,6 +1,6 @@
 import { pics } from './icon';
 import type { QuestEntry } from '../game/questLog';
-import { menuIcon } from './menuIcons';
+import { btn, glyph, Sheet } from './frame';
 
 const rewards = (e: QuestEntry) => (e.reward.length ? `<div class="q-reward">${e.reward.map((r) => `<span>${pics(r)}</span>`).join('')}</div>` : '');
 /** Seconds a quest just won stays on the tracker. */
@@ -13,7 +13,7 @@ export class QuestPanel {
   onClose?: () => void;
   /** Point the way to this quest (null: to whichever is nearest). */
   onTrack?: (id: string | null) => void;
-  private readonly el: HTMLElement;
+  private readonly sheet: Sheet;
   private readonly tracker: HTMLElement;
   private key = '';
   private trackKey = '';
@@ -24,31 +24,24 @@ export class QuestPanel {
   constructor(root: HTMLElement, under: HTMLElement) {
     under.insertAdjacentHTML('beforeend', '<div class="q-track" hidden></div>');
     this.tracker = under.querySelector('.q-track')!;
-    root.insertAdjacentHTML('beforeend', '<div class="tree-panel quest-panel" hidden></div>');
-    this.el = root.querySelector('.quest-panel')!;
-    for (const type of ['pointerdown', 'pointerup', 'click', 'touchstart', 'touchend', 'mousedown'] as const)
-      this.el.addEventListener(type, (e) => e.stopPropagation(), { passive: type.startsWith('touch') });
-    this.el.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('button');
-      if (!b) return;
-      if ('close' in b.dataset) {
-        this.close();
-        this.onClose?.();
-      } else if (b.dataset.track !== undefined) this.onTrack?.(b.dataset.track || null);
+    this.sheet = new Sheet(root, 'quest-panel', () => this.onClose?.());
+    this.sheet.el.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-track]');
+      if (b) this.onTrack?.(b.getAttribute('aria-pressed') === 'true' ? null : b.dataset.track!);
     });
   }
 
   get isOpen(): boolean {
-    return !this.el.hidden;
+    return this.sheet.isOpen;
   }
 
   show(): void {
-    this.el.hidden = false;
+    this.sheet.open();
     this.key = '';
   }
 
   close(): void {
-    this.el.hidden = true;
+    this.sheet.close();
   }
 
   /** A new level: nothing under way. */
@@ -81,22 +74,29 @@ export class QuestPanel {
     this.tracker.querySelector<HTMLElement>('.q-arrow')?.style.setProperty('rotate', `${Math.round(turn)}deg`);
   }
 
-  /** The log. `picked`: the quest the player chose to track, if they did. */
-  update(level: string, list: readonly QuestEntry[], tracked: QuestEntry | null, picked: string | null): void {
-    if (this.el.hidden) return;
-    const key = JSON.stringify([level, list.map((e) => [e.id, e.state, e.task]), tracked?.id, picked]);
+  /** The log. `picked`: the quest the player chose to track, if they did (else it's the nearest); `hero`: where they stand. */
+  update(level: string, list: readonly QuestEntry[], tracked: QuestEntry | null, picked: string | null, hero: { x: number; z: number }): void {
+    if (!this.sheet.isOpen) return;
+    const far = (e: QuestEntry) => (e.at ? Math.round(Math.hypot(e.at.x - hero.x, e.at.z - hero.z)) : null);
+    const key = JSON.stringify([level, list.map((e) => [e.id, e.state, e.task, e.state === 'active' && far(e)]), tracked?.id, picked]);
     if (key === this.key) return;
     this.key = key;
     const of = (s: QuestEntry['state']) => list.filter((e) => e.state === s);
-    const card = (e: QuestEntry) => {
+    const row = (e: QuestEntry) => {
       const on = e === tracked;
-      const said = (t: string) => `<span class="q-state">${t}</span>`;
-      const side = e.state !== 'active' ? said(e.state === 'done' ? '✓ Done' : 'Too late') : on && !picked ? said('Tracked') : `<button type="button" class="spell-act${on ? '' : ' go'}" data-track="${on ? '' : e.id}">${on ? 'Stop tracking' : 'Track'}</button>`;
-      return `<div class="q-card ${e.state}${on ? ' on' : ''}"><span class="q-icon">${pics(e.icon)}</span><div class="q-text"><b>${e.name}</b><p>${e.task}</p>${rewards(e)}</div>${side}</div>`;
+      const m = e.state === 'active' ? far(e) : null;
+      const way = m === null ? '' : ` · <b class="far">${m > 4 ? `${m} m` : 'here'}</b>`;
+      const mine = on && e.id === picked;
+      const side =
+        e.state === 'active'
+          ? btn(`data-track="${e.id}" aria-pressed="${mine}"`, mine ? `${glyph('check')}Tracked` : 'Track', 'small') + (on && !picked ? '<small>Shown now</small>' : '')
+          : `<span class="on-now${e.state === 'done' ? '' : ' late'}">${e.state === 'done' ? `${glyph('check')}Done` : 'Too late'}</span>`;
+      return `<div class="ec-row${on ? ' sel' : ''}${e.state === 'active' ? '' : ' past'}"><span class="ic">${pics(e.icon)}</span><div><b>${e.name}</b><p>${e.task}${way}</p>${rewards(e)}</div><span class="end">${side}</span></div>`;
     };
     const hidden = of('hidden').length;
-    const none = list.length ? '' : '<p class="q-none">There are no quests here. The way leads on.</p>';
-    this.el.innerHTML = `<div class="tree-head"><h2>${menuIcon('quests')} Quests</h2><span class="tree-who">${level}</span>${list.length ? `<span class="tree-points">${of('done').length} of ${list.length} done</span>` : ''}<button type="button" class="bag-close" data-close title="Close (J / Esc)">✕</button></div>
-      <div class="q-list">${[...of('active'), ...of('done'), ...of('missed')].map(card).join('')}${hidden ? `<div class="q-card hidden-one"><span class="q-icon">?</span><div class="q-text"><b>${hidden} still to find</b><p>Look around: the blue diamonds on the map (M) are places worth a visit.</p></div></div>` : ''}${none}</div>`;
+    const past = [...of('done'), ...of('missed')];
+    const none = list.length ? '' : '<p class="ec-lede">There are no quests here. The way leads on.</p>';
+    const find = hidden ? `<div class="ec-row find"><span class="ic">?</span><div><b>${hidden} still to find</b><p>Look around: the blue diamonds on the map (M) are places worth a visit.</p></div></div>` : '';
+    this.sheet.draw('Quests', `<p class="quest-where">${level}${list.length ? ` · ${of('done').length} of ${list.length} done` : ''}</p><div class="ec-rows">${none}${of('active').map(row).join('')}${find}${past.length ? `<h3>Finished</h3>${past.map(row).join('')}` : ''}</div>`);
   }
 }

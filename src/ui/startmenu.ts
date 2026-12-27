@@ -1,4 +1,8 @@
-import { glyph, ribbon, trapTab } from './frame';
+import { keyLabel, loadKeys } from '../game/abilities';
+import { SPELLS } from '../game/familiars';
+import { ULTIMATES } from '../game/teamplay';
+import { ico } from '../icons';
+import { btn, glyph, ribbon, trapTab } from './frame';
 import { pics } from './icon';
 import { DIFFICULTIES, DIFFICULTY_LIST, difficulty, reloadDifficulty, setDifficulty, type Difficulty } from '../game/difficulty';
 import { HEROES, loadHero, PLAYED, RACES, saveHero, type HeroClass } from '../game/heroes';
@@ -9,11 +13,13 @@ import { normalizeCode } from '../net/protocol';
 import { ROOMS } from '../world/rooms';
 
 /**
- * The menu. Its main screen has everything needed to start: the heroes on a 3D stage (heroStage.ts),
- * and a card with the chosen one, the player's name, the difficulty and Play. Besides it: how to play,
- * playing together, the players kept (to rename or remove), and the card of a paused or finished run.
+ * The menu. `home`: the title over the painting, and where to go from there. `setup`: the hero by the fire
+ * (heroStage.ts), and a card with the player's name, the difficulty, the level to start in and Play. Besides
+ * them: how to play, playing together, the players kept, and the card of a paused or finished run.
  */
-export type Screen = 'home' | 'who' | 'help' | 'together' | 'pause';
+export type Screen = 'home' | 'setup' | 'who' | 'help' | 'together' | 'pause';
+const HELP = ['basics', 'hero', 'familiar', 'controls'] as const;
+type HelpTab = (typeof HELP)[number];
 
 const CRESTS = ['#d8573c', '#3c7fd8', '#3fa35b', '#a052c8', '#d99a26', '#2aa5a0'];
 
@@ -26,6 +32,8 @@ export interface MenuEvents {
   keys(): void;
   /** Another player: their best score is to be shown. */
   profile(): void;
+  /** Sound off, or on again. */
+  mute(): void;
 }
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -57,15 +65,35 @@ export const THUMBS: [string, string][] = [
   ['Spells with a gold diamond', 'Tap to cast: they are in your artifacts'],
   ['Star, book, bag', 'Skills, spells, bag'],
 ];
-const RULES = [
-  '<b>Seven levels.</b> In each, find the guardian in the north and beat it. Then the door to the next level opens.',
-  '<b>Monsters sleep in packs</b> until you come near, so take them one pack at a time.',
-  '<b>Skills use stamina</b> (yellow dots), <b>spells use mana</b> (the blue gem). Both come back by themselves.',
-  '<b>Levelling up</b> gives a point to raise a skill. The strongest skill opens at level 8.',
-  '<b>Monsters and chests</b> drop gold, gear, potions and spell scrolls. Gear works once you put it on in the bag.',
-  '<b>After a guardian</b> the merchant comes to trade, and the god of magic teaches new spells for gold.',
-  '<b>No health left?</b> The run is over, but you can start again from any level you have reached.',
-];
+/** How to play, one page at a time: the one thing to do first, then three to know. */
+function helpPage(tab: HelpTab, touch: boolean): string {
+  const row = (icon: string, title: string, text: string) => `<div class="ec-row"><span class="ic">${pics(icon)}</span><div><b>${title}</b><p>${text}</p></div></div>`;
+  const page = (lead: string, ...rows: string[]) => `<p class="ec-lede">${lead}</p><div class="ec-rows">${rows.join('')}</div>`;
+  if (tab === 'basics')
+    return page(
+      touch ? 'Your left thumb moves, your right thumb looks around. Hold the weapon button to shoot.' : `Move with ${key('W', 'A', 'S', 'D')}. Hold click to shoot.`,
+      row(ico('quests/fox'), 'Go north', 'There are seven levels. In each, find the guardian in the north and beat it, and the gate to the next one opens.'),
+      row(ico('signals/loot'), 'Look around', 'Monsters and chests drop gold, gear, potions and spell scrolls. Blue diamonds on the map are places worth a visit.'),
+      row(ico('powerups/heart'), 'No health left?', 'The run is over, but you can start again from any level you have reached.'),
+    );
+  if (tab === 'hero') {
+    const keys = loadKeys().map((k) => key(keyLabel(k))).join(' ');
+    return page(
+      'Four skills, and spells you type.',
+      row(ico('items/stamina'), 'Skills use stamina', `The yellow dots, which fill up by themselves. ${touch ? 'Tap a round button to use one.' : `${keys} · ${key('Space')} is always the first.`} Each new level gives a point to raise one.`),
+      row(ico('spells/haste'), 'Spells use mana', `The blue gem. ${touch ? 'Tap a spell’s letters, then Cast.' : `Type a spell’s letters, like ${key('C')} ${key('C')}, then right click or ${key('Left Shift')}.`}`),
+      row(ico('items/potion-health'), 'Between the levels', `The merchant trades, and the god of magic teaches new spells. ${touch ? 'Potions are beside the heart.' : `${key('Q')} drinks a health potion, ${key('E')} a mana potion.`}`),
+    );
+  }
+  if (tab === 'familiar')
+    return page(
+      'A friend can help you on a tablet or a phone.',
+      row(SPELLS.shell.icon, SPELLS.shell.name, SPELLS.shell.description),
+      row(SPELLS.burst.icon, SPELLS.burst.name, SPELLS.burst.description),
+      row(ULTIMATES.crab.icon, ULTIMATES.crab.name, `Fills up while you help. ${ULTIMATES.crab.description}`),
+    );
+  return `<dl class="keys-fixed">${(touch ? THUMBS : KEYBOARD).map(([k, what]) => `<dt>${k}</dt><dd>${what}</dd>`).join('')}</dl>`;
+}
 
 export class StartMenu {
   screen: Screen = 'home';
@@ -77,6 +105,10 @@ export class StartMenu {
   /** The profile being renamed (0: none). */
   private renaming = 0;
   private removing = 0;
+  /** Players: with Rename and Remove. */
+  private managing = false;
+  private helpTab: HelpTab = 'basics';
+  private readonly touch: boolean;
   private leaving = false;
   /** The card is a paused run's, not a finished one's. */
   private going = false;
@@ -90,46 +122,50 @@ export class StartMenu {
   constructor(overlay: HTMLElement, touch: boolean, on: MenuEvents) {
     this.el = overlay;
     this.on = on;
+    this.touch = touch;
     overlay.innerHTML = `
-      <section class="screen home" data-screen="home">
-        <h1 class="logo"><span>Elf</span><i>&amp;</i><span>Crab</span></h1>
-        <aside class="hero-card">
-          <div class="pick-about" data-about></div>
-          <div class="player">
-            <span class="label">Your name</span>
-            <form class="name-form" data-name-form><input data-name maxlength="${MAX_NAME}" placeholder="Type your name" autocomplete="off" spellcheck="false" aria-label="Your name" /></form>
-            <p class="bad-name" data-bad-name hidden></p>
-            <div class="players" data-players></div>
+      <section class="screen home ec" data-screen="home">
+        <div class="home-col"><h1><img class="logo" src="${import.meta.env.BASE_URL}art/logo.webp" width="562" height="331" alt="Elf &amp; Crab" /></h1>
+          ${btn('data-go="setup"', `${glyph('play')}<span>Play</span>`, 'primary')}
+          ${btn('data-go="together"', `${glyph('people')}<span>Play Together</span>`, 'coop')}
+          ${btn('data-go="who"', `${glyph('shield')}<span>Players</span>`)}
+          ${btn('data-go="help"', `${glyph('book')}<span>How to Play</span>`)}
+          <p class="home-who"><span data-me></span><span data-best hidden></span><span data-trophies hidden></span></p>
+        </div>
+        <button type="button" class="home-sound" data-mute></button>
+      </section>
+
+      <section class="screen setup ec" data-screen="setup" hidden>
+        <aside class="ec-panel setup-card" role="dialog" aria-label="Your hero">${ribbon('', 'data-hero-name')}
+          <div class="ec-body">
+            <div class="pick-about" data-about></div>
+            <form class="name-form" data-name-form><label><h3>Your name</h3><input data-name maxlength="${MAX_NAME}" placeholder="Type your name" autocomplete="off" spellcheck="false" /></label><p class="refused" data-bad-name role="status" hidden></p></form>
+            <div class="setup-me" data-setup-me></div>
+            <h3>Difficulty</h3>
+            <div class="seg" data-difficulty>${DIFFICULTY_LIST.map((d) => btn(`data-diff="${d}"`, DIFFICULTIES[d].label, 'small')).join('')}</div>
+            <p class="small" data-diff-about></p>
+            <div data-levels-wrap><h3>Start in</h3><div class="seg levels" data-levels></div><p class="small" data-level-name></p></div>
           </div>
-          <span class="label">Difficulty</span>
-          <div class="seg" data-difficulty>${DIFFICULTY_LIST.map((d) => `<button type="button" data-diff="${d}">${DIFFICULTIES[d].label}</button>`).join('')}</div>
-          <div data-levels-wrap><span class="label">Start in</span><div class="levels" data-levels></div><span class="hint" data-level-name></span></div>
-          <button type="button" class="big-btn" data-play>Play</button>
+          <div class="ec-acts">${btn('data-go="home"', 'Back')}${btn('data-play', `${glyph('play')}<span>Play</span>`, 'primary')}</div>
         </aside>
-        <div class="stage-foot">
-          <div class="pick-names" data-heroes${PLAYED.length < 2 ? ' hidden' : ''}>${PLAYED.map((h) => `<button type="button" data-hero="${h}">${HEROES[h].name}</button>`).join('')}</div>
-          <div class="home-row"><button type="button" class="soft-btn" data-go="help">How to play</button><button type="button" class="soft-btn" data-go="together">Play together</button></div>
-          <p class="home-best"><span data-best hidden></span><span data-trophies hidden></span></p>
-        </div>
+        <div class="stage-foot"${PLAYED.length < 2 ? ' hidden' : ''}>${PLAYED.map((h) => btn(`data-hero="${h}"`, HEROES[h].name, 'small')).join('')}</div>
       </section>
 
-      <section class="screen help" data-screen="help" hidden>
-        <div class="sheet wide"><h2>How to play</h2>
-          <div class="help-cols">
-            <div><h3>${touch ? 'Controls' : 'Keyboard and mouse'}</h3><dl class="controls">${(touch ? THUMBS : KEYBOARD).map(([k, what]) => `<dt>${k}</dt><dd>${what}</dd>`).join('')}</dl></div>
-            <div><h3>The game</h3><ul class="rules">${RULES.map((r) => `<li>${r}</li>`).join('')}</ul></div>
-          </div>
-          <div class="sheet-foot"><button type="button" class="soft-btn" data-go="home">Back</button>${touch ? '' : '<button type="button" class="soft-btn" data-keys>Controls</button>'}</div>
-        </div>
+      <section class="screen framed help" data-screen="help" hidden>
+        <div class="ec ec-wrap"><div class="ec-panel" role="dialog" aria-modal="true" aria-label="How to Play">${ribbon('How to Play')}
+          <div class="ec-body"><div class="tabs" data-help-tabs></div><div data-help-page></div></div>
+          <div class="ec-acts">${btn('data-go="home"', 'Back')}${touch ? '' : btn('data-keys', `${glyph('key')}Change the skill keys`)}</div>
+        </div></div>
       </section>
 
-      <section class="screen who" data-screen="who" hidden>
-        <div class="sheet"><h2>Players</h2><div class="who-list" data-who-list></div>
-          <button type="button" class="soft-btn back" data-go="home">Back</button>
-        </div>
+      <section class="screen framed who" data-screen="who" hidden>
+        <div class="ec ec-wrap"><div class="ec-panel" role="dialog" aria-modal="true" aria-labelledby="who-title">${ribbon('Players', 'id="who-title" data-who-title')}
+          <div class="ec-body" data-who-list></div>
+          <div class="ec-acts" data-who-acts></div>
+        </div></div>
       </section>
 
-      <section class="screen together" data-screen="together" hidden>
+      <section class="screen framed together" data-screen="together" hidden>
         <div class="ec ec-wrap"><div class="ec-panel" role="dialog" aria-modal="true" aria-label="Play Together">${ribbon('Play Together')}
           <div class="ec-body"><div class="lobby">
             <div class="ec-box host"><h3>Host</h3><canvas class="qr" data-qr width="172" height="172" aria-label="QR code to join" hidden></canvas><div class="code" data-code>····</div><p data-invite-how></p></div>
@@ -162,7 +198,7 @@ export class StartMenu {
     // Letters typed into a box mustn't work the game's keys.
     for (const type of ['keydown', 'keyup'] as const)
       overlay.addEventListener(type, (e) => {
-        if (e.target instanceof HTMLInputElement) e.stopPropagation();
+        if (e.target instanceof HTMLInputElement && (e as KeyboardEvent).code !== 'Escape' && (e as KeyboardEvent).code !== 'Tab') e.stopPropagation();
       });
     this.q('[data-name-form]').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -185,6 +221,7 @@ export class StartMenu {
     });
     code.addEventListener('input', () => (this.q('[data-join-note]').hidden = true));
     addEventListener('keydown', (e) => this.key(e));
+    this.setMuted(false);
     this.draw();
   }
 
@@ -209,11 +246,17 @@ export class StartMenu {
   show(screen: Screen): void {
     this.removing = this.renaming = 0;
     this.leaving = false;
-    if (screen === 'home' && !activeProfile()) this.fresh = true;
+    this.managing = false;
+    if (!activeProfile()) this.fresh = true;
     const from = this.screen;
     this.screen = screen;
     this.draw();
-    if (screen === 'home' && from === 'together') this.q('.stage-foot [data-go="together"]').focus();
+    if (!this.open || screen === 'pause') return;
+    // The focus: back on what opened the screen just left, or on what comes first in the new one.
+    const back = screen === 'home' ? this.q(`.home-col [data-go="${from}"]`) : null;
+    if (screen === 'setup') this.q(this.fresh && !this.touch ? '[data-name]' : '[data-play]').focus({ preventScroll: true });
+    else if (screen === 'home') (back?.offsetParent ? back : this.q('.home-col [data-go="setup"]')).focus({ preventScroll: true });
+    else (this.q(`[data-screen="${screen}"] .ec-panel button`) as HTMLElement | null)?.focus({ preventScroll: true });
   }
 
   /** Who has joined (HTML), and what starting will be called. */
@@ -236,12 +279,13 @@ export class StartMenu {
   /** Which hero is drawn at this spot of the window (the stage knows). */
   onStageClick?: (x: number, y: number) => HeroClass | null;
 
-  /** How much of the window the main screen's panels cover, at the right and at the bottom (0 … 1). */
+  /** How much of the window the setup's panels cover, at the right and at the bottom (0 … 1). */
   covered(): { right: number; below: number } {
-    const card = this.q('.hero-card').getBoundingClientRect();
-    const foot = this.q('.stage-foot').getBoundingClientRect();
+    const card = this.q('.setup-card').getBoundingClientRect();
+    const foot = this.q('.stage-foot');
+    const floor = foot.hidden ? innerHeight : foot.getBoundingClientRect().top;
     const wide = card.left > innerWidth * 0.35;
-    return { right: wide ? 1 - card.left / innerWidth : 0, below: 1 - (wide ? foot.top : Math.min(card.top, foot.top)) / innerHeight };
+    return { right: wide ? 1 - card.left / innerWidth : 0, below: 1 - (wide ? floor : Math.min(card.top, floor)) / innerHeight };
   }
 
   /** The heroes have come: until then the painting is shown. */
@@ -263,9 +307,15 @@ export class StartMenu {
     let v: string | null;
     if ((v = has('go')) !== null) this.show(v as Screen);
     else if (has('keys') !== null) this.on.keys();
+    else if (has('mute') !== null) this.on.mute();
+    else if ((v = has('help-tab')) !== null) {
+      this.helpTab = v as HelpTab;
+      this.draw();
+      this.q(`[data-help-tab="${v}"]`).focus();
+    }
     else if (has('play') !== null) this.play();
     else if (has('begin') !== null) {
-      if (this.fresh) this.show('home'); // (someone new gives their name first)
+      if (this.fresh) this.show('setup'); // (someone new gives their name first)
       this.play();
     }
     else if (has('resume') !== null) this.on.play();
@@ -278,18 +328,29 @@ export class StartMenu {
     } else if ((v = has('level')) !== null) {
       this.start = Number(v);
       this.draw();
+      this.q(`[data-level="${v}"]`).focus();
     } else if ((v = has('rename')) !== null) {
       this.renaming = Number(v);
-      this.removing = 0;
       this.draw();
       this.q<HTMLInputElement>('[data-new-name]').select();
-    } else if ((v = has('remove')) !== null) this.remove(Number(v));
-    else if (has('new') !== null) this.newPlayer();
+    } else if ((v = has('remove')) !== null) {
+      this.removing = Number(v);
+      this.draw();
+      this.q('[data-keep]').focus();
+    } else if (has('keep') !== null) this.keep();
+    else if (has('forget') !== null) this.forget();
+    else if (has('manage') !== null) {
+      this.managing = !this.managing;
+      this.renaming = 0;
+      this.draw();
+      this.q('[data-manage]').focus();
+    } else if (has('new') !== null) this.newPlayer();
     else if ((v = has('profile')) !== null) {
       useProfile(Number(v));
       this.changedProfile();
-      this.show('home');
-    } else if (this.screen === 'home' && !t.closest('.hero-card, .stage-foot')) {
+      this.draw();
+      this.q('[data-screen="who"] [data-go="home"]').focus();
+    } else if (this.screen === 'setup' && !t.closest('.setup-card, .stage-foot')) {
       const h = this.onStageClick?.(x, y);
       if (h) this.pickHero(h);
     } else if (this.screen === 'pause' && !t.closest('.ec-panel') && this.going && !this.leaving) this.on.play();
@@ -298,14 +359,29 @@ export class StartMenu {
   private key(e: KeyboardEvent): void {
     const frame = this.open && this.el.querySelector<HTMLElement>(`[data-screen="${this.screen}"] .ec-panel`);
     if (frame) trapTab(frame, e);
+    // (Typing a name: only Esc is the menu's.)
+    if (this.open && e.code === 'Escape' && e.target instanceof HTMLInputElement) {
+      if (this.renaming) {
+        this.renaming = 0;
+        this.draw();
+      } else this.show('home');
+      return;
+    }
     if (!this.open || e.repeat || e.target instanceof HTMLInputElement || document.querySelector('.keys-panel:not([hidden])')) return;
     if (this.screen === 'home') {
+      // (On a button, Enter presses that button.)
+      if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault(); // (or it would press Play, which is about to have the focus)
+        this.show('setup');
+      }
+    } else if (this.screen === 'setup') {
       const step = e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0;
       if (step) this.pickHero(PLAYED[(PLAYED.indexOf(this.hero) + step + PLAYED.length) % PLAYED.length]);
-      // (On a button, Enter presses that button.)
       if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) this.play();
+      if (e.code === 'Escape') this.show('home');
     } else if (e.code === 'Escape') {
-      if (this.screen !== 'pause') this.show('home');
+      if (this.removing) this.keep();
+      else if (this.screen !== 'pause') this.show('home');
       else if (this.leaving) this.stay();
     }
   }
@@ -342,7 +418,8 @@ export class StartMenu {
     this.fresh = true;
     this.progress = { furthest: 0, wins: [] };
     this.start = 0;
-    this.show('home');
+    this.complain('');
+    this.show('setup');
     this.q('[data-name]').focus();
   }
 
@@ -376,18 +453,30 @@ export class StartMenu {
     this.draw();
   }
 
-  private remove(id: number): void {
-    if (this.removing !== id) {
-      this.removing = id; // (a second press does it)
-      this.draw();
-      return;
-    }
-    const was = activeProfile()?.id;
-    removeProfile(id);
+  /** Not removing them after all. */
+  private keep(): void {
+    const id = this.removing;
     this.removing = 0;
-    if (was === id) this.changedProfile();
-    if (profiles().length) this.draw();
-    else this.show('home');
+    this.draw();
+    this.q(`[data-remove="${id}"]`).focus();
+  }
+
+  private forget(): void {
+    const was = activeProfile()?.id;
+    removeProfile(this.removing);
+    if (was === this.removing) this.changedProfile();
+    this.removing = 0;
+    if (!profiles().length) return this.show('home');
+    this.draw();
+    this.q('[data-manage]').focus();
+  }
+
+  /** Sound is off, or on. */
+  setMuted(muted: boolean): void {
+    const b = this.q('[data-mute]');
+    b.innerHTML = glyph(muted ? 'mute' : 'sound');
+    b.setAttribute('aria-pressed', String(muted));
+    b.ariaLabel = b.title = `Sound ${muted ? 'off' : 'on'} (U)`;
   }
 
   /** Someone else plays: their hero, difficulty and levels. */
@@ -411,53 +500,79 @@ export class StartMenu {
     this.q('[data-trophies]').textContent = `Ash King beaten: ${DIFFICULTY_LIST.filter((d) => wins.includes(d)).map((d) => DIFFICULTIES[d].label).join(', ')}`;
     if (this.screen === 'who') this.drawWho(me);
     if (this.screen === 'home') this.drawHome(me);
+    if (this.screen === 'setup') this.drawSetup(me);
+    if (this.screen === 'help') this.drawHelp();
     this.q('[data-title]').textContent = this.leaving ? 'Leave this run?' : this.cardTitle;
     this.q('[data-card]').hidden = this.leaving;
     this.q('[data-sure]').hidden = !this.leaving;
     this.q('[data-sleeper]').hidden = !this.going || !this.crab;
   }
 
+  /** The furthest level somebody has reached (0 …), and their best score. */
+  private reached(id: number): { level: number; best: number } {
+    const read = (what: string) => {
+      try {
+        return JSON.parse(savedBy(id, what) ?? '{}') ?? {};
+      } catch {
+        return {}; // junk: nothing reached
+      }
+    };
+    return { level: Math.min(ROOMS.length - 1, Math.max(0, Number(read('progress').furthest) || 0)), best: Number(read('best').score) || 0 };
+  }
+
   private drawWho(me: Profile | null): void {
     const all = profiles();
-    const list = this.q('[data-who-list]');
-    list.innerHTML =
-      all
-        .map((p) => {
-          let level = 1;
-          try {
-            level = (JSON.parse(savedBy(p.id, 'progress') ?? '{}').furthest ?? 0) + 1;
-          } catch {
-            // junk: level 1
-          }
-          const saved = savedBy(p.id, 'hero') as HeroClass;
-          const hero = HEROES[PLAYED.includes(saved) ? saved : 'elf'];
-          if (p.id === this.renaming)
-            return `<form class="name-form who-row">${crest(p)}<input data-new-name maxlength="${MAX_NAME}" value="${esc(p.name)}" autocomplete="off" spellcheck="false" aria-label="New name" /><button type="submit" class="mini-btn">Save</button></form>`;
-          return `<div class="who-row${p.id === me?.id ? ' on' : ''}"><button type="button" class="who-main" data-profile="${p.id}">${crest(p)}<span><b>${esc(p.name)}</b><small>${hero.name} · level ${Math.min(ROOMS.length, level)}</small></span></button>
-            <button type="button" class="mini-btn" data-rename="${p.id}">Rename</button><button type="button" class="mini-btn${this.removing === p.id ? ' sure' : ''}" data-remove="${p.id}">${this.removing === p.id ? 'Sure?' : 'Remove'}</button></div>`;
-        })
-        .join('');
+    const gone = all.find((p) => p.id === this.removing);
+    this.q('[data-who-title]').textContent = gone ? `Remove ${gone.name}?` : 'Players';
+    if (gone) {
+      const { level, best } = this.reached(gone.id);
+      const has = [level ? `the levels up to ${ROOMS[level].name}` : '', best ? `the best score, ${best} points` : ''].filter(Boolean).join(', and ');
+      this.q('[data-who-list]').innerHTML = `<p class="ec-lede">${has ? `This deletes ${has}.` : `${esc(gone.name)} has nothing saved yet.`} It can’t be undone.</p>`;
+      this.q('[data-who-acts]').innerHTML = btn('data-keep', `Keep ${esc(gone.name)}`, 'primary') + btn('data-forget', `Remove ${esc(gone.name)}`, 'danger');
+      return;
+    }
+    this.q('[data-who-list]').innerHTML = `<div class="ec-rows">${all
+      .map((p) => {
+        const { level, best } = this.reached(p.id);
+        const on = p.id === me?.id && !this.fresh;
+        if (p.id === this.renaming)
+          return `<form class="ec-row">${crest(p)}<input data-new-name maxlength="${MAX_NAME}" value="${esc(p.name)}" autocomplete="off" spellcheck="false" aria-label="New name" /><button type="submit" class="ec-btn small primary">Save</button></form>`;
+        const side = this.managing
+          ? btn(`data-rename="${p.id}"`, 'Rename', 'small') + btn(`data-remove="${p.id}"`, 'Remove', 'small')
+          : on ? `<span class="on-now">${glyph('check')}Playing now</span>` : btn(`data-profile="${p.id}"`, 'Choose', 'small');
+        return `<div class="ec-row${on ? ' sel' : ''}">${crest(p)}<div><b>${esc(p.name)}</b><p>${ROOMS[level].name} · level ${level + 1}${best ? ` · best ${best}` : ''}</p></div><span class="end">${side}</span></div>`;
+      })
+      .join('')}</div>`;
+    this.q('[data-who-acts]').innerHTML =
+      btn('data-go="home"', 'Back') + btn('data-manage', this.managing ? 'Done' : 'Manage', '') + (all.length < MAX_PROFILES ? btn('data-new', 'New player') : '');
+  }
+
+  private drawHelp(): void {
+    this.q('[data-help-tabs]').innerHTML = HELP.map((t) => btn(`data-help-tab="${t}"`, t[0].toUpperCase() + t.slice(1), `small${t === this.helpTab ? ' on' : ''}`).replace('<button', `<button aria-pressed="${t === this.helpTab}"`)).join('');
+    this.q('[data-help-page]').innerHTML = helpPage(this.helpTab, this.touch);
   }
 
   private drawHome(me: Profile | null): void {
-    // The name: a box for someone new, or who of those kept is playing.
-    const all = profiles();
+    this.q('[data-me]').innerHTML = me ? `Playing as <b>${esc(me.name)}</b>` : '';
+    this.q('.home-col [data-go="who"]').hidden = !profiles().length;
+  }
+
+  private drawSetup(me: Profile | null): void {
+    // The name: a box for someone new, or who is playing.
     this.q('[data-name-form]').hidden = !this.fresh;
-    this.q('[data-players]').innerHTML =
-      all.map((p) => `<button type="button" data-profile="${p.id}" class="${!this.fresh && p.id === me?.id ? 'on' : ''}">${crest(p)}${esc(p.name)}</button>`).join('') +
-      (all.length && all.length < MAX_PROFILES && !this.fresh ? '<button type="button" data-new>+ New</button>' : '') +
-      (all.length ? '<button type="button" class="edit" data-go="who">Edit</button>' : '');
-    const h = this.hero;
-    const d = HEROES[h];
-    for (const b of this.el.querySelectorAll<HTMLElement>('[data-hero]')) b.classList.toggle('on', b.dataset.hero === h);
-    for (const b of this.el.querySelectorAll<HTMLElement>('[data-diff]')) b.classList.toggle('on', b.dataset.diff === difficulty());
-    const bar = (label: string, k: number, color: string) => `<div class="bar"><span>${label}</span><i style="--k:${k};--c:${color}"></i></div>`;
-    this.q('[data-about]').innerHTML = `<h3>${d.name}</h3><p class="race">${RACES[d.race].perk}</p><p>${d.blurb}</p>
-      ${bar('Health', d.hp / 150, '#e2483d')}${bar('Armour', d.armor / 0.25, '#9fb0c8')}${bar('Magic', d.mana ? 1 : 0.5, '#4f8dff')}
-      <ul class="kit">${KITS[h].map((id) => `<li title="${esc(SKILLS[id].description)}"><span>${pics(SKILLS[id].icon)}</span>${SKILLS[id].name}</li>`).join('')}</ul>`;
+    this.q('[data-setup-me]').hidden = this.fresh;
+    this.q('[data-setup-me]').innerHTML = me ? `${crest(me)}<b>${esc(me.name)}</b>${btn('data-go="who"', 'Change', 'small')}` : '';
+    const press = (b: HTMLElement, on: boolean) => b.setAttribute('aria-pressed', String(on));
+    const d = HEROES[this.hero];
+    for (const b of this.el.querySelectorAll<HTMLElement>('[data-hero]')) press(b, b.dataset.hero === this.hero);
+    for (const b of this.el.querySelectorAll<HTMLElement>('[data-diff]')) press(b, b.dataset.diff === difficulty());
+    this.q('[data-diff-about]').textContent = DIFFICULTIES[difficulty()].blurb;
+    this.q('[data-hero-name]').textContent = d.name;
+    this.q('[data-about]').innerHTML = `<p>${d.blurb} <span class="perk">${RACES[d.race].perk}.</span></p>
+      <ul class="kit">${KITS[this.hero].map((id) => `<li title="${esc(SKILLS[id].description)}"><span>${pics(SKILLS[id].icon)}</span><b>${SKILLS[id].name}</b></li>`).join('')}</ul>`;
     const far = this.progress.furthest;
     this.q('[data-levels-wrap]').hidden = far === 0;
-    this.q('[data-levels]').innerHTML = ROOMS.map((_, i) => `<button type="button" data-level="${i}"${i > far ? ' disabled' : ''} class="${i === this.startRoom ? 'on' : ''}">${i + 1}</button>`).join('');
+    this.q('[data-levels]').innerHTML = ROOMS.map((_, i) => btn(`data-level="${i}"`, String(i + 1), 'small', i > far).replace('<button', `<button aria-pressed="${i === this.startRoom}"`)).join('');
     this.q('[data-level-name]').textContent = ROOMS[this.startRoom].name;
   }
 }

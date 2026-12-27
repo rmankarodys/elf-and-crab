@@ -249,11 +249,12 @@ export class Hud {
 
   setMuted(muted: boolean): void {
     this.muted.hidden = !muted;
+    this.menu.setMuted(muted);
   }
 
   setBest(best: Best | null): void {
     this.best.hidden = !best?.score;
-    if (best) this.best.textContent = `Best: ${best.score} points · wave ${best.wave}`;
+    if (best) this.best.textContent = `Best: ${best.score} points`;
   }
 
   /** Max health changed (gear): redraws the bar at its new length. */
