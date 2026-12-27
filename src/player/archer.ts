@@ -106,7 +106,7 @@ export function tailor(parent: T.Object3D, fill: T.Material, ink: T.Material) {
     for (const k of [0, depth]) for (const row of rows) for (const p of row) xyz.push(p[0] - out[0] * k, p[1] - out[1] * k, p[2] - out[2] * k);
     const v = (i: number) => new T.Vector3().fromArray(xyz, i * 3);
     // Which way round the front goes: by its first real triangle.
-    const flip = v(1).sub(v(n)).cross(v(n + 1).sub(v(n))).dot(new T.Vector3(...out)) < 0;
+    const flip = v(1).sub(v(n)).cross(v(n + 1).sub(v(n))).dot(new T.Vector3(...out)) > 0;
     const tri = (a: number, b: number, c: number) => (flip ? idx.push(a, c, b) : idx.push(a, b, c));
     for (let r = 1; r < rows.length; r++)
       for (let c = 1; c < n; c++) {

@@ -362,7 +362,7 @@ export function buildPortrait(joint: T.Object3D, hero: Exclude<HeroClass, 'elf'>
 export type Portrait = ReturnType<typeof drawnFace>['paint'] & { sway?: (drift: T.Vector3, run: number) => void };
 
 /** Where the ponytail is tied, from the head joint (m). Its joint is turned by the run clip only: elsewhere it rests at zero. */
-const TIE = [0, 0.11, -0.17] as const;
+export const TIE = [0, 0.11, -0.17] as const;
 /** How far (mm) loose hair swings at its ends: the locks by the face, and the ponytail. */
 const SWING = { locks: 105, tail: 420 };
 

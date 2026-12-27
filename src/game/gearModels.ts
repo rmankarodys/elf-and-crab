@@ -295,6 +295,12 @@ const hood = (cloth: number, edge: number, clasp: number, scarf = 0): Build => (
   }
   k.put(limb([[0, -0.2, 0.0, 0.35, 0.33], [0, 0.08, -0.03, 0.4, 0.42], [0, 0.32, -0.08, 0.31, 0.36], [0, 0.47, -0.18, 0.13, 0.15], [0.03, 0.46, -0.38, 0.06, 0.07], [0.05, 0.36, -0.47, 0.01, 0.01]], { radial: 8, steps: 1 }), cloth, { face: true });
   k.put(ball([0, 0.05, 0.2], [0.25, 0.34, 0.17], [-0.12, 0, 0], 12), INSIDE, { ink: false, flat: false });
+  // The hood's sides, from the opening back to the crown: no gap to see hair through.
+  const side = (out: number) =>
+    ([[-0.08, 0.4, 0.41, 0.06], [0.27, 0.3, 0.38, 0.04]] as const).map(([z, w, h, y]) =>
+      Array.from({ length: 7 }, (_, i): V => [Math.cos(Math.PI / 2 + (i * Math.PI) / 3) * (w + out), y + Math.sin(Math.PI / 2 + (i * Math.PI) / 3) * (h + out), z]),
+    );
+  k.put(slab(side(0), side(-0.03)), cloth, { ink: false });
   // Six-sided, a corner on top.
   k.put(new THREE.TorusGeometry(0.3, 0.05, 4, 6).rotateZ(Math.PI / 6).scale(0.94, 1.22, 1.3).rotateX(-0.16).translate(0, 0.05, 0.27), edge);
   if (!scarf) return void k.put(ball([0, -0.31, 0.38], 0.055, [0, 0, 0], 8), clasp);

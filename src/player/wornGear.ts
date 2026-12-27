@@ -4,6 +4,7 @@ import { CUIRASSES, capSleeve, type Cuirass } from '../game/cuirasses';
 import type { HeroSlot, Rarity } from '../game/items';
 import { heroOutline, inkMaterial, paintMaterial } from './toon';
 import { tailor, type CloakLook, type Point, type Section, type Tailor } from './archer';
+import { TIE } from './archerPortrait';
 
 /**
  * The gear he wears, on the Elf. What's cut like clothes (armour, gloves, boots, capes) is tailored to
@@ -213,6 +214,39 @@ const matrix = (to: readonly [number, number, number], size: number | readonly [
 /** How each picture's helmet sits (height of its rim above the neck, and size). */
 const HELMETS: readonly (readonly [y: number, size: number])[] = [[0.232, 0.45], [0.118, 0.575], [0.272, 0.47], [0.246, 0.54], [0.276, 0.56], [0.222, 0.46], [0.118, 0.575], [0.2, 0.5], [0.236, 0.4], [0.2, 0.5]];
 
+/** Under a hood all his hair is tucked away; out of a closed helmet the ponytail comes below the neck guard. */
+const HOODS = new Set([2, 7]);
+const CLOSED = new Set([8, 10]);
+/** How far (mm) his head reaches under either: the hair's band and the tips of his ears are pressed in. */
+const UNDER = { side: 148, back: -165 };
+const pressed = new WeakMap<T.BufferGeometry, T.BufferGeometry>();
+function press(own: T.BufferGeometry): T.BufferGeometry {
+  let g = pressed.get(own);
+  if (g) return g;
+  g = own.clone();
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, T.MathUtils.clamp(p.getX(i), -UNDER.side, UNDER.side), p.getY(i), Math.max(UNDER.back, p.getZ(i)));
+  pressed.set(own, g);
+  return g;
+}
+
+function hair(head: T.Object3D, helmet: number): void {
+  const [tail, locks, skull] = ['ponytail', 'Hair locks', 'Head'].map((name) => head.getObjectByName(name));
+  const [hood, closed] = [HOODS.has(helmet), CLOSED.has(helmet)];
+  if (locks) locks.visible = !hood;
+  if (tail) {
+    tail.visible = !hood;
+    tail.position.set(...TIE);
+    if (closed) tail.position.y = -0.05;
+  }
+  // (The head and its outline; its own shape is kept for when the helmet comes off.)
+  skull?.traverse((o) => {
+    if (!(o instanceof T.Mesh)) return;
+    const own: T.BufferGeometry = (o.userData.own ??= o.geometry);
+    o.geometry = hood || closed ? press(own) : own;
+  });
+}
+
 /** Where a necklace lies: down from the nape, over the shoulder and onto the chest, (y, z) by the way along it. */
 const NECKLACE = new T.CatmullRomCurve3([new T.Vector3(0, 0.262, -0.1), new T.Vector3(0, 0.244, 0.02), new T.Vector3(0, 0.17, 0.142), new T.Vector3(0, 0.09, 0.182), new T.Vector3(0, -0.02, 0.184)]);
 
@@ -221,6 +255,7 @@ export function hangGear(bone: Bones, mats: Mats, gear: Worn): void {
   const put = (joint: string, look: WornLook, move: T.Matrix4 | ((p: T.Vector3) => void), name: string) => setOn(bone(joint), wornShapes(look, look.rarity), mats, move, name);
   const plate = lookFor(gear.armor, CUIRASSES);
   if (plate?.hips) tassets(bone, mats, plate);
+  hair(bone('head'), gear.helmet?.n ?? 0);
   if (gear.helmet) {
     const [y, size] = HELMETS[gear.helmet.n - 1] ?? HELMETS[0];
     put('head', gear.helmet, matrix([0, y, -0.004], size), 'Helmet');
