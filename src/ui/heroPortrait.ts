@@ -20,8 +20,6 @@ export class HeroPortrait {
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.12, 40), new THREE.MeshToonMaterial({ color: 0x5a4632 }));
     disc.position.set(AWAY, -0.07, AWAY);
     this.scene.add(new THREE.HemisphereLight(0xfff4e0, 0x5a4a5c, 1.5), key, key.target, rim, rim.target, disc);
-    this.camera.position.set(AWAY, 1.45, AWAY + 6.8);
-    this.camera.lookAt(AWAY, 1.08, AWAY);
   }
 
   /** Draws `hero` into `to`. Call just before the frame's own picture is drawn: this one uses the same canvas. */
@@ -41,6 +39,10 @@ export class HeroPortrait {
     hero.position.set(AWAY, 0, AWAY);
     hero.rotation.set(0, 0.35, 0);
     hero.visible = true;
+    // A wide picture (the merchant's) shows them from the knees up, closer.
+    const near = w > h * 0.6;
+    this.camera.position.set(AWAY, near ? 1.5 : 1.45, AWAY + (near ? 4.4 : 6.8));
+    this.camera.lookAt(AWAY, near ? 1.3 : 1.08, AWAY);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     renderer.shadowMap.autoUpdate = false;

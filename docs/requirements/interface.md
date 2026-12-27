@@ -14,8 +14,12 @@ The menus move over one step at a time. Shared parts: `src/ui/frame.ts` and `src
 - **Focus ring:** mint alone is hard to see on parchment and beside amber, so it keeps a dark gap.
 - **Little familiar's buttons:** as big as today (up to 150 px), not 88–112 px.
 - **Bag:** all the places the game has: belt, cape, off-hand, second ring, collar and charm too.
-- **Merchant:** his wares, the hero with what they wear, and the bag are all seen at once; what's picked is on the parchment beside them. No Buy / Sell tabs. Where it's narrow his picture goes first; on a phone held upright they follow one another on one page.
-- The merchant is the same goblin everywhere, as in his picture (`public/art/merchant.webp`): red waistcoat, goggles, chin in hand. His tent suits each level.
+- **Trade:** three parts side by side. Left: the merchant, his shelves (All, Books, Potions, Weapons, Gear) and at least 10 wares. Middle: what's picked against what's worn, stat by stat, with Buy & Equip and Buy Only. Right: the hero with what they wear, the gold, the bag.
+- Buyback shows what was sold to him in this level (the last 12), for what he paid.
+- Potions: 10 of a kind to a square, for everyone. The merchant has 10 of each; the price is for one (ten for the price of one could be sold back at a profit).
+- Books and scrolls at the merchant's teach only new spells, as at the statue; only the hero can buy them.
+- On a phone held upright the parts follow one another, and what's picked covers them.
+- The merchant is the same goblin everywhere, as in his picture (`public/art/merchant.webp`): red waistcoat, goggles, earrings, sly eyes, chin in hand. His tent suits each level.
 - **Magic:** the wheel on big windows, school tabs with a list where it doesn't fit (under 1100 wide or 640 high).
 - **Artifact spells** (keys 5, 6…) stand after the ready spells with an amber key, **potions** (Q, E) at the end of the bar with their number.
 

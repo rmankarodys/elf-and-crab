@@ -1,11 +1,15 @@
 import { btn, glyph, leafLine, Sheet } from './frame';
 import { pics, GOLD } from './icon';
 import { HEROES, PREFERRED_BONUS, WEAPON_ATTACKS, type HeroClass } from '../game/heroes';
-import { HERO_SLOTS, POTIONS, artKey, kindInfo, RARITY_INFO, SLOT_INFO, SPELL_ROOM, STAT_INFO, fits, itemScore, sellPrice, statLines, type BagEntry, type GearSlot, type Item, type StatKey } from '../game/items';
+import { FAM_SLOTS, HERO_SLOTS, POTIONS, artKey, kindInfo, RARITY_INFO, SLOT_INFO, SPELL_ROOM, STACK, STAT_INFO, STAT_NAME, countOf, fits, itemScore, sellPrice, statLines, statValue, type BagEntry, type GearSlot, type Item, type StatKey } from '../game/items';
 import { isMagic, type InvOp, type InvState, type Magic, type StockEntry } from '../game/inventory';
 import { ELEMENT_COLOR, SPELLBOOK, chargeTime, manaCost, isEnchant, type Inscribed, type SpellKey } from '../game/spells';
 
-type Selection = { from: 'bag'; i: number } | { from: 'gear'; slot: GearSlot } | { from: 'shop'; i: number } | null;
+type Selection = { from: 'bag'; i: number } | { from: 'gear'; slot: GearSlot } | { from: 'shop' | 'back'; i: number } | null;
+/** The merchant's shelves, and what he keeps aside. */
+const SHELVES = { all: 'All', books: 'Books', potions: 'Potions', weapons: 'Weapons', gear: 'Gear' } as const;
+type View = keyof typeof SHELVES | 'back';
+const shelfOf = (e: Thing): View => (isMagic(e) ? 'books' : e.kind === 'potion' ? 'potions' : e.slot === 'weapon' ? 'weapons' : 'gear');
 type Thing = BagEntry | Magic;
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -20,8 +24,8 @@ const ONE_PICTURE = new Set(['offhand', 'collar', 'charm', 'onehand', 'twohand',
 
 /** An item's icon: its painted picture where it has one (bows, armor), otherwise an emoji. */
 export function iconOf(e: Thing): string {
-  if (e.kind === 'book') return '📖';
-  if (e.kind === 'scroll') return '📜';
+  if (e.kind === 'book') return pics('📖');
+  if (e.kind === 'scroll') return pics('📜');
   if (e.kind === 'potion') return `<img class="item-art" src="${BASE}art/items/potion-${e.potion}-0.webp" alt="" draggable="false" />`;
   const key = artKey(e);
   if (e.art) return `<img class="item-art" src="${BASE}art/items/${key}-${e.art}.webp" alt="" draggable="false" />`;
@@ -41,6 +45,9 @@ export function runesHtml(e: Thing): string {
   const has = e.spells ?? [];
   return `<span class="runes">${Array.from({ length: SPELL_ROOM[e.slot] }, (_, i) => (has[i] ? `<i class="rune" data-rune="${i}" style="--c:${spellColor(has[i].k)}">${pics(SPELLBOOK[has[i].k].icon)}</i>` : '<i class="rune empty"></i>')).join('')}</span>`;
 }
+
+/** How many are in the square, if more than one. */
+const many = (e: Thing) => (countOf(e) > 1 ? `<span class="count">×${countOf(e)}</span>` : '');
 
 /** A spell in an artifact, in a few lines. */
 function inscribedHtml({ k, l }: Inscribed, full: boolean): string {
@@ -89,6 +96,10 @@ export class InventoryPanel {
   private readonly role: 'hero' | 'familiar';
   /** What was just bought. */
   private bought = '';
+  /** At the merchant's: which of his things are shown, or what was sold to him. */
+  private view: View = 'all';
+  /** The finger a ring is meant for, once one is chosen. */
+  private finger: 'ring' | 'ring2' | null = null;
   private state: InvState | null = null;
   private shop: StockEntry[] | null = null;
   private sel: Selection = null;
@@ -141,7 +152,7 @@ export class InventoryPanel {
   }
 
   open(): void {
-    if (!this.isOpen) this.bought = '';
+    if (!this.isOpen) [this.bought, this.view] = ['', 'all'];
     this.key = '';
     this.sheet.open();
     this.render();
@@ -187,9 +198,8 @@ export class InventoryPanel {
       else if (thing.kind === 'item') this.onAction?.({ op: 'equip', i: src.i });
     } else if (src.from === 'gear') this.onAction?.({ op: 'unequip', slot: src.slot });
     else {
-      const entry = this.shop![src.i];
-      this.bought = this.state!.g >= entry.price && this.state!.bag.some((b) => !b) ? nameOf(thing) : '';
-      this.onAction?.({ op: 'buy', i: src.i });
+      this.bought = '';
+      this.onAction?.({ op: src.from === 'back' ? 'buyback' : 'buy', i: src.i });
     }
     this.sel = null;
     this.tip.hidden = true;
@@ -236,7 +246,7 @@ export class InventoryPanel {
 
   /** What a cell holds: a selection pointing at it, if there's something there. */
   private cellSource(t: HTMLElement): Selection {
-    const cell = t.closest<HTMLElement>('[data-bag],[data-gear],[data-shop]');
+    const cell = t.closest<HTMLElement>('[data-bag],[data-gear],[data-shop],[data-back]');
     if (!cell || !this.state) return null;
     if (cell.dataset.bag !== undefined) {
       const i = Number(cell.dataset.bag);
@@ -246,6 +256,7 @@ export class InventoryPanel {
       const slot = cell.dataset.gear as GearSlot;
       return this.state.gear[slot] ? { from: 'gear', slot } : null;
     }
+    if (cell.dataset.back) return { from: 'back', i: Number(cell.dataset.back) };
     const i = Number(cell.dataset.shop);
     return this.shop?.[i] && !this.shop[i].sold ? { from: 'shop', i } : null;
   }
@@ -255,6 +266,7 @@ export class InventoryPanel {
     if (!s || !st) return null;
     if (s.from === 'bag') return st.bag[s.i] ?? null;
     if (s.from === 'gear') return st.gear[s.slot];
+    if (s.from === 'back') return st.back[s.i]?.what ?? null;
     const e = this.shop?.[s.i];
     return e && !e.sold ? e.what : null;
   }
@@ -330,8 +342,10 @@ export class InventoryPanel {
       if (target.dataset.sellZone !== undefined || target.dataset.trash !== undefined) return null;
       return null;
     }
-    // From the merchant: drop it into the bag (or anywhere on the gear) to buy it.
-    if (bagI >= 0 || gear || target.dataset.buyZone !== undefined) return { op: 'buy', i: src.i };
+    // From the merchant: drop it into the bag (or on the parchment) to buy it, where it's worn to put it straight on.
+    if (bagI < 0 && !gear && target.dataset.buyZone === undefined) return null;
+    if (src.from === 'back') return { op: 'buyback', i: src.i };
+    return { op: 'buy', i: src.i, ...(gear && thing.kind === 'item' && fits(thing.slot, gear) ? { wear: gear } : {}) };
     return null;
   }
 
@@ -359,8 +373,15 @@ export class InventoryPanel {
         this.onContinue?.();
         return;
       }
-      if (act === 'unpick') {
+      if (act === 'unpick' || act === 'view') {
         this.sel = null;
+        if (act === 'view') this.view = btn.dataset.view === this.view ? 'all' : (btn.dataset.view as View);
+        this.render();
+        return;
+      }
+      if (act === 'finger') {
+        this.finger = btn.dataset.finger as 'ring' | 'ring2';
+        this.key = '';
         this.render();
         return;
       }
@@ -378,18 +399,26 @@ export class InventoryPanel {
       const s = this.sel;
       if (act === 'unequip' && s?.from === 'gear') this.onAction?.({ op: 'unequip', slot: s.slot });
       else if (s?.from === 'bag' && act === 'equip' && btn.dataset.to) this.onAction?.({ op: 'equip', i: s.i, to: btn.dataset.to as GearSlot });
-      else if (s?.from === 'bag' && (act === 'equip' || act === 'use' || act === 'drop' || act === 'sell')) this.onAction?.({ op: act, i: s.i });
+      else if (s?.from === 'bag' && act === 'sell') this.onAction?.({ op: 'sell', i: s.i, ...(btn.dataset.n ? { n: Number(btn.dataset.n) } : {}) });
+      else if (s?.from === 'bag' && (act === 'equip' || act === 'use' || act === 'drop')) this.onAction?.({ op: act, i: s.i });
       else if (act === 'buy' && s?.from === 'shop') {
         const what = this.thingAt(s);
-        this.bought = what ? nameOf(what) : '';
-        this.onAction?.({ op: 'buy', i: s.i });
+        const wear = btn.dataset.wear as GearSlot | undefined;
+        this.bought = !what ? '' : wear ? `${nameOf(what)} is on you now.` : isMagic(what) ? `${nameOf(what)} is read.` : `${nameOf(what)} is in your bag.`;
+        this.onAction?.({ op: 'buy', i: s.i, ...(btn.dataset.n ? { n: Number(btn.dataset.n) } : {}), ...(wear ? { wear } : {}) });
+      } else if (act === 'buyback' && s?.from === 'back') {
+        const what = this.thingAt(s);
+        this.bought = what ? `${nameOf(what)} is yours again.` : '';
+        this.onAction?.({ op: 'buyback', i: s.i });
       }
-      if (act !== 'buy') this.sel = null;
+      // (Of a stack there may be more to buy or sell; anything else has gone.)
+      const more = s && this.thingAt(s);
+      if (!(act === 'buy' || (act === 'sell' && btn.dataset.n && more?.kind === 'potion'))) this.sel = null;
       this.key = '';
       this.render();
       return;
     }
-    const cell = t.closest<HTMLElement>('[data-bag],[data-gear],[data-shop]');
+    const cell = t.closest<HTMLElement>('[data-bag],[data-gear],[data-shop],[data-back]');
     if (!cell) return;
     this.bought = '';
     // A second tap on the same thing: the quick action.
@@ -414,7 +443,9 @@ export class InventoryPanel {
     }
     if (cell.dataset.bag !== undefined) this.sel = { from: 'bag', i: Number(cell.dataset.bag) };
     else if (cell.dataset.gear) this.sel = { from: 'gear', slot: cell.dataset.gear as GearSlot };
+    else if (cell.dataset.back) this.sel = { from: 'back', i: Number(cell.dataset.back) };
     else this.sel = { from: 'shop', i: Number(cell.dataset.shop) };
+    this.finger = null;
     this.key = '';
     this.render();
   }
@@ -429,14 +460,14 @@ export class InventoryPanel {
     }
     // (Just bought: it's sold now, and what's shown next is where it went.)
     if (this.sel && this.sel.from !== 'gear' && !this.thingAt(this.sel)) this.sel = null;
-    const key = JSON.stringify([st.v, st.g, this.hero, this.sel, this.shop?.map((s) => [s.sold, s.price]), this.statsLine, this.bought, this.note]);
+    const key = JSON.stringify([st.v, st.g, this.hero, this.sel, this.shop?.map((s) => [s.sold, s.price, countOf(s.what)]), this.view, this.finger, this.statsLine, this.bought, this.note]);
     if (key === this.key) return;
     this.key = key;
     this.tip.hidden = true;
     const paper = `<div class="paper inspect" ${this.shop ? 'data-buy-zone' : ''}>${this.inspector()}</div>`;
-    const body = this.shop ? this.tradeHtml() : `<div class="ec-box worn" data-scroll="worn">${this.wornHtml()}</div><div class="ec-box" data-scroll="bag">${this.bagHtml()}</div>`;
-    const acts = !this.shop ? '' : this.role === 'hero' ? btn('data-act="continue"', 'Done trading') : '<p>The hero is trading.</p>';
-    this.sheet.draw(this.shop ? 'Merchant' : 'Bag', `<div class="bagger${this.shop ? ' trade' : ''}${this.sel || this.bought ? ' picked' : ''}">${body}${paper}</div>`, acts);
+    const body = this.shop ? this.tradeHtml(paper) : `<div class="ec-box worn" data-scroll="worn">${this.wornHtml()}</div><div class="ec-box" data-scroll="bag">${this.bagHtml()}</div>`;
+    const acts = !this.shop ? '' : this.role === 'hero' ? '' : '<p>The hero is trading.</p>';
+    this.sheet.draw(this.shop ? 'Trade' : 'Bag', `<div class="bagger${this.shop ? ` trade${this.role === 'hero' ? '' : ' guest'}` : ''}${this.sel || this.bought ? ' picked' : ''}">${body}${this.shop ? '' : paper}</div>`, acts);
     // (The hero's picture stays: only what's round it is new.)
     const place = this.el.querySelector<HTMLCanvasElement>('.doll-hero');
     if (place && this.picture) place.replaceWith(this.picture);
@@ -452,7 +483,7 @@ export class InventoryPanel {
     const what = this.sel?.from === 'gear' ? null : this.thingAt(this.sel);
     const fit = what?.kind === 'item' && fits(what.slot, slot);
     const name = SLOT_INFO[slot].label;
-    return `<button type="button" class="cell${it ? ' full' : ' ghost'}${on ? ' sel' : ''}${fit ? ' fit' : ''}" data-gear="${slot}" style="--at:${slot};grid-area:${slot}${it ? `;--rc:${colorOf(it)}` : ''}" aria-label="${name}: ${it ? esc(it.name) : 'empty'}" title="${it ? '' : name}">${it ? iconOf(it) + runesHtml(it) : `<img class="item-art" src="${BASE}art/items/${GHOST[slot] ?? `${slot}-1`}.webp" alt="" draggable="false" />`}</button>`;
+    return `<button type="button" class="cell${it ? ' full' : ' ghost'}${on ? ' sel' : ''}${fit ? ' fit' : ''}" data-gear="${slot}" style="grid-area:${slot}${it ? `;--rc:${colorOf(it)}` : ''}" aria-label="${name}: ${it ? esc(it.name) : 'empty'}" title="${it ? '' : name}">${it ? iconOf(it) + runesHtml(it) : `<img class="item-art" src="${BASE}art/items/${GHOST[slot] ?? `${slot}-1`}.webp" alt="" draggable="false" />`}</button>`;
   }
 
   /** The hero as they stand, with a place for each thing worn; the familiar's two under them. */
@@ -471,24 +502,108 @@ export class InventoryPanel {
       if (!e) return `<span class="cell empty" data-bag="${i}"></span>`;
       const on = this.sel?.from === 'bag' && this.sel.i === i;
       const better = e.kind === 'item' && this.isUpgrade(e);
-      return `<button type="button" class="cell full${on ? ' sel' : ''}${this.seen.has(e.id) ? '' : ' new'}${place ? (e.kind === 'item' && fits(e.slot, place) ? ' fit' : ' unfit') : ''}" data-bag="${i}" style="--rc:${colorOf(e)}" aria-label="${esc(nameOf(e))}${better ? ', better than what’s worn' : ''}">${iconOf(e)}${runesHtml(e)}${better ? '<span class="up-mark">▲</span>' : ''}</button>`;
+      return `<button type="button" class="cell full${on ? ' sel' : ''}${this.seen.has(e.id) ? '' : ' new'}${place ? (e.kind === 'item' && fits(e.slot, place) ? ' fit' : ' unfit') : ''}" data-bag="${i}" style="--rc:${colorOf(e)}" aria-label="${esc(nameOf(e))}${better ? ', better than what’s worn' : ''}">${iconOf(e)}${runesHtml(e)}${many(e)}${better ? '<span class="up-mark">▲</span>' : ''}</button>`;
     });
     const full = st.bag.every((e) => e);
-    return `<h3>${this.shop ? 'Your bag' : 'Bag'} <small class="${full ? 'bad' : ''}">${st.bag.filter((e) => e).length} / ${st.bag.length}</small></h3><div class="bag-grid">${cells.join('')}</div>
-      <div class="purse">${this.shop ? '' : `<b>${GOLD} ${st.g}</b>`}${btn('data-act="sort"', 'Sort', 'small')}</div><div class="bag-trash" data-trash>Drop here to throw it away</div>`;
+    const title = `Bag <small class="${full ? 'bad' : ''}">${st.bag.filter((e) => e).length} / ${st.bag.length}</small>`;
+    const sort = btn('data-act="sort"', 'Sort', 'small');
+    const grid = `<div class="bag-grid">${cells.join('')}</div>`;
+    if (this.shop) return `<div class="bag-head"><h3>${title}</h3>${sort}</div>${grid}`;
+    return `<h3>${title}</h3>${grid}<div class="purse"><b>${GOLD} ${st.g}</b>${sort}</div><div class="bag-trash" data-trash>Drop here to throw it away</div>`;
   }
 
-  /** All of it at once: his wares, the hero and what they wear, and the bag. */
-  private tradeHtml(): string {
+  /** All of it at once: the merchant and his wares, what's picked against what's worn, the hero and the bag. */
+  private tradeHtml(paper: string): string {
     const st = this.state!;
-    const wares = this.shop!.map((s, i) => {
-      const on = this.sel?.from === 'shop' && this.sel.i === i;
-      const better = !s.sold && s.what.kind === 'item' && this.isUpgrade(s.what);
-      return `<button type="button" class="cell ware${s.sold ? ' sold' : ' full'}${on ? ' sel' : ''}" data-shop="${i}" style="--rc:${colorOf(s.what)}" aria-label="${esc(nameOf(s.what))}, ${s.sold ? 'sold' : `${s.price} gold`}${better ? ', better than what’s worn' : ''}" ${s.sold ? 'disabled' : ''}><span class="pic">${iconOf(s.what)}${runesHtml(s.what)}${better ? '<span class="up-mark">▲</span>' : ''}</span><span class="price${st.g < s.price && !s.sold ? ' bad' : ''}">${s.sold ? 'Sold' : `${GOLD} ${s.price}`}</span></button>`;
+    const back = this.view === 'back';
+    const shown = back ? st.back.map((s, i) => ({ s, i })) : this.shop!.map((s, i) => ({ s, i })).filter(({ s }) => this.view === 'all' || shelfOf(s.what) === this.view);
+    const wares = shown.map(({ s, i }) => {
+      const on = this.sel?.from === (back ? 'back' : 'shop') && this.sel.i === i;
+      const better = !back && !s.sold && s.what.kind === 'item' && this.isUpgrade(s.what);
+      const name = `${esc(nameOf(s.what))}${countOf(s.what) > 1 ? `, ${countOf(s.what)} of them` : ''}`;
+      return `<button type="button" class="cell ware${s.sold ? ' sold' : ' full'}${on ? ' sel' : ''}" ${back ? 'data-back' : 'data-shop'}="${i}" style="--rc:${colorOf(s.what)}" aria-label="${name}, ${s.sold ? 'sold' : `${s.price} gold`}${better ? ', better than what’s worn' : ''}" ${s.sold ? 'disabled' : ''}><span class="pic">${iconOf(s.what)}${runesHtml(s.what)}${better ? '<span class="up-mark">▲</span>' : ''}</span>${s.sold ? '' : many(s.what)}<span class="price${st.g < s.price && !s.sold ? ' bad' : ''}">${s.sold ? 'Sold' : `${GOLD} ${s.price}`}</span></button>`;
     });
-    return `<div class="keeper" data-sell-zone>${this.note ? `<p class="paper">${esc(this.note)}</p>` : ''}</div>
-      <div class="ec-box stock" data-scroll="stock" data-sell-zone><h3>For sale</h3><div class="wares">${wares.join('')}</div><div class="purse"><b>${GOLD} ${st.g}</b></div></div>
-      <div class="ec-box worn" data-scroll="worn">${this.wornHtml()}</div><div class="ec-box own" data-scroll="bag">${this.bagHtml()}</div>`;
+    const none = back ? 'What you sell him stands here till you leave this level. You can have it back for what he paid.' : 'Nothing of that kind today.';
+    const tabs = (Object.keys(SHELVES) as (keyof typeof SHELVES)[]).map((v) => btn(`data-act="view" data-view="${v}" role="tab" aria-selected="${this.view === v}"`, SHELVES[v], 'small'));
+    return `<div class="ec-box stall" data-sell-zone data-scroll="stall">
+        <div class="stall-head"><h3>${glyph('leaf')} ${back ? 'Buyback' : 'Merchant'} ${glyph('leaf')}</h3>${btn(`data-act="view" data-view="back" aria-pressed="${back}"`, `${glyph('undo')} Buyback${st.back.length ? ` <small>${st.back.length}</small>` : ''}`, 'small')}</div>
+        <div class="keeper">${this.note ? `<p class="paper">${esc(this.note)}</p>` : ''}</div>
+        <div class="tabs" role="tablist">${tabs.join('')}</div>
+        <div class="wares" data-scroll="wares">${wares.join('') || `<p class="none">${none}</p>`}</div>
+      </div>${paper}
+      <div class="ec-box mine" data-scroll="mine"><h3>${glyph('leaf')} ${this.hero ? HEROES[this.hero].name : 'Worn'} ${glyph('leaf')}</h3>
+        <div class="doll"><canvas class="doll-hero" aria-hidden="true"></canvas>${[...HERO_SLOTS, ...FAM_SLOTS].map((s) => this.gearCell(s)).join('')}</div>
+        <div class="purse"><b>${GOLD} ${st.g}</b></div>${this.bagHtml()}
+      </div>`;
+  }
+
+  /** Where `it` would be worn: a ring on the free finger, or the one chosen, or the one with the plainer ring. */
+  private placeFor(it: Item): GearSlot {
+    const all = this.places(it);
+    if (all.length < 2) return all[0];
+    const g = this.state!.gear;
+    return this.finger ?? (itemScore(g.ring) <= itemScore(g.ring2) ? 'ring' : 'ring2');
+  }
+
+  /** At the merchant's: a piece of gear beside the one worn, stat by stat. */
+  private versusHtml(e: Item, label: string): string {
+    const g = this.state!.gear;
+    const place = this.placeFor(e);
+    const worn = g[place];
+    const pic = (it: Item | null, word: string, cls: string) => `<div class="${cls}"><span class="art">${it ? iconOf(it) : `<img class="item-art none" src="${BASE}art/items/${GHOST[place] ?? `${place}-1`}.webp" alt="" />`}</span><b>${word}</b></div>`;
+    const row = (name: string, a: string, b: string, d: number) => `<tr><th scope="row">${name}</th><td>${a}</td><td aria-hidden="true">${glyph('to')}</td><td class="${d > 1e-6 ? 'good' : d < -1e-6 ? 'bad' : ''}">${b}</td></tr>`;
+    const power = (it: Item | null) => (it ? Math.round(weaponPower(it, g, this.hero)) : 0);
+    const keys = [...new Set([...Object.keys(e.stats), ...Object.keys(worn?.stats ?? {})] as StatKey[])];
+    const rows = keys.map((k) => row(STAT_NAME[k], statValue(k, worn?.stats[k] ?? 0), statValue(k, e.stats[k] ?? 0), (e.stats[k] ?? 0) - (worn?.stats[k] ?? 0)));
+    if (e.slot === 'weapon') rows.unshift(row('Damage a second', `${power(worn)}`, `${power(e)}`, power(e) - power(worn)));
+    const fingers = this.places(e).length > 1 ? `<div class="pair">${(['ring', 'ring2'] as const).map((f) => btn(`data-act="finger" data-finger="${f}" aria-pressed="${place === f}"`, f === 'ring' ? 'Left ring' : 'Right ring', 'small')).join('')}</div>` : '';
+    const own = e.weapon && this.hero && HEROES[this.hero].preferred === e.weapon ? `<p class="small good">★ ${HEROES[this.hero].name}’s own kind of weapon</p>` : '';
+    const free = SPELL_ROOM[e.slot] - (e.spells?.length ?? 0);
+    const spells = (e.spells ?? []).map((x) => inscribedHtml(x, false)).join('') + (free ? `<p class="small">◌ Room for ${free > 1 ? `${free} spells` : 'a spell'}</p>` : '');
+    return `<p class="small">${RARITY_INFO[e.rarity].label} · ${kindInfo(e).label}${SLOT_INFO[e.slot].familiar ? ' · for the familiar' : ''}</p>
+      <div class="swap">${pic(worn, worn ? 'Equipped' : 'Nothing', 'old')}${glyph('to')}${pic(e, label, 'new')}</div>${fingers}${leafLine}
+      <table>${rows.join('')}</table>${leafLine}${own}${spells}`;
+  }
+
+  /** The parchment at the merchant's, for what's picked. */
+  private dealHtml(e: Thing, s: Exclude<NonNullable<Selection>, { from: 'gear' }>): { read: string; acts: string } {
+    const st = this.state!;
+    const ware = s.from === 'shop' ? this.shop![s.i] : null;
+    const why = (t: string) => `<p class="why">${t}</p>`;
+    const gold = (n: number) => `<span class="nowrap">${GOLD} ${n}</span>`;
+    const place = e.kind === 'item' ? this.placeFor(e) : null;
+    const about = e.kind === 'item' ? this.versusHtml(e, ware ? 'New' : 'Yours') : `<span class="art">${iconOf(e)}${many(e)}</span>${leafLine}${this.about(e, s)}`;
+    const read = `<h3>${esc(nameOf(e))}</h3>${about}`;
+    const free = st.bag.filter((b) => !b).length;
+    // How many like it the bag still takes.
+    const room = e.kind === 'potion' ? st.bag.reduce((n, b) => n + (!b ? STACK : b.kind === 'potion' && b.potion === e.potion ? STACK - countOf(b) : 0), 0) : free;
+    const noRoom = 'Your bag is full. Sell something to make room.';
+    let acts = '';
+    if (ware) {
+      const short = ware.price - st.g;
+      const left = why(short > 0 ? `Need ${short} more gold` : `You will have ${st.g - ware.price} gold`);
+      if (isMagic(e)) {
+        const mine = this.role === 'hero';
+        acts = btn('data-act="buy"', `Buy &amp; Read ${gold(ware.price)}`, 'primary big', short > 0 || !mine) + (mine ? left : why('Only the hero can read it'));
+      } else if (e.kind === 'potion') {
+        const n = Math.min(5, countOf(e));
+        const have = st.bag.reduce((k, b) => k + (b?.kind === 'potion' && b.potion === e.potion ? countOf(b) : 0), 0);
+        acts = btn('data-act="buy" data-n="1"', `Buy One ${gold(ware.price)}`, 'primary big', short > 0 || room < 1) + (n > 1 ? btn(`data-act="buy" data-n="${n}"`, `Buy ${n} · ${gold(ware.price * n)}`, '', st.g < ware.price * n || room < n) : '') + (short > 0 ? left : why(room < 1 ? noRoom : `You carry ${have}`));
+      } else {
+        // (What's worn there needs a place in the bag.)
+        const stuck = !free && !!st.gear[place!];
+        acts = btn(`data-act="buy" data-wear="${place}"`, `Buy &amp; Equip ${gold(ware.price)}`, 'primary big', short > 0 || stuck) + btn('data-act="buy"', 'Buy Only', '', short > 0 || !free) + (short <= 0 && !free ? why(noRoom) : left);
+      }
+    } else if (s.from === 'back') {
+      const { price } = st.back[s.i];
+      const short = price - st.g;
+      acts = btn('data-act="buyback"', `Buy Back ${gold(price)}`, 'primary big', short > 0 || room < countOf(e)) + why(short > 0 ? `Need ${short} more gold` : room < countOf(e) ? noRoom : 'For what he paid you');
+    } else if (!isMagic(e)) {
+      const [one, n] = [sellPrice(e), countOf(e)];
+      acts = n > 1 ? btn('data-act="sell"', `Sell All ${n} ${gold(one * n)}`, 'primary big') + btn('data-act="sell" data-n="1"', `Sell One · ${gold(one)}`) : btn('data-act="sell"', `Sell ${gold(one)}`, 'primary big') + (place ? btn(`data-act="equip" data-to="${place}"`, 'Equip') : btn('data-act="use"', 'Drink'));
+      acts += why('You can buy it back');
+    }
+    return { read, acts };
   }
 
   /** The other weapons at hand, strongest first: one click to change. */
@@ -533,7 +648,7 @@ export class InventoryPanel {
 
   /** The card under the mouse. */
   private cardHtml(e: Thing, s: NonNullable<Selection>): string {
-    const how = s.from === 'shop' ? 'Double-click to buy' : s.from === 'gear' ? 'Double-click to take off' : e.kind === 'potion' ? 'Double-click to drink' : `Double-click to wear${this.shop ? ' · Shift-click to sell' : ''}`;
+    const how = s.from === 'shop' ? 'Double-click to buy' : s.from === 'back' ? 'Double-click to buy it back' : s.from === 'gear' ? 'Double-click to take off' : e.kind === 'potion' ? 'Double-click to drink' : `Double-click to wear${this.shop ? ' · Shift-click to sell' : ''}`;
     return `<h3>${esc(nameOf(e))}</h3>${this.about(e, s)}<p class="small">${how}</p>`;
   }
 
@@ -544,7 +659,7 @@ export class InventoryPanel {
     const st = this.state!;
     const read = (html: string) => `<div class="read" data-scroll="read">${html}</div>`;
     const back = btn('data-act="unpick"', `${glyph('back')} Back`, 'small only-small');
-    if (this.bought && !e) return back + read(`<h3>Bought!</h3>${leafLine}<p>${esc(this.bought)} is in your bag.</p>`);
+    if (this.bought && !e) return back + read(`<h3>Done!</h3>${leafLine}<p>${esc(this.bought)}</p>`);
     if (!e && s?.from === 'gear') {
       const some = st.bag.some((b) => b?.kind === 'item' && fits(b.slot, s.slot));
       return back + read(`<h3>${SLOT_INFO[s.slot].label}</h3>${leafLine}<p>${s.slot === 'weapon' ? 'Bare hands.' : 'Nothing worn here.'}</p>${s.slot === 'weapon' ? this.weaponsHtml() : `<p>${some ? 'What fits is lit up in the bag.' : 'Nothing in the bag fits.'}</p>`}`);
@@ -558,22 +673,21 @@ export class InventoryPanel {
             : '<p>Tap a thing to see what it does.</p><p class="small">Tap twice to wear it or drink it, or drag it where it goes.</p>',
       );
     }
+    if (this.shop && s.from !== 'gear') {
+      const deal = this.dealHtml(e, s);
+      return `${back}${read(deal.read)}${deal.acts}`;
+    }
     const full = st.bag.every((b) => b);
     const why = (t: string) => `<p class="why">${t}</p>`;
     let acts = '';
-    if (s.from === 'shop') {
-      const { price } = this.shop![s.i];
-      const short = price - st.g;
-      acts = btn('data-act="buy"', `Buy · ${GOLD} ${price}`, 'primary', short > 0 || full) + why(short > 0 ? `Need ${short} more gold` : full ? 'Your bag is full. Sell something to make room.' : `You will have ${st.g - price} gold`);
-    } else if (s.from === 'gear') acts = btn('data-act="unequip"', 'Take off', 'primary', full) + (full ? why('Your bag is full. Make room first.') : '');
+    if (s.from === 'gear') acts = btn('data-act="unequip"', 'Take off', 'primary', full) + (full ? why('Your bag is full. Make room first.') : '');
     else {
       const places = e.kind === 'item' ? this.places(e) : [];
-      const look = this.shop ? 'small' : 'primary';
-      const wear = places.length > 1 ? `<div class="pair">${places.map((p, i) => btn(`data-act="equip" data-to="${p}"`, `${i ? 'Right' : 'Left'} ring`, 'small')).join('')}</div>` : e.kind === 'item' ? btn('data-act="equip"', 'Equip', look) : e.kind === 'potion' ? btn('data-act="use"', 'Drink', look) : '';
-      acts = this.shop && !isMagic(e) ? btn('data-act="sell"', `Sell · ${GOLD} ${sellPrice(e)}`, 'primary') + why(`You will have ${st.g + sellPrice(e)} gold`) + wear : `${places.length > 1 ? why('Which ring should it replace?') : ''}${wear}${btn('data-act="drop"', 'Drop', 'small')}`;
+      const wear = places.length > 1 ? `<div class="pair">${places.map((p, i) => btn(`data-act="equip" data-to="${p}"`, `${i ? 'Right' : 'Left'} ring`, 'small')).join('')}</div>` : e.kind === 'item' ? btn('data-act="equip"', 'Equip', 'primary') : e.kind === 'potion' ? btn('data-act="use"', 'Drink', 'primary') : '';
+      acts = `${places.length > 1 ? why('Which ring should it replace?') : ''}${wear}${btn('data-act="drop"', countOf(e) > 1 ? `Drop all ${countOf(e)}` : 'Drop', 'small')}`;
     }
     const others = s.from === 'gear' && s.slot === 'weapon' ? this.weaponsHtml() : '';
-    return `${back}${read(`<span class="art" style="--rc:${colorOf(e)}">${iconOf(e)}</span><h3>${esc(nameOf(e))}</h3>${leafLine}${this.about(e, s)}${others}`)}${acts}`;
+    return `${back}${read(`<span class="art" style="--rc:${colorOf(e)}">${iconOf(e)}${many(e)}</span><h3>${esc(nameOf(e))}</h3>${leafLine}${this.about(e, s)}${others}`)}${acts}`;
   }
 }
 

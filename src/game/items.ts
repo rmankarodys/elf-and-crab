@@ -90,10 +90,19 @@ export interface Potion {
   kind: 'potion';
   id: number;
   potion: PotionKind;
+  /** How many stand in this square (one, if not said; at most STACK). */
+  n?: number;
+  /** What one is worth. */
   value: number;
 }
 
+/** Potions of a kind share a square of the bag, up to this many. */
+export const STACK = 10;
+
 export type BagEntry = Item | Potion;
+
+/** How many things are in a square. */
+export const countOf = (e: { kind: string; n?: number }): number => (e.kind === 'potion' ? (e.n ?? 1) : 1);
 
 export const POTIONS: Record<PotionKind, { name: string; icon: string; amount: number; value: number; color: number }> = {
   health: { name: 'Health Potion', icon: ico('items/potion-health'), amount: 40, value: 18, color: 0xff2436 },
@@ -175,6 +184,23 @@ export const STAT_INFO: Record<StatKey, { base: number; cap: number; label: (v: 
   famSpeed: { base: 0.08, cap: 0.5, label: (v) => `+${pct(v)} familiar speed` },
 };
 
+/** Each stat's short name, and a value of it on its own (the merchant's comparison). */
+export const STAT_NAME: Record<StatKey, string> = {
+  damage: 'Damage',
+  attackSpeed: 'Attack speed',
+  crit: 'Critical hits',
+  maxHp: 'Health',
+  armor: 'Armor',
+  moveSpeed: 'Speed',
+  maxMana: 'Mana',
+  manaRegen: 'Mana a second',
+  staminaRegen: 'Stamina',
+  famPower: 'Familiar damage',
+  famCooldown: 'Quicker spells',
+  famSpeed: 'Familiar speed',
+};
+export const statValue = (k: StatKey, v: number): string => (k === 'maxHp' || k === 'maxMana' ? `${Math.round(v)}` : k === 'manaRegen' ? v.toFixed(1) : pct(v));
+
 const SUFFIX: Record<StatKey, string> = {
   damage: 'of Might',
   attackSpeed: 'of Swiftness',
@@ -242,8 +268,8 @@ export function makeItem(rng: () => number, rarity: Rarity, level: number, slot?
   return { kind: 'item', id: newId(), slot: s, ...(weapon ? { weapon } : {}), rarity, name, stats, value, ...(art ? { art } : {}) };
 }
 
-export function makePotion(potion: PotionKind): Potion {
-  return { kind: 'potion', id: newId(), potion, value: POTIONS[potion].value };
+export function makePotion(potion: PotionKind, n = 1): Potion {
+  return { kind: 'potion', id: newId(), potion, value: POTIONS[potion].value, ...(n > 1 ? { n } : {}) };
 }
 
 /** Rarity for a drop: `odds` are the chances of [common, rare, epic]. */
@@ -272,7 +298,7 @@ export function itemScore(it: Item | null): number {
   return (Object.entries(it.stats) as [StatKey, number][]).reduce((sum, [k, v]) => sum + v / STAT_INFO[k].base, 0);
 }
 
-/** What the merchant pays for something (a share of its worth). */
+/** What the merchant pays for something (a share of its worth; for one potion of a stack). */
 export function sellPrice(e: BagEntry): number {
   return Math.max(1, Math.floor(e.value * 0.3));
 }

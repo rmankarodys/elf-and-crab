@@ -34,4 +34,6 @@ commands are for other projects and don't apply here.
 - Before changing spells, artifacts or any magical effect, read `docs/requirements/magic.md`.
 - Before adding or changing a quest, read the matching guide in `docs/requirements/guides/`.
 - For levels, layouts, props or the minimap, use the `world-building` skill.
+- For how anyone looks, moves, attacks or reacts (animation, 3D characters, hits, camera, controls), use the `game-feel` skill.
+- Branches: work on `staging`. `main` is the live game (Render builds it on every push): it gets `staging` after a bigger update, when the user says so.
 - Commit or push only when asked.

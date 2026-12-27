@@ -675,6 +675,7 @@ export class Game {
     this.landmarksSeen.clear();
     this.sealPending = false;
     this.gear.stock = this.gear.shop = this.gear.gifts = null;
+    this.inv.back = [];
     this.gear.highlighted = false;
     this.ambushed = [];
     this.alarmsShown = 0;
@@ -1999,7 +2000,7 @@ export class Game {
     // The elf and the familiar can both grab power-ups; either way they go to the elf.
     const collectors = this.companion.able && this.companion.height < 0.5 ? [p, this.companion.position] : [p];
     const bagFull = this.inv.full;
-    for (const c of this.pickups.update(dt, this.time, collectors, (t) => !bagFull || !(t.startsWith('item_') || t.startsWith('potion_')))) this.collect(c);
+    for (const c of this.pickups.update(dt, this.time, collectors, (t) => !bagFull || !(t.startsWith('item_') || (t.startsWith('potion_') && !this.inv.room(makePotion(t === 'potion_mana' ? 'mana' : 'health')))))) this.collect(c);
     this.openChests(collectors);
     // Walking over gear with a full bag: say so (now and then).
     this.bagFullNote = Math.max(0, this.bagFullNote - dt);

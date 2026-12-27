@@ -64,6 +64,8 @@ describe('parseFamiliarCommand', () => {
     expect(parseFamiliarCommand({ type: 'inv', req: { op: 'equip', i: 3 } })).toEqual({ type: 'inv', req: { op: 'equip', i: 3 } });
     expect(parseFamiliarCommand({ type: 'inv', req: { op: 'unequip', slot: 'collar' } })).toEqual({ type: 'inv', req: { op: 'unequip', slot: 'collar' } });
     expect(parseFamiliarCommand({ type: 'inv', req: { op: 'buy', i: 2 } })).toEqual({ type: 'inv', req: { op: 'buy', i: 2 } });
+    for (const req of [{ op: 'buy', i: 2, n: 5 }, { op: 'buy', i: 2, wear: 'ring2' }, { op: 'sell', i: 0, n: 1 }, { op: 'buyback', i: 1 }]) expect(parseFamiliarCommand({ type: 'inv', req })).toEqual({ type: 'inv', req });
+    expect(parseFamiliarCommand({ type: 'inv', req: { op: 'buy', i: 2, n: 0.5, wear: 'hat' } })).toEqual({ type: 'inv', req: { op: 'buy', i: 2 } });
     expect(parseFamiliarCommand({ type: 'inv', req: { op: 'equip', i: -1 } })).toBeNull();
     expect(parseFamiliarCommand({ type: 'inv', req: { op: 'unequip', slot: 'hat' } })).toBeNull();
     expect(parseFamiliarCommand({ type: 'inv', req: { op: 'steal', i: 0 } })).toBeNull();

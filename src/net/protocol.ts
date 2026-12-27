@@ -2,7 +2,7 @@ import { FAMILIAR_KINDS, SPELL_IDS, type FamiliarKind, type SpellId } from '../g
 import { FAMILIAR_MODES, type FamiliarMode } from '../game/famlife';
 import { MAX_ANSWER } from '../game/riddles';
 import { PING_KINDS, type PingKind } from '../game/teamplay';
-import { GEAR_SLOTS, type GearSlot } from '../game/items';
+import { GEAR_SLOTS, STACK, type GearSlot } from '../game/items';
 import type { InvOp } from '../game/inventory';
 
 /**
@@ -138,7 +138,11 @@ export function parseFamiliarCommand(v: unknown): FamiliarCommand | null {
     const r = v.req;
     const index = Number.isInteger(r.i) && (r.i as number) >= 0 && (r.i as number) < 32 ? (r.i as number) : -1;
     if (r.op === 'equip' && index >= 0 && (GEAR_SLOTS as unknown[]).includes(r.to)) return { type: 'inv', req: { op: 'equip', i: index, to: r.to as GearSlot } };
-    if ((r.op === 'equip' || r.op === 'use' || r.op === 'drop' || r.op === 'sell' || r.op === 'buy') && index >= 0) return { type: 'inv', req: { op: r.op, i: index } };
+    // How many of a stack, and where to put on what's bought.
+    const n = Number.isInteger(r.n) && (r.n as number) > 0 && (r.n as number) <= STACK ? { n: r.n as number } : {};
+    if (r.op === 'sell' && index >= 0) return { type: 'inv', req: { op: 'sell', i: index, ...n } };
+    if (r.op === 'buy' && index >= 0) return { type: 'inv', req: { op: 'buy', i: index, ...n, ...((GEAR_SLOTS as unknown[]).includes(r.wear) ? { wear: r.wear as GearSlot } : {}) } };
+    if ((r.op === 'equip' || r.op === 'use' || r.op === 'drop' || r.op === 'buyback') && index >= 0) return { type: 'inv', req: { op: r.op, i: index } };
     if (r.op === 'unequip' && (GEAR_SLOTS as unknown[]).includes(r.slot)) {
       const to = Number.isInteger(r.to) && (r.to as number) >= 0 && (r.to as number) < 32 ? (r.to as number) : undefined;
       return { type: 'inv', req: { op: 'unequip', slot: r.slot as GearSlot, ...(to !== undefined ? { to } : {}) } };

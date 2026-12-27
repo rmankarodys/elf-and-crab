@@ -4,10 +4,10 @@ import { PRAY_REACH } from '../../world/shrine';
 import { ROOMS } from '../../world/rooms';
 import { FAMILIARS } from '../familiars';
 import { ELEMENT_COLOR, SPELLBOOK, type SpellKey } from '../spells';
-import { makeStock, type InvOp, type StockEntry } from '../inventory';
+import { isMagic, makeStock, type InvOp, type Magic, type StockEntry } from '../inventory';
 import { HEROES } from '../heroes';
 import { CAMP } from '../quests';
-import { POTIONS, RARITY_INFO, makeItem, makePotion, type PotionKind } from '../items';
+import { POTIONS, RARITY_INFO, countOf, makeItem, makePotion, type PotionKind } from '../items';
 import { iconOf } from '../../ui/inventory';
 import { q, type Snapshot } from '../../net/snapshot';
 import type { Game } from '../Game';
@@ -53,7 +53,7 @@ export class Gear {
     this.g.health = Math.min(this.g.health, this.g.maxHealth);
     this.g.hud.setHealth(this.g.health);
     this.g.hud.setGold(this.g.inv.gold);
-    const potions = (kind: PotionKind) => this.g.inv.bag.filter((e) => e?.kind === 'potion' && e.potion === kind).length;
+    const potions = (kind: PotionKind) => this.g.inv.bag.reduce((n, e) => n + (e?.kind === 'potion' && e.potion === kind ? countOf(e) : 0), 0);
     this.g.hud.actionBar.setPotions({ health: potions('health'), mana: potions('mana') });
     this.g.bagPanel?.update(this.g.inv.encode(), this.shop, this.gearSummary());
   }
@@ -109,17 +109,21 @@ export class Gear {
   /** A bag request from the elf's panel or the familiar's tablet. */
   applyInv(req: InvOp, fromFamiliar: boolean): void {
     if (this.g.state !== 'playing') return;
-    if ((req.op === 'buy' || req.op === 'sell') && this.g.phase !== 'shop') return;
+    if ((req.op === 'buy' || req.op === 'sell' || req.op === 'buyback') && this.g.phase !== 'shop') return;
+    // Magic is read by the hero, at once, and only if there's something new in it.
+    const magic = req.op === 'buy' ? this.shop?.[req.i]?.what : undefined;
+    if (magic && isMagic(magic) && (fromFamiliar || !this.newIn(magic))) return;
     const res = this.g.inv.apply(req, this.g.phase === 'shop' ? this.shop : null);
     if (!res) return;
     if (res.used?.kind === 'potion') this.drink(res.used.potion);
     if (res.bought) {
-      if (res.bought.kind === 'item' || res.bought.kind === 'potion') this.g.hud.toast(`🛒 ${res.bought.kind === 'item' ? res.bought.name : POTIONS[res.bought.potion].name}`, 0xffd24a);
+      if (res.bought.kind === 'item' || res.bought.kind === 'potion') this.g.hud.toast(`🛒 ${res.bought.kind === 'item' ? res.bought.name : `${countOf(res.bought) > 1 ? `${countOf(res.bought)} × ` : ''}${POTIONS[res.bought.potion].name}`}`, 0xffd24a);
+      else this.read(res.bought);
       this.g.sfx.coin();
     }
     if (req.op === 'sell') this.g.sfx.coin();
-    if (req.op === 'equip') this.g.sfx.powerUp();
-    if (fromFamiliar && req.op === 'equip' && this.g.companion.kind) this.g.hud.toast(`${FAMILIARS[this.g.companion.kind].emoji} The familiar changed gear`, 0xc79bff);
+    if (req.op === 'equip' || (req.op === 'buy' && req.wear)) this.g.sfx.powerUp();
+    if (fromFamiliar && (req.op === 'equip' || (req.op === 'buy' && req.wear)) && this.g.companion.kind) this.g.hud.toast(`${FAMILIARS[this.g.companion.kind].emoji} The familiar changed gear`, 0xc79bff);
     this.refreshGear();
   }
 
@@ -208,21 +212,33 @@ export class Gear {
   makeOffering(i: number): void {
     const what = this.gifts?.[i]?.what;
     if (this.g.state !== 'playing' || !what || !this.atShrine) return;
-    // Nothing new in it any more: keep the gold.
-    const fresh = this.g.spellbook.learnable.filter((k) => !this.g.spellbook.level(k));
-    if ((what.kind === 'scroll' && !fresh.includes(what.spell)) || (what.kind === 'book' && !fresh.length)) {
-      this.g.hud.toast('You know that already', 0x9a9a9a);
-      return;
-    }
-    if (!this.g.inv.apply({ op: 'buy', i }, this.gifts)) return;
-    const p = this.g.player.position;
-    if (what.kind === 'scroll') this.g.learnSpell(what.spell, p.x, p.z);
-    else if (what.kind === 'book') {
-      this.g.setBooks(this.g.magic.books + 1);
-      this.g.magic.openBook(true);
-    }
+    if (!isMagic(what) || !this.newIn(what) || !this.g.inv.apply({ op: 'buy', i }, this.gifts)) return;
+    this.read(what);
     this.g.sfx.coin();
     this.g.spellPanel.update(this.g.magic.spellView());
+  }
+
+  /** Spells the hero doesn't know yet. */
+  private get fresh(): SpellKey[] {
+    return this.g.spellbook.learnable.filter((k) => !this.g.spellbook.level(k));
+  }
+
+  /** Is there anything new in it? If not, the gold is kept. */
+  private newIn(what: Magic): boolean {
+    if (what.kind === 'scroll' ? this.fresh.includes(what.spell) : this.fresh.length) return true;
+    this.g.hud.toast('You know that already', 0x9a9a9a);
+    return false;
+  }
+
+  /** Bought magic is read at once: a scroll's spell is learned, a book lays out its three. */
+  private read(what: Magic): void {
+    const p = this.g.player.position;
+    if (what.kind === 'scroll') this.g.learnSpell(what.spell, p.x, p.z);
+    else {
+      this.g.setBooks(this.g.magic.books + 1);
+      this.g.magic.openBook(true);
+      if (this.g.magic.offer && this.shop) this.g.spellPanel.open(this.g.magic.spellView());
+    }
   }
 
   /** At the counter: F (or the prompt) opens the trade. */
@@ -256,7 +272,7 @@ export class Gear {
     this.tradeReady = this.g.interactHeld = false;
     this.g.hud.actionBar.setPrompt(null);
     if (!this.stock) {
-      this.stock = makeStock(this.g.room + 1, Math.random);
+      this.stock = makeStock(this.g.room + 1, Math.random, this.fresh);
       this.g.shopNote = this.merchantWord(this.stock);
     }
     this.shop = this.stock;
@@ -318,7 +334,7 @@ export class Gear {
       this.sentInv = this.g.inv.version;
       out.inv = this.g.inv.encode();
     }
-    const shopKey = this.shop ? this.shop.map((e) => (e.sold ? 1 : 0)).join('') + this.shop.length : '';
+    const shopKey = this.shop ? this.shop.map((e) => (e.sold ? 0 : countOf(e.what))).join() + this.shop.length : '';
     if (this.shop && (shopKey !== this.sentShop || this.g.steps % 60 === 0)) out.shop = this.shop;
     this.sentShop = shopKey;
     return out;

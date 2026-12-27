@@ -268,13 +268,13 @@ stronger gear, and chests far off the path hold more. Guardians always drop a ra
 - **Bonuses:** damage, attack speed, critical hits, health, armour, speed, mana, stamina, and the familiar's strength.
 - **The bag** holds 16 things and is shared by both players. It shows the hero in what they wear; click a place on them and the things that fit it light up.
 - **Weapons** have a list of their own in the bag: the one in hand first, then the strongest, with damage a second and the change from the one you hold. *Use* takes one in hand.
-- **Potions:** health gives back 40, mana 50.
+- **Potions:** health gives back 40, mana 50. Up to 10 of a kind share one square of the bag.
 
 **What the Elf wears is seen on her**, on both screens: helmet, armour, cape, belt, gloves, boots, amulet, rings, off-hand and weapon each look like their picture. In an empty slot she wears her own forest clothes. The other heroes change only their weapon so far.
 
 **The Elf shows how she is doing**, on both screens: a blow throws her the way it came from; below 30% health she bends over with a hand to her ribs; poison turns her green and unsteady; slowed, she labours. Left alone, she tries her bowstring, counts her arrows or reads the ground.
 
-**The merchant** appears after each guardian but the last. He sells four pieces of gear and two potions, buys anything for 30% of its worth, and resets skills.
+**The merchant** appears after each guardian but the last. He shows twelve things: one weapon of each type, four pieces of gear, a spell book and a scroll (only spells that are new to the hero; more gear once there are none), and ten of each potion. He buys anything for 30% of its worth, and resets skills. The last 12 things sold to him can be bought back for what he paid, until you leave the level.
 
 ## The familiar
 

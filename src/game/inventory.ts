@@ -4,9 +4,11 @@
  * tested; the hero's game owns the one true inventory and the familiar's tablet sends requests.
  */
 import { rollSpell, type Inscribed, type SpellKey } from './spells';
-import { FAM_SLOTS, HERO_SLOTS, ITEM_SLOTS, RARITIES, SPELL_ROOM, fits, itemScore, makeItem, makePotion, rollRarity, sellPrice, totalStats, type BagEntry, type GearSlot, type Item, type Stats } from './items';
+import { FAM_SLOTS, HERO_SLOTS, ITEM_SLOTS, RARITIES, SPELL_ROOM, STACK, WEAPON_TYPES, countOf, fits, itemScore, makeItem, makePotion, rollRarity, sellPrice, totalStats, type BagEntry, type GearSlot, type Item, type ItemSlot, type Potion, type Stats } from './items';
 
 export const BAG_SIZE = 16;
+/** How many of the things sold to him the merchant keeps aside, to be bought back. */
+export const BUYBACK = 12;
 
 export type InvOp =
   | { op: 'equip'; i: number; to?: GearSlot } // bag slot → a place it fits (what was worn there goes back to that bag slot)
@@ -15,14 +17,15 @@ export type InvOp =
   | { op: 'sort' } // gear by kind (best first), then potions, gaps at the end
   | { op: 'use'; i: number } // drink a potion
   | { op: 'drop'; i: number }
-  | { op: 'sell'; i: number } // only at the merchant
-  | { op: 'buy'; i: number }; // stock entry i, only at the merchant
+  | { op: 'sell'; i: number; n?: number } // only at the merchant (`n`: so many of a stack, else all of it)
+  | { op: 'buyback'; i: number } // what was sold to him, for what he paid
+  | { op: 'buy'; i: number; n?: number; wear?: GearSlot }; // stock entry i, only at the merchant (`n` potions of it; `wear`: put straight on there)
 
 /** Magic isn't carried in the bag: it's read on the spot (a scroll: one spell; a book: a pick of three). */
 export type Magic = { kind: 'book' } | { kind: 'scroll'; spell: SpellKey };
 export const isMagic = (e: BagEntry | Magic): e is Magic => e.kind === 'book' || e.kind === 'scroll';
 
-/** What's for sale: gear and potions at the merchant's, spell scrolls and books at the god of magic's statue. */
+/** What's for sale (`price` for one): gear, potions and magic at the merchant's, spell scrolls and books at the god of magic's statue. */
 export type StockEntry = { what: BagEntry | Magic; price: number; sold: boolean };
 
 /** Has it room for `k`? (Never the same spell twice.) */
@@ -32,6 +35,8 @@ export class Inventory {
   readonly gear: Record<GearSlot, Item | null> = Object.fromEntries([...HERO_SLOTS, ...FAM_SLOTS].map((s) => [s, null])) as Record<GearSlot, Item | null>;
   readonly bag: (BagEntry | null)[] = Array(BAG_SIZE).fill(null);
   gold = 0;
+  /** What was sold to this level's merchant, the last first: it can be had back for what he paid (`price`, for all of it). */
+  back: StockEntry[] = [];
   /** Goes up on every change (so the tablet only gets the inventory when it changed). */
   version = 0;
 
@@ -39,6 +44,7 @@ export class Inventory {
     for (const s of Object.keys(this.gear) as GearSlot[]) this.gear[s] = null;
     this.bag.fill(null);
     this.gold = 0;
+    this.back = [];
     this.version++;
   }
 
@@ -51,11 +57,27 @@ export class Inventory {
     this.version++;
   }
 
-  /** Puts something in the first free bag slot; false if the bag is full. */
+  /** How many things like `e` the bag still takes. */
+  room(e: BagEntry): number {
+    const free = this.bag.filter((b) => !b).length;
+    return e.kind === 'potion' ? this.stacks(e).reduce((n, b) => n + STACK - countOf(b), free * STACK) : free;
+  }
+
+  private stacks(e: Potion): Potion[] {
+    return this.bag.filter((b): b is Potion => b?.kind === 'potion' && b.potion === e.potion && b !== e);
+  }
+
+  /** Puts something in the first free bag slot (potions on their stack first); false, and nothing taken, if it doesn't all fit. */
   add(e: BagEntry): boolean {
-    const i = this.bag.indexOf(null);
-    if (i < 0) return false;
-    this.bag[i] = e;
+    if (this.room(e) < countOf(e)) return false;
+    let left = countOf(e);
+    if (e.kind === 'potion')
+      for (const b of this.stacks(e)) {
+        const k = Math.min(left, STACK - countOf(b));
+        if (k > 0) b.n = countOf(b) + k;
+        left -= k;
+      }
+    if (left) this.bag[this.bag.indexOf(null)] = e.kind === 'potion' ? { ...e, n: left } : e;
     this.version++;
     return true;
   }
@@ -133,19 +155,25 @@ export class Inventory {
           e.kind === 'item' ? ITEM_SLOTS.indexOf(e.slot) * 1000 - RARITIES.indexOf(e.rarity) * 100 - Math.min(99, itemScore(e)) : 100000 + (e.potion === 'health' ? 0 : 1);
         const things = this.bag.filter((e): e is BagEntry => e !== null).sort((a, b) => rank(a) - rank(b));
         this.bag.fill(null);
-        things.forEach((e, i) => (this.bag[i] = e));
+        things.forEach((e) => this.add(e)); // (half stacks become whole ones)
         break;
       }
       case 'move': {
         const { i, j } = req;
         if (i === j || i < 0 || j < 0 || i >= BAG_SIZE || j >= BAG_SIZE || !this.bag[i]) return null;
-        [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]];
+        const [a, b] = [this.bag[i], this.bag[j]];
+        if (a?.kind === 'potion' && b?.kind === 'potion' && a.potion === b.potion && countOf(b) < STACK) {
+          // Onto the same kind: one stack, as far as it goes.
+          const k = Math.min(countOf(a), STACK - countOf(b));
+          b.n = countOf(b) + k;
+          this.take(i, k);
+        } else [this.bag[i], this.bag[j]] = [b, a];
         break;
       }
       case 'use': {
         const e = this.bag[req.i];
         if (!e || e.kind !== 'potion') return null;
-        this.bag[req.i] = null;
+        this.take(req.i, 1);
         this.version++;
         return { used: e };
       }
@@ -157,28 +185,55 @@ export class Inventory {
       case 'sell': {
         const e = this.bag[req.i];
         if (!e || !shop) return null;
-        this.gold += sellPrice(e);
-        this.bag[req.i] = null;
+        const n = Math.max(1, Math.min(countOf(e), Math.floor(req.n ?? STACK)));
+        const price = sellPrice(e) * n;
+        this.gold += price;
+        this.take(req.i, n);
+        this.back = [{ what: e.kind === 'potion' ? { ...e, n } : e, price, sold: false }, ...this.back].slice(0, BUYBACK);
         break;
+      }
+      case 'buyback': {
+        const s = this.back[req.i];
+        if (!s || !shop || this.gold < s.price || isMagic(s.what) || !this.add(s.what)) return null;
+        this.gold -= s.price;
+        this.back = this.back.filter((e) => e !== s);
+        this.version++;
+        return { bought: s.what };
       }
       case 'buy': {
         const s = shop?.[req.i];
-        if (!s || s.sold || this.gold < s.price) return null;
-        if (!isMagic(s.what) && this.full) return null;
-        this.gold -= s.price;
-        s.sold = true;
-        if (!isMagic(s.what)) this.add(s.what);
+        if (!s || s.sold) return null;
+        const { what } = s;
+        const n = what.kind === 'potion' ? Math.max(1, Math.floor(req.n ?? 1)) : 1;
+        if (n > countOf(what) || this.gold < s.price * n) return null;
+        const got = what.kind === 'potion' ? { ...what, n } : what;
+        if (req.wear && got.kind === 'item') {
+          // Straight on; what was worn there goes into the bag.
+          const old = fits(got.slot, req.wear) ? this.gear[req.wear] : undefined;
+          if (old === undefined || (old && !this.add(old))) return null;
+          this.gear[req.wear] = got;
+        } else if (!isMagic(got) && !this.add(got)) return null;
+        this.gold -= s.price * n;
+        if (what.kind === 'potion' && countOf(what) > n) s.what = { ...what, n: countOf(what) - n };
+        else s.sold = true;
         this.version++;
-        return { bought: s.what };
+        return { bought: got };
       }
     }
     this.version++;
     return {};
   }
 
+  /** `n` fewer in bag slot `i`. */
+  private take(i: number, n: number): void {
+    const e = this.bag[i];
+    const left = e ? countOf(e) - n : 0;
+    this.bag[i] = left > 0 && e?.kind === 'potion' ? { ...e, n: left } : null;
+  }
+
   /** Network form (plain data). */
   encode(): InvState {
-    return { v: this.version, g: this.gold, gear: { ...this.gear }, bag: [...this.bag] };
+    return { v: this.version, g: this.gold, gear: { ...this.gear }, bag: [...this.bag], back: this.back };
   }
 }
 
@@ -187,21 +242,22 @@ export interface InvState {
   g: number;
   gear: Record<GearSlot, Item | null>;
   bag: (BagEntry | null)[];
+  /** What can be bought back from the merchant. */
+  back: StockEntry[];
 }
 
-/** The merchant's wares for the stop after level `level`: gear and two potions. */
-export function makeStock(level: number, rng: () => number): StockEntry[] {
+/** The merchant's wares for the stop after level `level`, twelve of them: one weapon of each type, four kinds of gear, ten of each potion, and a scroll and a book for a hero with `spells` still to learn (more gear for one without). */
+export function makeStock(level: number, rng: () => number, spells: readonly SpellKey[] = []): StockEntry[] {
   const odds: [number, number, number] = level <= 2 ? [55, 38, 7] : level <= 4 ? [40, 45, 15] : [25, 50, 25];
-  const stock: StockEntry[] = [];
-  for (let i = 0; i < 4; i++) {
-    const it = makeItem(rng, rollRarity(rng, odds), level + 1);
-    stock.push({ what: it, price: it.value, sold: false });
-  }
-  for (const p of ['health', 'mana'] as const) {
-    const po = makePotion(p);
-    stock.push({ what: po, price: po.value * 2, sold: false });
-  }
-  return stock;
+  const gear = (what: Item): StockEntry => ({ what, price: what.value, sold: false });
+  const magic: StockEntry[] = spells.length ? [{ what: { kind: 'book' }, price: 90 + level * 30, sold: false }, { what: { kind: 'scroll', spell: rollSpell(rng, [...spells]) }, price: 60 + level * 20, sold: false }] : [];
+  const kinds: ItemSlot[] = ITEM_SLOTS.filter((s) => s !== 'weapon');
+  return [
+    ...Array.from({ length: 6 - magic.length }, () => gear(makeItem(rng, rollRarity(rng, odds), level + 1, kinds.splice(Math.floor(rng() * kinds.length), 1)[0]))),
+    ...magic,
+    ...(['health', 'mana'] as const).map((p): StockEntry => ({ what: makePotion(p, STACK), price: makePotion(p).value * 2, sold: false })),
+    ...WEAPON_TYPES.map((w) => gear(makeItem(rng, rollRarity(rng, odds), level + 1, 'weapon', w))),
+  ];
 }
 
 /** What the god of magic gives for an offering after level `level`, to a hero with `spells` it doesn't know yet: scrolls of two of them, and a book of new ones. (Spells it knows can't be raised there.) */

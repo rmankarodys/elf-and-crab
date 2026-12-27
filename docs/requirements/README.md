@@ -18,3 +18,4 @@ The user's own source documents, kept word for word. Don't edit them; decisions 
 - [Side quest design](guides/side-quest-design.md): for any new or changed side quest
 - [Quest and campaign design](guides/quest-and-campaign-design.md): for story quests (long: read the section you need)
 - [Interface design](guides/interface-design.md): behind `interface.md`
+- [Animation and game feel](guides/animation-and-game-feel.md): behind the `game-feel` skill

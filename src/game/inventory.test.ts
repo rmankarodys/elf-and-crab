@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BAG_SIZE, Inventory, makeGifts, makeStock } from './inventory';
-import { HERO_SLOTS, ITEM_SLOTS, SPELL_ROOM, kindFor, itemScore, RARITY_INFO, SLOT_INFO, STAT_INFO, makeItem, makePotion, rollRarity, sellPrice, statLines, totalStats, type StatKey } from './items';
+import { BAG_SIZE, BUYBACK, Inventory, makeGifts, makeStock } from './inventory';
+import { HERO_SLOTS, ITEM_SLOTS, SPELL_ROOM, STACK, countOf, kindFor, itemScore, RARITY_INFO, SLOT_INFO, STAT_INFO, makeItem, makePotion, rollRarity, sellPrice, statLines, totalStats, type StatKey } from './items';
 import { mulberry32 } from '../util/rng';
 
 describe('items', () => {
@@ -161,16 +161,52 @@ describe('inventory', () => {
 
   it('holds 16 things; a full bag takes no more', () => {
     const inv = new Inventory();
-    for (let i = 0; i < BAG_SIZE; i++) expect(inv.add(makePotion('mana'))).toBe(true);
+    const rng = mulberry32(41);
+    for (let i = 0; i < BAG_SIZE; i++) expect(inv.add(makeItem(rng, 'common', 1))).toBe(true);
     expect(inv.full).toBe(true);
+    expect(inv.add(makeItem(rng, 'common', 1))).toBe(false);
     expect(inv.add(makePotion('mana'))).toBe(false);
+  });
+
+  it('ten potions of a kind share a square', () => {
+    const inv = new Inventory();
+    const n = () => inv.bag.map((e) => (e ? countOf(e) : 0)).filter(Boolean);
+    for (let i = 0; i < 12; i++) inv.add(makePotion('health'));
+    inv.add(makePotion('mana', 3));
+    expect(n()).toEqual([10, 2, 3]);
+    inv.apply({ op: 'use', i: 0 }, null);
+    expect(n()).toEqual([9, 2, 3]);
+    inv.apply({ op: 'move', i: 1, j: 0 }, null); // onto its own kind: as many as go in
+    expect(n()).toEqual([10, 1, 3]);
+    inv.apply({ op: 'move', i: 2, j: 1 }, null); // onto the other kind: they change places
+    expect(n()).toEqual([10, 3, 1]);
+    inv.apply({ op: 'use', i: 0 }, null);
+    inv.apply({ op: 'sort' }, null);
+    expect(n()).toEqual([10, 3]);
+    // A full bag still takes a potion where its stack has room, and all of them or none.
+    while (!inv.full) inv.add(makeItem(mulberry32(3), 'common', 1));
+    expect(inv.add(makePotion('health'))).toBe(false);
+    expect(inv.add(makePotion('mana', 8))).toBe(false);
+    expect(inv.add(makePotion('mana', 7))).toBe(true);
+    expect(inv.room(makePotion('mana'))).toBe(0);
+  });
+
+  it('the merchant shows twelve things: magic, potions, one weapon of each type and gear', () => {
+    for (const spells of [[], ['iceEnchant', 'electricEnchant'] as const]) {
+      const stock = makeStock(2, mulberry32(8), spells);
+      expect(stock).toHaveLength(12);
+      expect(stock.filter((s) => s.what.kind === 'book' || s.what.kind === 'scroll')).toHaveLength(spells.length ? 2 : 0);
+      expect(stock.filter((s) => s.what.kind === 'potion').map((s) => countOf(s.what))).toEqual([STACK, STACK]);
+      const gear = stock.flatMap((s) => (s.what.kind === 'item' ? [s.what] : []));
+      expect(new Set(gear.flatMap((e) => e.weapon ?? [])).size).toBe(4);
+      const worn = gear.filter((e) => !e.weapon).map((e) => e.slot);
+      expect(new Set(worn).size).toBe(worn.length); // no kind twice
+    }
   });
 
   it('buys and sells only at the merchant, within the purse', () => {
     const inv = new Inventory();
     const stock = makeStock(2, mulberry32(8));
-    expect(stock.length).toBe(6);
-    expect(stock.every((s) => s.what.kind === 'item' || s.what.kind === 'potion')).toBe(true);
     expect(inv.apply({ op: 'buy', i: 0 }, stock)).toBeNull(); // no gold
     inv.addGold(1000);
     const before = inv.gold;
@@ -181,6 +217,55 @@ describe('inventory', () => {
     const worth = sellPrice(inv.bag[0]!);
     inv.apply({ op: 'sell', i: 0 }, stock);
     expect(inv.gold).toBe(before - stock[0].price + worth);
+  });
+
+  it('potions are bought one or more at a time, till he has no more', () => {
+    const inv = new Inventory();
+    const stock = makeStock(1, mulberry32(8));
+    const i = stock.findIndex((s) => s.what.kind === 'potion');
+    inv.addGold(stock[i].price * STACK);
+    expect(inv.apply({ op: 'buy', i, n: 11 }, stock)).toBeNull();
+    inv.apply({ op: 'buy', i }, stock);
+    inv.apply({ op: 'buy', i, n: 4 }, stock);
+    expect([countOf(inv.bag[0]!), countOf(stock[i].what), stock[i].sold]).toEqual([5, 5, false]);
+    inv.apply({ op: 'buy', i, n: 5 }, stock);
+    expect([countOf(inv.bag[0]!), stock[i].sold, inv.gold]).toEqual([10, true, 0]);
+  });
+
+  it('buy and equip: on at once, and what was worn goes in the bag, if it fits', () => {
+    const inv = new Inventory();
+    const rng = mulberry32(12);
+    const ware = () => ({ what: makeItem(rng, 'rare', 1, 'helmet'), price: 10, sold: false });
+    const stock = [ware(), ware(), ware()];
+    inv.addGold(100);
+    expect(inv.apply({ op: 'buy', i: 0, wear: 'boots' }, stock)).toBeNull();
+    inv.apply({ op: 'buy', i: 0, wear: 'helmet' }, stock);
+    expect([inv.gear.helmet, inv.bag[0]]).toEqual([stock[0].what, null]);
+    inv.apply({ op: 'buy', i: 1, wear: 'helmet' }, stock);
+    expect([inv.gear.helmet, inv.bag[0]]).toEqual([stock[1].what, stock[0].what]);
+    while (!inv.full) inv.add(makeItem(rng, 'common', 1));
+    expect(inv.apply({ op: 'buy', i: 2, wear: 'helmet' }, stock)).toBeNull();
+    expect([inv.gear.helmet, inv.gold, stock[2].sold]).toEqual([stock[1].what, 80, false]);
+  });
+
+  it('what was sold can be had back for what he paid', () => {
+    const inv = new Inventory();
+    const ring = makeItem(mulberry32(6), 'epic', 1, 'ring');
+    inv.add(ring);
+    inv.add(makePotion('health', 6));
+    inv.apply({ op: 'sell', i: 0 }, []);
+    inv.apply({ op: 'sell', i: 1, n: 2 }, []);
+    const gold = sellPrice(ring) + 2 * sellPrice(makePotion('health'));
+    expect([inv.gold, countOf(inv.bag[1]!), inv.back.length]).toEqual([gold, 4, 2]);
+    expect(inv.apply({ op: 'buyback', i: 1 }, null)).toBeNull(); // only at the merchant
+    inv.apply({ op: 'buyback', i: 1 }, []);
+    inv.apply({ op: 'buyback', i: 0 }, []);
+    expect([inv.bag[0], countOf(inv.bag[1]!), inv.gold, inv.back.length]).toEqual([ring, 6, 0, 0]);
+    for (let i = 0; i < 20; i++) {
+      inv.add(makeItem(mulberry32(i), 'common', 1));
+      inv.apply({ op: 'sell', i: 2 }, []);
+    }
+    expect(inv.back).toHaveLength(BUYBACK);
   });
 
   it('the god of magic gives scrolls and a book, for gold, to those with something to learn', () => {

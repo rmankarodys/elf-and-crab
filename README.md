@@ -262,8 +262,8 @@ Skills, spells, familiar abilities, power-ups, quests, places, signals and count
 picture by `python3 scripts/icons.py`; the list is in `docs/requirements/icons.md`).
 
 The **merchant** waits in every outpost (a golden dot on the map; a goblin in a red waistcoat; his tent suits each level). Walk up and press
-**F** (or tap the prompt) to trade, as often as you like before you leave: four pieces of gear, two potions for sale,
-and anything in the bag sells for 30% of its worth. Both players can buy from the shared purse. The bag pauses a solo game; with a familiar along, the game keeps going.
+**F** (or tap the prompt) to trade, as often as you like before you leave: twelve things for sale (weapons, gear, a spell book, a scroll, potions), with
+shelves to pick from, *Buy & Equip*, and *Buyback* for what you sold. Anything in the bag sells for 30% of its worth. Both players can buy from the shared purse. The bag pauses a solo game; with a familiar along, the game keeps going.
 
 ## Team play: the familiar's power meter, combos and pings
 

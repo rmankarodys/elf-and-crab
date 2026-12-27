@@ -34,30 +34,37 @@ const push = (lean: string, rock: string) => /* glsl */ `{
   transformed += (way * turn) / dot(turn[0], turn[0]);
 }`;
 
+/** A stiff trunk leans a little and springs back; each clump of leaves goes with it in one piece, rocking on its bough. Nothing in a crown stretches. */
 const TREE = /* glsl */ `#include <begin_vertex>
   {
-    float up = clamp(position.y / 9.0, 0.0, 1.3);
-    ${push('0.42 * up * up', '0.13 * up * up')}
-    /* the leaves stir by themselves, and more in a gust */
-    transformed += aLeaf * (0.04 + 0.08 * windAt(instanceMatrix[3].xz + position.xz)) * vec3(sin(uTime * 3.1 + position.y * 1.9 + position.z), sin(uTime * 2.6 + position.x * 1.7), cos(uTime * 2.9 + position.x + position.y));
+    float up = clamp(mix(position.y, aClump.y, aLeaf) / 9.0, 0.0, 1.3);
+    if (aLeaf > 0.5) {
+      vec3 at = instanceMatrix[3].xyz;
+      float gust = windAt(at.xz), own = dot(aClump, vec3(2.3, 1.1, 1.7)) + at.x + at.z * 0.6;
+      vec2 rock = (0.012 + 0.03 * gust) * vec2(sin(uTime * 1.9 + own), sin(uTime * 2.3 + own * 1.7));
+      vec3 arm = transformed - aClump;
+      transformed += cross(vec3(rock.x, 0.6 * rock.y, rock.y), arm);
+      transformed.y += 0.02 * gust * sin(uTime * 2.1 + own * 1.3);
+    }
+    ${push('0.26 * up * up', '0.075 * up * up')}
   }`;
 const STEM = /* glsl */ `#include <begin_vertex>
   ${push('0.3 * position.y * position.y', '0.11 * position.y * position.y')}`;
-/** A hedge, or a crown that isn't one of the forest's: only its leaves stir. */
+/** A hedge, or a crown that isn't one of the forest's: it shakes a little, in one piece. */
 const LEAFAGE = /* glsl */ `{
   #ifdef USE_INSTANCING
     vec3 root = instanceMatrix[3].xyz; float big = length(instanceMatrix[1].xyz);
   #else
     vec3 root = modelMatrix[3].xyz; float big = length(modelMatrix[1].xyz);
   #endif
-  vec3 q = position * big + root;
-  transformed += (0.03 + 0.09 * windAt(q.xz)) / big * vec3(sin(uTime * 2.7 + q.y * 1.9 + q.z), 0.6 * sin(uTime * 2.3 + q.x * 1.7), cos(uTime * 2.5 + q.x + q.y));
+  float own = root.x * 1.3 + root.z * 0.9;
+  transformed += (0.01 + 0.035 * windAt(root.xz)) / big * vec3(sin(uTime * 2.2 + own), 0.3 * sin(uTime * 2.7 + own * 1.4), cos(uTime * 1.8 + own));
 }`;
 
 /** Trees sway from the root up, and their shadows with them. */
 export function swayTree(shader: { vertexShader: string; uniforms: Record<string, unknown> }, wind: Wind): void {
   shader.uniforms.uTime = wind.uTime;
-  shader.vertexShader = 'uniform float uTime;\n' + WIND + shader.vertexShader.replace('#include <begin_vertex>', TREE);
+  shader.vertexShader = 'uniform float uTime; attribute vec3 aClump;\n' + WIND + shader.vertexShader.replace('#include <begin_vertex>', TREE);
 }
 
 /** Ferns, flowers and reeds bend. */

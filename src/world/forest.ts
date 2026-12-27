@@ -44,6 +44,9 @@ function paint(geo: THREE.BufferGeometry, low: number, high: number, leaf: boole
     for (let k = 0; k < 3; k++) c.toArray(color, (i + k) * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  // (A clump of leaves is moved by the wind as one piece, round its middle.)
+  const mid = min.clone().add(max).multiplyScalar(0.5);
+  g.setAttribute('aClump', new THREE.BufferAttribute(new Float32Array(p.count * 3).map((_, i) => (leaf ? mid.getComponent(i % 3) : 0)), 3));
   g.setAttribute('aLeaf', new THREE.BufferAttribute(new Float32Array(p.count).fill(leaf ? 1 : 0), 1));
   return g;
 }

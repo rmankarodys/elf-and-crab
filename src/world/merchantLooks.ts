@@ -279,11 +279,14 @@ export function merchant(): Sculpt {
   s.put('head', spike([0, 1.58, 0.25], [0, 1.535, 0.4], 0.06, [0, 0.02, 0], 0.9, 7), SKIN);
   // The leather cap, its goggles pushed up.
   s.put('head', limb([[0, 1.67, -0.04, 0.275, 0.265], [0, 1.8, -0.02, 0.23, 0.225], [0, 1.89, -0.02, 0.1, 0.1]], { radial: 14, steps: 3 }), LEATHER);
-  // A wide laugh with one fang, eyes shut with it.
+  // A wide grin with one fang.
   s.put('head', limb([[-0.17, 1.475, 0.215, 0.012, 0.012], [-0.08, 1.425, 0.27, 0.03, 0.055], [0.08, 1.425, 0.27, 0.03, 0.055], [0.17, 1.475, 0.215, 0.012, 0.012]], { radial: 8, steps: 3 }), DARK, { ink: false });
   s.put('head', limb([[-0.13, 1.468, 0.26, 0.012], [0, 1.45, 0.305, 0.02], [0.13, 1.468, 0.26, 0.012]], { radial: 5, steps: 3 }), 0xfff6e0, { ink: false }).put('head', spike([-0.08, 1.45, 0.3], [-0.08, 1.375, 0.312], 0.028), 0xfff6e0, { ink: false });
   s.both((k) => {
-    s.put('head', limb([[k * 0.045, 1.575, 0.285, 0.013], [k * 0.105, 1.615, 0.275, 0.019], [k * 0.17, 1.575, 0.235, 0.013]], { radial: 5, steps: 3 }), DARK, { ink: false });
+// Sly eyes, half shut, looking sideways.
+    s.put('head', ball([k * 0.105, 1.6, 0.25], [0.062, 0.045, 0.034], [0, k * 0.3, 0], 10), 0xfff6e0, { ink: false }).put('head', ball([k * 0.105 + 0.022, 1.592, 0.274], [0.022, 0.028, 0.016], [0, 0, 0], 8), DARK, { ink: false });
+    s.put('head', ball([k * 0.105, 1.628, 0.25], [0.07, 0.032, 0.046], [0, k * 0.3, 0], 10), SKIN, { ink: false }).put('head', limb([[k * 0.04, 1.608, 0.287, 0.009], [k * 0.105, 1.612, 0.291, 0.012], [k * 0.175, 1.605, 0.25, 0.009]], { radial: 5, steps: 3 }), DARK, { ink: false });
+    s.put('head', hoop([k * 0.4, 1.5, 0.04], 0.05, 0.014, { turn: [Math.PI / 2, 0, 0] }), GOLD);
     s.put('head', limb([[k * 0.04, 1.665, 0.28, 0.017], [k * 0.12, 1.695, 0.255, 0.021], [k * 0.2, 1.665, 0.195, 0.01]], { radial: 5, steps: 2 }), DARK, { ink: false });
     s.put('head', drum([k * 0.105, 1.83, 0.12], [k * 0.115, 1.9, 0.215], 0.09, 0.09, 12), GOLD).put('head', drum([k * 0.115, 1.896, 0.21], [k * 0.116, 1.906, 0.224], 0.06, 0.06, 12), 0x4a4668, { ink: false });
     // Great ears, orange inside.
