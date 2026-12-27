@@ -19,6 +19,8 @@ import { lastWatch } from './lastWatch';
 import { ANNEX_LOOKS, annexWorks } from './annexWorks';
 import { ANNEX_HOMES, annexAt, hasChest, type Annex, type AnnexKind } from './annexes';
 import { ForestLife } from './forestLife';
+import { INSECTS, insectMaterial } from './insects';
+import { scatter, type Copy } from './scatter';
 import type { OutpostWorks } from './outpostKit';
 import { inWater, setFloor, type Outpost, type OutpostKind } from './outposts';
 import { Folk } from '../player/folk';
@@ -326,6 +328,7 @@ export class Dungeon {
     setFloor(this.map, caves, false);
     this.buildFeature(rng);
     this.buildRubble(rng);
+    this.buildInsects();
     setFloor(this.map, caves, true);
     if (this.trees.length) {
       this.forest = new Forest(this.trees, this.surface);
@@ -943,7 +946,7 @@ export class Dungeon {
         add(blockGeo, blocks, this.masonry(), blockColors);
         add(capGeo, caps, this.masonry(), caps.map(() => capColor));
         add(trunkGeo, trunks, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), trunkColors);
-        add(bushGeo, bushes, grown(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), 'leaf'), bushColors);
+        add(bushGeo, bushes, grown(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), 'leaf', this.surface), bushColors);
         add(flowerGeo, flowers, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, flatShading: true }), flowerColors);
         add(rockGeo, rocks, outdoor ? grown(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), 'mossy') : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), rockColors);
         add(columnGeo, columns, basaltMaterial(this.room.feature === 'dragonlair' ? 1 : 0.8, this.surface), columnColors);
@@ -1247,7 +1250,7 @@ export class Dungeon {
         // A giant oak in autumn colours, standing out from the green woods.
         const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.2, 11, 9).translate(0, 5.5, 0), grown(mat(0x6a3e1e), 'bark'));
         obj.add(trunk);
-        const leaves = [0xe0702a, 0xd9a03a, 0xc04a2a].map((c) => grown(mat(c), 'leaf'));
+        const leaves = [0xe0702a, 0xd9a03a, 0xc04a2a].map((c) => grown(mat(c), 'leaf', this.surface));
         for (let i = 0; i < 6; i++) {
           const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), leaves[i % 3]);
           blob.scale.setScalar(3.4 + rng() * 1.6);
@@ -1637,6 +1640,32 @@ export class Dungeon {
     if (p.kind !== 'landmark') this.nearOnly.push([obj, 58]); // landmarks are seen from afar
     if (tall) this.occluders.push(obj);
     if (blocks) this.obstacles.push(blocks);
+  }
+
+  /** Moths round the lamps, and dragonflies where the floor is under water. (The woods have their own: forestLife.ts.) */
+  private buildInsects(): void {
+    const { feature } = this.room;
+    if (feature === 'lava' || feature === 'dragonlair') return; // (nothing so small lives there)
+    const rng = mulberry32(this.level.seed ^ 0x307);
+    const share = this.light ? 0.5 : 1;
+    const lay = (kind: keyof typeof INSECTS, way: Parameters<typeof insectMaterial>[0], copies: Copy[], far: number) => {
+      for (const mesh of scatter(INSECTS[kind](), insectMaterial(way, this.surface), copies)) {
+        mesh.receiveShadow = false;
+        mesh.boundingSphere!.radius += 3; // (they stray)
+        this.group.add(mesh);
+        this.nearOnly.push([mesh, far]);
+      }
+    };
+    const white = new THREE.Color(0xffffff);
+    const moths = this.flames.flatMap((f) => Array.from({ length: rng() < 0.7 * share ? 1 + Math.floor(rng() * 3) : 0 }, (): Copy => ({ x: f.x + (rng() - 0.5) * 0.3, y: f.y + 0.35, z: f.z + (rng() - 0.5) * 0.3, size: 1.1 + rng() * 0.4, turn: 0, color: white })));
+    lay('moth', 'moth', moths, 38);
+    if (feature !== 'puddles') return;
+    const flies: Copy[] = [];
+    for (let i = 0; i < 420 * share; i++) {
+      const p = this.map.randomFloor(rng, 1);
+      if (landAt(p.x, p.z) < 0.1) flies.push({ x: p.x, y: 0.9 + rng() * 0.6, z: p.z, size: 1.2 + rng() * 0.3, turn: 0, color: new THREE.Color([0x2fb8e8, 0x38d08a, 0xe8543a][i % 3]) });
+    }
+    lay('dragonfly', 'dragonfly', flies, 42);
   }
 
   /** Scattered floor dressing and the level's special touches (water, lava, fireflies…). */

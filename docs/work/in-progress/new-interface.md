@@ -8,9 +8,9 @@
 - [x] 2. Play Together, and the familiar's tablet (joining, choosing, playing, resting while the game is paused)
 - [ ] Step 2 tried on a real tablet, with a child
 - [x] 3. The fight screen: heart, gem, bar with the ready spells, artifact spells and potions
-- [ ] 4. Bag and merchant
-- [ ] 5. Skills, magic, the altar, pick a spell
-- [ ] 6. Main menu, hero choice, players, how to play, quests
+- [x] 4. Bag and merchant
+- [x] 5. Skills, magic, the altar, pick a spell
+- [ ] 6. Main menu, players, how to play, quests
 - [ ] The old styles and the Cinzel font are gone; `GAME.md` and `README.md` match
 
 ## Decisions
@@ -20,8 +20,10 @@
 - 2026-12-27: for a little familiar, the button that protects the hero lights up when a foe is close; the four signals are always on screen, for little ones too.
 - 2026-12-27: a familiar that reconnects keeps its health, cooldowns and power (it used to come back healed).
 
+- 2026-12-27: only the Elf is played for now; the other heroes are on the shelf, so step 6 needs no hero choice (user).
+
 ## Where we stopped
-Steps 1 to 3 are in the game. Next: step 4, the bag and the merchant.
-Old look on the hero's side: the big map (M), the texts that pop up over the game, all panels of steps 4 to 6.
-Still in the old look on the tablet: the bag, the rune seal, the "Pick one!" cards, the practice room's monster list, the highlights card.
+Steps 1 to 5 are in the game. Next: step 6, the main menu, players, how to play and quests.
+Old look on the hero's side: the big map (M), the texts that pop up over the game, the panels of step 6.
+Still in the old look on the tablet: the rune seal, the "Pick one!" cards, the practice room's monster list, the highlights card.
 Missing art: sleeping capybara, wolf, goldfish and iguana; a main-menu picture with a clear middle; 15 spell paintings.

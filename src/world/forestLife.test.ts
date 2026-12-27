@@ -33,4 +33,31 @@ describe('the life in the woods', () => {
     }
     expect(Math.hypot(d.x - x, d.z - z)).toBeGreaterThan(10);
   });
+
+  it('birds fly off from whoever comes near, and are back once you have gone', () => {
+    const birds = life.startled[0];
+    const b = birds.all[0];
+    const near = { x: b.home.x + 3, z: b.home.z };
+    for (let t = 0; t < 1; t += 1 / 60) birds.update(near, t, 1 / 60);
+    expect(b.y).toBeGreaterThan(1.5);
+    expect(Math.hypot(b.x - near.x, b.z - near.z)).toBeGreaterThan(7);
+    for (let t = 1; t < 6; t += 1 / 60) birds.update(near, t, 1 / 60);
+    expect(b.gone).toBe(true);
+    birds.update({ x: near.x + 60, z: near.z }, 7, 1 / 60);
+    expect([b.gone, b.x, b.z]).toEqual([false, b.home.x, b.home.z]);
+  });
+
+  it('a grasshopper leaps aside and lands on the ground', () => {
+    const hoppers = life.startled[1];
+    const h = hoppers.all[0];
+    const near = { x: h.home.x + 1, z: h.home.z };
+    let top = 0;
+    for (let t = 0; t < 1.5; t += 1 / 60) {
+      hoppers.update(near, t, 1 / 60);
+      top = Math.max(top, h.y);
+      expect(level.map.floorAt(h.x, h.z)).toBe(true);
+    }
+    expect(top).toBeGreaterThan(0.3);
+    expect(h.y).toBe(0);
+  });
 });

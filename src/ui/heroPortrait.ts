@@ -10,7 +10,7 @@ export class HeroPortrait {
   private readonly camera = new THREE.PerspectiveCamera(27, 1, 0.1, 30);
 
   constructor() {
-    this.scene.background = new THREE.Color(0x1d1720);
+    this.scene.background = new THREE.Color(0x103340);
     const key = new THREE.DirectionalLight(0xfff0d8, 2.6);
     key.position.set(AWAY + 3, 5, AWAY + 5);
     key.target.position.set(AWAY, 1, AWAY);

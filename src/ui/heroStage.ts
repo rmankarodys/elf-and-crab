@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HERO_CLASSES, type HeroClass } from '../game/heroes';
+import { PLAYED, type HeroClass } from '../game/heroes';
 import { Elf } from '../player/elf';
 import { glowTexture } from '../util/glow';
 import { mulberry32 } from '../util/rng';
@@ -58,7 +58,7 @@ export class HeroStage {
   /** Brings the heroes in (once). */
   load(): Promise<void> {
     return (this.loading ??= Promise.all(
-      HERO_CLASSES.map(async (h) => {
+      PLAYED.map(async (h) => {
         const elf = await Elf.loadAs(this.base, h);
         const w: Waiting = { elf, spot: new THREE.Vector3(), yaw: 0, front: -1 };
         this.world.add(elf.group);
@@ -71,7 +71,7 @@ export class HeroStage {
   }
 
   get ready(): boolean {
-    return this.heroes.size === HERO_CLASSES.length;
+    return this.heroes.size === PLAYED.length;
   }
 
   choose(h: HeroClass): void {
@@ -82,7 +82,7 @@ export class HeroStage {
 
   /** The others stand to either side, with room between for the chosen one to be seen. */
   private line(): void {
-    HERO_CLASSES.filter((h) => h !== this.chosen).forEach((h, i) => {
+    PLAYED.filter((h) => h !== this.chosen).forEach((h, i) => {
       const w = this.heroes.get(h);
       if (!w) return;
       w.spot.copy(LINE[i]);

@@ -65,7 +65,8 @@ play and the final level have no seal. In the practice room, the 🔮 button sta
 
 ## Heroes
 
-Pick your hero at the campfire and type your name on the same screen (up to 6 players, each with their own hero, difficulty, levels and best score). Each fights differently; skills sit in slots 1–4
+Only the Elf can be played for now: the others are on the shelf (`PLAYED` in `src/game/heroes.ts` says who can be chosen).
+Type your name at the campfire (up to 6 players, each with their own hero, difficulty, levels and best score). Each fights differently; skills sit in slots 1–4
 (stamina), spells are cast with letters (mana). Each hero has its own animated model, delivered to the
 spec below with idle, walk, run, an attack per weapon type, skill, hit, death, victory and jump clips (older
 built-in-code versions, `scripts/models/build-heroes.mjs`, are the fallback).
@@ -225,7 +226,7 @@ once differs too: Mage 5 (starts with Fireball), Beast Master 3, Archer 2, Knigh
 ### The god of magic
 
 When a guardian falls, a statue of the **god of magic** rises on the other side of the exit door (a violet dot on the map).
-Walk up and press **F** for the **spell wheel**: click a spell to light it up (make it active) or put it out; scrolls of two
+Walk up and press **F** for the **spell wheel**: click a spell, then *Make ready* or *Put away*; scrolls of two
 new spells show their price on the wheel, and a book lets you pick one of three new ones. Spells you know can't be raised here:
 only the scrolls and books found on the way do that. **R** shows the same wheel anywhere, to look at.
 

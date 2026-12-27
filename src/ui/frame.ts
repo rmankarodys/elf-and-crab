@@ -7,6 +7,8 @@ const GLYPHS = {
   check: 'M2 12l3-3 5 5L20 4l3 3-13 13z',
   link: 'M2 9c6-6 14-6 20 0l-2.5 2.5c-4-4-11-4-15 0zm4.5 4.5c3-3 8-3 11 0L12 20z',
   off: 'M12 2l11 19H1zm-1.5 6v6h3V8zm0 8v3h3v-3z',
+  back: 'M11 3v5h11v8H11v5L1 12z',
+  x: 'M5 2l7 7 7-7 3 3-7 7 7 7-3 3-7-7-7 7-3-3 7-7-7-7z',
   leaf: 'M3 21C2 9 9 3 22 2c0 13-6 20-15 17l6-8-8 7z',
 };
 export const glyph = (name: keyof typeof GLYPHS): string => `<svg class="ec-g" viewBox="0 0 24 24" fill-rule="evenodd" aria-hidden="true"><path d="${GLYPHS[name]}"/></svg>`;
@@ -26,3 +28,71 @@ export function trapTab(frame: HTMLElement, e: KeyboardEvent): void {
   e.preventDefault();
   (e.shiftKey ? all[all.length - 1] : all[0]).focus();
 }
+
+/**
+ * A framed window over the game: the bag, the merchant, skills, magic. Its frame stays while what's in it is
+ * drawn anew, so the focus and the scrolling stay where they were (parts that scroll carry `data-scroll`).
+ */
+export class Sheet {
+  readonly el: HTMLElement;
+  private readonly panel: HTMLElement;
+  private readonly body: HTMLElement;
+  private readonly acts: HTMLElement;
+  private readonly title: HTMLElement;
+  private readonly x: HTMLElement;
+
+  constructor(root: HTMLElement, name: string, onX: () => void) {
+    this.el = document.createElement('div');
+    this.el.className = `ec-sheet ec ec-wrap ${name}`;
+    this.el.hidden = true;
+    this.el.innerHTML = `<section class="ec-panel" role="dialog" aria-modal="true" tabindex="-1">${ribbon('')}<button type="button" class="ec-x" aria-label="Close" title="Close (Esc)">${glyph('x')}</button><div class="ec-body" data-scroll="body"></div><div class="ec-acts"></div></section>`;
+    root.append(this.el);
+    const $ = (q: string) => this.el.querySelector<HTMLElement>(q)!;
+    [this.panel, this.body, this.acts, this.title, this.x] = [$('.ec-panel'), $('.ec-body'), $('.ec-acts'), $('h2'), $('.ec-x')];
+    this.x.addEventListener('click', onX);
+    // Taps and clicks stay in here (they mustn't shoot, steer or unpause), and so do the keys that press its buttons.
+    for (const type of ['pointerdown', 'pointerup', 'click', 'touchstart', 'touchend', 'mousedown'] as const)
+      this.el.addEventListener(type, (e) => e.stopPropagation(), { passive: type.startsWith('touch') });
+    this.el.addEventListener('keydown', (e) => {
+      trapTab(this.panel, e);
+      if (['Enter', 'NumpadEnter', 'Space'].includes(e.code)) e.stopPropagation();
+    });
+  }
+
+  get isOpen(): boolean {
+    return !this.el.hidden;
+  }
+
+  open(): void {
+    if (this.isOpen) return;
+    this.el.hidden = false;
+    this.panel.focus({ preventScroll: true });
+  }
+
+  close(): void {
+    if (this.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    this.el.hidden = true;
+  }
+
+  /** `closable`: with the ✕ in its corner. */
+  draw(title: string, body: string, acts = '', closable = true): void {
+    const was = document.activeElement;
+    const inside = this.panel.contains(was);
+    const mark = inside && was !== this.panel ? [...was!.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join('') : '';
+    const scrolled = [...this.panel.querySelectorAll<HTMLElement>('[data-scroll]')].map((e) => [e.dataset.scroll!, e.scrollTop] as const);
+    this.title.textContent = title;
+    this.panel.setAttribute('aria-label', title);
+    this.body.innerHTML = body;
+    this.acts.innerHTML = acts;
+    this.x.hidden = !closable;
+    for (const [name, top] of scrolled) if (top) this.panel.querySelector<HTMLElement>(`[data-scroll="${name}"]`)?.scrollTo(0, top);
+    if (!inside || this.panel.contains(document.activeElement)) return;
+    const again = mark ? this.panel.querySelector<HTMLElement>(`button${mark}:not(:disabled)`) : null;
+    (again ?? this.panel).focus({ preventScroll: true });
+  }
+}
+
+/** A button in the frame's look. */
+export const btn = (attr: string, text: string, look = '', off = false): string => `<button type="button" class="ec-btn ${look}" ${attr} ${off ? 'disabled' : ''}>${text}</button>`;
+/** The line under a heading on parchment. */
+export const leafLine = `<div class="leaf">${glyph('leaf')}</div>`;

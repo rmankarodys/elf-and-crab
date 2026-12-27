@@ -8,3 +8,4 @@ Format: `- [ ] **Name:** what the player gets (link to a requirement, if there i
 ## Next
 
 ## Later
+- [ ] **Heroes off the shelf:** the Knight, Mage, Barbarian, Beast Master and the two Gnomes can be chosen again (`PLAYED` in `src/game/heroes.ts`; everything of theirs is kept)

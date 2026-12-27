@@ -18,7 +18,8 @@ describe('profiles', () => {
     addProfile('  Ada   L ');
     expect(activeProfile()?.name).toBe('Ada L');
     expect(loadProgress().furthest).toBe(4);
-    expect(loadHero()).toBe('mage');
+    expect(localStorage.getItem(profileKey('hero'))).toBe('mage'); // (kept, though on the shelf:)
+    expect(loadHero()).toBe('elf');
     const second = addProfile('Bo')!;
     expect(loadProgress().furthest).toBe(0);
     expect(loadHero()).toBe('elf');

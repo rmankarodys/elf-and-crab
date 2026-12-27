@@ -2,6 +2,7 @@ import { lieLevel } from './hills';
 import * as THREE from 'three';
 import { TILE, type WalkMap } from '../game/walkmap';
 import { mulberry32 } from '../util/rng';
+import { WIND } from './natural';
 
 /**
  * What the levels' ground, walls and water are made of. The ground is one continuous sheet, painted
@@ -466,7 +467,7 @@ export function meadowGrass(count: number, u: SurfaceUniforms): THREE.InstancedM
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${COMMON.replace(/\/\* Cut stones[\s\S]*$/, '')}\nvarying vec3 vBlade;`)
+      .replace('#include <common>', `#include <common>\n${COMMON.replace(/\/\* Cut stones[\s\S]*$/, '')}\n${WIND}\nvarying vec3 vBlade;`)
       .replace(
         '#include <begin_vertex>',
         `vec2 home = instanceMatrix[3].xz;
@@ -475,8 +476,10 @@ export function meadowGrass(count: number, u: SurfaceUniforms): THREE.InstancedM
         float grow = (1.0 - smoothstep(0.15, 0.5, m.y)) * smoothstep(0.7, 1.4, edgeAt(at).x) * smoothstep(2.6, 3.6, brookAt(at)) * smoothstep(0.3, 0.5, m.x);
         grow *= 1.0 - smoothstep(26.0, 32.0, max(abs(at.x - uFocus.x), abs(at.y - uFocus.z)));
         vec3 transformed = position * grow;
-        float sway = sin(uTime * 1.7 + at.x * 0.6 + at.y * 0.3) * 0.5 + sin(uTime * 3.1 + at.x) * 0.2;
-        transformed.x += position.y * position.y * sway * 0.5 * grow;
+        float blow = windAt(at);
+        float sway = blow * 1.1 + (0.3 + blow) * (0.3 * sin(uTime * 2.1 + at.x * 0.6 + at.y * 0.3) + 0.15 * sin(uTime * 4.3 + at.x));
+        /* (in the world: each tuft is turned its own way) */
+        vec2 bend = WIND_WAY * position.y * position.y * sway * 0.6 * grow;
         vBlade = lawn(m) * (1.0 + 1.0 * position.y);
         vec2 slide = at - home;
         vNormal = normalize((viewMatrix * vec4(hillSlope(at) * vec3(1.7, 1.0, 1.7), 0.0)).xyz);`,
@@ -485,7 +488,7 @@ export function meadowGrass(count: number, u: SurfaceUniforms): THREE.InstancedM
       .replace(
         '#include <project_vertex>',
         `vec4 bladeAt = instanceMatrix * vec4(transformed, 1.0);
-        bladeAt.xz += slide;
+        bladeAt.xz += slide + bend;
         bladeAt.y += hillAt(at);
         vec4 mvPosition = viewMatrix * bladeAt;
         gl_Position = projectionMatrix * mvPosition;`,
@@ -525,7 +528,7 @@ export function fallingLeaves(count: number, u: SurfaceUniforms): THREE.Instance
         transformed.yz = mat2(cos(a), sin(a), -sin(a), cos(a)) * transformed.yz;
         transformed.xz = mat2(cos(t), sin(t), -sin(t), cos(t)) * transformed.xz;
         float h = 9.0 - mod(t, 9.0);
-        vec2 off = mod(home.xz - uFocus.xz + 23.0, 46.0) - 23.0;
+        vec2 off = mod(home.xz + vec2(0.93, 0.36) * uTime * (1.1 + 0.4 * sin(home.y)) - uFocus.xz + 23.0, 46.0) - 23.0; /* (down the wind) */
         transformed *= smoothstep(0.0, 1.0, min(h, 9.0 - h)) * (1.0 - smoothstep(18.0, 22.0, length(off)));
         transformed += vec3(uFocus.x + off.x + 1.5 * sin(t), h, uFocus.z + off.y + 0.8 * cos(t * 1.4)) - home;`,
       );

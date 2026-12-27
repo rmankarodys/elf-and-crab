@@ -11,35 +11,59 @@ export interface Wind {
   uTime: { value: number };
 }
 
-/** In the instance's own space: how the wind (in the world) pushes `transformed`, by `strength` metres. */
-const push = (strength: string) => /* glsl */ `{
+/**
+ * `windAt(p)`: how hard the wind blows there now, 0.15 (a breath) … 1 (a gust). Gusts run over the land
+ * the way the wind goes (`WIND_WAY`), so a wood bows one tree after another.
+ */
+export const WIND = /* glsl */ `
+const vec2 WIND_WAY = vec2(0.93, 0.36);
+float windAt(vec2 p) {
+  float along = dot(p, WIND_WAY), across = dot(p, vec2(-WIND_WAY.y, WIND_WAY.x));
+  float wave = sin(along * 0.085 - uTime * 0.8 + 1.4 * sin(across * 0.045 + uTime * 0.11)) + 0.45 * sin(along * 0.21 - uTime * 1.5 + across * 0.08);
+  return 0.15 + 0.85 * smoothstep(-0.5, 1.35, wave);
+}
+`;
+
+/** In the instance's own space: the wind (in the world) leans `transformed` over by up to `lean` metres and rocks it by `rock`. */
+const push = (lean: string, rock: string) => /* glsl */ `{
   vec3 root = instanceMatrix[3].xyz;
-  float gust = sin(uTime * 0.9 + root.x * 0.11 + root.z * 0.07) + 0.4 * sin(uTime * 2.3 + root.x * 0.7);
-  vec3 way = vec3(0.9, 0.0, 0.35) * gust * (${strength});
+  float blow = windAt(root.xz);
+  float swing = sin(uTime * 1.5 + root.x * 0.7 + root.z * 0.45) + 0.4 * sin(uTime * 2.9 + root.x * 1.3);
+  vec3 way = vec3(WIND_WAY.x, 0.0, WIND_WAY.y) * (blow * (${lean}) + (0.35 + blow) * swing * (${rock}));
   mat3 turn = mat3(instanceMatrix);
   transformed += (way * turn) / dot(turn[0], turn[0]);
 }`;
 
 const TREE = /* glsl */ `#include <begin_vertex>
   {
-    float up = clamp(position.y / 9.0, 0.0, 1.5);
-    ${push('0.13 * up * up')}
-    /* the leaves stir by themselves */
-    transformed += aLeaf * 0.045 * vec3(sin(uTime * 2.7 + position.y * 1.9 + position.z), sin(uTime * 2.1 + position.x * 1.7), cos(uTime * 2.4 + position.x + position.y));
+    float up = clamp(position.y / 9.0, 0.0, 1.3);
+    ${push('0.42 * up * up', '0.13 * up * up')}
+    /* the leaves stir by themselves, and more in a gust */
+    transformed += aLeaf * (0.04 + 0.08 * windAt(instanceMatrix[3].xz + position.xz)) * vec3(sin(uTime * 3.1 + position.y * 1.9 + position.z), sin(uTime * 2.6 + position.x * 1.7), cos(uTime * 2.9 + position.x + position.y));
   }`;
 const STEM = /* glsl */ `#include <begin_vertex>
-  ${push('0.09 * position.y * position.y')}`;
+  ${push('0.3 * position.y * position.y', '0.11 * position.y * position.y')}`;
+/** A hedge, or a crown that isn't one of the forest's: only its leaves stir. */
+const LEAFAGE = /* glsl */ `{
+  #ifdef USE_INSTANCING
+    vec3 root = instanceMatrix[3].xyz; float big = length(instanceMatrix[1].xyz);
+  #else
+    vec3 root = modelMatrix[3].xyz; float big = length(modelMatrix[1].xyz);
+  #endif
+  vec3 q = position * big + root;
+  transformed += (0.03 + 0.09 * windAt(q.xz)) / big * vec3(sin(uTime * 2.7 + q.y * 1.9 + q.z), 0.6 * sin(uTime * 2.3 + q.x * 1.7), cos(uTime * 2.5 + q.x + q.y));
+}`;
 
 /** Trees sway from the root up, and their shadows with them. */
 export function swayTree(shader: { vertexShader: string; uniforms: Record<string, unknown> }, wind: Wind): void {
   shader.uniforms.uTime = wind.uTime;
-  shader.vertexShader = 'uniform float uTime;\n' + shader.vertexShader.replace('#include <begin_vertex>', TREE);
+  shader.vertexShader = 'uniform float uTime;\n' + WIND + shader.vertexShader.replace('#include <begin_vertex>', TREE);
 }
 
 /** Ferns, flowers and reeds bend. */
 export function swayStem(shader: { vertexShader: string; uniforms: Record<string, unknown> }, wind: Wind): void {
   shader.uniforms.uTime = wind.uTime;
-  shader.vertexShader = 'uniform float uTime;\n' + shader.vertexShader.replace('#include <begin_vertex>', STEM);
+  shader.vertexShader = 'uniform float uTime;\n' + WIND + shader.vertexShader.replace('#include <begin_vertex>', STEM);
 }
 
 /** What a swaying tree's shadow is drawn with. */
@@ -137,12 +161,16 @@ const DRAWN = {
   bark: 'barky(diffuseColor.rgb, 1.7)',
 };
 
-/** Draws leaves, stone or bark on a plain material's facets. */
-export function grown(mat: THREE.MeshStandardMaterial, as: keyof typeof DRAWN): THREE.MeshStandardMaterial {
-  mat.customProgramCacheKey = () => `grown-${as}`;
+/** Draws leaves, stone or bark on a plain material's facets; `wind`: its leaves stir. */
+export function grown(mat: THREE.MeshStandardMaterial, as: keyof typeof DRAWN, wind?: Wind): THREE.MeshStandardMaterial {
+  mat.customProgramCacheKey = () => `grown-${as}${wind ? '-stirs' : ''}`;
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, grainUniforms());
-    shader.vertexShader = GRAIN_VERTEX + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n#ifdef USE_INSTANCING\n${grainAt(true)}\n#else\n${grainAt(false)}\n#endif`);
+    shader.vertexShader = GRAIN_VERTEX + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n#ifdef USE_INSTANCING\n${grainAt(true)}\n#else\n${grainAt(false)}\n#endif\n${wind ? LEAFAGE : ''}`);
+    if (wind) {
+      shader.uniforms.uTime = wind.uTime;
+      shader.vertexShader = 'uniform float uTime;\n' + WIND + shader.vertexShader;
+    }
     shader.fragmentShader = GRAIN + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb = ${DRAWN[as]};`);
   };
   return mat;

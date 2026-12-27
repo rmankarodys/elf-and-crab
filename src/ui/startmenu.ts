@@ -1,7 +1,7 @@
 import { glyph, ribbon, trapTab } from './frame';
 import { pics } from './icon';
 import { DIFFICULTIES, DIFFICULTY_LIST, difficulty, reloadDifficulty, setDifficulty, type Difficulty } from '../game/difficulty';
-import { HEROES, HERO_CLASSES, loadHero, RACES, saveHero, type HeroClass } from '../game/heroes';
+import { HEROES, loadHero, PLAYED, RACES, saveHero, type HeroClass } from '../game/heroes';
 import { activeProfile, addProfile, MAX_NAME, MAX_PROFILES, profiles, removeProfile, renameProfile, savedBy, useProfile, type Profile } from '../game/profiles';
 import { loadProgress, type Progress } from '../game/progress';
 import { KITS, SKILLS } from '../game/skills';
@@ -107,7 +107,7 @@ export class StartMenu {
           <button type="button" class="big-btn" data-play>Play</button>
         </aside>
         <div class="stage-foot">
-          <div class="pick-names" data-heroes>${HERO_CLASSES.map((h) => `<button type="button" data-hero="${h}">${HEROES[h].name}</button>`).join('')}</div>
+          <div class="pick-names" data-heroes${PLAYED.length < 2 ? ' hidden' : ''}>${PLAYED.map((h) => `<button type="button" data-hero="${h}">${HEROES[h].name}</button>`).join('')}</div>
           <div class="home-row"><button type="button" class="soft-btn" data-go="help">How to play</button><button type="button" class="soft-btn" data-go="together">Play together</button></div>
           <p class="home-best"><span data-best hidden></span><span data-trophies hidden></span></p>
         </div>
@@ -301,7 +301,7 @@ export class StartMenu {
     if (!this.open || e.repeat || e.target instanceof HTMLInputElement || document.querySelector('.keys-panel:not([hidden])')) return;
     if (this.screen === 'home') {
       const step = e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0;
-      if (step) this.pickHero(HERO_CLASSES[(HERO_CLASSES.indexOf(this.hero) + step + HERO_CLASSES.length) % HERO_CLASSES.length]);
+      if (step) this.pickHero(PLAYED[(PLAYED.indexOf(this.hero) + step + PLAYED.length) % PLAYED.length]);
       // (On a button, Enter presses that button.)
       if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) this.play();
     } else if (e.code === 'Escape') {
@@ -429,7 +429,8 @@ export class StartMenu {
           } catch {
             // junk: level 1
           }
-          const hero = HEROES[savedBy(p.id, 'hero') as HeroClass] ?? HEROES.elf;
+          const saved = savedBy(p.id, 'hero') as HeroClass;
+          const hero = HEROES[PLAYED.includes(saved) ? saved : 'elf'];
           if (p.id === this.renaming)
             return `<form class="name-form who-row">${crest(p)}<input data-new-name maxlength="${MAX_NAME}" value="${esc(p.name)}" autocomplete="off" spellcheck="false" aria-label="New name" /><button type="submit" class="mini-btn">Save</button></form>`;
           return `<div class="who-row${p.id === me?.id ? ' on' : ''}"><button type="button" class="who-main" data-profile="${p.id}">${crest(p)}<span><b>${esc(p.name)}</b><small>${hero.name} · level ${Math.min(ROOMS.length, level)}</small></span></button>

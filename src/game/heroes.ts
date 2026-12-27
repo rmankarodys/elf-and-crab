@@ -9,6 +9,8 @@ import type { WeaponType } from './items';
 
 export type HeroClass = 'elf' | 'knight' | 'mage' | 'barbarian' | 'beastmaster' | 'gnomewarrior' | 'gnomemechanic';
 export const HERO_CLASSES: HeroClass[] = ['elf', 'knight', 'mage', 'barbarian', 'beastmaster', 'gnomewarrior', 'gnomemechanic']; // index = wire code: append only
+/** Who can be chosen now. The others are on the shelf: all of theirs is kept, add them here to bring them back. */
+export const PLAYED: readonly HeroClass[] = ['elf'];
 
 /** arrow / bolt / spear: projectiles · melee: a swing that hits everything in an arc in front. */
 export type AttackKind = 'arrow' | 'bolt' | 'spear' | 'melee';
@@ -148,7 +150,7 @@ export const HEROES: Record<HeroClass, HeroDef> = {
 export function loadHero(): HeroClass {
   try {
     const v = localStorage.getItem(profileKey('hero'));
-    if (v && (HERO_CLASSES as string[]).includes(v)) return v as HeroClass;
+    if (v && (PLAYED as string[]).includes(v)) return v as HeroClass; // (a hero on the shelf stays saved, for when they're back)
   } catch {
     // no storage: the elf
   }

@@ -2258,6 +2258,7 @@ export class Game {
       level: l.level,
       progress: levelProgress(l.xp),
       points: l.points,
+      keys: this.hud.actionBar.keys.map(keyLabel),
       rank: (id) => l.rank(id),
       block: (id) => l.block(this.heroClass, id),
       respec: { cost, here: this.phase === 'shop', affordable: this.inv.gold >= cost, anySpent: l.level > l.points },

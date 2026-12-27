@@ -3,7 +3,7 @@ import { solid } from '../world/hills';
 import { attachAtPivot, loadParts } from './rig';
 import { toonifyMeshes } from './toon';
 import { Spring, angleDelta, cadence, damp, legPose, splitBody } from './gait';
-import { HEROES, HERO_CLASSES, type HeroClass } from '../game/heroes';
+import { HEROES, PLAYED, type HeroClass } from '../game/heroes';
 import type { GearSlot, Item, WeaponType } from '../game/items';
 import { AnimatedHero } from './animatedHero';
 import { Aura } from './aura';
@@ -151,7 +151,7 @@ export class Elf {
   async loadHeroModels(base: string): Promise<void> {
     // Delivered, animated models (public/models/heroes/<hero>.glb) take precedence.
     await Promise.all(
-      HERO_CLASSES.map(async (h) => {
+      PLAYED.map(async (h) => {
         const a = await AnimatedHero.load(`${base}models/heroes/${SKELETON[h] ?? h}.glb`, h);
         if (!a) return;
         a.group.visible = false;
@@ -162,7 +162,7 @@ export class Elf {
     );
     await Promise.all(
       (['knight', 'mage', 'barbarian', 'beastmaster'] as const).map(async (h) => {
-        if (this.animated.has(h)) return; // it has its own animated model: the built one isn't needed
+        if (!PLAYED.includes(h) || this.animated.has(h)) return; // it has its own animated model: the built one isn't needed
         const parts = await loadParts(`${base}models/${h}.glb`).catch(() => null);
         if (parts) this.models.set(h, this.partition(parts));
       }),

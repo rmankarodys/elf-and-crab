@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { swayStem, type Wind } from './natural';
+import { INSECTS, insectMaterial, Startled } from './insects';
+import { painted, scatter, type Copy } from './scatter';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MONSTER_NO_OUTLINE, toonify } from '../player/toon';
 import { mulberry32 } from '../util/rng';
@@ -16,16 +18,6 @@ import type { SurfaceUniforms } from './surface';
 /** Towards the sun (Dungeon's moon light, over the woods). */
 const SUN = new THREE.Vector3(-24, 31, 14).normalize();
 
-const painted = (geo: THREE.BufferGeometry, color: number, tint = 0): THREE.BufferGeometry => {
-  const g = geo.index ? geo.toNonIndexed() : geo;
-  g.deleteAttribute('uv');
-  const n = g.getAttribute('position').count;
-  const c = new THREE.Color(color);
-  g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => c.toArray()).flat(), 3));
-  g.setAttribute('aTint', new THREE.Float32BufferAttribute(Array<number>(n).fill(tint), 1));
-  return g;
-};
-
 /** Parts with their own colours; only what's marked takes the colour of its copy. */
 function tintMaterial(wind: Wind): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, flatShading: true });
@@ -37,40 +29,7 @@ function tintMaterial(wind: Wind): THREE.MeshStandardMaterial {
   return mat;
 }
 
-interface Copy {
-  x: number;
-  y?: number;
-  z: number;
-  size: number;
-  turn: number;
-  color: THREE.Color;
-}
-
 const nearest = (line: readonly { x: number; z: number }[], x: number, z: number): number => Math.sqrt(line.reduce((b, p) => Math.min(b, (p.x - x) ** 2 + (p.z - z) ** 2), 1e9));
-
-/** Many copies of one shape, in squares of 24 m that are only drawn when near. */
-function scatter(geo: THREE.BufferGeometry, mat: THREE.Material, copies: Copy[]): THREE.InstancedMesh[] {
-  const squares = new Map<string, Copy[]>();
-  for (const c of copies) {
-    const k = `${Math.floor(c.x / 24)}:${Math.floor(c.z / 24)}`;
-    const list = squares.get(k);
-    if (list) list.push(c);
-    else squares.set(k, [c]);
-  }
-  const [m, q, up, v, s] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Vector3(0, 1, 0), new THREE.Vector3(), new THREE.Vector3()];
-  return [...squares.values()].map((list) => {
-    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
-    list.forEach((c, i) => {
-      mesh.setMatrixAt(i, m.compose(v.set(c.x, c.y ?? 0, c.z), q.setFromAxisAngle(up, c.turn), s.setScalar(c.size)));
-      mesh.setColorAt(i, c.color);
-    });
-    mesh.receiveShadow = true;
-    mesh.computeBoundingSphere();
-    const { center } = mesh.boundingSphere!;
-    mesh.userData.centre = { x: center.x, z: center.z };
-    return mesh;
-  });
-}
 
 function flower(): THREE.BufferGeometry {
   const parts = [painted(new THREE.CylinderGeometry(0.018, 0.026, 0.42, 4).translate(0, 0.21, 0), 0x4c7a2c)];
@@ -282,6 +241,8 @@ export class ForestLife {
   /** Always about (they keep to the focus themselves). */
   readonly around: THREE.Object3D[] = [];
   private readonly deer: Deer[] = [];
+  /** Little birds and grasshoppers. */
+  readonly startled: Startled[] = [];
   private readonly level: Level;
   private readonly free: (x: number, z: number) => boolean;
 
@@ -350,6 +311,28 @@ export class ForestLife {
     }
     this.around.push(sunbeams(beams, u), butterflies(light ? 14 : 26, u));
 
+    // Insects: dragonflies over the brook, bees at the flowers, beetles and ladybirds in the grass.
+    const share = light ? 0.5 : 1;
+    const swarm = (kind: keyof typeof INSECTS, way: Parameters<typeof insectMaterial>[0], copies: Copy[], far: number) => {
+      for (const mesh of scatter(INSECTS[kind](), insectMaterial(way, u), copies)) {
+        mesh.receiveShadow = false;
+        mesh.boundingSphere!.radius += 3; // (they stray)
+        this.near.push([mesh, far]);
+      }
+    };
+    const one = (x: number, z: number, y: number, size: number, colors: number[]): Copy => ({ x, y, z, size: size * (0.85 + rng() * 0.3), turn: 0, color: new THREE.Color(colors[Math.floor(rng() * colors.length)]) });
+    swarm('dragonfly', 'dragonfly', brook.filter(() => rng() < 0.3 * share).map((p) => one(p.x, p.z + (rng() - 0.5) * 2, 0.75 + rng() * 0.6, 1.25, [0x2fb8e8, 0x38d08a, 0xe8543a])), 40);
+    swarm('bee', 'bee', flowers.filter(() => rng() < 0.11 * share).map((f) => one(f.x, f.z, 0.62, 1.15, [0xffffff])), 30);
+    const ground = (n: number) => Array.from({ length: Math.round(n * share) }, spot).filter((p) => nearest(brook, p.x, p.z) > 3 && !taken(p.x, p.z, 0.9));
+    swarm('ladybird', 'crawler', ground(420).map((p) => one(p.x, p.z, 0, 1.25, [0xe8301e, 0xf0701c])), 28);
+    swarm('beetle', 'crawler', ground(420).map((p) => one(p.x, p.z, 0, 1.35, [0x2f8a5c, 0x3a5fb0, 0x6b3c8a, 0x7a4a22])), 28);
+    const flocks = ground(60).flatMap((p) => Array.from({ length: 3 + Math.floor(rng() * 3) }, () => ({ x: p.x + (rng() - 0.5) * 3.4, z: p.z + (rng() - 0.5) * 3.4 }))).filter((p) => this.free(p.x, p.z));
+    this.startled.push(
+      new Startled('bird', flocks, [0xb08a62, 0x6f9fc8, 0xd97a4a], u, this.free),
+      new Startled('hopper', ground(340).filter((p) => this.free(p.x, p.z)), [0x86b83a, 0x9ccb4a, 0xb0a045], u, this.free),
+    );
+    this.around.push(...this.startled.map((s) => s.mesh));
+
     // Deer, two or three together, away from where the level starts and from its guardian.
     const coat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
     for (let i = 0, tries = 0; i < DEER.herds && tries < 200; tries++) {
@@ -374,8 +357,13 @@ export class ForestLife {
   update(focus: { x: number; z: number }, time: number, dt: number): void {
     if (this.level.annexes?.length && focus.z > this.level.annexes[0].box.z0) {
       for (const d of this.deer) d.group.visible = false;
+      for (const s of this.startled) s.mesh.visible = false;
       return;
     }
     for (const d of this.deer) d.update(focus, time, dt, this.free);
+    for (const s of this.startled) {
+      s.mesh.visible = true;
+      s.update(focus, time, dt);
+    }
   }
 }

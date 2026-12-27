@@ -63,6 +63,8 @@ On touch screens, the left thumb moves, the right thumb looks around, and button
 
 ## Heroes
 
+**For now only the Elf Archer can be played.** The others are on the shelf until she's finished.
+
 | Hero | Race | Health | Armour | Best weapon | Style |
 | --- | --- | --- | --- | --- | --- |
 | 🏹 Elf Archer | Elf | 100 | – | Bow | Quick, deadly from afar |
@@ -344,8 +346,9 @@ Monsters live with their own kind, and each group has its own way of fighting:
 ### 1. The Woodland
 
 The biggest level (280 m wide, 520 m long): an open forest by day, to cross any way you like: oaks, pines and birches, a few giant ancient trees, sunny glades, two
-footpaths, a shallow brook, thickets and mossy boulders. Sunbeams, butterflies, flowers, reeds and lilies, and deer that
-bolt when you come near.
+footpaths, a shallow brook, thickets and mossy boulders. Sunbeams, flowers, reeds and lilies. Gusts of wind run through the wood and bow
+the trees, ferns and grass one after another. Butterflies, bees at the flowers, dragonflies over the brook, beetles and ladybirds; little birds fly
+up, grasshoppers leap aside and deer bolt when you come near. (Elsewhere: moths round the lamps, dragonflies over the Flooded Hall.)
 
 *Landmarks:* the Great Oak, the Hollow Oak, the Ember Oak. *Quests:* the Lantern Fox, and one in each of its three places.
 

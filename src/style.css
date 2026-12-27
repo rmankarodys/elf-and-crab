@@ -564,64 +564,7 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 }
 .gold { font-weight: 800; color: #ffd24a; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
 
-/* The bag (and the merchant): gear slots, the 16-slot bag, details of what's picked. */
-.bag-panel {
-  position: fixed;
-  left: 50%;
-  /* Anchored near the top (not centred), so it doesn't jump when the details below grow. */
-  top: max(12px, 5vh);
-  transform: translateX(-50%);
-  width: min(980px, calc(100vw - 24px));
-  max-height: calc(100vh - max(24px, 10vh));
-  overflow: auto;
-  z-index: 20;
-  padding: 16px 18px;
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(34, 26, 40, 0.97), rgba(20, 15, 24, 0.97));
-  border: 1px solid rgba(255, 220, 160, 0.25);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
-  color: #f4ead8;
-  font: 14px/1.35 system-ui, sans-serif;
-}
-.bag-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.bag-head h2 { margin: 0; font: 700 22px/1 'Cinzel', Georgia, serif; letter-spacing: 0.04em; }
-.bag-gold { font-weight: 800; color: #ffd24a; }
-.bag-close { margin-left: auto; width: 34px; height: 34px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.06); color: inherit; font-size: 16px; cursor: pointer; }
-.bag-body { display: grid; grid-template-columns: 310px minmax(0, 1fr) 232px; gap: 16px; align-items: start; }
-.bag-body h3 { margin: 6px 0 4px; font: 700 11px/1 system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.12em; opacity: 0.6; }
-.bag-cell, .shop-row {
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.05);
-  color: inherit;
-  border-radius: 10px;
-  cursor: pointer;
-  font: inherit;
-}
-.bag-grid { display: grid; grid-template-columns: repeat(auto-fill, 52px); grid-auto-rows: 52px; gap: 6px; }
-.bag-cell { font-size: 24px; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rc, transparent) 70%, transparent); }
-.bag-cell.empty { cursor: default; opacity: 0.45; }
-.doll-slot.on, .bag-cell.on, .shop-row.on { outline: 2px solid #ffd24a; outline-offset: 1px; }
-.bag-stats { margin: 6px 0 0; font-size: 12px; opacity: 0.8; }
-.shop-list { display: flex; flex-direction: column; gap: 5px; }
-.shop-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; text-align: left; border-left: 3px solid var(--rc); }
-.shop-row.sold { opacity: 0.35; cursor: default; }
-.shop-row.poor .sr-price { color: #ff7a7a; }
-.sr-icon { font-size: 20px; }
-.sr-name { flex: 1; min-width: 0; color: var(--rc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sr-price { font-weight: 800; color: #ffd24a; }
-.shop-go { margin-top: 10px; width: 100%; padding: 12px; border: 0; border-radius: 12px; background: #ffc24a; color: #2a1c08; font: 800 15px/1 system-ui, sans-serif; cursor: pointer; }
-.shop-wait { opacity: 0.7; font-size: 13px; }
-.bag-detail { align-self: stretch; padding: 14px; border-radius: 14px; background: rgba(0, 0, 0, 0.28); }
-.bag-detail .hint { margin: 0 0 10px; opacity: 0.8; }
-.bd-title { display: flex; align-items: center; gap: 8px; font-size: 17px; color: var(--rc); }
-.bd-sub { margin: 2px 0 6px; font-size: 12px; opacity: 0.7; }
-.bag-detail ul { margin: 0 0 8px; padding-left: 18px; }
-.bag-detail li.up { color: #8dff9a; }
-.bag-detail li.down { color: #ff8a8a; }
-.bd-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.bd-actions button { padding: 8px 14px; border-radius: 10px; border: 0; background: #ffc24a; color: #2a1c08; font: 700 14px/1 system-ui, sans-serif; cursor: pointer; }
-.bd-actions button.ghost { background: rgba(255, 255, 255, 0.1); color: inherit; }
-.bd-actions button:disabled { opacity: 0.4; cursor: default; }
+/* The tablet's bag button, and the quests' ✕. */
 .bag-btn {
   position: fixed;
   top: calc(240px + env(safe-area-inset-top, 0px));
@@ -635,88 +578,11 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
   cursor: pointer;
   z-index: 6;
 }
-@media (max-width: 700px), (max-height: 500px) {
-  .bag-btn { top: calc(172px + env(safe-area-inset-top, 0px)); width: 42px; height: 42px; font-size: 20px; }
-  .bag-body { grid-template-columns: minmax(0, 1fr); }
-  .bag-grid { grid-template-columns: repeat(8, 1fr); grid-auto-rows: 44px; }
-}
+@media (max-width: 700px), (max-height: 500px) { .bag-btn { top: calc(172px + env(safe-area-inset-top, 0px)); width: 42px; height: 42px; font-size: 20px; } }
+.bag-close { margin-left: auto; width: 34px; height: 34px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.06); color: inherit; font-size: 16px; cursor: pointer; }
 
-/* The paper doll: the elf's gear round a faint figure, engraved frames like a hero sheet. */
-.doll { position: relative; padding: 10px; border-radius: 14px; background: radial-gradient(ellipse at 50% 40%, rgba(70, 56, 44, 0.55), rgba(20, 15, 12, 0.7)); border: 1px solid rgba(160, 130, 90, 0.25); }
-.doll-grid { display: grid; grid-template-columns: 58px minmax(0, 1fr) 58px; grid-template-rows: repeat(5, 58px); grid-template-areas: 'helmet hero amulet' 'armor hero cape' 'gloves hero ring' 'belt hero ring2' 'boots hero offhand'; gap: 8px; }
-.doll-hero { grid-area: hero; width: 100%; height: 100%; border-radius: 12px; background: #1d1720; pointer-events: none; }
-.doll-slot {
-  position: relative;
-  width: 58px;
-  height: 58px;
-  padding: 0;
-  border-radius: 10px;
-  border: 2px solid #4d3b2b;
-  background: linear-gradient(180deg, #2c231c, #17120e);
-  box-shadow: inset 0 0 0 1px rgba(255, 220, 160, 0.08), inset 0 6px 14px rgba(0, 0, 0, 0.6);
-  color: inherit;
-  cursor: pointer;
-  touch-action: none;
-  display: grid;
-  place-items: center;
-}
-.doll-slot .ds-icon { font-size: 26px; filter: grayscale(1) brightness(1.6); opacity: 0.22; }
-.doll-slot .ds-label { position: absolute; bottom: 3px; left: 0; right: 0; font-size: 11px; opacity: 0.6; }
-.doll-slot.full { border-color: color-mix(in srgb, var(--rc) 70%, #4d3b2b); box-shadow: 0 0 12px color-mix(in srgb, var(--rc) 45%, transparent), inset 0 6px 14px rgba(0, 0, 0, 0.5); }
-.doll-slot.full .ds-icon { filter: none; opacity: 1; }
-.doll-fam { position: relative; display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(160, 130, 90, 0.2); }
-.doll-fam .df-label { font: 700 11px/1 system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.12em; opacity: 0.6; }
-.doll-fam .doll-slot { width: 52px; height: 52px; }
-.bag-side { display: flex; flex-direction: column; gap: 8px; }
-.bag-cell { touch-action: none; }
-.bag-trash { padding: 8px; border-radius: 10px; border: 1px dashed rgba(255, 255, 255, 0.2); text-align: center; font-size: 12px; opacity: 0.55; }
-.shop h3 small { font-weight: 500; text-transform: none; letter-spacing: 0; opacity: 0.7; margin-left: 6px; }
-/* Dragging: the icon follows the pointer; fitting slots glow, the spot under the pointer lights up. */
-.bag-ghost { position: fixed; z-index: 40; width: 56px; height: 56px; margin: -28px 0 0 -28px; display: grid; place-items: center; font-size: 30px; border-radius: 12px; background: rgba(30, 22, 18, 0.85); border: 2px solid var(--rc); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.6); pointer-events: none; }
-.bag-panel.dragging .doll-slot.fits { border-color: #ffd24a; box-shadow: 0 0 16px rgba(255, 210, 74, 0.7); }
-.bag-panel.dragging .drop-over { outline: 2px dashed #ffd24a; outline-offset: 2px; }
-.bag-panel.dragging .bag-trash.drop-over { opacity: 1; background: rgba(255, 80, 80, 0.15); }
-.bag-panel.dragging .shop.drop-over { background: rgba(255, 210, 74, 0.06); border-radius: 12px; }
-@media (max-width: 700px), (max-height: 500px) {
-  .doll-grid { grid-template-columns: 46px minmax(0, 1fr) 46px; grid-template-rows: repeat(5, 46px); gap: 6px; }
-  .doll-slot { width: 46px; height: 46px; }
-}
-
-
-/* Painted item pictures (bows, armor). */
+/* Painted item pictures. */
 .item-art { width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-drag: none; }
-.bag-cell .item-art { width: 44px; height: 44px; }
-.doll-slot .ds-icon:has(.item-art) { width: 100%; height: 100%; display: grid; place-items: center; }
-.doll-slot .item-art { width: 92%; height: 92%; }
-.sr-icon .item-art, .bd-title .item-art { width: 30px; height: 30px; vertical-align: middle; }
-.bag-ghost .item-art { width: 48px; height: 48px; }
-
-/* Items sit on a backdrop tinted by rarity: grey commons, blue rares, purple epics. */
-.bag-cell:not(.empty), .doll-slot.full {
-  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--rc) 38%, #241b15) 0%, color-mix(in srgb, var(--rc) 14%, #17120e) 70%, #120e0b 100%);
-}
-.shop-row .sr-icon:has(.item-art) { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: radial-gradient(circle, color-mix(in srgb, var(--rc) 35%, #241b15), #120e0b); }
-
-/* The hover card, bag count, sort button, "better" and "new" marks. */
-.bag-tip {
-  position: fixed; z-index: 45; width: 250px; padding: 10px 12px; border-radius: 12px; pointer-events: none;
-  background: linear-gradient(180deg, rgba(36, 28, 42, 0.98), rgba(20, 15, 24, 0.98));
-  border: 1px solid color-mix(in srgb, var(--rc, #fff) 55%, transparent);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6); color: #f4ead8; font: 13px/1.35 system-ui, sans-serif;
-}
-.bag-tip ul { margin: 4px 0 6px; padding-left: 16px; }
-.bag-tip li.up, .bag-detail li.up { color: #8dff9a; }
-.bag-tip li.down, .bag-detail li.down { color: #ff8a8a; }
-.bd-worth { margin: 0; font-size: 12px; color: #ffd24a; }
-.bd-how { margin: 4px 0 0; font-size: 11px; opacity: 0.6; }
-.bag-count { font-size: 12px; opacity: 0.7; font-weight: 700; }
-.bag-count.full { color: #ff8a8a; opacity: 1; }
-.bag-sort { padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.06); color: inherit; font: 600 12px/1 system-ui, sans-serif; cursor: pointer; }
-.bag-head .bag-close { margin-left: auto; }
-.bag-head:not(:has(.bag-close)) .bag-sort { margin-left: auto; }
-.bag-cell { position: relative; }
-.bag-cell .up-mark { position: absolute; right: 2px; bottom: 1px; font-size: 11px; color: #5dff7a; text-shadow: 0 0 4px #000, 0 0 2px #000; }
-.bag-cell.new::after { content: ''; position: absolute; left: 4px; bottom: 4px; width: 7px; height: 7px; border-radius: 50%; background: #ffd24a; box-shadow: 0 0 6px #ffd24a; }
 
 /* Party level and experience (under the health bar; on the tablet too). */
 .xp { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
@@ -725,7 +591,7 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 .xp-fill { height: 100%; background: linear-gradient(90deg, #c8a040, #ffe08a); transition: width 0.3s; }
 .xp.maxed .xp-fill { background: linear-gradient(90deg, #ffd36b, #fff4c8); }
 
-/* The skill tree panel (T). */
+/* The quests' panel, until step 6 (docs/work/in-progress/new-interface.md). */
 .tree-panel {
   position: fixed; left: 50%; top: max(12px, 5vh); transform: translateX(-50%);
   width: min(820px, calc(100vw - 24px)); max-height: calc(100vh - max(24px, 10vh)); overflow: auto; z-index: 20;
@@ -738,46 +604,13 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 .tree-head h2 { margin: 0; font: 700 22px/1 'Cinzel', Georgia, serif; letter-spacing: 0.04em; }
 .tree-who { opacity: 0.8; }
 .tree-points { padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); font-weight: 700; }
-.tree-points.some { background: #ffd36b; color: #2a1c08; box-shadow: 0 0 12px rgba(255, 211, 107, 0.5); }
 .tree-head .bag-close { margin-left: auto; }
-.skill-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.skill-card { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; border: 2px solid rgba(255, 255, 255, 0.12); background: rgba(14, 12, 20, 0.75); color: inherit; font: 500 14px/1.35 system-ui, sans-serif; text-align: left; opacity: 0.72; }
-.skill-card.has { opacity: 1; border-color: rgba(255, 211, 107, 0.35); }
-.skill-card.ultimate { background: linear-gradient(170deg, rgba(74, 40, 96, 0.75), rgba(14, 12, 20, 0.8) 60%); }
-.skill-card.open { opacity: 1; border-color: #ffd36b; box-shadow: 0 0 14px rgba(255, 211, 107, 0.35); cursor: pointer; }
-.skill-card.open:hover, .skill-card.open:focus-visible { background: rgba(70, 54, 26, 0.85); transform: translateY(-2px); }
-.skill-top { display: flex; align-items: center; gap: 10px; }
-.skill-icon { font-size: 32px; line-height: 1; }
-.skill-name { display: flex; flex-direction: column; gap: 3px; font-weight: 800; font-size: 16px; }
-.skill-name small { font-weight: 600; font-size: 12px; opacity: 0.7; }
-.skill-text { opacity: 0.85; }
-.skill-card ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; font-size: 13px; }
-.skill-card li { display: flex; gap: 8px; opacity: 0.55; }
-.skill-card li b { flex: 0 0 18px; height: 18px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.4); text-align: center; font: 800 11px/15px system-ui, sans-serif; }
-.skill-card li.have { opacity: 1; }
-.skill-card li.have b { background: #ffd36b; border-color: #ffd36b; color: #2a1c08; }
-.skill-card.open li.next { opacity: 1; color: #ffe9a8; }
-.skill-act { margin-top: auto; padding-top: 4px; font-weight: 700; font-size: 13px; opacity: 0.75; }
-.skill-card.open .skill-act { opacity: 1; color: #ffd36b; }
-@media (max-width: 900px) { .skill-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 460px) { .skill-cards { grid-template-columns: 1fr; } }
-
-.tree-foot { margin-top: 12px; display: flex; justify-content: flex-end; }
-.tree-respec { padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(255, 220, 160, 0.4); background: rgba(60, 44, 20, 0.75); color: inherit; font: 600 14px/1 system-ui, sans-serif; cursor: pointer; }
-.tree-respec[disabled] { opacity: 0.45; cursor: default; }
-.tree-respec-note { opacity: 0.55; font-size: 12px; }
-.tree-soon { opacity: 0.8; padding: 24px 6px; text-align: center; }
-@media (max-width: 620px) {
-  .tree-body { grid-template-columns: 1fr; }
-}
-
 /* The quest tracker (docs/requirements/quests.md): under the level label, hero HUD and tablet alike. */
 .mid { display: flex; flex-direction: column; align-items: center; gap: 6px; align-self: flex-start; min-width: 0; }
 .quest-list { display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
 .quest-list:empty { display: none; }
 .quest-line { padding: 5px 12px; border-radius: 999px; background: rgba(20, 14, 8, 0.72); border: 1px solid rgba(255, 196, 90, 0.55); color: #ffe6b8; font: 700 14px/1.2 system-ui, sans-serif; text-shadow: 0 1px 2px #000; box-shadow: 0 0 12px rgba(255, 196, 90, 0.25); }
 .quest-line.done { opacity: 0.75; border-color: rgba(143, 227, 154, 0.6); color: #c9f5cf; }
-.shop-note { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 211, 107, 0.1); border-left: 3px solid #ffd36b; font-style: italic; color: #fff0c8; }
 
 /* A boss bar is up: the tracker moves down out of its way. */
 body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
@@ -830,55 +663,6 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 .cast-pad [data-cast] { width: 60px; font-size: 16px; }
 .cast-pad button:active { transform: scale(0.92); }
 
-/* The spells panel (R, and before the god of magic): a wheel of spells, and the chosen one's details. */
-.spell-panel { width: min(1000px, calc(100vw - 24px)); }
-.spell-panel .tree-head { margin-bottom: 4px; }
-.spell-how { margin: 0 0 12px; font-size: 15px; opacity: 0.85; }
-.spell-how.ask { color: #ffc24a; font-weight: 700; opacity: 1; }
-.spell-cols { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 18px; align-items: start; }
-.wheel { position: relative; container-type: inline-size; aspect-ratio: 1; width: min(100%, 90vh - 226px, 620px); margin: 0 auto; }
-.wheel svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.wheel-god { position: absolute; inset: 33%; border-radius: 50%; border: 3px solid #cbb6ff; background: url(/art/god-of-magic.jpg) center/cover; box-shadow: 0 0 34px rgba(170, 130, 255, 0.55); display: grid; place-items: end center; }
-.wheel-god b { margin-bottom: 7%; padding: 3px 12px; border-radius: 99px; background: #120e18; font-size: 15px; }
-.wheel-spell { position: absolute; width: 13.4%; aspect-ratio: 1; transform: translate(-50%, -50%); padding: 0; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.14); background: #241c2e; color: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5cqw; font: 700 clamp(10px, 1.95cqw, 12px)/1.1 system-ui, sans-serif; transition: transform 0.12s; }
-.wheel-spell:hover { transform: translate(-50%, -50%) scale(1.07); border-color: var(--c); }
-.wheel-spell .ic { font-size: 4.6cqw; line-height: 1; }
-.wheel-spell.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 26%, #1c1524); box-shadow: 0 0 16px color-mix(in srgb, var(--c) 50%, transparent); }
-.wheel-spell.no > span:not(.price) { opacity: 0.4; filter: grayscale(1); }
-.wheel-spell.sel { outline: 2px solid #fff; outline-offset: 2px; }
-.wheel-spell.arm { outline: 3px dashed #ffc24a; outline-offset: 3px; }
-.wheel-spell.swap { animation: wheel-swap 0.7s ease-in-out infinite alternate; }
-@keyframes wheel-swap { to { border-color: #ffc24a; box-shadow: 0 0 24px #ffc24a; } }
-.wheel-later { position: absolute; width: 9.5%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: 2px dashed rgba(255, 255, 255, 0.13); }
-.price { font-weight: 800; color: #2a1c08; background: #ffc24a; border-radius: 8px; padding: 2px 7px; font-size: 12px; white-space: nowrap; }
-.wheel-spell .price { position: absolute; top: -17%; }
-.lv { display: flex; gap: 3px; }
-.lv i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
-.lv i.f { background: var(--c); }
-@container (max-width: 430px) { .wheel-spell .nm, .wheel-spell .lv { display: none; } .wheel-spell .ic { font-size: 7.5cqw; } .wheel-spell .price { font-size: 10px; padding: 1px 4px; } }
-.spell-info { align-self: start; display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 14px; background: #17121e; }
-.spell-info h3 { margin: 0; font-size: 20px; line-height: 1.2; }
-.spell-info p { margin: 0; font-size: 14px; }
-.spell-info ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; font-size: 13px; }
-.spell-info li { opacity: 0.55; }
-.spell-info li.have { opacity: 1; font-weight: 700; color: var(--c); }
-.spell-info .only { opacity: 0.75; font-size: 13px; }
-.spell-act { min-height: 44px; padding: 8px 10px; border-radius: 12px; border: 0; background: #33293f; color: inherit; font: 800 14px/1.2 system-ui, sans-serif; cursor: pointer; }
-.spell-act.go { background: #ffc24a; color: #2a1c08; }
-.spell-act:disabled { opacity: 0.45; cursor: default; }
-.spell-book { margin-top: 12px; width: 100%; min-height: 46px; padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 12px; border: 1px solid rgba(199, 155, 255, 0.55); background: rgba(90, 46, 143, 0.45); color: inherit; font: 700 15px/1.2 system-ui, sans-serif; cursor: pointer; }
-.spell-book:disabled { opacity: 0.45; cursor: default; }
-.spell-offer { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
-@media (max-width: 720px) { .spell-cols { grid-template-columns: minmax(0, 1fr); } }
-@media (max-height: 500px) {
-  .spell-panel { top: 6px; max-height: calc(100vh - 12px); padding: 10px 14px; }
-  .spell-cols { grid-template-columns: minmax(0, 1fr) minmax(250px, 0.9fr); align-items: start; }
-  .spell-how:not(.ask) { display: none; }
-  .wheel { width: min(100%, 100vh - 84px); }
-  .spell-info { gap: 7px; padding: 10px 12px; }
-  .spell-info li:not(.have):not(:only-child) { display: none; }
-}
-.bd-sub .letters { vertical-align: middle; margin: 0 2px; }
 
 /* The familiar's own health, its cards, and the two ways to play it. */
 .grow { position: fixed; left: calc(24px + env(safe-area-inset-left, 0px)); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 12; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -902,55 +686,11 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 /* Artifacts: the slots for spells along the top of a thing's picture, and copying one in at the statue. */
 .runes { position: absolute; z-index: 1; left: 0; right: 0; top: 2px; display: flex; justify-content: center; gap: 3px; pointer-events: none; }
 .rune { display: grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 35%, #100c17); box-shadow: 0 0 7px color-mix(in srgb, var(--c) 70%, transparent); font: normal 10px/1 system-ui, sans-serif; pointer-events: auto; }
-.rune.empty { width: 13px; height: 13px; border: 2px dashed rgba(255, 255, 255, 0.6); background: #100c17; box-shadow: none; }
-.doll-slot, .sr-icon, .cr-icon { position: relative; }
+.rune.empty { width: 11px; height: 11px; border: 2px solid rgba(255, 244, 214, 0.75); background: #0a212b; box-shadow: none; }
 
-/* The weapons at hand, compared. */
-.wpns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-height: 236px; overflow-y: auto; }
-.wpn { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.04); cursor: pointer; touch-action: none; }
-.wpn.held { border-color: rgba(255, 210, 74, 0.6); background: rgba(255, 210, 74, 0.08); }
-.wpn.on { outline: 2px solid #ffd24a; outline-offset: -1px; }
-.wpn.none { padding: 14px; opacity: 0.8; }
-.wpn .sr-icon { flex: 0 0 46px; height: 46px; display: grid; place-items: center; border-radius: 9px; background: radial-gradient(circle, color-mix(in srgb, var(--rc) 40%, #241b15), #120e0b); }
-.wpn .sr-icon .item-art { width: 40px; height: 40px; }
-.wpn-name { flex: 1; min-width: 0; }
-.wpn-name b { display: block; color: var(--rc); line-height: 1.15; }
-.wpn small { font-size: 12px; opacity: 0.85; }
-.wpn em { font-style: normal; color: #ffd36b; }
-.wpn-power { flex: 0 0 52px; text-align: right; font-variant-numeric: tabular-nums; }
-.wpn-power b { display: block; font-size: 17px; line-height: 1.1; }
-.wpn-power .up { color: #8dff9a; }
-.wpn-power .down { color: #ff8a8a; }
-.wpn button, .wpn-held { flex: 0 0 62px; text-align: center; font: 800 13px/1 system-ui, sans-serif; }
-.wpn button { min-height: 38px; border: 0; border-radius: 10px; background: #ffc24a; color: #2a1c08; cursor: pointer; }
-.wpn-held { color: #ffd36b; }
-/* (Trading: what's picked, with its Buy button, stays in sight along the bottom.) */
-.bag-body:has(.shop) > .bag-detail { grid-column: 1 / -1; position: sticky; bottom: -16px; z-index: 2; background: #1a141f; border: 1px solid rgba(255, 220, 160, 0.25); }
-.bag-body:has(.shop) > .bag-detail ul { columns: 3; column-gap: 28px; }
-.bag-body:has(.shop) > .bag-detail .bd-actions { position: absolute; right: 14px; top: 12px; }
-.wpn-hint { margin: 0; font-size: 13px; opacity: 0.7; }
-.bag-cell.fit { outline: 2px solid #ffd24a; outline-offset: 1px; }
-.bag-cell.unfit { opacity: 0.35; }
-
-/* The spells ready to cast, over the wheel. */
-.readies { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin-bottom: 12px; }
-.readies-name { align-self: center; margin-right: 6px; font-size: 15px; }
-.readies-name small { display: block; font-weight: 600; opacity: 0.75; }
-.ready { position: relative; display: flex; border-radius: 12px; border: 2px solid color-mix(in srgb, var(--c, #fff) 70%, transparent); background: color-mix(in srgb, var(--c, #fff) 16%, #17121e); }
-.ready > button:first-child { display: flex; align-items: center; gap: 9px; min-height: 50px; padding: 6px 12px 6px 9px; border: 0; background: none; color: inherit; font: 600 14px/1.2 system-ui, sans-serif; text-align: left; cursor: pointer; }
-.ready b { display: block; margin-bottom: 4px; }
-.ready .ic { font-size: 24px; }
-.ready .letters { gap: 3px; }
-.ready .letters i { width: 20px; height: 20px; border-radius: 5px; border-width: 1.5px; font-size: 12px; }
-.ready .out { width: 34px; border: 0; border-left: 1px solid rgba(255, 255, 255, 0.14); background: none; color: inherit; font-size: 13px; cursor: pointer; opacity: 0.75; }
-.ready .out:hover { opacity: 1; background: rgba(255, 255, 255, 0.08); border-radius: 0 10px 10px 0; }
-.ready.sel { box-shadow: 0 0 0 2px #fff; }
-.ready.swap { animation: wheel-swap 0.7s ease-in-out infinite alternate; }
-.ready.free { align-items: center; padding: 0 18px; min-height: 50px; border-style: dashed; border-color: rgba(255, 255, 255, 0.28); background: none; font-size: 14px; color: rgba(244, 234, 216, 0.75); }
-.wheel-spell .kl { position: absolute; bottom: -16%; padding: 1px 6px; border-radius: 6px; background: #100c17; border: 1.5px solid var(--c); color: color-mix(in srgb, var(--c) 75%, #fff); font: 900 11px/1.2 system-ui, sans-serif; letter-spacing: 1px; }
-.wheel-spell:not(.on) .kl { opacity: 0.75; }
-.spell-info li b { display: block; font-size: 12px; opacity: 0.8; }
-
+.spell-act { min-height: 44px; padding: 8px 10px; border-radius: 12px; border: 0; background: #33293f; color: inherit; font: 800 14px/1.2 system-ui, sans-serif; cursor: pointer; }
+.spell-act.go { background: #ffc24a; color: #2a1c08; }
+.spell-act:disabled { opacity: 0.45; cursor: default; }
 /* The quests: the tracker under the level bar, and the log (J). */
 .q-track { display: grid; gap: 6px; width: min(270px, 34vw); margin-top: 4px; font: 600 14px/1.3 system-ui, sans-serif; color: #f4ead8; }
 .q-track[hidden] { display: none; }
@@ -983,30 +723,6 @@ body:has(.boss-bar:not([hidden])) .quest-list { margin-top: 62px; }
 .q-card.hidden-one .q-icon { font-weight: 800; opacity: 0.7; }
 .q-none { margin: 0; }
 @media (max-height: 500px) { .q-more { display: none; } .q-track { font-size: 12px; } .q-now { padding: 6px 9px; } }
-.bd-spell { margin: 6px 0; padding: 6px 9px; border-left: 3px solid var(--c); border-radius: 6px; background: color-mix(in srgb, var(--c) 12%, transparent); font-size: 13px; }
-.bd-spell small { display: block; margin-top: 3px; opacity: 0.75; }
-.bd-spell p { margin: 3px 0 0; }
-.bd-spell .letters { gap: 2px; margin-left: 4px; vertical-align: middle; }
-.bd-spell .letters i { width: 18px; height: 18px; border-radius: 5px; border-width: 1px; font-size: 11px; }
-.bd-room { margin: 4px 0; font-size: 12px; opacity: 0.75; }
-.carriers { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 10px; padding-top: 8px; }
-.carrier { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 12px; border: 2px solid color-mix(in srgb, var(--rc) 55%, transparent); background: #17121e; color: inherit; font: 700 14px/1.25 system-ui, sans-serif; text-align: left; cursor: pointer; }
-.carrier.on { border-color: #ffd24a; box-shadow: 0 0 14px rgba(255, 210, 74, 0.45); }
-.carrier small { display: block; margin-top: 2px; font-weight: 500; opacity: 0.65; }
-.cr-icon { display: grid; place-items: center; flex: 0 0 52px; height: 52px; border-radius: 10px; background: #0f0b15; font-size: 26px; }
-.cr-icon .item-art { width: 44px; height: 44px; }
-.copy-ask { position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 12px 16px; border-radius: 12px; border-left: 4px solid var(--c); background: #221a2c; }
-.copy-ask p { flex: 1; margin: 0; font-size: 15px; }
-.copy-ask .spell-act { padding: 8px 18px; }
-.worn-spells { margin-bottom: 12px; padding: 12px 14px; border-radius: 14px; background: #17121e; font-size: 14px; }
-.worn-spells small { opacity: 0.75; }
-.worn-spells.fill { box-shadow: inset 0 0 0 2px #ffc24a66; }
-.worn-spells.fill > b { display: block; margin-bottom: 4px; color: #ffd888; font-size: 16px; }
-.worn-spells > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.worn-spell { min-height: 34px; padding: 4px 10px; border-radius: 10px; border: 2px solid color-mix(in srgb, var(--c) 35%, transparent); background: transparent; color: inherit; font: 700 13px/1 system-ui, sans-serif; opacity: 0.55; cursor: pointer; }
-.worn-spell.on { opacity: 1; border-color: var(--c); background: color-mix(in srgb, var(--c) 22%, transparent); }
-.worn-spell:disabled { cursor: default; }
-
 /* Painted icons (ui/icon.ts): one picture holds them all; each is as tall as the text it stands in, and a little more. */
 x-ico {
   display: inline-block; width: 1.25em; height: 1.25em; vertical-align: -0.28em; flex: none;
