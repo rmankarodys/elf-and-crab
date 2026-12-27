@@ -100,7 +100,7 @@ let height = 2,
   elapsed = 0,
   accumulator = 0;
 const files = new Map<string, { name: string; url: string }>();
-const builtIn = { name: 'Elf • Studio redesign', url: 'portrait' };
+const builtIn = { name: 'Original: the Elf before. Experimental: his new look.', url: 'portrait' };
 const closeup = input('closeup');
 const mood = select('mood');
 for (const name of moods) mood.add(new Option(name));
@@ -250,7 +250,7 @@ async function load() {
   el('filename').textContent = file?.name ?? 'Choose a hero GLB to compare.';
   status('Loading models…');
   try {
-    const group = variant.selectedIndex === 2 ? [] : [actor(id)];
+    const group = variant.selectedIndex === 2 ? [] : [actor(id, id === 'elf' ? 'before' : '')];
     if (file && variant.selectedIndex) group.push(actor(id, file.url));
     const loaded = await Promise.all(group);
     if (generation !== token) return;

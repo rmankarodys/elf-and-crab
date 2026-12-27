@@ -243,10 +243,10 @@ export function moveClip(move: Move, hips: THREE.Vector3Like, size = 1): THREE.A
   return keyClip(move, MOVE_DEFS[move], hips, size);
 }
 
-/** The Elf's own ways: what she does with nothing to do, how she falls, and how she cheers. */
+/** The Elf's own ways: what he does with nothing to do, how he falls, and how he cheers. */
 const EASE = { pelvis: [0], spine: [0], chest: [0], head: [0, 6], shR: [-6, 0, -12], elR: [-22], wrR: [72], shL: [0, 0, 8], elL: [-12], ...STAND } satisfies Record<string, Turn>;
 export const FIDGETS: Record<string, { time: number; keys: Key[] }> = {
-  // The string tried: bow up, two fingers pull it and let it go, and she listens.
+  // The string tried: bow up, two fingers pull it and let it go, and he listens.
   Pluck: {
     time: 2.4,
     keys: [
@@ -285,7 +285,7 @@ export const FIDGETS: Record<string, { time: number; keys: Key[] }> = {
   },
 };
 
-/** Struck, she staggers, goes down on her knees, and falls forward. */
+/** Struck, he staggers, goes down on his knees, and falls forward. */
 export const ELF_FALL: { time: number; keys: Key[] } = {
   time: 1.5,
   keys: [
@@ -300,7 +300,7 @@ export const ELF_FALL: { time: number; keys: Key[] } = {
   ],
 };
 
-/** Won: a leap with the bow flung up, and then she waves it over her head (over and over). */
+/** Won: a leap with the bow flung up, and then he waves it over his head (over and over). */
 export const ELF_CHEER: { time: number; keys: Key[] } = {
   time: 2.6,
   keys: [

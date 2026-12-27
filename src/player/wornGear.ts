@@ -5,8 +5,8 @@ import { heroOutline, inkMaterial, paintMaterial } from './toon';
 import { tailor, type CloakLook, type Point, type Section, type Tailor } from './archer';
 
 /**
- * The gear she wears, on the Elf. What's cut like clothes (armour, gloves, boots, capes) is tailored to
- * her from the same table as the model on the ground; the rest (helmets, belts, jewellery, what's
+ * The gear he wears, on the Elf. What's cut like clothes (armour, gloves, boots, capes) is tailored to
+ * him from the same table as the model on the ground; the rest (helmets, belts, jewellery, what's
  * carried) is that model itself, sized and set on its joint. Tailored shapes are in millimetres, in
  * their joint's rest space (see archer.ts).
  */
@@ -305,7 +305,7 @@ const HELD = { onehand: 0.82, twohand: 0.78, staff: 0.82 } as const;
 
 let held: Mats | null = null;
 
-/** Her own weapon as it looks, grip at the origin, pointing up; `unit`: metres in one of the group's units. */
+/** His own weapon as it looks, grip at the origin, pointing up; `unit`: metres in one of the group's units. */
 export function heldWeapon(look: WornLook, unit: number): T.Group {
   const mats = (held ??= materials());
   const holder = new T.Group();

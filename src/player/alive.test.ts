@@ -33,7 +33,7 @@ function run(alive: Alive, m: Parameters<Alive['update']>[1], seconds: number): 
   }
 }
 
-describe('how the Elf carries herself', () => {
+describe('how the Elf carries himself', () => {
   it('sidestepping: the hips go with the feet, the chest stays on the aim', () => {
     const { pelvis, chest, alive } = body();
     run(alive, { ...still, speed: 6, moveYaw: 1, aiming: true }, 1.5);
@@ -41,6 +41,17 @@ describe('how the Elf carries herself', () => {
     expect(Math.abs(yaw(chest))).toBeLessThan(0.12);
     run(alive, { ...still, speed: 6, moveYaw: Math.PI, aiming: true }, 0.5);
     expect(alive.back).toBe(true);
+  });
+
+  it('shooting on the run: the chest stays where the shot has it, whatever the hips do', () => {
+    const { pelvis, chest, alive } = body();
+    const aim = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.3, 0));
+    for (const sway of [-0.2, 0, 0.25]) {
+      alive.restore();
+      pelvis.quaternion.setFromEuler(new THREE.Euler(0.14, sway, 0));
+      alive.steady(1, aim);
+      expect(yaw(chest)).toBeCloseTo(0.3, 5);
+    }
   });
 
   it('puts every joint back as the clips left it, however long it goes on', () => {

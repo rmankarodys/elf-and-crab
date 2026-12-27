@@ -1,12 +1,14 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { creatureMaterial, paintMaterial } from './toon';
+import { outlineOf, type ElfLook, type Piece } from './elfLook';
 import { BOOT_CUTS, CAPE_CUTS, CUIRASSES, GLOVE_CUTS } from '../game/gearModels';
 import { cuffs, footwear, hangGear, lookFor, plateBody, plateShoulder, shoulderCape, cloakLayers, materials, type Mats, type Worn } from './wornGear';
 
 /**
- * The Elf Archer's look, cut in code after the concept art and hung on the delivered model's joints
- * (public/models/heroes/elf.glb supplies the skeleton and the clips), and her bow shot.
+ * The Elf Archer's look, hung on the delivered model's joints (public/models/heroes/elf.glb supplies the
+ * skeleton and most clips), and his bow shot. His clothes are cut in code after the concept art, so they
+ * can change with his gear; his hands, chest strap and bracers are sculpted (elfLook.ts).
  */
 
 // Cut each piece in the rest coordinates of its joint, in millimetres.
@@ -126,6 +128,21 @@ export function tailor(parent: T.Object3D, fill: T.Material, ink: T.Material) {
     g.deleteAttribute('uv');
     add(g, color, 0);
   }
+  /** A piece made beforehand, in its own colours, or with its skin in `color` (a glove). */
+  function sculpted(piece: Piece, line = 3, color: number = skin) {
+    const g = piece.paint.clone();
+    g.deleteAttribute('uv');
+    if (color !== skin) {
+      const [to, from, c] = [new T.Color(color), new T.Color(skin), g.getAttribute('color')];
+      for (let i = 0; i < c.count; i++) c.setXYZ(i, (c.getX(i) * to.r) / from.r, (c.getY(i) * to.g) / from.g, (c.getZ(i) * to.b) / from.b);
+    }
+    cloth.push(g);
+    if (!line) return;
+    const edge = outlineOf(piece, line);
+    // (Joined with the others, which have colours; the ink ignores them.)
+    edge.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(edge.getAttribute('position').count * 3), 3));
+    outlines.push(edge);
+  }
   function finish(name: string) {
     const mesh = new T.Mesh(mergeGeometries(cloth), fill);
     mesh.scale.setScalar(0.001);
@@ -139,7 +156,7 @@ export function tailor(parent: T.Object3D, fill: T.Material, ink: T.Material) {
     parent.add(mesh);
     return mesh;
   }
-  return { shape, panel, sheet, seam, finish };
+  return { shape, panel, sheet, seam, sculpted, finish };
 }
 
 /** The cloak's cut: rows from the collar down, each a height and a half-width; the hem ends in points. */
@@ -175,7 +192,7 @@ const FOREST: CloakLook = { outside: 0x2d7049, fold: 0x21573a, lining: 0x1a4630,
 /**
  * The cloak: a sheet of cloth in the cape joint's space (millimetres), with soft folds, a lining and
  * a lighter border. The joint swings the whole of it; the returned function bends the cloth itself:
- * `move` 0..1 is how fast she's going.
+ * `move` 0..1 is how fast he's going.
  */
 export function makeCloak(parent: T.Object3D, fill: T.Material, ink: T.Material, look: CloakLook = FOREST): (time: number, move: number) => void {
   const cols = look.hem.length;
@@ -215,7 +232,7 @@ export function makeCloak(parent: T.Object3D, fill: T.Material, ink: T.Material,
       for (let c = 1; c < cols; c++) {
         const d = base + r * cols + c;
         const [a, b, e] = [d - cols - 1, d - cols, d - 1];
-        // The outside (away from her back) faces -Z, the lining +Z.
+        // The outside (away from his back) faces -Z, the lining +Z.
         if (side) index.push(a, e, d, a, d, b);
         else index.push(a, d, e, a, b, d);
       }
@@ -255,14 +272,14 @@ export function makeCloak(parent: T.Object3D, fill: T.Material, ink: T.Material,
 export interface Wardrobe {
   /** The cloak's movement, to call every frame. */
   sway(time: number, move: number): void;
-  /** Changes her clothes to the gear she wears (what she has none of: her own). `fit` sizes each new part for its joint. */
+  /** Changes his clothes to the gear he wears (what he has none of: his own). `fit` sizes each new part for its joint. */
   wear(gear: Worn, fit: (joint: T.Object3D, part: T.Object3D) => void): void;
 }
 
-/** Dresses the model in her own clothes. */
-export function dressArcher(model: T.Object3D): Wardrobe {
+/** Dresses the model in his own clothes. */
+export function dressArcher(model: T.Object3D, look: ElfLook): Wardrobe {
   // One set of materials per hero, so fading one (Wind Walk) leaves any other alone.
-  const mats = { ...materials(), fill: creatureMaterial() }; // (light along her edges, as the creatures have)
+  const mats = { ...materials(), fill: creatureMaterial() }; // (light along his edges, as the creatures have)
   // The delivered model's own parts come off; its joints (the animation targets) stay.
   const old: T.Object3D[] = [];
   model.traverse((o) => {
@@ -278,7 +295,7 @@ export function dressArcher(model: T.Object3D): Wardrobe {
     }
     const had = new Set<T.Object3D>();
     model.traverse((o) => void had.add(o));
-    cloaks = clothe(model, mats, gear);
+    cloaks = clothe(model, mats, gear, look);
     parts = [];
     model.traverse((o) => {
       if (!had.has(o) && had.has(o.parent!)) parts.push(o);
@@ -294,8 +311,8 @@ export function dressArcher(model: T.Object3D): Wardrobe {
   };
 }
 
-/** Cuts her clothes and hangs them on the joints; returns how the cloak moves. */
-function clothe(model: T.Object3D, mats: Mats, gear: Worn): ((time: number, move: number) => void)[] {
+/** Cuts his clothes and hangs them on the joints; returns how the cloak moves. */
+function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook): ((time: number, move: number) => void)[] {
   const bone = (name: string) => model.getObjectByName(name)!;
   const { fill, ink } = mats;
   const plate = lookFor(gear.armor, CUIRASSES);
@@ -307,16 +324,16 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn): ((time: number, move
   const neck = tailor(bone('neck'), fill, ink);
   neck.shape(skin, [
     [-98, 104, 84, 2],
-    [-34, 82, 70],
-    [10, 58, 55],
-    [121, 62, 62, 7],
+    [-34, 90, 73],
+    [10, 68, 59],
+    [121, 68, 65, 7],
   ]);
   neck.finish('Neck');
   const vest = tailor(bone('chest'), fill, ink);
   if (plate) plateBody(vest, tailor(bone('spine'), fill, ink), tailor(bone('chest'), mats.shine, ink), plate);
   else {
   vest.shape(pine, [
-    [-221, 151, 118],
+    [-286, 158, 122],
     [-105, 172, 126],
     [59, 231, 148],
     [154, 249, 129],
@@ -374,68 +391,8 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn): ((time: number, move
     vest.panel(leaf, [[s * 92, 98, 158], [s * 128, 56, 150], [s * 112, -6, 143], [s * 80, 40, 158]], 8, 2);
     vest.seam([[s * 94, 92, 163], [s * 104, 40, 158], [s * 110, 0, 149]], 3, gold);
   }
-  // Diagonal leather baldric, with a silver buckle.
-  vest.panel(
-    dark,
-    [
-      [-228, 182, 112],
-      [-181, 217, 131],
-      [20, 55, 183],
-      [185, -146, 94],
-      [156, -189, 113],
-      [-34, 6, 182],
-    ],
-    18,
-  );
-  vest.panel(
-    0x75472e,
-    [
-      [-224, 186, 118],
-      [-183, 215, 138],
-      [14, 52, 189],
-      [181, -147, 104],
-      [156, -181, 120],
-      [-32, 14, 187],
-    ],
-    15,
-  );
-  vest.panel(
-    silver,
-    [
-      [-55, 29, 198],
-      [-6, 78, 197],
-      [44, 28, 199],
-      [-6, -20, 199],
-    ],
-    9,
-  );
-  vest.panel(
-    dark,
-    [
-      [-37, 29, 205],
-      [-6, 61, 205],
-      [26, 29, 205],
-      [-6, -3, 205],
-    ],
-    6,
-    1,
-  );
-  vest.seam(
-    [
-      [-221, 184, 125],
-      [-36, 15, 190],
-      [154, -179, 123],
-    ],
-    4,
-  );
-  vest.seam(
-    [
-      [-182, 216, 143],
-      [15, 52, 192],
-      [182, -145, 109],
-    ],
-    4,
-  );
+  // The leather strap, all the way round him, with a silver buckle.
+  vest.sculpted(pieces.strap);
   for (const s of [-1, 1]) {
     vest.seam(
       [
@@ -467,9 +424,9 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn): ((time: number, move
     const waist = tailor(bone('spine'), fill, ink);
     waist.shape(pine, [
       [-162, 187, 141],
-      [-68, 149, 113],
-      [61, 157, 121],
-      [142, 170, 119],
+      [-68, 148, 112],
+      [61, 150, 115],
+      [142, 153, 111],
     ]);
     waist.finish('Waist');
   }
@@ -679,91 +636,22 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn): ((time: number, move
     const y = s < 0 ? -230 : -250,
       z = s < 0 ? 160 : 80,
       x = s < 0 ? 20 : 10;
-    arm.shape(cream, [
-      [-103, 52, 53, z * 0.37],
-      [-50, 80, 80, z * 0.21],
-      [14, 80, 80],
-      [55, 36, 43, -8],
-    ]);
-    if (glove) cuffs(arm, glove, y, z, x);
-    else {
-    arm.shape(
-      hide,
-      [
-        [y + 4, 42, 50, z, x],
-        [-98, 65, 74, z * 0.4],
-        [-48, 79, 85, z * 0.2, 0, 14],
-      ],
-      4,
-      9,
-    );
-    arm.shape(
-      dark,
-      [
-        [-83, 85, 94, z * 0.31],
-        [-48, 89, 96, z * 0.2, 0, 14],
-      ],
-      3,
-      9,
-    );
-    // Gold at the wrist, and lacing up the outside.
-    const [wy, wz, wx] = [y + 26, z * 0.92, x * 0.9];
-    arm.shape(gold, [[wy - 8, 48, 57, wz, wx], [wy + 10, 50, 59, wz * 0.95, wx]], 3, 9);
-    for (let i = 0; i < 3; i++) {
-      const k = i / 3;
-      const [ay, az, ax] = [T.MathUtils.lerp(y + 60, -112, k), T.MathUtils.lerp(z * 0.8, z * 0.44, k), s * T.MathUtils.lerp(54, 70, k)];
-      arm.seam([[ax, ay - 14, az - 20], [ax * 1.06, ay + 10, az + 20]], 4, cream);
-      arm.seam([[ax, ay - 14, az + 20], [ax * 1.06, ay + 10, az - 20]], 4, cream);
-    }
-    }
+    if (glove) {
+      arm.shape(cream, [
+        [-103, 52, 53, z * 0.37],
+        [-50, 80, 80, z * 0.21],
+        [14, 80, 80],
+        [55, 36, 43, -8],
+      ]);
+      cuffs(arm, glove, y, z, x);
+    } else arm.sculpted(s < 0 ? pieces.bracerR : pieces.bracerL);
     arm.finish('Leather bracer');
     const hand = tailor(bone('wr' + side), fill, ink);
     const palm = glove?.main ?? skin;
     const finger = glove?.short ? skin : (glove?.plates ?? palm);
-    if (s < 0) {
-      hand.shape(
-        palm,
-        [
-          [-57, 44, 44],
-          [-31, 59, 52],
-          [36, 56, 49],
-          [53, 38, 36],
-        ],
-        4,
-        8,
-      );
-      for (let i = 0; i < 4; i++)
-        hand.shape(
-          finger,
-          [
-            [-53 + i * 25, 35, 19, 43, 8],
-            [-32 + i * 25, 39, 20, 43, 8],
-          ],
-          2,
-          7,
-        );
-    } else {
-      hand.shape(
-        palm,
-        [
-          [-118, 19, 20, 34, 12],
-          [-85, 29, 35, 12, 7],
-          [-24, 31, 47],
-          [17, 31, 39],
-        ],
-        4,
-        7,
-      );
-      hand.shape(
-        finger,
-        [
-          [-71, 13, 13, 55, -23],
-          [-26, 20, 22, 30, -16],
-        ],
-        3,
-        7,
-      );
-    }
+    // The right is a fist round what it holds; the left is open, ready for the string.
+    hand.sculpted(s < 0 ? pieces.palmR : pieces.palmL, 3, palm);
+    hand.sculpted(s < 0 ? pieces.fingersR : pieces.fingersL, 2, finger);
     hand.finish('Hand');
     const leg = tailor(bone('hip' + side), fill, ink);
     leg.shape(

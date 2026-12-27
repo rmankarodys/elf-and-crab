@@ -8,7 +8,7 @@ import type { WeaponType } from '../game/items';
 /**
  * The Knight, Mage, Barbarian, Beast Master and the two Gnomes, sculpted after their concept art and hung on the
  * joints of the delivered models (which supply the skeleton and the clips), and the heroes' weapons.
- * The Elf Archer has a file of her own (archer.ts); every hero's face is drawn by archerPortrait.ts.
+ * The Elf Archer has a file of his own (archer.ts); every hero's face is drawn by archerPortrait.ts.
  * Metres, feet on y = 0, facing +Z; the right hand (side −1) holds the weapon.
  */
 

@@ -12,6 +12,9 @@ const clamp = THREE.MathUtils.clamp;
 const turn = new THREE.Quaternion();
 const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
+/** How far a run at full speed leaves loose hair behind (of 1). */
+export const RUN_DRIFT = 0.75;
+
 /**
  * What a hero's body does on top of the clips: the hips turn to where they're going while the chest
  * keeps facing the aim, they lean into turns and starts and brace when they stop, are thrown about by
@@ -116,6 +119,15 @@ export class Alive {
     o.quaternion.premultiply(turn.setFromEuler(euler.set(x, y, z, 'YXZ')));
   }
 
+  /** Keeps the chest where it would be over hips turned by `hips`, `k` of the way, whatever the running hips do. Call before `update`. */
+  steady(k: number, hips: THREE.Quaternion): void {
+    const spine = this.joints.get('spine');
+    if (!spine || k < 0.01) return;
+    if (!this.was.has(spine)) this.was.set(spine, spine.quaternion.clone());
+    const held = turn.copy(this.pelvis.quaternion).invert().multiply(hips).multiply(spine.quaternion);
+    spine.quaternion.slerp(held, k);
+  }
+
   /** Brings a joint to a turn of its own (degrees), `k` of the way. */
   private bring(name: string, k: number, x: number, y = 0, z = 0): void {
     const o = this.joints.get(name);
@@ -216,7 +228,7 @@ export class Alive {
     this.drift.set(
       this.hairX.update(clamp(-spin * 0.09 - aside * 0.004, -1, 1) + r * 1.2 + Math.sin(t * 1.3) * 0.05 + step * 0.1, dt),
       0,
-      this.hairZ.update(-0.75 * run - 0.2 * move - clamp(ahead * 0.006, -0.6, 0.4) - (m.dashing ? 0.5 : 0) - p + Math.sin(t * 1.7) * 0.04 + Math.cos(t * 13) * 0.09 * run, dt),
+      this.hairZ.update(-RUN_DRIFT * run - 0.2 * move - clamp(ahead * 0.006, -0.6, 0.4) - (m.dashing ? 0.5 : 0) - p + Math.sin(t * 1.7) * 0.04 + Math.cos(t * 13) * 0.09 * run, dt),
     );
     this.drift.y = Math.min(1, Math.hypot(this.drift.x, this.drift.z)) ** 2;
 
