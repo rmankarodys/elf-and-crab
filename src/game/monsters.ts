@@ -234,7 +234,7 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
     },
   },
 
-  // ── Orcs (Throne Room) ──
+  // ── Orcs (Orc Fort) ──
   orcscout: {
     name: 'Orc Scout', tier: 'normal', style: 'melee', hp: 40, speed: 6.8, radius: 0.7, touch: 12, push: 6, score: 20, drop: 0.07, hitAndRun: 0.9,
     attacks: [

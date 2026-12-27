@@ -468,7 +468,7 @@ class Gen {
         break;
       }
       case 'throne': {
-        // The war camp: tents, campfires and weapon racks in the courtyards; the throne in the keep.
+        // The orc fort: tents, campfires and weapon racks in the courtyards; the throne in the keep.
         for (const h of inner) {
           if (h.kind === 'boss') continue;
           this.prop('campfire', h.x, h.z, keepClear);
@@ -981,8 +981,8 @@ class Gen {
   }
 
   /**
-   * The orc war camp: big muddy courtyards behind palisades, joined by wide gates, with the
-   * chieftain's stone keep at the top.
+   * The orc fort: big muddy courtyards behind palisades, joined by wide gates, with the
+   * chieftain's stone keep at the top. (Its towers and gatehouses: fort.ts.)
    */
   fortress(theme: LevelTheme, seed: number): Level {
     const COLS_X = [-81, -27, 27, 81];

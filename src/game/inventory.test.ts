@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BAG_SIZE, BUYBACK, Inventory, makeGifts, makeStock } from './inventory';
+import { SPELL_KEYS, bookLevel } from './spells';
 import { HERO_SLOTS, ITEM_SLOTS, SPELL_ROOM, STACK, countOf, kindFor, itemScore, RARITY_INFO, SLOT_INFO, STAT_INFO, makeItem, makePotion, rollRarity, sellPrice, statLines, totalStats, type StatKey } from './items';
 import { mulberry32 } from '../util/rng';
 
@@ -275,8 +276,21 @@ describe('inventory', () => {
     const inv = new Inventory();
     expect(inv.apply({ op: 'buy', i: 2 }, gifts)).toBeNull(); // no gold
     inv.addGold(1000);
-    expect(inv.apply({ op: 'buy', i: 2 }, gifts)?.bought).toEqual({ kind: 'book' });
+    expect(inv.apply({ op: 'buy', i: 2 }, gifts)?.bought).toEqual({ kind: 'book', book: 1 });
     expect(gifts[2].sold).toBe(true);
+  });
+
+  it('longer spells are sold only further on, by the merchant and the god of magic', () => {
+    for (const [level, most] of [[1, 1], [2, 1], [3, 2], [4, 2], [5, 3], [6, 3]])
+      for (let seed = 0; seed < 20; seed++)
+        for (const { what } of [...makeStock(level, mulberry32(seed), SPELL_KEYS), ...makeGifts(level, mulberry32(seed), SPELL_KEYS)]) {
+          if (what.kind === 'scroll') expect(bookLevel(what.spell)).toBeLessThanOrEqual(most);
+          if (what.kind === 'book') expect(what.book).toBe(most);
+        }
+    // Only longer ones left to learn: nothing yet. Only shorter ones: the book is of those.
+    expect(makeGifts(1, mulberry32(1), ['meteor'])).toEqual([]);
+    expect(makeStock(1, mulberry32(1), ['meteor'])).toHaveLength(12);
+    expect(makeGifts(6, mulberry32(1), ['gust']).map((g) => g.what)).toEqual([{ kind: 'scroll', spell: 'gust' }, { kind: 'book', book: 1 }]);
   });
 
   it('counts versions so the tablet can tell when it changed', () => {

@@ -137,7 +137,7 @@ function candleShrine(rng: () => number): { body: THREE.BufferGeometry; lit: THR
   return { body: k.build(), lit: lit.build() };
 }
 
-/** The Old Chapel, between the Crypt and the Throne Room: where its stairs come out under the open sky, the chapel folk keep the graves and the last candles. */
+/** The Old Chapel, between the Crypt and the Orc Fort: where its stairs come out under the open sky, the chapel folk keep the graves and the last candles. */
 export function oldChapel(o: Outpost, seed: number): OutpostWorks {
   const rng = mulberry32(seed ^ 0xc4a9);
   const y = yard(o);

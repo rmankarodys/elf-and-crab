@@ -251,7 +251,7 @@ export function foxTrackerLine(state: FoxState, metres: number): { text: string;
   }
 }
 
-// ── Q03 Cages of the War Camp ───────────────────────────────────────────────────────────────────
+// ── Q03 Cages of the Orc Fort ───────────────────────────────────────────────────────────────────
 
 /** Where Q03 happens: three cages in a courtyard by a sleeping guard pack, three war horns around it. */
 export interface CampPlan {
@@ -285,7 +285,7 @@ export const CAMP = {
 };
 
 /**
- * Places Q03 in the war camp: the courtyard is the sleeping pack nearest the Chieftain's Standard
+ * Places Q03 in the orc fort: the courtyard is the sleeping pack nearest the Chieftain's Standard
  * (the camp's middle landmark), the cages 7–12 m from it, the war horns in a ring 16–26 m round the
  * courtyard. Null elsewhere (or if the camp has no room for it).
  */

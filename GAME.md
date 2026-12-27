@@ -63,7 +63,7 @@ On touch screens, the left thumb moves, the right thumb looks around, and button
 
 ## Heroes
 
-**For now only the Elf Archer can be played.** The others are on the shelf until she's finished.
+**For now only the Elf Archer can be played.** The others are on the shelf until he's finished.
 
 | Hero | Race | Health | Armour | Best weapon | Style |
 | --- | --- | --- | --- | --- | --- |
@@ -205,7 +205,24 @@ the mana already spent is gone. If there's no monster left to cast it on, the ma
 | B | ⚡ Lightning |
 | N | ☀️ Light |
 
-**Learning:** spells come from **scrolls** (one spell) and **books** (pick one of three). The more letters a spell has, the rarer it is.
+**Learning:** spells come from **scrolls** (one spell) and **magic books** (pick one of three). Magic Book 1 holds
+one-letter spells, Book 2 two-letter spells and Book 3 four-letter spells. A book you find always has one of your speciality spells to
+raise, if you know one of that length.
+
+Each level holds two spells; ordinary monsters and other chests have none:
+
+| Level | In the first chest you open | From the guardian |
+| --- | --- | --- |
+| 1 | one-letter scroll | one-letter scroll |
+| 2 | one-letter scroll | Magic Book 1 |
+| 3 | one-letter scroll | two-letter scroll |
+| 4 | two-letter scroll | Magic Book 2 |
+| 5 | two-letter scroll | four-letter scroll |
+| 6 | four-letter scroll | Magic Book 3 |
+| 7 | none | none |
+
+The merchant and the god of magic sell one-letter spells after levels 1 and 2, up to two letters after 3 and 4, and all of them after 5 and 6.
+
 Every hero can learn every spell, but raises only its own schools above level 1, up to level 5. Only scrolls and books found on
 the way raise a spell. The god of magic teaches new ones for gold, but never raises those you know.
 
@@ -219,7 +236,7 @@ the way raise a spell. The god of magic teaches new ones for gold, but never rai
 | Gnome Mechanic | Fire, lightning | 2 |
 | Barbarian | Fire, air, lightning | 1 |
 
-**Choosing spells:** the strip at the top of Magic (R) shows which spells are ready to cast, with their letters. Click a spell on the wheel to
+**Choosing spells:** the top of Magic (R) shows how many spells you can have ready, which ones are, and your hero's specialities (★): the schools whose spells you can raise. Click a spell on the wheel to
 read what it does now, at the next level and at the last one. At the god of magic's statue, *Make ready* and *Put away* change your choice
 (a double click does the same); when there's no room, pick the ready spell it should replace.
 
@@ -261,7 +278,7 @@ read what it does now, at the next level and at the last one. At the god of magi
 ## Gear, gold and potions
 
 Monsters, chests and guardians drop gear in three rarities: **common** (1 bonus), **rare** (2) and **epic** (3). Later levels drop
-stronger gear, and chests far off the path hold more. Guardians always drop a rare or epic piece and a spell book.
+stronger gear, and chests far off the path hold more. Guardians always drop a rare or epic piece, and each but the last [a scroll or a magic book](#magic).
 
 - **The hero wears** a weapon, off-hand, helmet, armour, cape, belt, gloves, boots, amulet and two rings.
 - **The familiar wears** a collar and a charm.
@@ -270,9 +287,9 @@ stronger gear, and chests far off the path hold more. Guardians always drop a ra
 - **Weapons** have a list of their own in the bag: the one in hand first, then the strongest, with damage a second and the change from the one you hold. *Use* takes one in hand.
 - **Potions:** health gives back 40, mana 50. Up to 10 of a kind share one square of the bag.
 
-**What the Elf wears is seen on her**, on both screens: helmet, armour, cape, belt, gloves, boots, amulet, rings, off-hand and weapon each look like their picture. In an empty slot she wears her own forest clothes. The other heroes change only their weapon so far.
+**What the Elf wears is seen on him**, on both screens: helmet, armour, cape, belt, gloves, boots, amulet, rings, off-hand and weapon each look like their picture. In an empty slot he wears his own forest clothes. The other heroes change only their weapon so far.
 
-**The Elf shows how she is doing**, on both screens: a blow throws her the way it came from; below 30% health she bends over with a hand to her ribs; poison turns her green and unsteady; slowed, she labours. Left alone, she tries her bowstring, counts her arrows or reads the ground.
+**The Elf shows how he is doing**, on both screens: a blow throws him the way it came from; below 30% health he bends over with a hand to his ribs; poison turns him green and unsteady; slowed, he labours. Left alone, he tries his bowstring, counts his arrows or reads the ground.
 
 **The merchant** appears after each guardian but the last. He shows twelve things: one weapon of each type, four pieces of gear, a spell book and a scroll (only spells that are new to the hero; more gear once there are none), and ten of each potion. He buys anything for 30% of its worth, and resets skills. The last 12 things sold to him can be bought back for what he paid, until you leave the level.
 
@@ -314,7 +331,7 @@ touches, casts two spells and fetches loot. If the tablet loses the connection, 
 | 1 | [The Woodland](#1-the-woodland) | Forest beasts and living plants | 🐻 The Crystal Bear |
 | 2 | [The Crystal Cave](#2-the-crystal-cave) | Creatures of the deep | 🪱 The Giant Cave Worm |
 | 3 | [The Crypt](#3-the-crypt) | The undead | 💀 The Necromancer |
-| 4 | [The Throne Room](#4-the-throne-room) | Orcs | 🪓 The Orc Chieftain |
+| 4 | [The Orc Fort](#4-the-orc-fort) | Orcs | 🪓 The Orc Chieftain |
 | 5 | [The Flooded Hall](#5-the-flooded-hall) | Goblins and water elementals | ⚙️ The Scrap Boss |
 | 6 | [The Lava Chamber](#6-the-lava-chamber) | Fire, wind and stone elementals | 🔥 The Inferno |
 | 7 | [The Ash King's Lair](#7-the-ash-kings-lair) | The dragon, alone | 🐉 The Ash King |
@@ -425,12 +442,12 @@ While a skeleton stands near him, he takes only half of any damage: knock them d
 Fires volleys of souls and blasts the spot where you stand. Come close, and he blinks away in a burst of souls. Raises 2
 skeletons every 10 seconds, up to 6. *At half health* he gets faster and adds rings of souls and more blasts in a row.
 
-### 4. The Throne Room
+### 4. The Orc Fort
 
-An orc war camp: muddy courtyards behind palisades, tents and campfires, and the throne in the keep at the end. A pack that
-wakes raises the alarm and wakes sleeping packs nearby.
+A great main gate leads into muddy courtyards behind palisades, with tents and campfires, watchtowers at the corners and
+gatehouses between them. The throne is in the keep at the end, whose horned tower shows over the walls. A pack that wakes raises the alarm and wakes sleeping packs nearby.
 
-*Landmarks:* the War Banner, the Chieftain's Standard, the Blood Banner. *Quests:* Cages of the War Camp, What's for Dinner, Their Own Catapult.
+*Landmarks:* the War Banner, the Chieftain's Standard, the Blood Banner. *Quests:* Cages of the Orc Fort, What's for Dinner, Their Own Catapult.
 
 **A place to go into** (optional): 🍲 **The Orc Kitchen**, a log house with a smoking chimney. Dreamcaps and fire peppers grow in the larder
 behind the pot, and the cook goes to and fro between them. If he sees you he throws you out and takes back what you picked; what is in
@@ -521,9 +538,9 @@ through the way out. The gate closes behind you, so there's no going back.
   mouth of the cave.
 - ⛏️ **The Miners' Post**, between the Crystal Cave and the Crypt: lodgings, a shaft and rails in a great cavern. Its miners dug
   for crystals and broke through into the Crypt's old wall.
-- ⛪ **The Old Chapel**, between the Crypt and the Throne Room: the Crypt's stairs come out under a night sky. Monks keep the
+- ⛪ **The Old Chapel**, between the Crypt and the Orc Fort: the Crypt's stairs come out under a night sky. Monks keep the
   graves and the last candles, and people driven from their homes sleep in tents. The orcs' stockade stands to the north.
-- ⚓ **The River Dock**, between the Throne Room and the Flooded Hall: boathouses, a barge at the quay, a river light, and the old
+- ⚓ **The River Dock**, between the Orc Fort and the Flooded Hall: boathouses, a barge at the quay, a river light, and the old
   sluice the water runs into.
 - ⚒️ **The Dwarf Forge**, between the Flooded Hall and the Lava Chamber: a dry hall of the old dwarves, with a great furnace, a
   trip hammer, and two stone kings before the deep door.
@@ -546,7 +563,7 @@ level's quests and their rewards, and lets you pick another to follow.
 - 🔵 **The Knight Who Would Not Rest** (level 3): choose one.
   - *Free Sir Aldric:* 250 experience, and he fights beside you against the Necromancer.
   - *Take his sword:* 100 experience and an epic sword, but the Necromancer raises him against you.
-- 🔓 **Cages of the War Camp** (level 4): free three captives before the guards take them away. Reward: 150 experience each
+- 🔓 **Cages of the Orc Fort** (level 4): free three captives before the guards take them away. Reward: 150 experience each
   (50 if freed after the battle), and the next merchant thanks you, with up to a quarter off.
 
 **Side quests** (levels 2–7, three to a level counting the two above; all optional, none can be lost for good). What each asks

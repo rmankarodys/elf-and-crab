@@ -390,6 +390,11 @@ export class Charge {
 /** The most letters any spell takes. */
 export const MAX_LETTERS = Math.max(...SPELL_KEYS.map((k) => SPELLBOOK[k].letters.length));
 
+/** Magic books come in three levels: 1 holds spells of one letter, 2 of two, 3 of four. */
+export type BookLevel = 1 | 2 | 3;
+export const bookLevel = (k: SpellKey): BookLevel => (SPELLBOOK[k].letters.length === 1 ? 1 : SPELLBOOK[k].letters.length === 2 ? 2 : 3);
+export const BOOK_LETTERS: Record<BookLevel, string> = { 1: 'one-letter', 2: 'two-letter', 3: 'four-letter' };
+
 /** How likely a spell is to turn up: the longer (and stronger) it is, the rarer. One letter 1, two ½, four ¼. */
 export const spellWeight = (k: SpellKey): number => 1 / SPELLBOOK[k].letters.length;
 
@@ -549,11 +554,18 @@ export class Spellbook {
     return true;
   }
 
-  /** A book's pages: up to `n` different spells to pick from (`fresh`: only ones the hero doesn't know). */
-  offer(rng: () => number, fresh = false, n = 3): SpellKey[] {
-    const from = this.learnable.filter((k) => !fresh || !this.level(k));
+  /**
+   * The pages of a book of level `book`: up to `n` different spells to pick from (`fresh`: only ones the hero
+   * doesn't know). Otherwise one of them is a spell the hero knows and can raise, if there is one that long.
+   */
+  offer(rng: () => number, book: BookLevel, fresh = false, n = 3): SpellKey[] {
+    const from = this.learnable.filter((k) => bookLevel(k) === book && (!fresh || !this.level(k)));
     const out: SpellKey[] = [];
+    const known = from.filter((k) => this.level(k));
+    if (known.length) out.push(...from.splice(from.indexOf(known[Math.floor(rng() * known.length)]), 1));
     while (out.length < n && from.length) out.push(from.splice(from.indexOf(rollSpell(rng, from)), 1)[0]);
+    // (Not always the first of them.)
+    if (known.length) out.splice(Math.floor(rng() * out.length), 0, out.shift()!);
     return out;
   }
 

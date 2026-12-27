@@ -4,7 +4,7 @@ How the game plays, with all its mechanics: [GAME.md](GAME.md).
 
 A third-person WebGL dungeon crawler built with [Three.js](https://threejs.org), Vite and TypeScript.
 An elf archer fights through a forest and five dungeon levels of cave dwellers, undead, orcs, goblins and elementals — solo, or with a friend
-playing her crab familiar on a tablet.
+playing his crab familiar on a tablet.
 
 **Play:** https://elf-and-crab.onrender.com (also mirrored at https://sydorakroman-dev.github.io/elf-and-crab/)
 
@@ -110,6 +110,10 @@ Death / Victory): see [`docs/requirements/hero-model-spec.md`](docs/requirements
 `node scripts/models/prepare-hero.mjs model.glb <hero>` checks it and slims it down into
 `public/models/heroes/<hero>.glb`, which then replaces that hero's built model. All heroes now use one (the gnomes stand on the Knight's skeleton, made shorter: `BUILDS` in `src/player/heroLooks.ts`)
 (the built models remain as a fallback if a delivered one fails to load).
+
+The Elf has more: his face, hair, hands, chest strap, bracers and run were made in Blender (`art/elf-new-look/`, with its
+`HANDOFF.md`). `node scripts/models/prepare-elf-look.mjs` packs them into `public/models/heroes/elf-look.glb`; `src/player/elfLook.ts`
+loads it, `archerPortrait.ts` draws his expressions, and `archer.ts` cuts the rest of his clothes and swaps them for the gear he wears.
 
 ## Skills and spells
 
@@ -228,7 +232,8 @@ once differs too: Mage 5 (starts with Fireball), Beast Master 3, Archer 2, Knigh
 When a guardian falls, a statue of the **god of magic** rises on the other side of the exit door (a violet dot on the map).
 Walk up and press **F** for the **spell wheel**: click a spell, then *Make ready* or *Put away*; scrolls of two
 new spells show their price on the wheel, and a book lets you pick one of three new ones. Spells you know can't be raised here:
-only the scrolls and books found on the way do that. **R** shows the same wheel anywhere, to look at.
+only the scrolls and books found on the way do that. How many are found, and of how many letters, is fixed for each level
+(`SPELL_FINDS` in `src/game/loot.ts`), as is what's sold after it (`soldUpTo` in `src/game/inventory.ts`). **R** shows the same wheel anywhere, to look at.
 
 ### Outposts
 
@@ -236,7 +241,7 @@ Beyond the Woodland's exit gate lies the **Hunters' Camp**, a safe place in the 
 behind the party (nothing follows, and there's no going back), the great **fire heals** whoever stands by it, soldiers
 guard both ends, a glimpse of the next level shows through the way on, and the
 **merchant** and the **god of magic** wait there. The next level is built meanwhile, so walking into the cave takes a moment.
-The others are made the same way: the **Miners' Post** (Cave → Crypt), the **Old Chapel** (→ Throne Room), the **River Dock**
+The others are made the same way: the **Miners' Post** (Cave → Crypt), the **Old Chapel** (→ Orc Fort), the **River Dock**
 (→ Flooded Hall), the **Dwarf Forge** (→ Lava Chamber) and the **Last Watch** (→ the Ash King).
 (`src/world/outposts.ts`: the ground plan; `huntersCamp.ts`, `minersPost.ts`, `oldChapel.ts`, `riverDock.ts`, `dwarfForge.ts`,
 `lastWatch.ts`: what stands there, made with `outpostKit.ts`; `outpostGates.ts`: the later ways on; `OUTPOST_LAND` in
@@ -342,7 +347,7 @@ level label on both screens. They're placed from the level's seed, so the tablet
     Oath**, an epic sword, and +100 XP, but at 75% health the Necromancer raises Aldric against you.
 
   Breaking a rune locks out the blade, and opening the lid ends the freeing.
-- 🔓 **Cages of the War Camp** (the orc camp): the merchant before the camp asks you to free his brother Pip and
+- 🔓 **Cages of the Orc Fort** (the orc fort): the merchant before the fort asks you to free his brother Pip and
   the caravan folk, caged by a sleeping guard pack near the Chieftain's Standard. Stand at a cage to unlatch it
   (familiar 2 s, hero 3 s). Packs only wake for the hero, so the familiar is the one to sneak in. If the camp is
   raised near the cages, or near a **war horn** still standing, the guards take whoever's still caged to the keep
@@ -381,7 +386,7 @@ Ash King**, a volcanic dragon; beat him and a golden gate rises in his hall: wal
 | 1 · The Woodland — one open wood to cross any way you like: tall oaks, pines, birches and ancient giants, glades, two footpaths from landmark to landmark, a shallow brook, small thickets, mossy boulders, ferns | forest beasts, thorn vines, a treant | 🐻 The Crystal Bear |
 | 2 · The Crystal Cave — winding natural caverns of rough rock, lit only by glowing crystals; chasms to walk round (arrows fly over) | underworld dwellers | 🪱 The Giant Cave Worm |
 | 3 · The Crypt — a grid of pale stone halls lined with burial niches, cross-shaped chapels, candles; some sarcophagi burst open with skeletons as you pass | the undead | 💀 The Necromancer |
-| 4 · The Throne Room — an orc war camp: muddy courtyards behind palisades, tents and campfires, the throne in the keep; a woken pack raises the alarm for its neighbours | orcs | 🪓 The Orc Chieftain |
+| 4 · The Orc Fort — muddy courtyards behind palisades, a main gate, gatehouses and watchtowers, the throne in a tall keep; a woken pack raises the alarm for its neighbours | orcs | 🪓 The Orc Chieftain |
 | 5 · The Flooded Hall — open flooded caverns: ankle-deep water, ripples, waterfalls, floating debris | goblins, water elementals | ⚙️ The Scrap Boss |
 | 6 · The Lava Chamber — halls with lava pits (arrows fly over them) | fire and wind elementals, rock golems | 🔥 The Inferno |
 | 7 · The Ash King's Lair — a long approach to a vast round hall: obsidian spires, lava pools, lavafalls, a rune circle | — (the dragon alone) | 🐉 **The Ash King** (final boss) |
@@ -431,7 +436,7 @@ projectiles, double and triple charges).
 | Undead Knight | elite | 150 | 22 | its shield halves arrows to the front — hit it from the side |
 | **Necromancer** | boss | 575 | 14 / 20 | two quick 5-bolt soul volleys aimed where you're heading, soul blasts at your spot; get close and he blinks away in a burst of souls; raises skeletons every 10 s. **Phase 2:** a spiral of souls, curses three in a row |
 
-**Throne Room — orcs**
+**Orc Fort — orcs**
 
 | | Tier | HP | Damage | Special |
 | --- | --- | --- | --- | --- |
@@ -561,6 +566,8 @@ URL; free instances sleep when idle and take ~30-60 s to wake). The GitHub Pages
 
 - `src/game/Game.ts` — the hero's game: its loop, fights, the familiar and the run. Its larger topics are parts beside it, in
   `src/game/parts/`: `quests.ts`, `magic.ts`, `skills.ts` and `gear.ts` (the bag and the merchant). Each reaches the game as `this.g`.
+- `src/world/fort.ts` — the Orc Fort's main gate, gatehouses, watchtowers and keep towers: planned from the finished level, all behind
+  the walls or overhead, so they take no floor; the same on both screens
 - `src/world/annexes.ts` — places to go into, laid out south of the level in its own map: the Woodland's three, and one in every later level
   (scenery: `annexWorks.ts`, `lostMine.ts` for level 2, `deepPlaces.ts` for levels 3 to 7). One with a side quest inside carries its plot (`Annex.quest`). In development `/?oak`, `/?mill`, `/?den`, `/?mine`,
   `/?catacombs`, `/?kitchen`, `/?pumps`, `/?workshop` and `/?vault` start at their doors.

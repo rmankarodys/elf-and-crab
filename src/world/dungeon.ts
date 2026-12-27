@@ -27,6 +27,7 @@ import { Folk } from '../player/folk';
 import { freeze, refreeze } from '../util/matrices';
 import { SHRINE_RADIUS, Shrine } from './shrine';
 import { ROOMS, type RoomDef } from './rooms';
+import { gatehouse, keepTower, planFort, seenFromAfar, watchtower, type FortWork } from './fort';
 import { bannerGeometry, boardwalkGeometry, boilerGeometry, carpetGeometry, gantryGeometry, pipesGeometry, throneGeometry, wheelGeometry, worksMaterial } from './works';
 import { basaltMaterial, clearTo, fallingLeaves, groundMaterial, keepFoot, lavaFallMaterial, masonryMaterial, meadowGrass, surfaceUniforms, waterMaterial, type SurfaceUniforms } from './surface';
 
@@ -66,7 +67,7 @@ const SUN_FROM = new THREE.Vector3(-24, 31, 14);
 const MOON_FROM = new THREE.Vector3(12, 40, 18);
 const [sunSide, sunUp, sunAt] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 /** Height of the orc chieftain's stone hall (m). */
-const KEEP_HEIGHT = 6;
+const KEEP_HEIGHT = 8;
 
 interface Flame {
   /** Not lit (a cold lamp). */
@@ -713,7 +714,7 @@ export class Dungeon {
     clearTo.value = Math.hypot(camera.x - focus.x, camera.y - fy, camera.z - focus.z);
     // Only the part of the sight line below the wall tops can be blocked.
     const rise = camera.y - fy;
-    const top = (this.inside ? ANNEX_LOOKS[this.inside.kind].high * (ANNEX_LOOKS[this.inside.kind].made ? 1 : 2.3) : this.wallHeight) + 0.5; // (crags stand higher further back)
+    const top = (this.inside ? ANNEX_LOOKS[this.inside.kind].high * (ANNEX_LOOKS[this.inside.kind].made ? 1 : 2.3) : this.keep && Math.max(Math.abs(focus.x - this.keep.x), Math.abs(focus.z - this.keep.z)) < this.keep.r + 6 ? KEEP_HEIGHT : this.wallHeight) + 0.5; // (crags stand higher further back)
     const tTop = rise > 0.01 ? Math.min(1, (top - fy) / rise) : 1;
     const ex = focus.x + (camera.x - focus.x) * tTop;
     const ez = focus.z + (camera.z - focus.z) * tTop;
@@ -1788,6 +1789,7 @@ export class Dungeon {
       }
       case 'throne':
         this.throneHall();
+        this.buildFort();
         break;
       case 'lava':
         this.lavaFalls(rng);
@@ -1888,6 +1890,46 @@ export class Dungeon {
     this.group.add(mesh);
     this.nearOnly.push([mesh, 55]);
     return mesh;
+  }
+
+  /** The fort's watchtowers, gatehouses and the keep's towers (fort.ts): behind the walls, so in nobody's way. */
+  private buildFort(): void {
+    if (!this.keep) return;
+    const plan = planFort(this.level);
+    const glow = this.once('fortFire', () => new THREE.MeshBasicMaterial({ color: 0xffa040 }));
+    const made = new Map<string, FortWork>();
+    const put = (key: string, make: () => FortWork, x: number, z: number, turn: number, wide: number, far: number, stuff: THREE.Material, light: THREE.Material) => {
+      let work = made.get(key);
+      if (!work) made.set(key, (work = make()));
+      const obj = new THREE.Group();
+      const still = new THREE.Mesh(work.still, stuff);
+      still.castShadow = !this.light; // (tablets: enough to draw as it is)
+      still.receiveShadow = true;
+      obj.add(still, new THREE.Mesh(work.lit, light));
+      obj.position.set(x, 0, z);
+      obj.rotation.y = turn;
+      obj.userData.wide = wide;
+      this.group.add(obj);
+      this.occluders.push(obj);
+      if (far) this.nearOnly.push([obj, far]);
+    };
+    const wood = this.once('works', worksMaterial);
+    for (const t of plan.towers) put('tower', watchtower, t.x, t.z, t.turn, 3, 70, wood, glow);
+    for (const g of plan.gates) {
+      put(`gate${g.span}${g.great}`, () => gatehouse(g.span, g.great), g.x, g.z, g.turn, g.span / 2 + 1.5, g.great ? 85 : 70, wood, glow);
+      // (No torches on its walls: it has its own.)
+      this.taken.push({ x: g.x, z: g.z, r: g.span / 2 + 4 });
+      const [ax, az] = [Math.cos(g.turn), -Math.sin(g.turn)];
+      for (const e of [-1, 1]) this.flame(g.x + ax * e * (g.span / 2 + 0.5) + Math.sin(g.turn) * 2.2, g.great ? 4.6 : 4.3, g.z + az * e * (g.span / 2 + 0.5) + Math.cos(g.turn) * 2.2, g.great ? 2 : 1.4, 20, 22, this.room.torchLight, this.room.torchFlame, 0);
+    }
+    const stone = this.once('keepStone', () => seenFromAfar(worksMaterial(), 0.45));
+    const windows = this.once('keepWindows', () => seenFromAfar(new THREE.MeshBasicMaterial({ color: 0xffb040 }), 0.1));
+    for (const t of plan.keep) put(`keep${t.great}`, () => keepTower(t.great), t.x, t.z, 0, t.great ? 4.5 : 3.5, 0, stone, windows);
+  }
+
+  /** How far there's something to see (m): the Orc Fort's keep stands over all of it. */
+  get viewFar(): number {
+    return this.keep ? 520 : 300;
   }
 
   /** The chieftain's hall: banners between the pillars (the throne brings its own carpet). */

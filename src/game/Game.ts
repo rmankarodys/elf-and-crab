@@ -24,7 +24,7 @@ import { Player, type Arena, type InputMode } from '../player/controls';
 import { TouchControls } from '../ui/touch';
 import type { Elf } from '../player/elf';
 import type { FamiliarBody } from '../player/beasts';
-import { Enemies, type Enemy, type EnemyKind, type Strike } from './enemies';
+import { Enemies, SIDE_BOSSES, type Enemy, type EnemyKind, type Strike } from './enemies';
 import { Arrows } from './arrows';
 import { Globs, PROJECTILES, PROJECTILE_KINDS, type GlobImpact } from './globs';
 import { Effects } from './effects';
@@ -55,10 +55,10 @@ import { ActivePowers, POWER_UPS, pickPowerUp, randomSpawnPoint, spreadDirection
 import { Pickups, scrollSpell, type Collected } from './pickups';
 import { resist, resistText } from './resists';
 import { BOAR } from './beasts';
-import { Charge, ELEMENT_COLOR, HEAVY_BLOW, SPELL_KEYS, LETTERS, MAX_SPELL_LEVEL, SPELLBOOK, Spellbook, isEnchant, wetFactor, type DamageType, type Letter, type SpellKey, rollSpell } from './spells';
+import { Charge, ELEMENT_COLOR, HEAVY_BLOW, SPELL_KEYS, LETTERS, MAX_SPELL_LEVEL, SPELLBOOK, Spellbook, isEnchant, wetFactor, type DamageType, type Letter, type BookLevel, type SpellKey, BOOK_LETTERS, bookLevel, rollSpell } from './spells';
 import { SpellFx } from './spellfx';
 import { SpellPanel } from '../ui/spellpanel';
-import { chestLoot, rollLoot, tierOf, type Drop } from './loot';
+import { chestLoot, rollLoot, spellFind, tierOf, type Drop } from './loot';
 import { Inventory } from './inventory';
 import { FISTS, HEROES, RACES, HERO_CLASSES, PREFERRED_BONUS, WEAPON_ATTACKS, inSwing, loadHero, type Attack, type HeroClass } from './heroes';
 import { Pack } from './pack';
@@ -296,7 +296,7 @@ export class Game {
   private wardSaved = false;
   /** The familiar's ultimate while it lasts: which, seconds left, the next pulse, and its pieces. */
   private ult: { kind: FamiliarKind; left: number; tick: number; wolves: Ally[]; wave: TidalWave | null; waveHit: Set<number> } | null = null;
-  /** The merchant told you about the captives (before the war camp, this run). */
+  /** The merchant told you about the captives (before the orc fort, this run). */
   campHooked = false;
   /** The merchant's word over the wares, this visit. */
   shopNote = '';
@@ -604,7 +604,8 @@ export class Game {
       for (const slot of ['ring', 'ring', 'amulet', 'gloves', 'boots', 'helmet', 'offhand', 'cape'] as const) this.inv.add(makeItem(Math.random, 'rare', 1, slot));
     }
     if (trying !== null) this.learnForTrying(Number(trying) || 1);
-    this.setBooks(0);
+    this.magic.shelf.length = 0;
+    this.showBooks();
     this.magic.offer = null;
     this.magic.enchants.clear();
     this.magic.enchantsChanged();
@@ -669,6 +670,8 @@ export class Game {
     }
     this.ahead = null;
     this.arena.wallHeight = this.dungeon.cameraWall;
+    this.camera.far = this.dungeon.viewFar;
+    this.camera.updateProjectionMatrix();
     this.arena.obstacles = this.dungeon.obstacles;
     this.enemies.clear();
     this.enemies.spawnPacks(this.level.packs, this.dungeon.obstacles);
@@ -1954,7 +1957,7 @@ export class Game {
       this.effects.burst(slime.x, y, slime.z, slime.color, big ? 40 : 22, big ? 8 : 6);
       this.sfx.splat(big);
       this.events.push({ e: 'splat', x: q(slime.x), z: q(slime.z), c: slime.color.getHex(), big });
-      this.dropLoot(slime.x, slime.z, rollLoot(tierOf(slime), this.room + 1, Math.random));
+      this.dropLoot(slime.x, slime.z, [...rollLoot(tierOf(slime), this.room + 1, Math.random), ...(slime.bossName && !SIDE_BOSSES.includes(slime.kind) ? spellFind(this.room + 1, 'guardian') : [])]);
       const drop = (slime as Enemy & { def?: { drop: number } }).def?.drop ?? 0; // each kind carries its own chance
       if (POWER_UPS_ON && Math.random() < drop && this.pickups.count < MAX_PICKUPS + 1) {
         this.pickups.spawn(pickPowerUp(Math.random, this.health, this.maxHealth), slime.x, slime.z);
@@ -2458,10 +2461,11 @@ export class Game {
       const spot = walkMap().clear(x + Math.cos(a) * r, z + Math.sin(a) * r, 0.4) ? { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r } : at;
       if (d.kind === 'gold') this.pickups.spawn('gold', spot.x, spot.z, undefined, d.amount);
       else if (d.kind === 'scroll' || d.kind === 'book') {
-        const from = this.spellbook.learnable;
+        const from = this.spellbook.learnable.filter((k) => bookLevel(k) === d.book);
         // (Nothing left to learn: a few coins instead.)
         if (!from.length) this.pickups.spawn('gold', spot.x, spot.z, undefined, 25);
-        else this.pickups.spawn(d.kind === 'book' ? 'book' : `scroll_${rollSpell(Math.random, from)}`, spot.x, spot.z);
+        else if (d.kind === 'book') this.pickups.spawn('book', spot.x, spot.z, undefined, d.book);
+        else this.pickups.spawn(`scroll_${rollSpell(Math.random, from)}`, spot.x, spot.z);
       }
       else if (d.kind === 'item') this.pickups.spawn(`item_${d.rarity}`, spot.x, spot.z, undefined, 0, makeItem(Math.random, d.rarity, this.room + 1));
       else this.pickups.spawn(`potion_${d.potion}`, spot.x, spot.z, undefined, 0, makePotion(d.potion));
@@ -2492,8 +2496,10 @@ export class Game {
       return;
     }
     if (c.type === 'book') {
-      this.setBooks(this.magic.books + 1);
-      const text = `📖 Spell book! ${this.mode === 'touch' ? 'Tap the spell book' : 'Press R'} to pick a spell`;
+      const book = c.amount as BookLevel;
+      this.magic.shelf.push({ book, fresh: false });
+      this.showBooks();
+      const text = `📖 Magic Book ${book}: ${BOOK_LETTERS[book]} spells! ${this.mode === 'touch' ? 'Tap the spell book' : 'Press R'} to pick a spell`;
       this.hud.toast(text, 0xc79bff);
       this.effects.burst(c.x, 1.2, c.z, new THREE.Color(0xc79bff), 30, 6, 0.14);
       this.events.push({ e: 'loot', k: 1, x: q(c.x), z: q(c.z), n: 0, t: text });
@@ -2538,9 +2544,9 @@ export class Game {
     this.spellPanel.update(this.magic.spellView());
   }
 
-  setBooks(n: number): void {
-    this.magic.books = n;
-    this.hud.actionBar.setBooks(n);
+  /** The badge on the spells button: how many books wait to be read. */
+  showBooks(): void {
+    this.hud.actionBar.setBooks(this.magic.shelf.length);
   }
 
   /** Chests open when the elf or the familiar steps up to them. */
@@ -2548,9 +2554,10 @@ export class Game {
     this.level.chests.forEach((c, i) => {
       if (this.chestsOpened & (1 << i)) return;
       if (!collectors.some((p) => Math.hypot(p.x - c.x, p.z - c.z) < 2.4)) return;
+      const first = !this.chestsOpened;
       this.chestsOpened |= 1 << i;
       this.dungeon.openChest(i);
-      this.dropLoot(c.x, c.z + 1.6, chestLoot(this.room + 1, Math.random, c.detour));
+      this.dropLoot(c.x, c.z + 1.6, [...chestLoot(this.room + 1, Math.random, c.detour), ...(first ? spellFind(this.room + 1, 'chest') : [])]);
       this.effects.burst(c.x, 1.2, c.z, new THREE.Color(0xffd34d), 34, 6, 0.14);
       this.events.push({ e: 'chest', i });
       this.hud.toast('🧰 A treasure chest!', 0xffd34d);

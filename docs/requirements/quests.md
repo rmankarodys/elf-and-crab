@@ -24,8 +24,8 @@ In this document, **Fact** means it's in the game today, **Assumption** means I 
 | Supported systems | **Fact:** movement and dash, combat, packs that sleep and wake, the orc camp's alarm, the crypt's sarcophagus ambushes, named landmarks, the minimap, chests, pickups, gold and the bag, the merchant screen, banners and toasts, the familiar's spells, Rune Seal riddles, zones, an ally entity (the treant and wolf), XP. **Not present:** NPC dialogue, a quest log, saving mid-run. |
 | Scope | **Fact:** seven levels per run, generated fresh each time. Quests live inside a run: state resets each run and quests repeat on later runs, a little different each time. |
 | Failure contract | **Fact:** a run ends on the hero's death, and there is no mid-run save. Quests therefore never hard-fail the run; they fail forward or close their optional arc (§8.1). |
-| Production budget | Three quests, one each in the Woodland, the Crypt and the Throne Room. One shared quest system plus small per-quest entities. No voice, no cutscenes. |
-| Canon used | Landmarks: *the Hollow Oak* (Woodland), *the Grave Obelisk* (Crypt), *the War Banner* (Throne Room). Bosses: the Crystal Bear, the Necromancer, the Orc Chieftain. Other canon: the merchant's camp between levels, the Ash King at the end. |
+| Production budget | Three quests, one each in the Woodland, the Crypt and the Orc Fort. One shared quest system plus small per-quest entities. No voice, no cutscenes. |
+| Canon used | Landmarks: *the Hollow Oak* (Woodland), *the Grave Obelisk* (Crypt), *the War Banner* (Orc Fort). Bosses: the Crystal Bear, the Necromancer, the Orc Chieftain. Other canon: the merchant's camp between levels, the Ash King at the end. |
 
 **Design pillars:**
 
@@ -48,7 +48,7 @@ The quests are **optional regional arcs** (§2.3). The critical path stays "beat
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **Q01** The Lantern Fox | 1 · Woodland | Opening promise: teaches the two-jobs split | None (any run) | The familiar leads a lost fox kit home while the hero clears the way | `q01_status`; `fox_path_open` (a shortcut to the guardian); Lantern Charm | Solo: the kit follows the hero | Hooks Q02 (the fox kit returns on later runs, below) |
 | **Q02** The Knight Who Would Not Rest | 3 · Crypt | Meaningful decision paid off at the boss | None | Free a bound knight's spirit (familiar riddles + hero guards) **or** take his blade | `q02_choice` (freed / plundered / left); Necromancer fight changes | Solo: the hero shoots the runes in order | None |
-| **Q03** Cages of the War Camp | 4 · Throne Room | Approaches and world change | Hook at the merchant after level 3 (optional; can be found directly) | Free three caged captives: quietly, loudly, or by silencing the war horns first | `q03_freed` (0–3); merchant's stock and prices | Freed after the Chieftain if the camp moves them to the keep | The merchant after level 4 acknowledges it |
+| **Q03** Cages of the Orc Fort | 4 · Orc Fort | Approaches and world change | Hook at the merchant after level 3 (optional; can be found directly) | Free three caged captives: quietly, loudly, or by silencing the war horns first | `q03_freed` (0–3); merchant's stock and prices | Freed after the Chieftain if the camp moves them to the keep | The merchant after level 4 acknowledges it |
 
 All three are **per run**, with no dependencies between them, so no ordering can strand a run (§2.4).
 
@@ -58,7 +58,7 @@ All three are **per run**, with no dependencies between them, so no ordering can
 | --- | --- | --- | --- | --- | --- | --- |
 | **The Lantern Fox:** escort a lost kit home | Strong for both players: the familiar leads, the hero clears | Warmth, care | Opening promise; a shortcut | Ally entity, landmarks, pack wake rules | Low-medium | **Expand (Q01)** |
 | **The Knight Who Would Not Rest:** free or plunder a bound spirit | Riddles (familiar) and defence (hero) | Respect vs temptation | Pays off at the boss | Riddles, sarcophagus ambush, ally entity | Medium | **Expand (Q02)** |
-| **Cages of the War Camp:** free captives | Three approaches; the familiar unlocks | Rescue, cleverness | Merchant reacts | Alarm system, Wind Walk, decoy, familiar spells | Medium | **Expand (Q03)** |
+| **Cages of the Orc Fort:** free captives | Three approaches; the familiar unlocks | Rescue, cleverness | Merchant reacts | Alarm system, Wind Walk, decoy, familiar spells | Medium | **Expand (Q03)** |
 | Ember Shards: collect a shard on every level for the Ash King fight | Mostly collection | Low | Strong | Pickups | Low | Cut: a retrieval chore without a good reason (§3.3) |
 | The Drowned Bell: ring three bells in the Flooded Hall to drain water | Hero and familiar timing | Medium | Weak | Zones | High (water states) | Defer: needs dynamic water, and simultaneous timing is risky for a child (§16) |
 
@@ -269,12 +269,12 @@ Once one path is chosen, the other closes: breaking the first stone locks out pl
 
 ---
 
-## 6. Q03 · Cages of the War Camp
+## 6. Q03 · Cages of the Orc Fort
 
 ### Purpose
 - **Role:** the strongest "pick your way" quest, with a world change the players see at the next merchant's camp.
 - **Pillars:** Pick your way · Kindness shows · Two heroes, two jobs.
-- **Player goal:** free the caravan folk caged in the orc war camp, three cages near *the War Banner*.
+- **Player goal:** free the caravan folk caged in the orc fort, three cages near *the War Banner*.
 - **Emotional intention:** urgency → cleverness → pride when the merchant thanks you with his brother beside him.
 - **Central tension:** the camp's **alarm**, which is a real system. Once the camp is raised, the guards drag the captives to the keep.
 - **Player contribution:**
@@ -290,7 +290,7 @@ Once one path is chosen, the other closes: breaking the first stone locks out pl
 
 ### Entry and knowledge
 - **Entry, either of:**
-  1. **At the merchant after level 3**, a new line on the merchant panel: "*Orcs took my brother Pip and the caravan folk. They're caged in the war camp. Bring them home and I'll make it worth your while!*" The tracker starts.
+  1. **At the merchant after level 3**, a new line on the merchant panel: "*Orcs took my brother Pip and the caravan folk. They're caged in the orc fort. Bring them home and I'll make it worth your while!*" The tracker starts.
   2. **Directly**: coming within 10 m of a cage. The captives call "Help! Over here!", and the tracker starts with the same goal.
 - **What players learn:**
   - three cages, shown on the minimap as soon as one is seen;

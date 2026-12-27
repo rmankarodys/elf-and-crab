@@ -11,7 +11,7 @@ const poolHp = (pool: Partial<Record<EnemyKind, number>>) => {
 describe('levels', () => {
   it('has seven levels, starting in the woodland, only the last without an exit', () => {
     expect(ROOMS).toHaveLength(7);
-    expect(ROOMS.map((r) => r.name)).toEqual(['The Woodland', 'The Crystal Cave', 'The Crypt', 'The Throne Room', 'The Flooded Hall', 'The Lava Chamber', "The Ash King's Lair"]);
+    expect(ROOMS.map((r) => r.name)).toEqual(['The Woodland', 'The Crystal Cave', 'The Crypt', 'The Orc Fort', 'The Flooded Hall', 'The Lava Chamber', "The Ash King's Lair"]);
     expect(ROOMS.map((r) => r.hasExit)).toEqual([true, true, true, true, true, true, false]);
   });
 

@@ -28,7 +28,7 @@ const _ = null;
 const minor = [0, 3, 7];
 const major = [0, 4, 7];
 
-/** Themes by room index (Woodland, Crystal Cave, Crypt, Throne Room, Flooded Hall, Lava Chamber, Lair). */
+/** Themes by room index (Woodland, Crystal Cave, Crypt, Orc Fort, Flooded Hall, Lava Chamber, Lair). */
 const THEMES: Theme[] = [
   // Woodland: bright, folksy, in D major.
   {
@@ -48,7 +48,7 @@ const THEMES: Theme[] = [
     lead: [0, _, _, 3, 2, _, _, _, 0, _, _, 8, 7, _, _, _, 0, _, _, 3, 6, _, 5, _, 3, _, 2, _, 0, _, _, _],
     bass: [0, 8, 5, 7], pads: [minor, [8, 12, 15], [5, 8, 12], [7, 11, 14]], drums: 'k.......s.......',
   },
-  // Throne Room: martial, G minor.
+  // Orc Fort: martial, G minor.
   {
     root: 55, bpm: 112, wave: 'sawtooth',
     lead: [7, 7, 10, _, 12, _, 10, 7, 5, _, 7, _, 3, _, _, _, 7, 7, 10, _, 15, _, 14, 12, 10, _, 12, _, 7, _, _, _],

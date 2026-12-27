@@ -3,7 +3,7 @@ import { pics, GOLD } from './icon';
 import { HEROES, PREFERRED_BONUS, WEAPON_ATTACKS, type HeroClass } from '../game/heroes';
 import { FAM_SLOTS, HERO_SLOTS, POTIONS, artKey, kindInfo, RARITY_INFO, SLOT_INFO, SPELL_ROOM, STACK, STAT_INFO, STAT_NAME, countOf, fits, itemScore, sellPrice, statLines, statValue, type BagEntry, type GearSlot, type Item, type StatKey } from '../game/items';
 import { isMagic, type InvOp, type InvState, type Magic, type StockEntry } from '../game/inventory';
-import { ELEMENT_COLOR, SPELLBOOK, chargeTime, manaCost, isEnchant, type Inscribed, type SpellKey } from '../game/spells';
+import { BOOK_LETTERS, ELEMENT_COLOR, SPELLBOOK, chargeTime, manaCost, isEnchant, type Inscribed, type SpellKey } from '../game/spells';
 
 type Selection = { from: 'bag'; i: number } | { from: 'gear'; slot: GearSlot } | { from: 'shop' | 'back'; i: number } | null;
 /** The merchant's shelves, and what he keeps aside. */
@@ -58,7 +58,7 @@ function inscribedHtml({ k, l }: Inscribed, full: boolean): string {
 }
 
 function nameOf(e: Thing): string {
-  if (e.kind === 'book') return 'Spell Book';
+  if (e.kind === 'book') return `Magic Book ${e.book}`;
   if (e.kind === 'scroll') return `Scroll: ${SPELLBOOK[e.spell].name}`;
   if (e.kind === 'potion') return POTIONS[e.potion].name;
   return e.name;
@@ -634,8 +634,8 @@ export class InventoryPanel {
   /** What a thing is and does, against what's worn. */
   private about(e: Thing, s: NonNullable<Selection>): string {
     if (e.kind === 'potion') return `<ul><li>Gives back ${POTIONS[e.potion].amount} ${e.potion}</li></ul>${this.role === 'hero' ? `<p class="small">Drink one in a fight with <kbd>${e.potion === 'health' ? 'Q' : 'E'}</kbd></p>` : ''}`;
-    if (e.kind === 'scroll') return `<p class="small">Teaches ${SPELLBOOK[e.spell].name}, or raises it a level</p><p>${SPELLBOOK[e.spell].description}</p>`;
-    if (e.kind === 'book') return '<p>Three spells to pick one from: a new one, or a level more.</p>';
+    if (e.kind === 'scroll') return `<p class="small">Teaches ${SPELLBOOK[e.spell].name}</p><p>${SPELLBOOK[e.spell].description}</p>`;
+    if (e.kind === 'book') return `<p>Three new ${BOOK_LETTERS[e.book]} spells to pick one from.</p>`;
     const g = this.state!.gear;
     const kind = `${RARITY_INFO[e.rarity].label} · ${kindInfo(e).label}${SLOT_INFO[e.slot].familiar ? ' · for the familiar' : ''}`;
     const own = e.weapon && this.hero && HEROES[this.hero].preferred === e.weapon ? `<p class="small good">★ ${HEROES[this.hero].name}’s own kind of weapon</p>` : '';

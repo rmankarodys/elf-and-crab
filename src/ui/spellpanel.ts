@@ -4,7 +4,7 @@ import { HEROES, type HeroClass } from '../game/heroes';
 import { canCarry, type StockEntry } from '../game/inventory';
 import { RARITY_INFO, type Item } from '../game/items';
 import { iconOf, runesHtml } from './inventory';
-import { ELEMENT_COLOR, HERO_MAGIC, LETTER_COLOR, MAX_SPELL_LEVEL, SCHOOLS, SPELLBOOK, SPELL_KEYS, chargeTime, isEnchant, manaCost, topLevel, type Letter, type School, type SpellKey } from '../game/spells';
+import { BOOK_LETTERS, ELEMENT_COLOR, HERO_MAGIC, LETTER_COLOR, MAX_SPELL_LEVEL, SCHOOLS, SPELLBOOK, SPELL_KEYS, chargeTime, isEnchant, manaCost, topLevel, type BookLevel, type Letter, type School, type SpellKey } from '../game/spells';
 
 /** What the panel shows (the hero's browser fills it from the run's Spellbook). */
 export interface SpellView {
@@ -13,6 +13,8 @@ export interface SpellView {
   limit: number;
   /** An open book's spells to pick from. */
   offer: SpellKey[] | null;
+  /** That book's level. */
+  book: BookLevel | null;
   level: (k: SpellKey) => number;
   /** Before the god of magic's statue: active spells can be changed… */
   here: boolean;
@@ -39,6 +41,8 @@ const at = (deg: number, r: number): [number, number] => {
   return [50 + r * Math.cos(a), 50 + r * Math.sin(a)];
 };
 const keysHtml = (k: SpellKey) => `<span class="keys">${[...SPELLBOOK[k].letters].map((l) => `<kbd style="--c:${css(LETTER_COLOR[l as Letter])}">${l}</kbd>`).join('')}</span>`;
+/** Is `s` one of the hero's specialities, whose spells can be raised? */
+const isOwn = (hero: HeroClass, s: School) => HERO_MAGIC[hero].schools.includes(s);
 const costOf = (k: SpellKey, l: number) => (isEnchant(k) ? 'Stays on until you stop it' : `${manaCost(k, l)} mana`);
 
 /**
@@ -211,8 +215,27 @@ export class SpellPanel {
     else if (this.copying && v.here) this.drawCopy(this.copying);
     else {
       const foot = this.artifacts();
-      this.sheet.draw(v.here ? 'The God of Magic' : 'Magic', `<div class="magic-grid">${this.wheel()}${this.list()}<div class="paper inspect">${this.details(this.sel)}</div></div>`, foot);
+      this.sheet.draw(v.here ? 'The God of Magic' : 'Magic', `${this.top()}<div class="magic-grid">${this.wheel()}${this.list()}<div class="paper inspect">${this.details(this.sel)}</div></div>`, foot);
     }
+  }
+
+  // ── Above it all: what to do here, and what the hero is good at ──────────────────────────────
+
+  private top(): string {
+    const v = this.view!;
+    const n = `<b>${v.limit} ${v.limit === 1 ? 'spell' : 'spells'}</b>`;
+    const say = v.here ? `Choose up to ${n} to have ready. You can only change them at a statue like this one.` : `You can have up to ${n} ready. Change them at the god of magic’s statue.`;
+    const ready = [...new Set([...this.active, ...v.worn.filter((s) => s.awake).map((s) => s.key)])];
+    const places = Array.from({ length: v.limit }, (_, i) => (ready[i] ? `<i class="f" style="--c:${colorOf(ready[i])}">${pics(SPELLBOOK[ready[i]].icon)}</i>` : '<i></i>')).join('');
+    return `<div class="magic-top"><div class="say"><span class="places" role="img" aria-label="${this.count}">${places}</span><p>${say}${v.worn.length ? ' Artifact spells that are awake count too.' : ''}</p></div>${this.specialities()}</div>`;
+  }
+
+  /** The schools whose spells the hero can raise, and what becomes of the others. */
+  private specialities(): string {
+    const { hero } = this.view!;
+    const own = WHEEL.filter((s) => isOwn(hero, s));
+    const chips = own.map((s) => `<span class="own" style="--c:${colorOf(ofSchool(s)[0])}">${pics(SCHOOLS[s].icon)} ${SCHOOLS[s].name}</span>`).join('');
+    return `<div class="special"><p><b>★ ${HEROES[hero].name}’s specialities</b>${chips}</p><p class="small">Scrolls and books can raise these spells to level ${MAX_SPELL_LEVEL}. Spells of other schools stay at level 1.</p></div>`;
   }
 
   // ── The wheel, and the list for small screens ───────────────────────────────────────────────
@@ -224,11 +247,10 @@ export class SpellPanel {
 
   private wheel(): string {
     const v = this.view!;
-    const own = HERO_MAGIC[v.hero].schools;
     const rays = WHEEL.map((s, i) => {
       const [[x, y], [x2, y2]] = [at(i * 60 - 28.5, 49.5), at(i * 60 + 28.5, 49.5)];
       const c = colorOf(ofSchool(s)[0]);
-      return `<path d="M50 50L${x} ${y}A49.5 49.5 0 0 1 ${x2} ${y2}Z" fill="${c}" fill-opacity="${own.includes(s) ? 0.2 : 0.07}" stroke="${c}" stroke-opacity=".45" stroke-width=".35"/>`;
+      return `<path d="M50 50L${x} ${y}A49.5 49.5 0 0 1 ${x2} ${y2}Z" fill="${c}" fill-opacity="${isOwn(v.hero, s) ? 0.3 : 0.04}" stroke="${c}" stroke-opacity="${isOwn(v.hero, s) ? 0.9 : 0.25}" stroke-width="${isOwn(v.hero, s) ? 0.6 : 0.3}"/>`;
     }).join('');
     const node = (k: SpellKey, deg: number) => {
       const [x, y] = at(deg, 41);
@@ -237,9 +259,9 @@ export class SpellPanel {
       return `<button type="button" class="node${l ? '' : ' no'}${on ? ' on' : ''}${this.sel === k ? ' sel' : ''}" data-spell="${k}" style="--c:${colorOf(k)};left:${x}%;top:${y}%" aria-label="${said}" title="${SPELLBOOK[k].name}">${pics(SPELLBOOK[k].icon)}${gift ? `<span class="price">${GOLD} ${gift.price}</span>` : `<kbd>${SPELLBOOK[k].letters}</kbd>`}${on ? `<span class="rdy">${glyph('check')}</span>` : ''}</button>`;
     };
     const schools = WHEEL.map((s, i) => {
-      const [x, y] = at(i * 60, 22.5);
+      const [x, y] = at(i * 60, 25);
       const spells = ofSchool(s);
-      return `<span class="school" style="left:${x}%;top:${y}%;--c:${colorOf(spells[0])}">${pics(SCHOOLS[s].icon)}${SCHOOLS[s].name}${own.includes(s) ? ' ★' : ''}</span>${spells.map((k, j) => node(k, i * 60 + (j - 1) * 19.5)).join('')}`;
+      return `<span class="school${isOwn(v.hero, s) ? ' own' : ''}" style="left:${x}%;top:${y}%;--c:${colorOf(spells[0])}">${pics(SCHOOLS[s].icon)}${SCHOOLS[s].name}<small>${isOwn(v.hero, s) ? `★ to level ${MAX_SPELL_LEVEL}` : 'level 1 only'}</small></span>${spells.map((k, j) => node(k, i * 60 + (j - 1) * 19.5)).join('')}`;
     }).join('');
     return `<div class="wheel-room"><div class="wheel"><svg viewBox="0 0 100 100" aria-hidden="true">${rays}</svg><div class="hub"><b>${this.count}</b></div>${schools}</div></div>`;
   }
@@ -247,10 +269,11 @@ export class SpellPanel {
   private list(): string {
     const v = this.view!;
     const school = SPELLBOOK[this.sel].school;
-    const tabs = WHEEL.map((s) => btn(`data-school="${s}" role="tab" aria-label="${SCHOOLS[s].name}" aria-selected="${s === school}"`, pics(SCHOOLS[s].icon), 'small')).join('');
+    const tabs = WHEEL.map((s) => btn(`data-school="${s}" role="tab" aria-label="${SCHOOLS[s].name}${isOwn(v.hero, s) ? ', speciality' : ''}" aria-selected="${s === school}"`, `${pics(SCHOOLS[s].icon)}${isOwn(v.hero, s) ? '<sup>★</sup>' : ''}`, 'small')).join('');
     const rows = ofSchool(school).map((k) => {
       const gift = this.gift(k);
-      const state = this.isActive(k) ? 'Ready' : v.level(k) ? 'Known' : gift ? `${GOLD} ${gift.price}` : 'Not learned yet';
+      const level = `level ${v.level(k)} of ${topLevel(v.hero, k)}`;
+      const state = this.isActive(k) ? `Ready · ${level}` : v.level(k) ? `Known · ${level}` : gift ? `${GOLD} ${gift.price}` : 'Not learned yet';
       return `<button type="button" class="spell-row${v.level(k) ? '' : ' no'}${this.sel === k ? ' sel' : ''}" data-spell="${k}"><span class="ic">${pics(SPELLBOOK[k].icon)}</span><span><b>${SPELLBOOK[k].name}</b><small>${state}</small></span>${keysHtml(k)}</button>`;
     });
     return `<div class="splist"><div class="tabs" role="tablist">${tabs}</div>${rows.join('')}<p class="why">${this.count}</p></div>`;
@@ -265,7 +288,7 @@ export class SpellPanel {
     const top = topLevel(v.hero, k);
     const wait = chargeTime(k, l || 1);
     const ranks = Array.from({ length: top }, (_, i) => `<li class="${i < l ? 'got' : ''}${i === l - 1 ? ' now' : ''}"><i>${i < l ? glyph('check') : i + 1}</i><span>${d.describe(i + 1)}</span></li>`).join('');
-    const only = top < MAX_SPELL_LEVEL ? `<p class="small">${SCHOOLS[d.school].name} isn’t the ${HEROES[v.hero].name}’s speciality: it stays at level 1.</p>` : '';
+    const only = top === MAX_SPELL_LEVEL ? `<p class="small good"><b>★ Speciality:</b> scrolls and books can raise it to level ${top}.</p>` : `<p class="small">${SCHOOLS[d.school].name} isn’t the ${HEROES[v.hero].name}’s speciality: it stays at level 1.</p>`;
     return `<div class="read" data-scroll="read"><span class="art">${pics(d.icon)}</span><h3>${d.name}</h3>${keysHtml(k)}<p><b>${costOf(k, l || 1)}</b>${wait ? ` · charges ${wait} s` : ''}</p>${leafLine}<p>${d.description}</p><ul class="ranks">${ranks}</ul>${only}</div>${this.actions(k)}`;
   }
 
@@ -276,7 +299,7 @@ export class SpellPanel {
     const why = (t: string, cls = '') => `<p class="why ${cls}">${t}</p>`;
     const g = this.gift(k);
     if (g) return btn(`data-gift="${v.gifts!.indexOf(g)}"`, `Learn · ${GOLD} ${g.price}`, 'primary', v.gold < g.price) + why(v.gold < g.price ? `Need ${g.price - v.gold} more gold` : `You will have ${v.gold - g.price} gold`);
-    if (!l) return why('Not learned yet. Scrolls and books teach new spells: monsters and chests drop them, and the god of magic gives them for gold.');
+    if (!l) return why('Not learned yet. Scrolls and books teach new spells. Every level but the last hides one in a chest, its guardian drops another, and the merchant and the god of magic sell more.');
     const on = this.isActive(k);
     if (!v.here) return why(`${on ? 'Ready to cast.' : 'Known, but not ready.'} Change it at the god of magic’s statue, in the camps between levels.`);
     const grow = l < topLevel(v.hero, k) ? why('Scrolls and books you find can raise it.') : '';
@@ -302,7 +325,8 @@ export class SpellPanel {
     const room = v.known.some((s) => this.carriers(s.key).length);
     const fill = room ? btn('data-fill', 'Put a spell into an artifact', 'small') : `<p class="small">${v.known.length ? 'Nothing you have has room for a spell. Find or buy some gear.' : 'Learn a spell, and you can put it into your gear here.'}</p>`;
     const i = v.gifts?.findIndex((g) => g.what.kind === 'book') ?? -1;
-    const book = i < 0 ? '' : v.gifts![i].sold ? '<p class="small">The book is yours already.</p>' : btn(`data-gift="${i}"`, `Book: pick one of three new spells · ${GOLD} ${v.gifts![i].price}`, 'small', v.gold < v.gifts![i].price);
+    const what = v.gifts?.[i]?.what;
+    const book = what?.kind !== 'book' ? '' : v.gifts![i].sold ? '<p class="small">The book is yours already.</p>' : btn(`data-gift="${i}"`, `Magic Book ${what.book}: pick one of three new ${BOOK_LETTERS[what.book]} spells · ${GOLD} ${v.gifts![i].price}`, 'small', v.gold < v.gifts![i].price);
     return `${worn}${fill}${book}<span class="pill">${GOLD} ${v.gold}</span>`;
   }
 
@@ -339,13 +363,13 @@ export class SpellPanel {
         const l = v.level(k);
         const on = this.chosen === k;
         const pic = PAINTED.has(k) ? `<span class="pic" style="background-image:url(${import.meta.env.BASE_URL}art/spells/${k}.webp)"></span>` : `<span class="pic plain">${pics(d.icon)}</span>`;
-        return `<button type="button" class="card${on ? ' sel' : ''}" data-card="${k}" role="radio" aria-checked="${on}" style="--c:${colorOf(k)}">${pic}<h3>${d.name}</h3>${keysHtml(k)}<p>${d.describe(l + 1)}</p><b>${l ? `Level ${l} → ${l + 1}` : costOf(k, 1)}</b>${on ? `<span class="tick">${glyph('check')}</span>` : ''}</button>`;
+        return `<button type="button" class="card${on ? ' sel' : ''}" data-card="${k}" role="radio" aria-checked="${on}" style="--c:${colorOf(k)}">${pic}<span class="grows${isOwn(v.hero, d.school) ? ' own' : ''}">${isOwn(v.hero, d.school) ? `★ Speciality: to level ${MAX_SPELL_LEVEL}` : 'Level 1 only'}</span><h3>${d.name}</h3>${keysHtml(k)}<p>${d.describe(l + 1)}</p><b>${l ? `Level ${l} → ${l + 1}` : costOf(k, 1)}</b>${on ? `<span class="tick">${glyph('check')}</span>` : ''}</button>`;
       })
       .join('');
     const k = this.chosen;
     const top = k ? topLevel(v.hero, k) : 0;
     const more = k ? `${SPELLBOOK[k].description} ${top > 1 ? `Grows to level ${top}.` : `${SCHOOLS[SPELLBOOK[k].school].name} isn’t your speciality: it stays at level 1.`}` : 'Choose one to read more about it.';
     const l = k ? v.level(k) : 0;
-    this.sheet.draw('Pick a Spell', `<div class="cards" role="radiogroup">${cards}</div><p class="more">${more}</p>`, btn('data-pick', k ? (l ? `Raise ${SPELLBOOK[k].name} to level ${l + 1}` : `Learn ${SPELLBOOK[k].name}`) : 'Learn', 'primary', !k));
+    this.sheet.draw('Pick a Spell', `<div class="magic-top">${this.specialities()}</div>${v.book ? `<p class="from">Magic Book ${v.book} · ${BOOK_LETTERS[v.book]} spells</p>` : ''}<div class="cards" role="radiogroup">${cards}</div><p class="more">${more}</p>`, btn('data-pick', k ? (l ? `Raise ${SPELLBOOK[k].name} to level ${l + 1}` : `Learn ${SPELLBOOK[k].name}`) : 'Learn', 'primary', !k));
   }
 }

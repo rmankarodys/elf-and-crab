@@ -24,7 +24,7 @@ const step = (s: Enemy, hero: THREE.Vector3, seconds: number, each?: () => void)
 const monster = (k: EnemyKind) => (setWalkMap(WalkMap.fromShape('square', 60)), field([k], 0, 0).pack[0] as Monster);
 const elemental = (k: EnemyKind) => field([k], 0, 0).pack[0] as Elemental;
 
-describe('groups of the Throne Room, the Flooded Hall and the Lava Chamber', () => {
+describe('groups of the Orc Fort, the Flooded Hall and the Lava Chamber', () => {
   it('every one lives with its own', () => {
     for (const [room, groups] of [[3, GROUPS.camp], [4, GROUPS.workshop], [5, GROUPS.forge]] as const)
       for (const p of generateLevel(ROOMS[room], 5).packs) {

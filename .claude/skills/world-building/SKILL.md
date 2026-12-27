@@ -36,7 +36,7 @@ able to say "I'm past the big tree, the guardian is north of the ruined statue".
 Levels already differ by theme (colours, fog, props, monsters, music). Inside a level, halls
 should not all look and play alike.
 
-- Give halls a **role** from the theme (e.g. Crypt: ossuary, chapel, catacomb; Throne Room:
+- Give halls a **role** from the theme (e.g. Crypt: ossuary, chapel, catacomb; Orc Fort:
   barracks, armory, feast hall; Lava: forge, magma channels; Woodland: glade, thicket, pond,
   ruins). Store it on `Hall` and let `decorate()` dress by role, not just by theme.
 - A role should change **play**, not only looks: cover (pillars), hazards (lava, deep water,

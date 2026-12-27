@@ -3,7 +3,7 @@ import { TRADE_REACH, tentSpot } from '../../world/merchant';
 import { PRAY_REACH } from '../../world/shrine';
 import { ROOMS } from '../../world/rooms';
 import { FAMILIARS } from '../familiars';
-import { ELEMENT_COLOR, SPELLBOOK, type SpellKey } from '../spells';
+import { ELEMENT_COLOR, SPELLBOOK, bookLevel, type SpellKey } from '../spells';
 import { isMagic, makeStock, type InvOp, type Magic, type StockEntry } from '../inventory';
 import { HEROES } from '../heroes';
 import { CAMP } from '../quests';
@@ -225,7 +225,7 @@ export class Gear {
 
   /** Is there anything new in it? If not, the gold is kept. */
   private newIn(what: Magic): boolean {
-    if (what.kind === 'scroll' ? this.fresh.includes(what.spell) : this.fresh.length) return true;
+    if (what.kind === 'scroll' ? this.fresh.includes(what.spell) : this.fresh.some((k) => bookLevel(k) === what.book)) return true;
     this.g.hud.toast('You know that already', 0x9a9a9a);
     return false;
   }
@@ -235,8 +235,7 @@ export class Gear {
     const p = this.g.player.position;
     if (what.kind === 'scroll') this.g.learnSpell(what.spell, p.x, p.z);
     else {
-      this.g.setBooks(this.g.magic.books + 1);
-      this.g.magic.openBook(true);
+      this.g.magic.buyBook(what.book);
       if (this.g.magic.offer && this.shop) this.g.spellPanel.open(this.g.magic.spellView());
     }
   }
@@ -283,12 +282,12 @@ export class Gear {
     this.g.sfx.coin();
   }
 
-  /** What the merchant says this visit (Q03: the hook before the war camp, the thanks after), and what it changes. */
+  /** What the merchant says this visit (Q03: the hook before the orc fort, the thanks after), and what it changes. */
   private merchantWord(stock: StockEntry[]): string {
     const next = this.g.room + 1;
     if (next === 3 && ROOMS[3]?.feature === 'throne') {
       this.g.campHooked = true;
-      return 'Orcs took my brother Pip and the caravan folk — they’re caged in the war camp ahead. Bring them home and I’ll make it worth your while!';
+      return 'Orcs took my brother Pip and the caravan folk — they’re caged in the orc fort ahead. Bring them home and I’ll make it worth your while!';
     }
     const thanks = this.g.quests.camp?.quest.thanks ?? 'none';
     const off = (k: number) => stock.forEach((e) => (e.price = Math.max(1, Math.round(e.price * (1 - k)))));

@@ -77,11 +77,11 @@ describe('Q01 The Lantern Fox: state', () => {
   });
 });
 
-describe('Q03 Cages of the War Camp', () => {
+describe('Q03 Cages of the Orc Fort', () => {
   const camp = ROOMS[3];
   const none = { found: false, unlatch: [0, 0, 0] as [number, number, number], alarm: false, hornsDown: 0, guardianDown: false };
 
-  it('places three cages by a guard pack and three war horns round them, on every war camp (same from the same seed)', () => {
+  it('places three cages by a guard pack and three war horns round them, in every orc fort (same from the same seed)', () => {
     for (let seed = 1; seed <= 12; seed++) {
       const level = generateLevel(camp, seed * 37);
       const plan = placeCampQuest(level, camp, seed * 37);

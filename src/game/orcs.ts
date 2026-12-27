@@ -1,7 +1,7 @@
 import { Sculpt, ball, block, crystal, drum, hoop, limb, skirt, spike, type V } from './sculpt';
 import { LEATHER, LEATHER_DARK, STEEL, STEEL_DARK, WOOD, arms, axe, belt, bow, cape, hammer, hood, legs, mace, quiver, sword, type Limbs } from './figures';
 
-/** The Throne Room's orcs, sculpted after the "Orcs" art sheet: heavy jaws, plum cloth, brown leather. */
+/** The Orc Fort's orcs, sculpted after the "Orcs" art sheet: heavy jaws, plum cloth, brown leather. */
 
 const SKIN = 0x7d9a45;
 const SHADE = 0x5a7432;

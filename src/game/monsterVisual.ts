@@ -30,7 +30,7 @@ export const MONSTER_MODELS: Record<Exclude<MonsterKind, 'inferno' | 'ashking' |
   zombie: { height: 2.3, rig: 'biped', move: 'slam' },
   knight: { height: 2.2, rig: 'biped', move: 'swing' },
   necromancer: { height: 3.2, rig: 'biped', move: 'cast' },
-  // Orcs (Throne Room)
+  // Orcs (Orc Fort)
   orcscout: { height: 2.0, rig: 'biped', move: 'swing' },
   orcwarrior: { height: 2.2, rig: 'biped', move: 'swing' },
   orcarcher: { height: 2.1, rig: 'biped', move: 'bow' },

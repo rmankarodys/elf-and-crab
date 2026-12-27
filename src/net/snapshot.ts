@@ -257,7 +257,7 @@ export interface Snapshot {
   an?: number[];
   /** Going through a doorway: dark for a moment. */
   cx?: 1;
-  /** Q03 Cages of the War Camp: [status (CAMP_STATUSES), alarm seconds left, horns down, 3 × cage state (CAGE_STATES), 3 × unlatch progress]. */
+  /** Q03 Cages of the Orc Fort: [status (CAMP_STATUSES), alarm seconds left, horns down, 3 × cage state (CAGE_STATES), 3 × unlatch progress]. */
   camp?: number[];
   /** A word from the merchant over the wares (quests). */
   note?: string;

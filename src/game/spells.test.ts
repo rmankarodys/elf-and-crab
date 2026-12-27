@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Burns, Charge, chargeTime, HERO_MAGIC, MAX_LETTERS, MAX_SPELL_LEVEL, SPELLBOOK, SPELL_KEYS, SPELL_VALUES, Spellbook, manaCost, liftHeight, topLevel, wallRocks, wetFactor, rollSpell } from './spells';
+import { Burns, Charge, chargeTime, HERO_MAGIC, MAX_LETTERS, MAX_SPELL_LEVEL, SPELLBOOK, SPELL_KEYS, SPELL_VALUES, Spellbook, manaCost, liftHeight, topLevel, wallRocks, wetFactor, rollSpell, bookLevel } from './spells';
 import { HERO_CLASSES } from './heroes';
 import { mulberry32 } from '../util/rng';
 
@@ -168,16 +168,40 @@ describe('spells', () => {
     expect(b.ahead('X')).toEqual([]);
   });
 
-  it('a book offers three different spells that can still grow, or what is left', () => {
+  it('there are six spells for each level of magic book', () => {
+    for (const n of [1, 2, 3]) expect(SPELL_KEYS.filter((k) => bookLevel(k) === n)).toHaveLength(6);
+  });
+
+  it('a book offers three different spells of its level that can still grow, or what is left', () => {
     const rng = mulberry32(4);
     const m = book('mage');
-    for (let i = 0; i < 40; i++) expect(new Set(m.offer(rng)).size).toBe(3);
+    for (const n of [1, 2, 3] as const) for (let i = 0; i < 40; i++) {
+      const pages = m.offer(rng, n);
+      expect(new Set(pages).size).toBe(3);
+      expect(pages.every((k) => bookLevel(k) === n)).toBe(true);
+    }
     const k = book('knight');
-    expect(k.offer(rng)).toHaveLength(3);
     for (const s of SPELL_KEYS.slice(1)) while (k.learn(s) !== 'mastered');
-    expect(k.offer(rng)).toEqual(['fireEnchant']);
+    expect(k.offer(rng, 1)).toEqual(['fireEnchant']);
+    expect(k.offer(rng, 2)).toEqual([]);
     k.learn('fireEnchant');
-    expect(k.offer(rng)).toEqual([]);
+    expect(k.offer(rng, 1)).toEqual([]);
+  });
+
+  it('a book found always holds a speciality spell the hero knows, if there is one of its level', () => {
+    const rng = mulberry32(6);
+    const e = book('elf');
+    e.learn('gust'); // air: the elf can raise it
+    e.learn('flash'); // light: it can't
+    const at = new Set<number>();
+    for (let i = 0; i < 60; i++) {
+      const pages = e.offer(rng, 1);
+      expect(pages).toContain('gust');
+      expect(pages).not.toContain('flash');
+      at.add(pages.indexOf('gust'));
+      expect(e.offer(rng, 1, true)).not.toContain('gust'); // (nor in one that's bought)
+    }
+    expect(at.size).toBe(3); // (not always in the same place)
   });
 });
 
@@ -195,14 +219,17 @@ describe('how rare a spell is', () => {
     const b = new Spellbook();
     b.reset('mage');
     const rng = mulberry32(3);
-    while (b.known.length < SPELL_KEYS.length) {
-      const pages = b.offer(rng, true);
-      expect(pages.length).toBe(Math.min(3, SPELL_KEYS.length - b.known.length));
-      for (const k of pages) expect(b.level(k)).toBe(0);
-      b.learn(pages[0]);
+    for (const n of [1, 2, 3] as const) {
+      const left = () => SPELL_KEYS.filter((k) => bookLevel(k) === n && !b.level(k)).length;
+      while (left()) {
+        const pages = b.offer(rng, n, true);
+        expect(pages.length).toBe(Math.min(3, left()));
+        for (const k of pages) expect(b.level(k)).toBe(0);
+        b.learn(pages[0]);
+      }
+      expect(b.offer(rng, n, true)).toEqual([]);
+      expect(b.offer(rng, n).length).toBe(3); // (a book that was found can still raise them)
     }
-    expect(b.offer(rng, true)).toEqual([]);
-    expect(b.offer(rng).length).toBe(3); // (a book that was found can still raise them)
   });
 });
 

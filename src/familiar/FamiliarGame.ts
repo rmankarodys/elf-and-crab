@@ -147,7 +147,7 @@ export class FamiliarGame {
   private sides: SideQuest[] = [];
   private places: { site: PlaceSite; opened: boolean; seen: boolean }[] = [];
   private fox: { plan: FoxPlan; kit: FoxKit; site: FoxSite } | null = null;
-  /** Q03 Cages of the War Camp. */
+  /** Q03 Cages of the Orc Fort. */
   private camp: { plan: CampPlan; site: CageSite } | null = null;
   /** Team play: the familiar's pings, and the goldfish's wave while it rolls. */
   private readonly pings = new PingMarkers();
@@ -656,6 +656,8 @@ export class FamiliarGame {
       this.dungeon = new Dungeon(this.scene, room, level, 1024);
     }
     this.ahead = null;
+    this.camera.far = Math.max(400, this.dungeon.viewFar);
+    this.camera.updateProjectionMatrix();
     this.gateSeen = false;
     // The level's quests.
     for (const q of this.sides) q.dispose();

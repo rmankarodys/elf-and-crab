@@ -45,7 +45,7 @@ export class Quests {
   /** The view from the mill: seconds the big map stays up. */
   viewLeft = 0;
   fox: { plan: FoxPlan; quest: FoxQuest; kit: FoxKit; site: FoxSite } | null = null;
-  /** Q03 Cages of the War Camp: its places, state, cages, the war horns (enemies), and alarms already counted. */
+  /** Q03 Cages of the Orc Fort: its places, state, cages, the war horns (enemies), and alarms already counted. */
   camp: { plan: CampPlan; quest: CampQuest; site: CageSite; horns: Enemy[]; alarmsSeen: number; silenced: boolean } | null = null;
   /** Sir Aldric's spirit, fighting beside the hero against the Necromancer. */
   aldric: Ally | null = null;
@@ -194,7 +194,7 @@ export class Quests {
     if (this.camp) {
       const { plan, quest, horns } = this.camp;
       const line = campTrackerLine(quest, horns.filter((h) => !h.alive).length);
-      out.push({ id: 'camp', icon: ico('quests/cages'), name: 'Cages of the War Camp', task: plainTask(line?.text ?? ''), state: quest.status === 'unknown' ? 'hidden' : quest.status === 'done' ? 'done' : 'active', reward: [`${ico('items/star')} ${CAMP.xpDirect} experience for each`, 'Cheaper wares'], at: plan.centre });
+      out.push({ id: 'camp', icon: ico('quests/cages'), name: 'Cages of the Orc Fort', task: plainTask(line?.text ?? ''), state: quest.status === 'unknown' ? 'hidden' : quest.status === 'done' ? 'done' : 'active', reward: [`${ico('items/star')} ${CAMP.xpDirect} experience for each`, 'Cheaper wares'], at: plan.centre });
     }
     return out;
   }

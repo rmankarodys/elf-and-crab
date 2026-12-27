@@ -6,7 +6,7 @@ import { artifactKeys, keyLabel } from '../abilities';
 import { pickAimTarget, walkMap, segmentCircleHit, type Circle } from '../combat';
 import { resist } from '../resists';
 import type { HeldMana } from '../../ui/vitals';
-import { Burns, Charge, ELEMENT_COLOR, chargeTime, ENCHANT_BLOCK, ENCHANT_KEYS, MAX_ENCHANT_LEVELS, SPELLBOOK, SPELL_VALUES, liftHeight, wallRocks, Spellbook, WET, isArea, isEnchant, manaCost, type AreaKey, type EnchantKey, type Letter, type SpellKey } from '../spells';
+import { Burns, Charge, ELEMENT_COLOR, chargeTime, ENCHANT_BLOCK, ENCHANT_KEYS, MAX_ENCHANT_LEVELS, SPELLBOOK, SPELL_VALUES, liftHeight, wallRocks, Spellbook, WET, isArea, isEnchant, manaCost, type BookLevel, type AreaKey, type EnchantKey, type Letter, type SpellKey } from '../spells';
 import { type SpellView } from '../../ui/spellpanel';
 import { makeGifts } from '../inventory';
 import { KITS, SKILL_VALUES } from '../skills';
@@ -25,8 +25,8 @@ export class Magic {
     this.g = g;
   }
 
-  /** Books waiting to be read, and the open one's spells to pick from. */
-  books = 0;
+  /** Books waiting to be read (`fresh`: bought, so only new spells), and the spells of the first one, once open, to pick from. */
+  readonly shelf: { book: BookLevel; fresh: boolean }[] = [];
   offer: SpellKey[] | null = null;
   /** The spell letters typed so far. */
   letters = '';
@@ -74,7 +74,7 @@ export class Magic {
 
   spellView(): SpellView {
     const b = this.g.spellbook;
-    return { hero: this.g.heroClass, known: b.known.map((key) => ({ key, level: b.level(key), active: b.isActive(key) })), limit: b.limit, offer: this.offer, level: (k) => b.level(k), here: this.g.gear.atShrine, gifts: this.g.gear.atShrine ? (this.g.gear.gifts ??= makeGifts(this.g.room + 1, Math.random, b.learnable.filter((k) => !b.level(k)))) : null, gold: this.g.inv.gold, artifacts: this.g.inv.artifacts, worn: b.wornSpells, artifactRoom: b.artifactRoom };
+    return { hero: this.g.heroClass, known: b.known.map((key) => ({ key, level: b.level(key), active: b.isActive(key) })), limit: b.limit, offer: this.offer, book: this.offer ? this.shelf[0].book : null, level: (k) => b.level(k), here: this.g.gear.atShrine, gifts: this.g.gear.atShrine ? (this.g.gear.gifts ??= makeGifts(this.g.room + 1, Math.random, b.learnable.filter((k) => !b.level(k)))) : null, gold: this.g.inv.gold, artifacts: this.g.inv.artifacts, worn: b.wornSpells, artifactRoom: b.artifactRoom };
   }
 
   /** Opens / closes the spells; a waiting book opens with them. */
@@ -92,18 +92,27 @@ export class Magic {
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
-  /** The next waiting book lays out its three (`fresh`: the god of magic's own holds only new spells). */
-  openBook(fresh = false): void {
-    if (this.books && !this.offer) {
-      this.offer = this.g.spellbook.offer(Math.random, fresh);
-      if (!this.offer.length) {
-        // All of it mastered since: the books are worth gold instead.
-        this.offer = null;
-        this.g.inv.addGold(50 * this.books);
-        this.g.hud.toast(`📖 Nothing left to learn: +${50 * this.books} ${ico('items/gold')}`, 0xffd24a);
-        this.g.setBooks(0);
+  /** The next waiting book lays out its three. One with nothing left to teach is worth gold instead. */
+  openBook(): void {
+    while (this.shelf.length && !this.offer) {
+      const { book, fresh } = this.shelf[0];
+      const pages = this.g.spellbook.offer(Math.random, book, fresh);
+      if (pages.length) {
+        this.offer = pages;
+        return;
       }
+      this.shelf.shift();
+      this.g.inv.addGold(50);
+      this.g.hud.toast(`📖 Nothing left to learn in Magic Book ${book}: +50 ${ico('items/gold')}`, 0xffd24a);
+      this.g.showBooks();
     }
+  }
+
+  /** A book bought is read at once, before any that wait (but after one that's open). */
+  buyBook(book: BookLevel): void {
+    this.shelf.splice(this.offer ? 1 : 0, 0, { book, fresh: true });
+    this.g.showBooks();
+    this.openBook();
   }
 
   /** (A book not picked from yet stays, with the same three.) */
@@ -116,7 +125,8 @@ export class Magic {
   pickSpell(k: SpellKey): void {
     if (!this.offer?.includes(k)) return;
     this.offer = null;
-    this.g.setBooks(this.books - 1);
+    this.shelf.shift();
+    this.g.showBooks();
     const p = this.g.player.position;
     this.g.learnSpell(k, p.x, p.z);
     this.openBook(); // on to the next one

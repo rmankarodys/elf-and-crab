@@ -3,7 +3,7 @@
  * shared by both, and the gold purse. Plus the merchant's stock between levels. Pure rules, unit
  * tested; the hero's game owns the one true inventory and the familiar's tablet sends requests.
  */
-import { rollSpell, type Inscribed, type SpellKey } from './spells';
+import { bookLevel, rollSpell, type BookLevel, type Inscribed, type SpellKey } from './spells';
 import { FAM_SLOTS, HERO_SLOTS, ITEM_SLOTS, RARITIES, SPELL_ROOM, STACK, WEAPON_TYPES, countOf, fits, itemScore, makeItem, makePotion, rollRarity, sellPrice, totalStats, type BagEntry, type GearSlot, type Item, type ItemSlot, type Potion, type Stats } from './items';
 
 export const BAG_SIZE = 16;
@@ -22,7 +22,7 @@ export type InvOp =
   | { op: 'buy'; i: number; n?: number; wear?: GearSlot }; // stock entry i, only at the merchant (`n` potions of it; `wear`: put straight on there)
 
 /** Magic isn't carried in the bag: it's read on the spot (a scroll: one spell; a book: a pick of three). */
-export type Magic = { kind: 'book' } | { kind: 'scroll'; spell: SpellKey };
+export type Magic = { kind: 'book'; book: BookLevel } | { kind: 'scroll'; spell: SpellKey };
 export const isMagic = (e: BagEntry | Magic): e is Magic => e.kind === 'book' || e.kind === 'scroll';
 
 /** What's for sale (`price` for one): gear, potions and magic at the merchant's, spell scrolls and books at the god of magic's statue. */
@@ -246,11 +246,21 @@ export interface InvState {
   back: StockEntry[];
 }
 
+/** The longest spells sold after level `level`: of one letter after levels 1 and 2, up to two after 3 and 4, then all. */
+export const soldUpTo = (level: number): BookLevel => (level <= 2 ? 1 : level <= 4 ? 2 : 3);
+/** Those of `spells` that are for sale after level `level`, and the best book there is of them. */
+function onSale(level: number, spells: readonly SpellKey[]): { from: SpellKey[]; book: StockEntry[] } {
+  const from = spells.filter((k) => bookLevel(k) <= soldUpTo(level));
+  const best = Math.max(...from.map(bookLevel)) as BookLevel;
+  return { from, book: from.length ? [{ what: { kind: 'book', book: best }, price: 90 + level * 30, sold: false }] : [] };
+}
+
 /** The merchant's wares for the stop after level `level`, twelve of them: one weapon of each type, four kinds of gear, ten of each potion, and a scroll and a book for a hero with `spells` still to learn (more gear for one without). */
 export function makeStock(level: number, rng: () => number, spells: readonly SpellKey[] = []): StockEntry[] {
   const odds: [number, number, number] = level <= 2 ? [55, 38, 7] : level <= 4 ? [40, 45, 15] : [25, 50, 25];
   const gear = (what: Item): StockEntry => ({ what, price: what.value, sold: false });
-  const magic: StockEntry[] = spells.length ? [{ what: { kind: 'book' }, price: 90 + level * 30, sold: false }, { what: { kind: 'scroll', spell: rollSpell(rng, [...spells]) }, price: 60 + level * 20, sold: false }] : [];
+  const { from, book } = onSale(level, spells);
+  const magic: StockEntry[] = from.length ? [...book, { what: { kind: 'scroll', spell: rollSpell(rng, from) }, price: 60 + level * 20, sold: false }] : [];
   const kinds: ItemSlot[] = ITEM_SLOTS.filter((s) => s !== 'weapon');
   return [
     ...Array.from({ length: 6 - magic.length }, () => gear(makeItem(rng, rollRarity(rng, odds), level + 1, kinds.splice(Math.floor(rng() * kinds.length), 1)[0]))),
@@ -263,8 +273,7 @@ export function makeStock(level: number, rng: () => number, spells: readonly Spe
 /** What the god of magic gives for an offering after level `level`, to a hero with `spells` it doesn't know yet: scrolls of two of them, and a book of new ones. (Spells it knows can't be raised there.) */
 export function makeGifts(level: number, rng: () => number, spells: readonly SpellKey[]): StockEntry[] {
   const stock: StockEntry[] = [];
-  const from = [...spells];
+  const { from, book } = onSale(level, spells);
   for (let i = 0; i < 2 && from.length; i++) stock.push({ what: { kind: 'scroll', spell: from.splice(from.indexOf(rollSpell(rng, from)), 1)[0] }, price: 60 + level * 20, sold: false });
-  if (spells.length) stock.push({ what: { kind: 'book' }, price: 90 + level * 30, sold: false });
-  return stock;
+  return [...stock, ...book];
 }

@@ -134,7 +134,7 @@ export const ROOMS: RoomDef[] = [
     annexes: true,
   },
   {
-    name: 'The Throne Room',
+    name: 'The Orc Fort',
     group: 'Orcs',
     art: 'orcs',
     scene: 'scene-throne-room',
@@ -151,7 +151,6 @@ export const ROOMS: RoomDef[] = [
     hemiSky: 0xc09a86,
     hemiGround: 0x2a1a12,
     hasExit: true,
-    // The throne stands against the west wall (the north wall has the exit door).
     layout: 'fortress',
     alarm: 22,
     shapes: ['square'],

@@ -74,7 +74,7 @@ function helpPage(tab: HelpTab, touch: boolean): string {
     return page(
       touch ? 'Your left thumb moves, your right thumb looks around. Hold the weapon button to shoot.' : `Move with ${key('W', 'A', 'S', 'D')}. Hold click to shoot.`,
       row(ico('quests/fox'), 'Go north', 'There are seven levels. In each, find the guardian in the north and beat it, and the gate to the next one opens.'),
-      row(ico('signals/loot'), 'Look around', 'Monsters and chests drop gold, gear, potions and spell scrolls. Blue diamonds on the map are places worth a visit.'),
+      row(ico('signals/loot'), 'Look around', 'Monsters and chests drop gold, gear and potions. The first chest and the guardian of a level hold spells. Blue diamonds on the map are places worth a visit.'),
       row(ico('powerups/heart'), 'No health left?', 'The run is over, but you can start again from any level you have reached.'),
     );
   if (tab === 'hero') {

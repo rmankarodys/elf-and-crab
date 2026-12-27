@@ -2,7 +2,7 @@ level,level_name,layout,monster_mix,foes_in_packs,guardian,escort
 1,The Woodland,forest,62 Armored Beetle + 10 Venomous Snake + 6 Thorn Boar + 14 Dire Wolf + 3 Treant + 6 Thorn Vine,155,The Crystal Bear,3 Armored Beetle
 2,The Crystal Cave,cavern,52 Cave Spider + 17 Cave Slime + 10 Mushroom Monster + 17 Spore Crawler + 3 Living Mold,152,The Giant Cave Worm,3 Cave Spider
 3,The Crypt,crypt,44 Skeleton Warrior + 25 Skeleton Archer + 18 Ghost + 11 Zombie Brute + 4 Undead Knight,138,The Necromancer,2 Skeleton Warrior + 1 Skeleton Archer
-4,The Throne Room,fortress,30 Orc Scout + 34 Orc Warrior + 23 Orc Archer + 7 Orc Shield Guard + 7 Orc Shaman,144,The Orc Chieftain,2 Orc Warrior + 1 Orc Archer
+4,The Orc Fort,fortress,30 Orc Scout + 34 Orc Warrior + 23 Orc Archer + 7 Orc Shield Guard + 7 Orc Shaman,144,The Orc Chieftain,2 Orc Warrior + 1 Orc Archer
 5,The Flooded Hall,open,47 Scrap Brawler + 15 Rotor Scout + 19 Rivet Shooter + 11 Bomb Lobber + 3 Boiler Tinkerer + 6 Water Elemental,176,The Scrap Boss,2 Scrap Brawler + 1 Rivet Shooter + 1 Water Elemental
 6,The Lava Chamber,halls,54 Fire Elemental + 40 Wind Elemental + 6 Rock Golem,131,The Inferno,2 Fire Elemental + 1 Wind Elemental
 7,The Ash King's Lair,lair,,0,The Ash King,

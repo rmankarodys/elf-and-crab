@@ -146,7 +146,7 @@ function riverLight(): { body: THREE.BufferGeometry; lamp: THREE.BufferGeometry 
   return { body: k.build(), lamp: new Kit().add(cyl(0.5, 0.5, 1.2, 8), 0xffffff, 0, 9.1, 0).build() };
 }
 
-/** The River Dock, between the Throne Room and the Flooded Hall: boatmen, a barge at the quay, and the old sluice the river runs into. */
+/** The River Dock, between the Orc Fort and the Flooded Hall: boatmen, a barge at the quay, and the old sluice the river runs into. */
 export function riverDock(o: Outpost, seed: number): OutpostWorks {
   const rng = mulberry32(seed ^ 0xd0c4);
   const y = yard(o);

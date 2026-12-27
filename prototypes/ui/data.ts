@@ -27,5 +27,5 @@ export const hero: HeroClass = 'elf';
 export const kit = KITS[hero];
 export const magic = { room: HERO_MAGIC[hero].active, schools: HERO_MAGIC[hero].schools, ready: ['gust', 'skyDrop'] as SpellKey[], known: { gust: 3, haste: 1, skyDrop: 2, fireball: 1, tidalWave: 2, flash: 1 } as Partial<Record<SpellKey, number>> };
 export const run = { hp: 90, max: HEROES[hero].hp, mana: 100, stam: 4, keys: [...DEFAULT_KEYS], hero: hero as HeroClass, cd: {} as Partial<Record<SkillId, number>>, volley: 0 };
-export const players = [{ name: 'Mia', at: 'Elf Archer · reached the Crystal Cave', keeps: 'the levels Mia has reached and Mia’s best score' }, { name: 'Leo', at: 'Knight · reached the Throne Room', keeps: 'the levels Leo has reached and Leo’s best score' }];
+export const players = [{ name: 'Mia', at: 'Elf Archer · reached the Crystal Cave', keeps: 'the levels Mia has reached and Mia’s best score' }, { name: 'Leo', at: 'Knight · reached the Orc Fort', keeps: 'the levels Leo has reached and Leo’s best score' }];
 export const slots = { left: ['helmet', 'armor', 'gloves', 'belt', 'boots'] as GearSlot[], right: ['amulet', 'cape', 'ring', 'ring2', 'offhand'] as GearSlot[], under: ['weapon', 'collar', 'charm'] as GearSlot[] };

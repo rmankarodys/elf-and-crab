@@ -229,7 +229,7 @@ Shown in the quest list and on the tracker.
 | [x] | `knight` | The Knight Who Would Not Rest | 3 | Ghostly knight's helmet, blue |
 | [x] | `cups` | The Gambler | 3 | Skull in a hat, three cups |
 | [x] | `flame` | The Last Flame | 3 | Hand holding a small flame |
-| [x] | `cages` | Cages of the War Camp | 4 | Open cage with a broken lock |
+| [x] | `cages` | Cages of the Orc Fort | 4 | Open cage with a broken lock |
 | [x] | `stew` | What's for Dinner | 4 | Bubbling cauldron with a mushroom and a pepper |
 | [x] | `catapult` | Their Own Catapult | 4 | Catapult |
 | [x] | `race` | The Goblin's Race | 5 | Chequered flag, goblin's ears |

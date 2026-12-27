@@ -21,6 +21,7 @@ The menus move over one step at a time. Shared parts: `src/ui/frame.ts` and `src
 - On a phone held upright the parts follow one another, and what's picked covers them.
 - The merchant is the same goblin everywhere, as in his picture (`public/art/merchant.webp`): red waistcoat, goggles, earrings, sly eyes, chin in hand. His tent suits each level.
 - **Magic:** the wheel on big windows, school tabs with a list where it doesn't fit (under 1100 wide or 640 high).
+- **Above the wheel:** how many spells can be ready (with a place for each) and where to change them, and the hero's specialities: only their spells can be raised above level 1. The wheel, the list and a book's cards mark them with ★ (user, 2026-12-27).
 - **Artifact spells** (keys 5, 6…) stand after the ready spells with an amber key, **potions** (Q, E) at the end of the bar with their number.
 
 ## Rules

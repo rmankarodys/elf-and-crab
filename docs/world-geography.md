@@ -1,0 +1,273 @@
+# Elf & Crab: geography and locations
+
+Where the game takes place, what each location is like, and how they connect. For fights, monsters and rewards, see
+[`GAME.md`](../GAME.md); for quests, [`side-quests.md`](requirements/side-quests.md) and [`quests.md`](requirements/quests.md).
+
+This guide covers the road from Udech to the Ash King's Lair. **Udech** is the village. **Lahd** is the local
+term for the magical force (not used in the game for now). Use Udech on the map and in dialogue about the settlement.
+
+The gameplay descriptions reflect the build of 2026-12-27. **Map** marks local design details from the illustrated
+map, including scenery that may still need to be built. **Planned** marks what is named but not in the game yet.
+**Reading** marks an interpretation. Descriptive names for new landmarks are working names. Open questions are under
+[Not decided yet](#not-decided-yet).
+
+## The journey in short
+
+The game is one long road north. It starts in a sunlit forest, goes under a mountain, comes up at night among graves and
+an orc fort, follows a river down into flooded ruins, and passes through the halls of the old dwarves to the volcanic lair
+of a dragon, the Ash King.
+
+- **Seven levels**, each the home of one people or kind of creature.
+- **Six outposts**, one between each pair of levels: the only safe, friendly places on the road.
+- **Nine places to go into**: caves and buildings off the levels, all optional.
+
+South is always where you come from and north is where the danger is. Each gate shuts behind the party, so the journey only
+goes one way. From the first glade to the Ash King it is roughly 3.5 km on foot by the shortest way.
+
+## The road north
+
+```
+                              NORTH
+   7  THE ASH KING'S LAIR     black glass, lava, a rune circle
+      ▲  a dragon's jaws, then stairs
+      🏰 The Last Watch        falling ash, burnt trees
+   6  THE LAVA CHAMBER        dark stone halls, lava pits
+      ▲  the dwarves' deep door
+      ⚒️ The Dwarf Forge       a dry dwarf hall
+   5  THE FLOODED HALL        caverns under shallow water
+      ▲  the old sluice
+      ⚓ The River Dock        a quay on the river
+   4  THE ORC FORT            palisades, watchtowers and a great keep
+      ▲  the orcs' stockade (map: over the Great Bridge)
+      ⛪ The Old Chapel        graves under a night sky
+   3  THE CRYPT               pale stone halls
+      ▲  a broken wall
+      ⛏️ The Miners' Post      a great cavern
+   2  THE CRYSTAL CAVE        winding purple caverns
+      ▲  a cave mouth at the mountain's foot
+      🏕️ The Hunters' Camp     a forest clearing
+   1  THE WOODLAND            open forest by day
+                              SOUTH (start)
+      🏘️ Udech                 a village among fields (planned)
+```
+
+**Reading:** the seven levels form three stretches.
+
+| Stretch | Levels | What ties it together |
+| --- | --- | --- |
+| The forest and the mountain | 1–3 | Down from daylight into the rock: cave, mine, then the old graves the miners broke into |
+| The surface and the river | 4–5 | Up into the night air, through the orcs' land, then down with the river into the ruins |
+| The dwarf halls and the volcano | 6–7 | The old dwarves' forge, workshop and vault, and the fire beneath them |
+
+## What stays the same and what changes
+
+Each level is laid out afresh every run, so there is no fixed map. These things hold every time:
+
+- You arrive in the south; the guardian's hall and the exit are in the far north.
+- Levels 1–6 have three named landmarks, always in the same order: one in the southern third, one in the middle, one in
+  the northern third.
+- Each level keeps its terrain, its inhabitants, its outpost and its places to go into.
+
+Paths, halls, hills, chests, packs of monsters and the exact position of everything else change.
+
+| Level | Size (west–east × south–north) | Shape of the land |
+| --- | --- | --- |
+| 1 | 280 × 520 m | One open wood, the hilliest level |
+| 2 | 240 × 472 m | Winding natural caverns |
+| 3 | 240 × 472 m | A strict grid of halls, on different heights |
+| 4 | 240 × 472 m | Courtyards joined by wide gates |
+| 5 | 240 × 472 m | Open flooded ground with dry mounds |
+| 6 | 240 × 472 m | Round and eight-sided halls, on different heights |
+| 7 | 200 × 400 m, about two thirds of its length used | One winding approach to one vast hall |
+
+### Reading the illustrated map
+
+**Map.** Keep the large features in the same relation to one another across runs. The river bends around the
+Woodland, the chapel stands across a ravine from the fort, and the dock sits below the plateau. The map shows
+underground chambers in cutaway. A chamber visible on a mountainside does not imply an extra surface entrance.
+
+Use the road order above for travel. In particular, the party reaches the Orc Fort by crossing from the Old Chapel,
+then visits the River Dock before entering the Flooded Hall. Painted trails do not open shortcuts.
+
+## The locations
+
+Landmarks and places are listed from south to north.
+
+### Udech and the southern approach
+
+**Planned, set aside for now:** the village is not in the game yet.
+
+**Map.** Udech sits among terraced grain fields and flowering orchards. A tall, tiered wooden roof rises above
+the smaller houses. A low arched bridge carries the village road over the water. Beyond the last fences, the
+fields give way to a continuous wall of trees. The waterwheel is the first sign of a building inside the wood.
+
+Udech is the southern reference point. The playable journey still begins in the first glade of the Woodland.
+
+### 1. The Woodland
+
+An open forest in daylight, which you can cross any way you like. Oaks, pines and birches stand among a few giant ancient trees,
+with sunny glades, thickets, ferns and mossy boulders between them. Two footpaths wind north, and a shallow brook crosses
+the wood from side to side along the bottom of a valley.
+
+**Map.** The river curves around much of the forest, leaving a broad wooded interior. A narrower brook crosses
+the trees at the Old Mill. Keep the mill on its north bank. From high above, three crowns stand out in a sunlit
+clearing, one white, one gold and one ember-red. At ground level, spread the three oaks along the route so each
+still marks a different third of the level.
+**Planned:** in the game all three oaks still have the same autumn colours. They will get these three crowns.
+**Planned:** the river will be the Woodland's east edge, in place of the thick woods there now. It can't be crossed: you
+can wade in a few steps, then you stop. No foes come out of it for now. Trees stand along the bank, with three or four open
+views, one of them near the Old Mill where the brook joins. (The brook already flows east.)
+
+- **Lives here:** forest beasts and living plants. The Crystal Bear holds a glade in the north.
+- **Landmarks:** the Great Oak, the Hollow Oak, the Ember Oak.
+- **Places to go into:**
+  - 🌳 **Under the Great Oak:** burrows that beetles have eaten into the roots.
+  - 🐺 **The Old Mill:** on the north bank of the brook, overrun by wolves. Its top window looks out over the whole forest.
+  - 🦊 **The Fox Den:** a long, dark burrow from the Hollow Oak to just south of the guardian's glade.
+
+**The way on: 🏕️ The Hunters' Camp.** Log cabins and hide tents in a clearing at the foot of the mountain. In the rock to the
+north is a cave mouth with crystals glowing round it.
+
+**Map.** The camp occupies the western forest edge. The last tents sit between dark pines and the first bare
+rocks. Violet light from the cave mouth is visible through the trees.
+
+### 2. The Crystal Cave
+
+Winding caverns of rough purple rock under the mountain, lit only by glowing crystals. Stalagmites narrow the way, and
+chasms have to be walked round.
+
+**Map.** A split in the western ridge exposes purple crystal seams. Inside, the same seams run through the
+rock above the chasms and disappear behind the mine timbers.
+
+- **Lives here:** spiders, slimes, fungi and other creatures of the deep. The Giant Cave Worm guards the north.
+- **Landmarks:** the Violet Geode, the Singing Crystal, the Moon Geode.
+- **Place to go into:** ⛏️ **The Lost Mine**, dug by the people of the Miners' Post and now full of spiders. You walk in by a
+  timbered mouth and ride a cart out of a second one further north.
+
+**The way on: ⛏️ The Miners' Post.** Lodgings, a shaft and rails in a great cavern, with a rich vein of crystal in the west
+wall. Digging for more, the miners broke through the Crypt's old wall. That hole is the way on.
+
+**Map.** The post lies higher in the ridge than the cave mouth. Its timbered face sits on a narrow shelf.
+The lodgings, shaft and rails extend back into the mountain. The shelf is scenery, seen from outside: the party only
+ever stands in the cavern.
+
+### 3. The Crypt
+
+A grid of pale stone halls lined with burial niches, with cross-shaped chapels and candles. Some of the stone coffins
+burst open as you pass.
+
+**Map.** The Crypt occupies the rock directly beneath the chapel. Its outer wall faces the mist-filled ravine.
+The map shows the burial chambers through a cutaway. The party still enters through the miners' breach.
+
+- **Lives here:** the undead, under the Necromancer.
+- **Landmarks:** the Grave Obelisk, the Weeping Obelisk (beside it, Sir Aldric's glowing tomb), the Bone Obelisk.
+- **Place to go into:** 🕯️ **The Catacombs**, older graves beneath the Crypt, in complete darkness.
+
+**The way on: ⛪ The Old Chapel.** The Crypt's stairs come out under a night sky. The chapel's front and bell tower still stand, but
+its far end has fallen in. Monks tend the graves, and people driven from their homes sleep in tents. The orcs' stockade
+rises to the north.
+
+**Map.** The chapel stands on a narrow spur above the mist. From the graves, the party can see red banners
+on the opposite rim. The **Great Bridge**, a long stone viaduct on tall arches, spans the ravine from the chapel
+to the fort's outer stockade. The crossing belongs to the transition into level 4. It adds no new outpost or gate.
+**Planned:** the ravine and the bridge are not in the game yet. There, the stockade gate stands at the chapel's north end,
+and its banners are plum. They will turn red. The crossing is a quiet walk without
+foes. Whoever falls off starts again at the Old Chapel.
+
+### 4. The Orc Fort
+
+The orcs' stronghold, also called the orc camp: both names are fine in text and dialogue. You come in through a great main gate hung with tusks and skulls. Beyond it lie muddy courtyards behind
+palisades, with tents, campfires and weapon racks, joined by gatehouses and watched from towers at their corners. The chieftain's
+stone keep stands at the northern end, and its horned great tower shows over the walls from most of the fort. The throne is in
+the keep, and the exit is beside it.
+
+**Map.** The palisade follows the rim of a red-rock plateau. Steep cliffs protect the camp on either side.
+Looking back from the bridgehead, the chapel is a small silhouette across the gap. Beyond the keep, the route
+descends toward the sound of falling water in the eastern gorge. The throne room is the chamber inside the keep.
+
+- **Lives here:** orcs, under the Orc Chieftain. They hold captives in cages near the Chieftain's Standard.
+- **Landmarks:** the War Banner, the Chieftain's Standard, the Blood Banner.
+- **Place to go into:** 🍲 **The Orc Kitchen**, a log house with a smoking chimney that feeds the fort.
+
+**The way on: ⚓ The River Dock.** Boathouses, a quay with a barge, and a red-and-white river light. The river runs along the east
+side, with a dim, pine-covered bank beyond it, and drains into an old sluice to the north. The boatmen still work here.
+
+**Map.** The quay sits on a quieter reach between cascades. South of the dock, a colossal weathered stone
+head lies on its side in the water. Moss covers its brow and the current runs through its carved beard.
+This is the **Fallen King**. North of the dock, the sluice marks the way into the mountain.
+**Planned:** the Fallen King is not in the game yet. He is a dwarf king: the old dwarves once ruled this far south.
+
+### 5. The Flooded Hall
+
+Wide caverns under ankle-deep water, with waterfalls, old pillars and floating wreckage. Dry mounds rise out of the water.
+Goblins have set up boilers and machines among the ruins.
+
+**Map.** From the gorge, only the outer arches and the wheel beside the sluice are visible. Inside, blue light
+reflected off the water climbs the pillars. The lamp tower and beacons rise above the broken stonework.
+
+- **Lives here:** goblins and water elementals. The Scrap Boss guards the north in a walking machine.
+- **Landmarks:** the Drowned Beacon, the Old Lamp Tower, the Tide Beacon.
+- **Place to go into:** 🔧 **The Pump House**, a brick building that powers the goblins' machines. Its back door comes out further north.
+
+**The way on: ⚒️ The Dwarf Forge.** A dry hall of the old dwarves, where smiths still work a great furnace and a trip hammer. Homes
+are cut into the rock on both sides, and ore comes in by rail from the east. Two stone kings stand before the deep door.
+
+**Map.** The forge occupies a dry shelf above the flooded chambers. The paired stone kings frame a bright
+furnace glow. Their carved beards echo the fallen head in the gorge.
+
+### 6. The Lava Chamber
+
+Dark stone halls behind the dwarves' deep door, with glowing pits of lava to walk round.
+
+**Map.** The halls lie beneath a slope of blackened trees and fractured rock. Thin orange seams in the
+outer slope widen into open lava pits inside the mountain.
+
+- **Lives here:** elementals of fire, wind and stone. The Inferno guards the north.
+- **Landmarks:** the Great Forge Stack, the Ember Chimney, the Smelter Stack.
+- **Place to go into:** 🗿 **The Golem Workshop**, an old dwarf workshop with half-made golems leaning on its walls. Its way out further
+  north is buried under fallen rock.
+
+**The way on: 🏰 The Last Watch.** A battered tower in falling ash, its beacon still burning, among burnt trees. A captain and the last
+soldiers hold it, with great crossbows aimed north. The way on is a gate shaped like a dragon's jaws.
+
+**Map.** The tower stands on a narrow ridge above the scorched slopes. Its beacon and the red light of the
+crater are both visible from the final pass.
+
+### 7. The Ash King's Lair
+
+A long approach winds through three quiet halls to one vast round hall, about 76 m across. There are black glass spires, pools and
+falls of lava, and a circle of runes. When the dragon falls, a golden gate rises here: the way home.
+
+**Map.** The summit forms a jagged crown around a smoking crater. The illustrated map cuts away the rim
+to reveal the dragon. The party still reaches the arena by the three quiet halls.
+
+- **Lives here:** the Ash King, alone.
+- **Landmarks:** none with a name. The great Stone Watcher, an eye that sees only what moves, sits in the last quiet hall.
+- **Place to go into:** ⚒️ **The Dwarves' Vault**, the last hoard of the dwarves of the Forge.
+
+## How the places are connected
+
+- **Water:** The map shows a river bend around the Woodland and a gorge beside the Dock. Their exact connection remains open. In play,
+  the river passes the Dock and runs through the sluice into the Flooded Hall. The Pump House moves it on from there.
+- **Crystal:** the miners followed it from the Crystal Cave, dug the Lost Mine, and broke into the Crypt.
+- **The dead:** the graves lie in layers, with the Catacombs deepest, the Crypt above them and the Chapel's graveyard on top.
+- **The dwarves:** the Forge, the Golem Workshop and the Vault are all theirs. **Reading:** their realm once ran from the
+  Forge to the Ash King's door, and the fire took everything beyond the Forge.
+- **People:** hunters, miners, monks, refugees, boatmen, dwarf smiths and soldiers live only in the outposts. **Reading:**
+  the outposts are what is left of a settled country, and they grow more desperate the further north you go.
+
+## Not decided yet
+
+The game doesn't answer these. They matter for any future story, map screen or new level.
+
+1. **The land has no name.** Neither do the mountain, the river or the volcano. `quests.md` only says "a fallen realm".
+2. **Is it one mountain or two?** The cave mouth is at "the mountain's foot", and the Ash King is volcanic. Nothing says whether
+   it's the same mountain.
+3. **What was the Flooded Hall?** Its beacons and lamp tower suggest a drowned harbour or waterway, but nothing says who built it.
+4. **What did the Ash King do to the land?** `quests.md` has his heat spreading south as he wakes, but marks that as an
+   assumption.
+5. **What time is it?** The Woodland is in daylight and the Chapel at night. The Dock has a warm, low light that could be dawn.
+   It would fit a journey of one day and one night, if you want that.
+6. **Where does the river run between the Woodland and the Dock?** It leaves the Woodland on the east side and is on the east
+   side again at the Dock. **Reading:** it runs north round the mountain, through the eastern gorge. Keep the existing sluice flow.
+7. **Who lives in Udech?** The village has a place and a look, but nothing says who its people are or how they tie into the story.

@@ -11,7 +11,7 @@ import type { Level, LevelTheme } from './levelgen';
 export type QuestKind =
   | 'chimes' | 'minecart' | 'glow' // the Crystal Cave
   | 'flame' | 'cups' // the Crypt
-  | 'stew' | 'catapult' // the Throne Room
+  | 'stew' | 'catapult' // the Orc Fort
   | 'race' | 'fishing' | 'pipes' // the Flooded Hall
   | 'stones' | 'golem' | 'embers' // the Lava Chamber
   | 'watcher' | 'stars' | 'plates'; // the Ash King's Lair

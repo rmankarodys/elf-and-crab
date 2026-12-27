@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ELITE_HP, chestLoot, rollLoot, tierOf, type Drop } from './loot';
+import { ELITE_HP, SPELL_FINDS, chestLoot, rollLoot, spellFind, tierOf, type Drop } from './loot';
 import { mulberry32 } from '../util/rng';
+import { generateLevel } from '../world/levelgen';
+import { ROOMS } from '../world/rooms';
 
 const gold = (d: Drop[]) => d.reduce((s, x) => s + (x.kind === 'gold' ? x.amount : 0), 0);
-const books = (runs: Drop[][]) => runs.filter((d) => d.some((x) => x.kind === 'book')).length / runs.length;
 const magic = (runs: Drop[][]) => runs.filter((d) => d.some((x) => x.kind === 'book' || x.kind === 'scroll')).length / runs.length;
 
 describe('loot', () => {
@@ -26,13 +27,20 @@ describe('loot', () => {
     expect(avg('normal', 5)).toBeGreaterThan(avg('normal', 1));
   });
 
-  it('drops spells rarely from monsters, a book always from guardians, a scroll or book often from chests', () => {
+  it('holds two spells a level, ever longer ones, and none in the last', () => {
+    const said = (level: number) => (['chest', 'guardian'] as const).flatMap((from) => spellFind(level, from).map((f) => `${f.kind} ${f.book}`));
+    expect([1, 2, 3, 4, 5, 6, 7].map(said)).toEqual([
+      ['scroll 1', 'scroll 1'], ['scroll 1', 'book 1'], ['scroll 1', 'scroll 2'], ['scroll 2', 'book 2'], ['scroll 2', 'scroll 3'], ['scroll 3', 'book 3'], [],
+    ]);
+    // There's a chest to find it in.
+    for (let i = 0; i < SPELL_FINDS.length; i++) for (let seed = 1; seed <= 12; seed++) expect(generateLevel(ROOMS[i], seed * 7919).chests.length).toBeGreaterThan(0);
+  });
+
+  it('drops no other spells: not from monsters, guardians or the other chests', () => {
     const rng = mulberry32(2);
-    const runs = (f: () => Drop[]) => Array.from({ length: 4000 }, f);
-    expect(magic(runs(() => rollLoot('normal', 1, rng)))).toBeGreaterThan(0.02);
-    expect(magic(runs(() => rollLoot('normal', 1, rng)))).toBeLessThan(0.06);
-    expect(books(runs(() => rollLoot('guardian', 3, rng)))).toBe(1);
-    expect(magic(runs(() => chestLoot(2, rng)))).toBeGreaterThan(0.5);
+    const runs = (f: () => Drop[]) => Array.from({ length: 2000 }, f);
+    for (const tier of ['normal', 'elite', 'guardian'] as const) expect(magic(runs(() => rollLoot(tier, 3, rng)))).toBe(0);
+    expect(magic(runs(() => chestLoot(2, rng, 150)))).toBe(0);
   });
 
   it('drops gear now and then (guardians always, never common), and potions', () => {
