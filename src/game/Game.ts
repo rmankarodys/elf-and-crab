@@ -11,7 +11,7 @@ import { Skills } from './parts/skills';
 import { DOOR_FADE, DOOR_TOTAL, PLAYER_RADIUS, type Volley, ONE_ARROW, AIM_ASSIST_ANGLE, TOUCH_AIM_ASSIST_ANGLE, AIM_ASSIST_RANGE, WATER_BLUE, jadeRing, JADE } from './parts/shared';
 import { FALL_TIME, fallen, inRavine, keepOn, offEdge, type Bridge } from '../world/bridge';
 import { climbing, DROP_IN, hopOn, onBack, ROPE_REACH, ROPE_TIME, ropeSpot } from '../world/rope';
-import { ledgeAt, standAt } from '../world/hills';
+import { storeyAt, standAt } from '../world/hills';
 import * as THREE from 'three';
 import { Dungeon } from '../world/dungeon';
 import { generateLevel, mapTint, type Level } from '../world/levelgen';
@@ -19,7 +19,7 @@ import { inRiver, wading } from '../world/river';
 import { Ahead } from '../world/ahead';
 import { ANNEX_NAMES, hasChest, inSight, type AnnexKind } from '../world/annexes';
 import { Race } from '../quests/flood';
-import { FIRE_HEAL, FIRE_REACH, OUTPOST_CALLS, OUTPOST_ICONS, OUTPOST_NAMES, offShore } from '../world/outposts';
+import { FIRE_HEAL, FIRE_REACH, OUTPOST_CALLS, OUTPOST_ICONS, OUTPOST_NAMES, offShore, onStair } from '../world/outposts';
 import { ROOMS, runLabel, type RunPhase } from '../world/rooms';
 import { TelegraphRings } from './telegraph';
 import { CameraPush } from './cameraPush';
@@ -56,12 +56,13 @@ import { Sfx } from './audio';
 import { HeroStage } from '../ui/heroStage';
 import { loadBest, recordRun } from './highscore';
 import { ActivePowers, POWER_UPS, pickPowerUp, randomSpawnPoint, spreadDirections, type PowerUpType } from './powerups';
-import { Pickups, scrollSpell, type Collected } from './pickups';
+import { Pickups, partOf, scrollSpell, type Collected } from './pickups';
 import { resist, resistText } from './resists';
 import { BOAR } from './beasts';
 import { Charge, ELEMENT_COLOR, HEAVY_BLOW, SPELL_KEYS, LETTERS, MAX_SPELL_LEVEL, SPELLBOOK, Spellbook, isEnchant, wetFactor, type DamageType, type Letter, type BookLevel, type SpellKey, BOOK_LETTERS, bookLevel, rollSpell } from './spells';
 import { SpellFx } from './spellfx';
 import { SpellPanel } from '../ui/spellpanel';
+import { PARTS } from './spoils';
 import { chestLoot, rollLoot, spellFind, tierOf, type Drop } from './loot';
 import { Inventory } from './inventory';
 import { FISTS, HEROES, RACES, HERO_CLASSES, PREFERRED_BONUS, WEAPON_ATTACKS, inSwing, loadHero, type Attack, type HeroClass } from './heroes';
@@ -201,6 +202,7 @@ export class Game {
   /** Sarcophagi burst open in this level (prop indices), and alarms already announced. */
   private ambushed: number[] = [];
   private alarmsShown = 0;
+  private retreatsShown = 0;
   readonly touch: TouchControls | null = null;
   readonly mode: InputMode;
   readonly sfx = new Sfx();
@@ -350,7 +352,7 @@ export class Game {
     this.shadowSize = mode === 'touch' ? 1024 : 2048;
     this.level = this.makeLevel(0);
     this.dungeon = new Dungeon(this.scene, ROOMS[0], this.level, this.shadowSize);
-    this.arena = { wallHeight: this.dungeon.cameraWall, obstacles: this.dungeon.obstacles, water: (x, z) => inRiver(this.level.river, x, z), drop: (_x, z) => inRavine(this.level.outpost?.bridge, z) };
+    this.arena = { wallHeight: this.dungeon.cameraWall, obstacles: this.dungeon.obstacles, water: (x, z) => inRiver(this.level.river, x, z), drop: (_x, z) => inRavine(this.level.outpost?.bridge, z), narrow: (x, z) => onStair(this.level.outpost, x, z) };
     this.enemies = new Enemies();
     this.companion = new Companion(familiars);
     this.scene.add(this.famBadge.group);
@@ -435,7 +437,6 @@ export class Game {
       if (this.state === 'playing') this.gear.quickPotion(kind);
     };
     this.hud.actionBar.onSpell = (k) => this.magic.tapSpell(k);
-    this.spellPanel.onOffer = (i) => this.gear.makeOffering(i);
     this.spellPanel.onInscribe = (id, k) => this.gear.inscribe(id, k);
     this.spellPanel.onWake = (k) => {
       if (!this.spellbook.toggleAwake(k)) {
@@ -696,12 +697,16 @@ export class Game {
     this.chestsOpened = 0;
     this.landmarksSeen.clear();
     this.sealPending = false;
-    this.gear.stock = this.gear.shop = this.gear.gifts = null;
+    this.gear.stock = this.gear.shop = null;
     this.inv.back = [];
     this.gear.highlighted = false;
     this.ambushed = [];
     this.alarmsShown = 0;
     this.enemies.alarmRadius = ROOMS[index].alarm ?? 0;
+    // Every guardian keeps to its own hall.
+    const lair = this.level.halls.find((h) => h.kind === 'boss');
+    this.enemies.hold = lair ? { x: lair.x, z: lair.z, r: lair.r, round: lair.shape === 'circle' } : null;
+    this.enemies.retreats = this.retreatsShown = 0;
     this.enemies.alarms = 0;
     this.minimap?.setLevel(this.level.map, mapTint(this.level));
     this.crossing = null;
@@ -1108,7 +1113,7 @@ export class Game {
       this.push.step(real, this.shakeOffset);
       this.camera.position.add(this.shakeOffset);
       if (this.bagPanel.isOpen && this.bagPanel.picture) this.portrait.draw(this.renderer, this.elf.group, this.bagPanel.picture);
-      standAt(this.player.position.x, this.player.position.z, ledgeAt(this.player.position.x, this.player.position.z) + this.player.gliding);
+      standAt(this.player.position.x, this.player.position.z, storeyAt(this.player.position.x, this.player.position.z) + this.player.gliding);
       this.renderer.render(this.scene, this.camera);
       this.camera.position.sub(this.shakeOffset);
     }
@@ -1203,6 +1208,10 @@ export class Game {
     for (const strike of strikes) this.enemyStrike(strike);
     if (this.steps % 6 === 0) this.enemies.cull(this.player.position, 50);
     if (!still && this.steps % 6 === 3) this.checkAmbushes();
+    if (this.enemies.retreats > this.retreatsShown) {
+      this.retreatsShown = this.enemies.retreats;
+      this.hud.toast(`💚 ${this.enemies.lastRetreat?.bossName} goes back and heals`, 0x7fe08a);
+    }
     if (this.enemies.alarms > this.alarmsShown) {
       this.alarmsShown = this.enemies.alarms;
       this.banner('📯 The camp is raised!');
@@ -2093,7 +2102,7 @@ export class Game {
       this.effects.burst(slime.x, y, slime.z, slime.color, big ? 40 : 22, big ? 8 : 6);
       this.sfx.splat(big);
       this.events.push({ e: 'splat', x: q(slime.x), z: q(slime.z), c: slime.color.getHex(), big });
-      this.dropLoot(slime.x, slime.z, [...rollLoot(tierOf(slime), this.room + 1, Math.random), ...(slime.bossName && !SIDE_BOSSES.includes(slime.kind) ? spellFind(this.room + 1, 'guardian') : [])]);
+      this.dropLoot(slime.x, slime.z, [...rollLoot(slime.kind, tierOf(slime), this.room + 1, Math.random), ...(slime.bossName && !SIDE_BOSSES.includes(slime.kind) ? spellFind(this.room + 1, 'guardian') : [])]);
       const drop = (slime as Enemy & { def?: { drop: number } }).def?.drop ?? 0; // each kind carries its own chance
       if (POWER_UPS_ON && Math.random() < drop && this.pickups.count < MAX_PICKUPS + 1) {
         this.pickups.spawn(pickPowerUp(Math.random, this.health, this.maxHealth), slime.x, slime.z);
@@ -2588,7 +2597,7 @@ export class Game {
 
   // ── Loot ─────────────────────────────────────────────────────────────────────────────────────
 
-  /** Scatters drops round (x, z): coin piles, gear, scrolls and books. */
+  /** Scatters drops round (x, z): coin piles, monsters' parts, gear, scrolls and books. */
   private dropLoot(x: number, z: number, drops: Drop[]): void {
     for (const d of drops) {
       const a = Math.random() * Math.PI * 2;
@@ -2596,6 +2605,7 @@ export class Game {
       const at = walkMap().nearestFloor(x + Math.cos(a) * r, z + Math.sin(a) * r);
       const spot = walkMap().clear(x + Math.cos(a) * r, z + Math.sin(a) * r, 0.4) ? { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r } : at;
       if (d.kind === 'gold') this.pickups.spawn('gold', spot.x, spot.z, undefined, d.amount);
+      else if (d.kind === 'part') this.pickups.spawn(`part_${d.part}`, spot.x, spot.z);
       else if (d.kind === 'scroll' || d.kind === 'book') {
         const from = this.spellbook.learnable.filter((k) => bookLevel(k) === d.book);
         // (Nothing left to learn: a few coins instead.)
@@ -2624,6 +2634,16 @@ export class Game {
       this.numbers.show(gold, c.x, 1.6, c.z, 'gold');
       this.events.push({ e: 'loot', k: 0, x: q(c.x), z: q(c.z), n: gold });
       this.sfx.coin();
+      return;
+    }
+    const part = partOf(c.type);
+    if (part) {
+      const { name, value } = PARTS[part];
+      if (c.by === 1) this.famStats.gold += value;
+      this.inv.addPart(part);
+      this.numbers.show(name, c.x, 1.6, c.z, 'gold');
+      this.events.push({ e: 'loot', k: 3, x: q(c.x), z: q(c.z), n: 1, t: name });
+      this.sfx.pop();
       return;
     }
     const scroll = scrollSpell(c.type);

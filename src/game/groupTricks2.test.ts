@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { setWalkMap } from './combat';
 import { DIVE, Elemental, FLARE } from './elementals';
 import { Enemies, type Enemy, type EnemyKind, type Strike } from './enemies';
-import { Monster, MONSTERS } from './monsters';
+import { tierOf } from './loot';
+import { CAPTAIN, Monster, MONSTERS } from './monsters';
 import { WalkMap } from './walkmap';
 import { GROUPS } from '../world/groups';
 import { ROOMS } from '../world/rooms';
@@ -31,6 +32,89 @@ describe('groups of the Orc Fort, the Flooded Hall and the Lava Chamber', () => 
         if (p.boss) continue;
         expect(groups.some((g) => p.kinds.every((k) => (g.members as readonly (readonly [EnemyKind, number, number])[]).some(([m]) => m === k))), p.kinds.join()).toBe(true);
       }
+  });
+
+  it('every boss keeps to its area, and goes back and heals once the hero is out of it', () => {
+    for (const [kind, round] of [['bear', true], ['caveworm', true], ['necromancer', false], ['chieftain', false], ['scrapboss', true], ['inferno', true], ['ashking', true], ['beetlequeen', true]] as const) {
+      const { e, pack } = field([kind], 0, -20, true);
+      e.hold = { x: 0, z: -20, r: 14, round };
+      if (kind === 'beetlequeen') {
+        e.clear();
+        e.hold = { x: 0, z: 40, r: 14 }; // (the guardian's: not hers)
+        pack.splice(0, 1, ...e.spawnPacks([{ x: 0, z: -20, kinds: [kind], boss: true, area: 14 }], []));
+      }
+      const [boss] = pack;
+      const run = (hero: THREE.Vector3, seconds: number) => {
+        for (let i = 0; i < 60 * seconds; i++) {
+          e.update(1 / 60, hero, []);
+          expect(round ? Math.hypot(boss.x, boss.z + 20) : Math.max(Math.abs(boss.x), Math.abs(boss.z + 20)), kind).toBeLessThanOrEqual(14);
+        }
+      };
+      run(at(0, -10), 3);
+      expect(e.isAsleep(boss), kind).toBe(false);
+      while (boss.hp > boss.maxHp * 0.45) boss.hurt(boss.maxHp * 0.02, 0, 0);
+      run(at(1, -11), 4); // (time for its roar)
+      const [low, foes] = [boss.hp, e.all.length];
+      run(at(0, 0), 1); // over the line for a moment: it doesn't heal
+      expect(boss.hp, kind).toBe(low);
+      expect(e.retreats).toBe(0);
+      run(at(0, 6), 14);
+      expect(boss.hp, kind).toBe(boss.maxHp);
+      expect(boss.enraged ?? false, kind).toBe(false);
+      expect(Math.hypot(boss.x, boss.z + 20), kind).toBeLessThan(3.5);
+      expect([e.isAsleep(boss), e.retreats, e.lastRetreat], kind).toEqual([true, 1, boss]);
+      // Shots from out there don't draw it out; coming back in does.
+      boss.hurt(5, 0, 0);
+      e.wake(boss);
+      run(at(0, 6), 2);
+      expect([e.isAsleep(boss), boss.hp], kind).toEqual([true, boss.maxHp]);
+      run(at(0, -10), 3);
+      expect(e.isAsleep(boss), kind).toBe(false);
+      // It calls no more helpers for the same wounds.
+      if (kind !== 'necromancer') {
+        while (boss.hp > boss.maxHp * 0.45) boss.hurt(boss.maxHp * 0.02, 0, 0);
+        run(at(1, -11), 4);
+        expect(e.all.length, kind).toBeLessThanOrEqual(foes);
+      }
+    }
+  });
+
+  it('the chieftain never leaves his throne room, and isn’t woken from outside it', () => {
+    const { e, pack } = field(['chieftain'], 0, -20, true);
+    e.hold = { x: 0, z: -20, r: 12 };
+    const [chief] = pack;
+    const run = (hero: THREE.Vector3, seconds: number) => {
+      for (let i = 0; i < 60 * seconds; i++) {
+        e.update(1 / 60, hero, []);
+        expect(Math.abs(chief.x)).toBeLessThanOrEqual(12);
+        expect(Math.abs(chief.z + 20)).toBeLessThanOrEqual(12);
+      }
+    };
+    run(at(0, -7), 2);
+    expect(e.isAsleep(chief)).toBe(true);
+    chief.hurt(1, 0, 0); // an arrow through the gate
+    run(at(0, 14), 12);
+    expect(e.isAsleep(chief)).toBe(true);
+    run(at(2, -14), 3);
+  });
+
+  it('a captain is the same orc, only bigger, tougher and hitting 30% harder', () => {
+    setWalkMap(WalkMap.fromShape('square', 60));
+    const e = new Enemies();
+    const [big, usual] = e.spawnPacks([{ x: 0, z: 0, kinds: ['orcwarrior', 'orcwarrior'], boss: false, captain: true }], []);
+    expect(big.maxHp / usual.maxHp).toBeCloseTo(CAPTAIN.health, 1);
+    expect(big.radius / usual.radius).toBeCloseTo(CAPTAIN.size);
+    expect(e.power(big) / e.power(usual)).toBeCloseTo(1.3);
+    expect([big.bossName, big.score, tierOf(big), big.tuple()[15], usual.tuple()[15]]).toEqual([null, usual.score, tierOf(usual), 1, undefined]);
+    const struck = (s: Enemy) => {
+      const alone = new Enemies();
+      const [one] = alone.spawnPacks([{ x: 0, z: 0, kinds: ['orcwarrior'], boss: false, captain: s === big }], []);
+      one.hurt(1, 0, 0);
+      for (let i = 0; i < 60 * 8; i++) for (const hit of alone.update(1 / 60, at(0, 2), []).strikes) return hit.damage;
+      return 0;
+    };
+    expect(struck(usual)).toBeGreaterThan(0);
+    expect(struck(big) / struck(usual)).toBeCloseTo(1.3);
   });
 
   it('the shield guard walks between the hero and its shaman', () => {

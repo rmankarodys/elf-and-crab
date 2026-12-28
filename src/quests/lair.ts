@@ -280,9 +280,9 @@ export const DOOR = { plate: 1.15, hold: 0.8, rock: 0.85 };
 
 /** What stands in the vault: one may be taken. */
 export const TREASURES: (NonNullable<QuestInfo['item']> & { good: string })[] = [
-  { slot: 'gloves', rarity: 'epic', name: 'Forge-King’s Gauntlets', stats: { damage: 0.12, crit: 0.06 }, good: 'to hit hard' },
-  { slot: 'armor', rarity: 'epic', name: 'Dragonfire Mail', stats: { armor: 0.12, maxHp: 25 }, good: 'to stand firm' },
-  { slot: 'helmet', rarity: 'epic', name: 'Emberstone Crown', stats: { maxMana: 24, manaRegen: 1.4 }, good: 'to cast more' },
+  { slot: 'gloves', rarity: 'epic', name: 'Forge-King’s Gauntlets', art: 10, stats: { damage: 0.12, crit: 0.06 }, good: 'to hit hard' },
+  { slot: 'armor', rarity: 'epic', name: 'Dragonfire Mail', art: 10, stats: { armor: 0.12, maxHp: 25 }, good: 'to stand firm' },
+  { slot: 'helmet', rarity: 'epic', name: 'Emberstone Crown', art: 9, stats: { maxMana: 24, manaRegen: 1.4 }, good: 'to cast more' },
 ];
 
 export class DwarfDoor extends SideQuest {

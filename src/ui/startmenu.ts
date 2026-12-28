@@ -77,7 +77,7 @@ function helpPage(tab: HelpTab, touch: boolean): string {
     return page(
       touch ? 'Your left thumb moves, your right thumb looks around. Hold the weapon button to shoot.' : `Move with ${key('W', 'A', 'S', 'D')}. Hold click to shoot.`,
       row(ico('quests/fox'), 'Go north', 'There are seven levels. In each, find the guardian in the north and beat it, and the gate to the next one opens.'),
-      row(ico('signals/loot'), 'Look around', 'Monsters and chests drop gold, gear and potions. The first chest and the guardian of a level hold spells. Blue diamonds on the map are places worth a visit.'),
+      row(ico('signals/loot'), 'Look around', 'Monsters leave parts of themselves, like fangs and horns: sell them to the merchant. Orcs, goblins and chests have gold. You also find gear and potions. The first chest and the guardian of a level hold spells. Blue diamonds on the map are places worth a visit.'),
       row(ico('powerups/heart'), 'No health left?', 'The run is over, but you can start again from any level you have reached.'),
     );
   if (tab === 'hero') {
@@ -86,7 +86,7 @@ function helpPage(tab: HelpTab, touch: boolean): string {
       'Four skills, and spells you type.',
       row(ico('items/stamina'), 'Skills use stamina', `The yellow dots, which fill up by themselves. ${touch ? 'Tap a round button to use one.' : `${keys} · ${key('Space')} is always the first.`} Each new level gives a point to raise one.`),
       row(ico('spells/haste'), 'Spells use mana', `The blue gem. ${touch ? 'Tap a spell’s letters, then Cast.' : `Type a spell’s letters, like ${key('C')} ${key('C')}, then right click or ${key('Left Shift')}.`}`),
-      row(ico('items/potion-health'), 'Between the levels', `The merchant trades, and the god of magic teaches new spells. ${touch ? 'Potions are beside the heart.' : `${key('Q')} drinks a health potion, ${key('E')} a mana potion.`}`),
+      row(ico('items/potion-health'), 'Between the levels', `The merchant trades. At the god of magic’s statue you choose your spells. ${touch ? 'Potions are beside the heart.' : `${key('Q')} drinks a health potion, ${key('E')} a mana potion.`}`),
     );
   }
   if (tab === 'familiar')

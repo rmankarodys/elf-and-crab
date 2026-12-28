@@ -217,10 +217,24 @@ export function riverDock(o: Outpost, seed: number): OutpostWorks {
   put(mastGate(), 0, o.r - 3.6, 0, 0, [-3.2, 0, 0.5], [3.2, 0, 0.5]);
 
   // The secret passage: steps cut in the rock, up from the fort. (The land lifts them; each is tipped to lie level.)
-  const [steps, slope] = [new Kit(), CLIMB.high / 20];
-  for (let i = 0; i < 26; i++) steps.box(5.8 + rng() * 0.3, 0.3, 0.84, pick(rng, [ROCK, 0x756f66, 0x8d877c]), 0, 0.06, (i - 12.5) * 0.86, -Math.atan(slope), (rng() - 0.5) * 0.03);
-  put(steps.build(), 0, o.r + 15);
-  for (const [x, z] of [[-2.5, 8], [2.5, 17]]) {
+  const stair = o.stair ?? [];
+  const steps = new Kit();
+  const slope = CLIMB.high / Math.max(1, stair[0].z - 4 - (o.z + o.r + 3)); // (as in hills.ts)
+  let trod = stair[0];
+  stair.forEach((p, i) => {
+    if (i && Math.hypot(p.x - trod.x, p.z - trod.z) < 0.74) return;
+    trod = p;
+    const [a, b] = [stair[Math.max(0, i - 1)], stair[Math.min(stair.length - 1, i + 1)]];
+    const step = new THREE.BoxGeometry(3.5 + rng() * 0.3, 0.3, 0.86).rotateY(Math.atan2(a.x - b.x, a.z - b.z) + (rng() - 0.5) * 0.06);
+    const at = step.getAttribute('position');
+    for (let k = 0; k < at.count; k++) at.setY(k, at.getY(k) + at.getZ(k) * slope);
+    steps.add(step, pick(rng, [ROCK, 0x756f66, 0x8d877c]), p.x - o.x, 0.06, p.z - o.z);
+  });
+  put(steps.build(), 0, 0);
+  // A torch in the crook of each bend.
+  for (const t of [0.24, 0.5, 0.77]) {
+    const p = stair[Math.floor(t * stair.length)];
+    const [x, z] = [p.x - o.x + Math.sign(p.x - o.x) * 1.5, p.z - o.z - o.r];
     const torch = new Kit();
     beam(torch, [0, 0, 0], [0, 2.1, 0], 0.08, BARK_DARK);
     put(torch.add(cyl(0.12, 0.24, 0.3, 7), IRON, 0, 2.2, 0).build(), x, o.r + z);

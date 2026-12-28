@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BAG_SIZE, BUYBACK, Inventory, makeGifts, makeStock } from './inventory';
-import { SPELL_KEYS, bookLevel } from './spells';
+import { BAG_SIZE, BUYBACK, Inventory, isMagic, makeStock } from './inventory';
+import { SPELL_KEYS, bookLevel, type SpellKey } from './spells';
 import { HERO_SLOTS, ITEM_SLOTS, SPELL_ROOM, STACK, countOf, kindFor, itemScore, RARITY_INFO, SLOT_INFO, STAT_INFO, makeItem, makePotion, rollRarity, sellPrice, statLines, totalStats, type StatKey } from './items';
+import { PARTS } from './spoils';
 import { mulberry32 } from '../util/rng';
 
 describe('items', () => {
@@ -269,28 +270,37 @@ describe('inventory', () => {
     expect(inv.back).toHaveLength(BUYBACK);
   });
 
-  it('the god of magic gives scrolls and a book, for gold, to those with something to learn', () => {
-    expect(makeGifts(2, mulberry32(8), [])).toEqual([]);
-    const gifts = makeGifts(2, mulberry32(8), ['iceEnchant', 'electricEnchant']);
-    expect(gifts.map((g) => g.what.kind)).toEqual(['scroll', 'scroll', 'book']);
+  it('keeps monsters’ parts in a pouch of their own, only for selling', () => {
     const inv = new Inventory();
-    expect(inv.apply({ op: 'buy', i: 2 }, gifts)).toBeNull(); // no gold
-    inv.addGold(1000);
-    expect(inv.apply({ op: 'buy', i: 2 }, gifts)?.bought).toEqual({ kind: 'book', book: 1 });
-    expect(gifts[2].sold).toBe(true);
+    for (let i = 0; i < 23; i++) inv.addPart('wolf-fang');
+    inv.addPart('soul-gem');
+    expect([inv.parts, inv.bag.every((e) => !e)]).toEqual([{ 'wolf-fang': 23, 'soul-gem': 1 }, true]);
+    expect(inv.apply({ op: 'sellparts' }, null)).toBeNull(); // not at the merchant's
+    expect(inv.apply({ op: 'sellparts', part: 'ember' }, [])).toBeNull(); // none of those
+    inv.apply({ op: 'sellparts', part: 'wolf-fang', n: 1 }, []);
+    expect([inv.parts['wolf-fang'], inv.gold]).toEqual([22, PARTS['wolf-fang'].value]);
+    inv.apply({ op: 'sellparts', part: 'wolf-fang', n: 99 }, []); // (no more than there are)
+    expect([inv.parts, inv.gold]).toEqual([{ 'soul-gem': 1 }, 23 * PARTS['wolf-fang'].value]);
+    inv.addPart('cog');
+    inv.apply({ op: 'sellparts' }, []);
+    expect([inv.parts, inv.gold]).toEqual([{}, 23 * PARTS['wolf-fang'].value + PARTS['soul-gem'].value + PARTS.cog.value]);
+    inv.addPart('cog');
+    inv.clear();
+    expect(inv.encode().parts).toEqual({});
   });
 
-  it('longer spells are sold only further on, by the merchant and the god of magic', () => {
+  it('longer spells are sold only further on', () => {
     for (const [level, most] of [[1, 1], [2, 1], [3, 2], [4, 2], [5, 3], [6, 3]])
       for (let seed = 0; seed < 20; seed++)
-        for (const { what } of [...makeStock(level, mulberry32(seed), SPELL_KEYS), ...makeGifts(level, mulberry32(seed), SPELL_KEYS)]) {
+        for (const { what } of makeStock(level, mulberry32(seed), SPELL_KEYS)) {
           if (what.kind === 'scroll') expect(bookLevel(what.spell)).toBeLessThanOrEqual(most);
           if (what.kind === 'book') expect(what.book).toBe(most);
         }
     // Only longer ones left to learn: nothing yet. Only shorter ones: the book is of those.
-    expect(makeGifts(1, mulberry32(1), ['meteor'])).toEqual([]);
+    const magic = (level: number, spells: SpellKey[]) => makeStock(level, mulberry32(1), spells).map((e) => e.what).filter(isMagic);
+    expect(magic(1, ['meteor'])).toEqual([]);
     expect(makeStock(1, mulberry32(1), ['meteor'])).toHaveLength(12);
-    expect(makeGifts(6, mulberry32(1), ['gust']).map((g) => g.what)).toEqual([{ kind: 'scroll', spell: 'gust' }, { kind: 'book', book: 1 }]);
+    expect(magic(6, ['gust'])).toEqual([{ kind: 'book', book: 1 }, { kind: 'scroll', spell: 'gust' }]);
   });
 
   it('counts versions so the tablet can tell when it changed', () => {

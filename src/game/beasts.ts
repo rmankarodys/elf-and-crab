@@ -262,6 +262,13 @@ export class Beast implements Enemy {
     return this.dying;
   }
   private roaring = false;
+  private called = false;
+
+  recover(amount: number): void {
+    if (this.dying) return;
+    this.hp = Math.min(this.maxHp, this.hp + amount);
+    if (this.hp === this.maxHp && !this.roaring) this.roared = false;
+  }
 
   stun(seconds: number): void {
     if (this.dying) return;
@@ -430,7 +437,8 @@ export class Beast implements Enemy {
       p.act = 1 - Math.max(0, this.timer) / (this.kind === 'bear' ? BEAR.roar : QUEEN.shriek);
       if (this.timer <= 0) {
         this.roaring = false;
-        if (this.kind === 'bear') this.summon = { kind: 'beetle', count: BEAR.roarBeetles };
+        if (this.kind === 'bear' && !this.called) this.summon = { kind: 'beetle', count: BEAR.roarBeetles };
+        this.called = true;
         this.setMode('recover', 0.4);
       }
       return 0;

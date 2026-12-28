@@ -5,6 +5,7 @@ import type { InvState, StockEntry } from '../game/inventory';
  * Arrays instead of objects for the many-entity lists keep each snapshot small.
  */
 
+import { PART_KINDS } from '../game/spoils';
 import type { ZoneTuple } from '../game/zones';
 import type { TelegraphTuple } from '../game/telegraph';
 import type { RunPhase } from '../world/rooms';
@@ -14,13 +15,13 @@ export type GameState = 'ready' | 'playing' | 'paused' | 'over' | 'won';
 export { ENEMY_KIND_LIST as SLIME_KIND_CODES } from '../game/enemyKinds';
 export const POWER_CODES = ['multishot', 'rapid', 'pierce', 'shield', 'heart', 'swift'] as const;
 /** Pickup codes on the wire: the power-ups (0–4), then loot. Append only. */
-export const PICKUP_CODES = [...POWER_CODES, 'gold', 'book', 'item_common', 'item_rare', 'item_epic', 'potion_health', 'potion_mana', 'scroll_fireEnchant', 'scroll_iceEnchant', 'scroll_electricEnchant', 'scroll_fireball', 'scroll_meteor', 'scroll_tidalWave', 'scroll_storm', 'scroll_haste', 'scroll_overcharge', 'scroll_thunderbolt', 'scroll_gust', 'scroll_skyDrop', 'scroll_stoneSkin', 'scroll_rockWall', 'scroll_petrify', 'scroll_flash', 'scroll_healingCircle', 'scroll_secondChance', 'scrap'] as const; // append only
+export const PICKUP_CODES = [...POWER_CODES, 'gold', 'book', 'item_common', 'item_rare', 'item_epic', 'potion_health', 'potion_mana', 'scroll_fireEnchant', 'scroll_iceEnchant', 'scroll_electricEnchant', 'scroll_fireball', 'scroll_meteor', 'scroll_tidalWave', 'scroll_storm', 'scroll_haste', 'scroll_overcharge', 'scroll_thunderbolt', 'scroll_gust', 'scroll_skyDrop', 'scroll_stoneSkin', 'scroll_rockWall', 'scroll_petrify', 'scroll_flash', 'scroll_healingCircle', 'scroll_secondChance', 'scrap', ...PART_KINDS.map((k) => `part_${k}` as const)] as const; // append only
 
 /** Words shown over someone's head (index = wire code: append only). */
 export const WORDS = ['Headshot!', 'Dodged!', 'Blocked!', 'Poisoned!'] as const;
 
 /** Any enemy: see EnemyTuple in game/enemies.ts. */
-export type SlimeTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?];
+export type SlimeTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?, number?];
 /** [poolIndex, x, z, yaw, pierce(0/1)] */
 export type ArrowTuple = [number, number, number, number, number, number, number];
 /** [poolIndex, x, z, projectile kind, height above the land] */
@@ -126,7 +127,7 @@ export type GameEvent =
   | { e: 'door' }
   /** A coloured burst of sparks (an elf spell). */
   | { e: 'burst'; x: number; z: number; c: number; n: number }
-  /** Loot picked up: k 0 gold (n coins), 1 a spell scroll or book (t: what it taught), 2 gear or a potion (t: what). */
+  /** Loot picked up: k 0 gold (n coins), 1 a spell scroll or book (t: what it taught), 2 gear or a potion (t: what), 3 a monster's part (t: its name). */
   | { e: 'loot'; k: number; x: number; z: number; n: number; t?: string }
   /** Sarcophagus prop `i` burst open (the dead rise). */
   | { e: 'ambush'; i: number; x: number; z: number }
@@ -318,7 +319,7 @@ export function interpolate(a: Snapshot, b: Snapshot, t: number): Snapshot {
   const slimes = b.slimes.map((s) => {
     const p = prevSlimes.get(s[0]);
     if (!p) return s;
-    return [s[0], s[1], lerp(p[2], s[2], k), lerp(p[3], s[3], k), lerpAngle(p[4], s[4], k), lerp(p[5], s[5], k), lerp(p[6], s[6], k), lerp(p[7], s[7], k), lerp(p[8], s[8], k), lerp(p[9], s[9], k), s[10], lerp(p[11], s[11], k), s[12], s[13] ?? 0, s[14] ?? 0] as SlimeTuple;
+    return [s[0], s[1], lerp(p[2], s[2], k), lerp(p[3], s[3], k), lerpAngle(p[4], s[4], k), lerp(p[5], s[5], k), lerp(p[6], s[6], k), lerp(p[7], s[7], k), lerp(p[8], s[8], k), lerp(p[9], s[9], k), s[10], lerp(p[11], s[11], k), s[12], s[13] ?? 0, s[14] ?? 0, s[15] ?? 0] as SlimeTuple;
   });
 
   const prevArrows = byId(a.arrows);

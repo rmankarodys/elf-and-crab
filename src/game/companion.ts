@@ -4,7 +4,7 @@ import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
 import { angleDelta, sidewaysHeading } from '../player/crab';
 import type { FamiliarBody } from '../player/beasts';
-import { aloft, JUMP, raised, stepsOff } from '../world/ledge';
+import { aloft, JUMP, raised, stepsOff } from '../world/storey';
 import { clampToArena, keepSide, outOfReach, pushOutOfCircles, walkMap, type Circle, type Point } from './combat';
 import type { Enemy } from './enemies';
 import type { FamiliarCommand } from '../net/protocol';
@@ -389,10 +389,11 @@ export class Companion {
     pushOutOfCircles(this.position, radius, obstacles);
     clampToArena(this.position, radius);
     keepSide(this.position, { x: fromX, z: fromZ });
-    const { ledge } = walkMap();
-    if (ledge && stepsOff(ledge, this.position, wantX, wantZ, radius)) {
+    const { storey } = walkMap();
+    const off = stepsOff(storey, this.position, wantX, wantZ, radius);
+    if (off) {
       const { x, z } = this.position;
-      this.leap = { from: this.position.clone(), to: new THREE.Vector3(x + ledge.gap.dx * JUMP.far, 0, z + ledge.gap.dz * JUMP.far), t: 0, hit: new Set(), drop: raised(ledge, x, z) };
+      this.leap = { from: this.position.clone(), to: new THREE.Vector3(x + off.x * JUMP.far, 0, z + off.z * JUMP.far), t: 0, hit: new Set(), drop: raised(storey, x, z) };
       return;
     }
     // Velocity is what actually happened: sliding along a wall it faces along the wall, not into it.
@@ -412,7 +413,7 @@ export class Companion {
     if (leap.drop) {
       leap.t = Math.min(1, leap.t + dt / JUMP.time);
       this.position.lerpVectors(leap.from, leap.to, leap.t);
-      this._height = aloft(walkMap().ledge, leap.t, leap.drop, 0, JUMP.arc, this.position.x, this.position.z);
+      this._height = aloft(walkMap().storey, leap.t, leap.drop, 0, JUMP.arc, this.position.x, this.position.z);
       if (leap.t < 1) return;
       this.leap = null;
       pushOutOfCircles(this.position, radius, obstacles);

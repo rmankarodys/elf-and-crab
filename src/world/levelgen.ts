@@ -10,8 +10,8 @@ import { inRiver, makeRiver, pastBank, VIEW, WADE, type River } from './river';
 import { groupSize, type PackGroup } from './groups';
 import { withPlots, type QuestPlot } from './plots';
 import { withAnnexes, type Annex } from './annexes';
-import { raised, type Ledge } from './ledge';
-import { withLedge } from './ledgePlan';
+import { raised, type Storey } from './storey';
+import { withStorey } from './storeyPlan';
 import { withOutpost, type Outpost, type OutpostKind } from './outposts';
 import { FLOOR, TILE, WALL, WalkMap, insideShape, type Shape } from '../game/walkmap';
 import type { EnemyKind } from '../game/enemies';
@@ -25,7 +25,7 @@ import { mulberry32 } from '../util/rng';
  */
 export type LayoutStyle = 'halls' | 'open' | 'forest' | 'cavern' | 'crypt' | 'fortress' | 'lair' | 'practice';
 
-export type PropKind = 'tree' | 'ancient' | 'boulder' | 'crystal' | 'pillar' | 'brazier' | 'lavapit' | 'spire' | 'pool' | 'throne' | 'landmark' | 'stalagmite' | 'chasm' | 'sarcophagus' | 'candles' | 'tent' | 'campfire' | 'rack' | 'boiler';
+export type PropKind = 'tree' | 'ancient' | 'boulder' | 'crystal' | 'pillar' | 'brazier' | 'lavapit' | 'spire' | 'pool' | 'throne' | 'landmark' | 'stalagmite' | 'sarcophagus' | 'candles' | 'tent' | 'campfire' | 'rack' | 'boiler';
 
 export interface LevelTheme {
   layout: LayoutStyle;
@@ -49,6 +49,8 @@ export interface LevelTheme {
   outpost?: OutpostKind;
   /** Has places to go into (annexes.ts). */
   annexes?: boolean;
+  /** No upper storey (storeyPlan.ts), where there would be one. */
+  flat?: boolean;
 }
 
 export interface Hall {
@@ -66,8 +68,12 @@ export interface Pack {
   kinds: EnemyKind[];
   /** The boss's pack: the boss comes first in `kinds`. */
   boss: boolean;
+  /** The first of `kinds` is bigger and stronger than its kind (CAPTAIN, monsters.ts). */
+  captain?: boolean;
   /** Fast asleep: only a touch, or somebody right beside it, wakes it. */
   deep?: boolean;
+  /** A boss away from the level's guardian's hall: how far round here its own area reaches (m). */
+  area?: number;
 }
 
 export interface Prop {
@@ -118,8 +124,8 @@ export interface Level {
   annexes?: Annex[];
   /** Where its side quests happen (plots.ts). */
   quests?: QuestPlot[];
-  /** High ground (ledge.ts). */
-  ledge?: Ledge;
+  /** What of it lies one floor up (storey.ts). */
+  storey?: Storey;
 }
 
 interface Spot {
@@ -130,14 +136,34 @@ interface Spot {
 /** Tiles across and from south to north: a tall rectangle, 200 m × 400 m. */
 const COLS = 100;
 const ROWS = 200;
-const BLOCKING: Record<PropKind, number> = { tree: 0.7, ancient: 1.7, boulder: 1.2, crystal: 1.4, pillar: 1.3, brazier: 1.3, lavapit: 3.6, spire: 1.6, pool: 3.3, throne: 3, landmark: 2.4, stalagmite: 0.9, chasm: 3.4, sarcophagus: 1.3, candles: 0.5, tent: 2.6, campfire: 1.1, rack: 0.9, boiler: 1.7 };
+const BLOCKING: Record<PropKind, number> = { tree: 0.7, ancient: 1.7, boulder: 1.2, crystal: 1.4, pillar: 1.3, brazier: 1.3, lavapit: 3.6, spire: 1.6, pool: 3.3, throne: 3, landmark: 2.4, stalagmite: 0.9, sarcophagus: 1.3, candles: 0.5, tent: 2.6, campfire: 1.1, rack: 0.9, boiler: 1.7 };
 
 export function generateLevel(theme: LevelTheme, seed: number): Level {
   let level = withPlots(layOut(theme, seed), theme);
   if (theme.annexes && theme.layout !== 'practice') level = withAnnexes(level, theme);
   if (theme.outpost && theme.layout !== 'practice') level = withOutpost(level, theme.outpost);
   openShallows(level);
-  return theme.layout === 'fortress' ? withLedge(level) : level;
+  if (!theme.flat) level = withStorey(level, theme.layout);
+  return theme.layout === 'fortress' ? withCaptains(level) : level;
+}
+
+/** In each of the fort's great yards one orc stands out: a warrior if there is one, in the pack nearest its middle (on the ground, if there's one there). */
+function withCaptains(level: Level): Level {
+  const chosen = new Map<Pack, EnemyKind[]>();
+  for (const h of level.halls) {
+    if (h.kind !== 'normal' || h.r < 20) continue;
+    const off = (p: Pack) => Math.hypot(p.x - h.x, p.z - h.z);
+    const here = level.packs.filter((p) => !p.boss && !p.deep && !chosen.has(p) && Math.max(Math.abs(p.x - h.x), Math.abs(p.z - h.z)) < h.r).sort((a, b) => raised(level.storey, a.x, a.z) - raised(level.storey, b.x, b.z) || off(a) - off(b));
+    for (const kind of ['orcwarrior', 'orcscout'] as const) {
+      const pack = here.find((p) => p.kinds.includes(kind));
+      if (!pack) continue;
+      const kinds = [...pack.kinds];
+      kinds.splice(kinds.indexOf(kind), 1);
+      chosen.set(pack, [kind, ...kinds]);
+      break;
+    }
+  }
+  return { ...level, packs: level.packs.map((p) => (chosen.has(p) ? { ...p, kinds: chosen.get(p)!, captain: true } : p)) };
 }
 
 /** Last of all, once everything has its place on dry land: the river's edge can be waded into. */
@@ -180,12 +206,12 @@ function layOut(theme: LevelTheme, seed: number): Level {
 export function mapTint(level: Level): ((c: number, r: number, wall?: boolean) => string | null) | null {
   const { map: m, trails, brook, river } = level;
   const bridge = level.outpost?.bridge;
-  const { ledge } = level;
+  const { storey } = level;
   if (!trails) {
-    if (!bridge && !ledge) return null;
-    // (High ground is lighter, up its ramp; the drop beside the bridge is blue.)
+    if (!bridge && !storey) return null;
+    // (The upper storey is lighter, up its stairs; the drop beside the bridge is blue.)
     return (c, r, wall) => {
-      const up = wall || !ledge ? 0 : raised(ledge, m.centre(c, r).x, m.centre(c, r).z) / ledge.high;
+      const up = wall || !storey ? 0 : raised(storey, m.centre(c, r).x, m.centre(c, r).z) / storey.high;
       if (up) return `rgba(${206 + 40 * up}, ${176 + 24 * up}, ${120 - 10 * up}, 0.95)`;
       return bridge && (bridge.holes.has(r * m.cols + c) || (wall && inRavine(bridge, m.centre(c, r).z))) ? 'rgba(74, 98, 132, 0.8)' : null;
     };
@@ -198,6 +224,8 @@ export function mapTint(level: Level): ((c: number, r: number, wall?: boolean) =
   const inside = level.annexes?.length ? m.row(level.annexes[0].box.z0) : Infinity;
   return (c, r, wall) => {
     const p = m.centre(c, r);
+    const up = wall || !storey ? 0 : raised(storey, p.x, p.z) / storey.high;
+    if (up) return `rgba(${190 + 40 * up}, ${166 + 24 * up}, ${116 - 10 * up}, 0.95)`;
     if (inRiver(river, p.x, p.z)) return wall ? 'rgba(52, 118, 164, 0.95)' : 'rgba(92, 164, 200, 0.95)';
     return wall ? null : r >= inside ? 'rgba(176, 138, 96, 0.9)' : marks.get(r * m.cols + c) ?? 'rgba(118, 156, 84, 0.88)';
   };
@@ -474,9 +502,7 @@ class Gen {
         break;
       }
       case 'crystals': {
-        // Glowing crystal clusters (the cave's only light), stalagmites, and chasms in some caverns.
-        // Chasms first (they need room), then crystals and stalagmites round them.
-        for (const h of inner) if (h.kind === 'normal' && h.r >= 9 && this.rng() < 0.5) this.prop('chasm', h.x + this.range(-2, 2), h.z + this.range(-2, 2), keepClear);
+        // Glowing crystal clusters (the cave's only light) and stalagmites.
         for (const h of inner) {
           scatter('crystal', h, Math.max(2, Math.round(h.r / 3.5)), 0.85);
           scatter('stalagmite', h, Math.round(h.r / 3), 0.9);
@@ -508,6 +534,10 @@ class Gen {
         // The orc fort: tents, campfires and weapon racks in the courtyards; the throne in the keep.
         for (const h of inner) {
           if (h.kind === 'boss') continue;
+          if (h.r >= 20) {
+            this.camp(h, keepClear);
+            continue;
+          }
           this.prop('campfire', h.x, h.z, keepClear);
           scatter('tent', h, Math.round(h.r / 6) + 1, 0.8);
           scatter('rack', h, 2, 0.75);
@@ -576,8 +606,8 @@ class Gen {
     const boss = halls.find((h) => h.kind === 'boss');
     if (boss && theme.boss) {
       const escort = Object.entries(theme.escort).flatMap(([k, n]) => Array<EnemyKind>(n ?? 0).fill(k as EnemyKind));
-      // (The chieftain waits before the throne.)
-      packs.push({ x: boss.x, z: boss.z - (theme.layout === 'fortress' ? 5 : 0), kinds: [theme.boss, ...escort], boss: true });
+      // (The chieftain waits right before his throne.)
+      packs.push({ x: boss.x, z: boss.z - (theme.layout === 'fortress' ? boss.r - 10.5 : 0), kinds: [theme.boss, ...escort], boss: true });
     }
     const pool = Object.entries(theme.pool).filter(([, w]) => (w ?? 0) > 0) as [EnemyKind, number][];
     const total = pool.reduce((s, [, w]) => s + w, 0);
@@ -604,10 +634,10 @@ class Gen {
     // First the halls (a pack or two each, more in big ones), then the corridors between.
     for (const h of halls) {
       if (h.kind === 'start') continue;
-      const n = h.kind === 'treasure' ? 1 : h.r >= 13 ? 2 : 1;
-      for (let i = 0, tries = 0; i < n && tries < 30; tries++) {
+      const n = h.kind === 'treasure' ? 1 : h.r >= 20 ? Math.round((h.r / 11) ** 2) : h.r >= 13 ? 2 : 1;
+      for (let i = 0, tries = 0; i < n && tries < 30 * n; tries++) {
         const a = this.rng() * Math.PI * 2;
-        const d = this.rng() * h.r * 0.55;
+        const d = this.rng() * h.r * (h.r >= 20 && h.kind !== 'boss' ? 1.1 : 0.55);
         const x = h.x + Math.cos(a) * d;
         const z = h.z + Math.sin(a) * d;
         if (!ok(x, z)) continue;
@@ -1030,52 +1060,59 @@ class Gen {
   }
 
   /**
-   * The orc fort: big muddy courtyards behind palisades, joined by wide gates, with the
-   * chieftain's stone keep at the top. (Its towers and gatehouses: fort.ts.)
+   * The orc fort: seven great yards behind palisades, close together, with short wide gates between
+   * them: the gate yard, two wards side by side, the muster ground from wall to wall, two more wards,
+   * and the ward before the keep. A camp or two dozen orcs in each. (Its towers and gatehouses: fort.ts.)
    */
   fortress(theme: LevelTheme, seed: number): Level {
-    const COLS_X = [-81, -27, 27, 81];
-    const halls: Hall[] = [];
-    const grid: Hall[][] = [];
-    let ri = 0;
-    for (let z = this.halfH - 26; z > -this.halfH + 80; z -= 50, ri++) {
-      grid.push([]);
-      for (const [ci, x] of COLS_X.entries()) {
-        if (ri === 0 && ci !== 1) continue; // the camp gate: one courtyard to start in
-        const h: Hall = { x: x + this.range(-6, 6), z: z + this.range(-5, 5), r: Math.round(this.range(13, 18)), shape: 'square', kind: ri === 0 ? 'start' : 'normal' };
-        grid[ri].push(h);
-        halls.push(h);
-      }
-    }
-    const boss: Hall = { x: 0, z: -this.halfH + 34, r: 20, shape: 'square', kind: 'boss' };
-    halls.push(boss);
-    const start = halls[0];
-    for (const h of halls) this.stamp(h);
-    const gate = (a: Hall, b: Hall) => this.corridor(a, b, 5);
-    for (let r = 0; r < grid.length; r++) {
-      for (let c = 0; c + 1 < grid[r].length; c++) if (r === 0 || this.rng() < 0.75) gate(grid[r][c], grid[r][c + 1]);
-      if (r + 1 < grid.length) for (const h of grid[r]) gate(h, grid[r + 1].slice().sort((p, q) => Math.abs(p.x - h.x) - Math.abs(q.x - h.x))[0]);
-    }
-    const last = grid[grid.length - 1];
-    // The throne hall: its great gate in the south, side gates near it, nothing behind the throne.
     const m = this.map;
-    const side = m.row(boss.z + 11);
-    for (const h of last) {
-      const c = m.col(h.x);
-      if (Math.abs(h.x) < boss.r) {
-        this.run(m.col(boss.x), m.row(boss.z), m.col(boss.x), m.row(h.z), 5);
-        this.run(m.col(boss.x), m.row(h.z), c, m.row(h.z), 5);
-      } else {
-        this.run(c, m.row(h.z), c, side, 5);
-        this.run(c, side, m.col(boss.x), side, 5);
-      }
+    const size = (r: number) => Math.round(r + this.range(-1.5, 1.5));
+    const start: Hall = { x: this.range(-6, 6), z: this.halfH - 28, r: 12, shape: 'square', kind: 'start' };
+    const boss: Hall = { x: 0, z: -this.halfH + 38, r: 24, shape: 'square', kind: 'boss' };
+    // From south to north: how big, and how far to each side of the middle.
+    const rows = [[28, 0], [26, 38], [34, 0], [26, 38], [28, 0]].map(([r, out]) => ({ r: size(r), out }));
+    const GATE = 8;
+    const gap = (start.z - start.r - GATE - (boss.z + boss.r) - rows.reduce((n, y) => n + y.r * 2, 0)) / rows.length;
+    let z = start.z - start.r - GATE;
+    const yards = rows.map(({ r, out }): Hall[] => {
+      z -= r;
+      const row = (out ? [-out, out] : [0]).map((x): Hall => ({ x: x + this.range(-1.5, 1.5), z, r, shape: 'square', kind: 'normal' }));
+      z -= r + gap;
+      return row;
+    });
+    const halls: Hall[] = [start, ...yards.flat(), boss];
+    for (const h of halls) this.stamp(h);
+    // Straight through the wall between two yards, where they lie side by side.
+    const north = (a: Hall, b: Hall, x: number, width = 5) => this.run(m.col(x), m.row(b.z + b.r - 2), m.col(x), m.row(a.z - a.r + 2), width);
+    north(start, yards[0][0], start.x);
+    for (let i = 0; i + 1 < yards.length; i++)
+      for (const a of yards[i]) for (const b of yards[i + 1]) north(a, b, (Math.max(a.x - a.r, b.x - b.r) + Math.min(a.x + a.r, b.x + b.r)) / 2);
+    for (const [a, b] of yards.filter((row) => row.length > 1)) {
+      const at = m.row(a.z + this.range(-0.5, 0.5) * a.r);
+      this.run(m.col(a.x + a.r - 2), at, m.col(b.x - b.r + 2), at, 5);
     }
+    // The throne hall: its great gate in the south and a side gate, nothing behind the throne.
+    const last = yards[yards.length - 1][0];
+    north(last, boss, boss.x);
+    north(last, boss, boss.x + (this.rng() < 0.5 ? -1 : 1) * 18, 3);
     this.treasureRooms(halls, 5);
     const exit = this.exitAlcove(boss, 14); // the door is beside the throne
     this.ensureSecondRoute(start, boss, 5); // after the exit alcove, which walls off rock round it
-    const begin = { x: start.x, z: start.z + 4 };
+    const begin = { x: start.x, z: start.z };
     this.keepReachable(begin.x, begin.z);
     return this.finish(theme, seed, halls, begin, exit);
+  }
+
+  /** The orcs' camps in a great yard: a fire with tents round its far side, one toward each corner; between them, room to move. */
+  private camp(h: Hall, keepClear: { x: number; z: number; r: number }[]): void {
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const [x, z] = [h.x + sx * h.r * this.range(0.46, 0.56), h.z + sz * h.r * this.range(0.46, 0.56)];
+      if (!this.prop('campfire', x, z, keepClear)) continue;
+      const out = Math.atan2(sz, sx);
+      for (const turn of [-1.15, 0, 1.15]) this.prop('tent', x + Math.cos(out + turn) * 7, z + Math.sin(out + turn) * 7, keepClear);
+      const a = out + Math.PI * (0.7 + this.rng() * 0.6);
+      this.prop('rack', x + Math.cos(a) * 5.4, z + Math.sin(a) * 5.4, keepClear);
+    }
   }
 
   lair(theme: LevelTheme, seed: number): Level {

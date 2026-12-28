@@ -9,7 +9,6 @@ import { resist } from '../resists';
 import type { HeldMana } from '../../ui/vitals';
 import { Burns, Charge, ELEMENT_COLOR, chargeTime, ENCHANT_BLOCK, ENCHANT_KEYS, MAX_ENCHANT_LEVELS, SPELLBOOK, SPELL_VALUES, liftHeight, wallRocks, Spellbook, WET, isArea, isEnchant, manaCost, type BookLevel, type AreaKey, type EnchantKey, type Letter, type SpellKey } from '../spells';
 import { type SpellView } from '../../ui/spellpanel';
-import { makeGifts } from '../inventory';
 import { KITS, SKILL_VALUES } from '../skills';
 import { PLATES } from '../../player/plates';
 import { TidalWave } from '../teamfx';
@@ -75,7 +74,7 @@ export class Magic {
 
   spellView(): SpellView {
     const b = this.g.spellbook;
-    return { hero: this.g.heroClass, known: b.known.map((key) => ({ key, level: b.level(key), active: b.isActive(key) })), limit: b.limit, offer: this.offer, book: this.offer ? this.shelf[0].book : null, level: (k) => b.level(k), here: this.g.gear.atShrine, gifts: this.g.gear.atShrine ? (this.g.gear.gifts ??= makeGifts(this.g.room + 1, Math.random, b.learnable.filter((k) => !b.level(k)))) : null, gold: this.g.inv.gold, artifacts: this.g.inv.artifacts, worn: b.wornSpells, artifactRoom: b.artifactRoom };
+    return { hero: this.g.heroClass, known: b.known.map((key) => ({ key, level: b.level(key), active: b.isActive(key) })), limit: b.limit, offer: this.offer, book: this.offer ? this.shelf[0].book : null, level: (k) => b.level(k), here: this.g.gear.atShrine, artifacts: this.g.inv.artifacts, worn: b.wornSpells, artifactRoom: b.artifactRoom };
   }
 
   /** Opens / closes the spells; a waiting book opens with them. */

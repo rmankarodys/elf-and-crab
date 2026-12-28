@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../util/rng';
-import type { Ledge } from './ledge';
 import type { Level } from './levelgen';
 import { BARK, BARK_DARK, beam, BONE, cyl, HIDE, HIDE_DARK, IRON, lump, PLANK, PLANK_DARK } from './outpostKit';
 import { Kit } from './works';
@@ -112,7 +111,7 @@ export interface FortWork {
 }
 
 /** A horned skull facing +Z. */
-function skull(k: Kit, x: number, y: number, z: number, s: number): void {
+export function skull(k: Kit, x: number, y: number, z: number, s: number): void {
   k.add(new THREE.IcosahedronGeometry(0.5 * s, 1), BONE, x, y, z).box(0.5 * s, 0.34 * s, 0.4 * s, 0xcfc4a6, x, y - 0.45 * s, z + 0.1);
   for (const e of [-1, 1]) k.add(lump(0.13 * s), 0x1a0f12, x + e * 0.2 * s, y, z + 0.42 * s).add(new THREE.ConeGeometry(0.13 * s, 0.9 * s, 5), 0xb89a6a, x + e * 0.62 * s, y + 0.3 * s, z, 0, 0, -e * 0.7);
 }
@@ -126,7 +125,7 @@ function rags(k: Kit, x: number, y: number, z: number, w: number, h: number): vo
   }
 }
 
-function flames(k: Kit, x: number, y: number, z: number, s: number): void {
+export function flames(k: Kit, x: number, y: number, z: number, s: number): void {
   for (const [dx, dz, h] of [[0, 0, 1.1], [0.2, 0.1, 0.7], [-0.2, -0.05, 0.75]]) k.add(new THREE.ConeGeometry(0.2 * s, h * s, 5), 0xffffff, x + dx * s, y + (h * s) / 2, z + dz * s);
 }
 
@@ -262,60 +261,4 @@ export function seenFromAfar<T extends THREE.Material>(mat: T, most: number): T 
   };
   mat.customProgramCacheKey = () => `afar${most}`;
   return mat;
-}
-
-/**
- * The ledge's timbers: a log wall down its front, a planked deck and ramp, a fence of stakes, and a
- * gap in it between two posts with banners. Local: x up the ramp from 2 m before its foot, y from the
- * ground below, z across it, its front at `front` (1 or -1).
- */
-export function ledgeWork(l: Ledge, front: 1 | -1): FortWork {
-  const [k, lit, rng] = [new Kit(), new Kit(), mulberry32(0x1ed6e)];
-  const size = (b: Ledge['deck']) => (l.up.x ? [b.x1 - b.x0, b.z1 - b.z0] : [b.z1 - b.z0, b.x1 - b.x0]);
-  const [[long, deep], [run]] = [size(l.deck), size(l.ramp)];
-  const [foot, top, end] = [2, 2 + run, 2 + run + long];
-  const H = l.high;
-  const at = l.up.x ? (l.gap.x - (l.up.x > 0 ? l.ramp.x0 : l.ramp.x1)) * l.up.x : (l.gap.z - (l.up.z > 0 ? l.ramp.z0 : l.ramp.z1)) * l.up.z;
-  const gap = foot + at;
-  const edge = (deep / 2) * front;
-  const high = (x: number) => Math.min(H, Math.max(0, ((x - foot) / run) * H));
-  const inGap = (x: number) => Math.abs(x - gap) < l.gap.half + 0.1;
-  // The wall of logs, and stakes along its top (none before the gap).
-  const n = Math.round((end - foot) / 0.42);
-  for (let i = 0; i <= n; i++) {
-    const x = foot + ((end - foot) * i) / n;
-    const stake = x > foot + 1 && !inGap(x) && i % 2 === 0;
-    const h = high(x) + (stake ? 0.75 + rng() * 0.2 : 0.08);
-    const z = edge + front * 0.24;
-    k.add(cyl(0.23, 0.21, h, 6), i % 3 ? BARK : BARK_DARK, x, h / 2, z);
-    if (stake) k.add(new THREE.ConeGeometry(0.22, 0.42, 6), TIP, x, h + 0.2, z);
-  }
-  // Rails that hold them, up the ramp and along the deck.
-  for (const y of [-0.5, -1.7]) beam(k, [top - 1, H + y, edge + front * 0.5], [end, H + y, edge + front * 0.5], 0.09, BARK_DARK);
-  beam(k, [foot + 1, high(foot + 1) + 0.45, edge + front * 0.02], [top, H + 0.45, edge + front * 0.02], 0.07, PLANK_DARK);
-  for (const [a, b] of [[top, gap - l.gap.half - 0.1], [gap + l.gap.half + 0.1, end]]) beam(k, [a, H + 0.45, edge + front * 0.02], [b, H + 0.45, edge + front * 0.02], 0.07, PLANK_DARK);
-  // The deck, and the ramp with its treads.
-  const boards = Math.round(long / 0.5);
-  for (let i = 0; i < boards; i++) k.box(long / boards - 0.03, 0.14, deep + 0.1, i % 3 ? PLANK : PLANK_DARK, top + ((i + 0.5) * long) / boards, H - 0.03 + rng() * 0.02, 0);
-  const tilt = Math.atan2(H, run);
-  const steps = Math.round(run / 0.5);
-  for (let i = 0; i < steps; i++) {
-    const x = foot + ((i + 0.5) * run) / steps;
-    k.box(run / steps / Math.cos(tilt) - 0.03, 0.14, deep + 0.1, i % 3 ? PLANK_DARK : PLANK, x, high(x) - 0.03, 0, 0, 0, tilt);
-    if (i % 2) k.box(0.1, 0.08, deep - 0.6, BARK_DARK, x, high(x) + 0.07, 0, 0, 0, tilt);
-  }
-  // Where to jump: tall posts with banners, a fire on each, and boards out over the edge.
-  for (const e of [-1, 1]) {
-    const x = gap + e * (l.gap.half + 0.25);
-    const z = edge + front * 0.3;
-    k.add(cyl(0.24, 0.2, H + 2.1, 7), BARK_DARK, x, (H + 2.1) / 2, z).add(cyl(0.16, 0.34, 0.28, 8), IRON, x, H + 2.2, z);
-    flames(lit, x, H + 2.3, z, 0.8);
-    rags(k, x, H + 1.75, z + front * 0.3, 0.7, 2);
-  }
-  for (let i = -2; i <= 2; i++) k.box(0.42, 0.1, 1, i % 2 ? PLANK : PLANK_DARK, gap + i * 0.46, H + 0.02, edge + front * (0.35 + rng() * 0.12));
-  // Skulls on stakes at the ramp's foot.
-  const z = edge + front * 0.3;
-  k.add(cyl(0.16, 0.13, 2.3, 6), BARK_DARK, foot, 1.15, z);
-  skull(k, foot, 2.5, z, 0.8);
-  return { still: k.build(), lit: lit.build() };
 }

@@ -152,7 +152,7 @@ export const ROOMS: RoomDef[] = [
     hemiGround: 0x2a1a12,
     hasExit: true,
     layout: 'fortress',
-    alarm: 22,
+    alarm: 16,
     shapes: ['square'],
     wallHeight: 4.5,
     groups: GROUPS.camp,

@@ -68,6 +68,9 @@ Each level is laid out afresh every run, so there is no fixed map. These things 
 - Levels 1–6 have three named landmarks, always in the same order: one in the southern third, one in the middle, one in
   the northern third.
 - Each level keeps its terrain, its inhabitants, its outpost and its places to go into.
+- Levels 1–6 lie on two floors, 3 m apart, with stairs or ramps up and cliffs to jump down from: forest bluffs, cave
+  terraces, crypt halls, orc ramparts, galleries over the water and basalt terraces. How much is upstairs, and where,
+  changes with every run.
 
 Paths, halls, hills, chests, packs of monsters and the exact position of everything else change.
 
@@ -135,11 +138,10 @@ rocks. Violet light from the cave mouth is visible through the trees.
 
 ### 2. The Crystal Cave
 
-Winding caverns of rough purple rock under the mountain, lit only by glowing crystals. Stalagmites narrow the way, and
-chasms have to be walked round.
+Winding caverns of rough purple rock under the mountain, lit only by glowing crystals. Stalagmites narrow the way.
 
 **Map.** A split in the western ridge exposes purple crystal seams. Inside, the same seams run through the
-rock above the chasms and disappear behind the mine timbers.
+rock and disappear behind the mine timbers.
 
 - **Lives here:** spiders, slimes, fungi and other creatures of the deep. The Giant Cave Worm guards the north.
 - **Landmarks:** the Violet Geode, the Singing Crystal, the Moon Geode.
@@ -210,11 +212,12 @@ campfires and weapon racks in muddy courtyards.
 At the northern end, rough timber and iron spikes reinforce the chieftain's squat stone keep.
 The throne room is inside the keep. The way out is hidden in it.
 
-**In the game today.** The orcs' stronghold, also called the orc camp: both names are fine in text and dialogue. From the first yard you go in through a great main gate hung with tusks and skulls. Beyond it lie muddy courtyards behind
-palisades, with tents, campfires and weapon racks, joined by gatehouses and watched from towers at their corners. The chieftain's
+**In the game today.** The orcs' stronghold, also called the orc camp: both names are fine in text and dialogue. From the first yard you go in through a great main gate hung with tusks and skulls. Beyond it lie seven huge muddy yards behind
+palisades (one, two side by side, the great muster ground, two more, and one before the keep), each with several camps of tents round a fire and weapon racks and one orc bigger than the rest, joined by gatehouses and watched from towers at their corners. The chieftain's
 stone keep stands at the northern end, and its horned great tower shows over the walls from most of the fort. The throne is in
-the keep. In one courtyard a wooden ledge, 3 m high, looks out over the tents: a ramp leads up, and a gap
-in its fence, between two banners, is for jumping down.
+the keep. Log ramparts,
+3 m high, look out over the tents of some courtyards: boarded ramps lead up, and gaps in their fences, between two
+banners, are for jumping down.
 
 **Map.** The stockade follows the rim of a red-rock plateau between the western mountains and the
 eastern gorge. Keep the Great Bridge visible above the rear palisade so players can orient themselves
@@ -226,7 +229,7 @@ from the courtyards. Behind the keep, the passage climbs toward the sound of fal
 
 **The secret passage.** When the chieftain falls, no gate opens. To the right of the throne a crooked banner hangs on a piece of
 wall that doesn't quite fit: light shows round its edges and comes and goes with a draught. Push the stones there and they grind
-down into the floor. (Hints come after 25 and 55 seconds.) Steps cut in the rock climb 7 m through the mountain to its top, on the other side of
+down into the floor. (Hints come after 25 and 55 seconds.) A narrow stair cut in the rock winds this way and that, 7 m up through the mountain to its top, on the other side of
 the Great Bridge.
 
 **The way on: ⚓ The River Dock.** It lies on the mountain, on the far side of the ravine: the place seen from the broken bridge.

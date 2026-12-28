@@ -3,7 +3,7 @@ import { AIL } from './alive';
 import { landAt, riverAt } from '../world/hills';
 import * as THREE from 'three';
 import { clampToArena, insideArena, keepSide, pushOutOfCircles, walkMap, type Circle } from '../game/combat';
-import { aloft, JUMP, raised, stepsOff } from '../world/ledge';
+import { aloft, JUMP, raised, stepsOff } from '../world/storey';
 import type { Elf, ElfMotion } from './elf';
 import { angleDelta } from './crab';
 
@@ -32,6 +32,8 @@ const NO_KEYS = new Set<string>();
 export interface Arena {
   wallHeight: number;
   obstacles: readonly Circle[];
+  /** Is it a passage too narrow for the camera to stand back in? */
+  narrow?: (x: number, z: number) => boolean;
   /** Is it the river there? (Nothing to see through or over.) */
   water?: (x: number, z: number) => boolean;
   /** Is it a drop there? (Nothing to see through or over, either.) */
@@ -159,7 +161,7 @@ export class Player {
   /** How high off the ground a leap has the hero. */
   get hop(): number {
     const t = this.thrust;
-    if (t?.drop) return aloft(walkMap().ledge, 1 - Math.max(0, t.t) / t.time, t.drop, 0, t.hop, this.position.x, this.position.z);
+    if (t?.drop) return aloft(walkMap().storey, 1 - Math.max(0, t.t) / t.time, t.drop, 0, t.hop, this.position.x, this.position.z);
     return t ? Math.sin((1 - t.t / t.time) * Math.PI) * t.hop : 0;
   }
 
@@ -395,11 +397,12 @@ export class Player {
     const over = !!thrust?.drop;
     clampToArena(pos, RADIUS, over);
     if (!over) keepSide(pos, was);
-    // Out through the gap in the ledge's fence: down in a jump.
-    const { ledge } = walkMap();
-    if (!over && ledge && stepsOff(ledge, pos, this.velocity.x, this.velocity.z, RADIUS)) {
-      this.launch(ledge.gap.dx, ledge.gap.dz, JUMP.far, JUMP.time, JUMP.arc);
-      this.thrust!.drop = raised(ledge, pos.x, pos.z);
+    // Off the upper storey: down in a jump.
+    const { storey } = walkMap();
+    const off = over ? null : stepsOff(storey, pos, this.velocity.x, this.velocity.z, RADIUS);
+    if (off) {
+      this.launch(off.x, off.z, JUMP.far, JUMP.time, JUMP.arc);
+      this.thrust!.drop = raised(storey, pos.x, pos.z);
       this.knock.set(0, 0, 0);
     }
 
@@ -441,8 +444,10 @@ export class Player {
     // (outside the arena and below the wall top). Ease back out afterwards.
     const { wallHeight, water, drop } = this.arena;
     let allowed = this.distance;
-    const up = raised(walkMap().ledge, this.position.x, this.position.z) + this.gliding;
+    const up = raised(walkMap().storey, this.position.x, this.position.z) + this.gliding;
     const ground = landAt(this.position.x, this.position.z) + this.gliding;
+    // (In a passage too narrow to stand back in, the rock between them fades instead.)
+    const narrow = !!this.arena.narrow?.(this.position.x, this.position.z);
     const steps = 20;
     for (let i = 1; i <= steps; i++) {
       const d = (this.distance * i) / steps;
@@ -451,9 +456,10 @@ export class Player {
       const z = this.target.z + dz * d;
       const wet = !!water?.(x, z);
       const outside = !wet && !drop?.(x, z) && !insideArena(x, z, 0.5);
-      // (Nor a hill between it and the hero. High ground above the hero doesn't count: its timbers fade.)
-      const over = Math.max(0, raised(walkMap().ledge, x, z) - up);
-      if ((outside && y + up < wallHeight + 0.5) || y < (wet ? riverAt() : landAt(x, z) - over) - ground + 0.9) {
+      // (Nor a hill between it and the hero. The storey above the hero doesn't count: it fades. So do the walls beside one who's up there.)
+      const there = raised(walkMap().storey, x, z);
+      const over = Math.max(0, there - up);
+      if ((outside && !narrow && y + up < wallHeight + (up > 1 ? 0 : there) + 0.5) || y < (wet ? riverAt() : landAt(x, z) - over) - ground + 0.9) {
         allowed = Math.max(2.5, (this.distance * (i - 1)) / steps);
         break;
       }

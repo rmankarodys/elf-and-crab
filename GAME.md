@@ -32,7 +32,7 @@ Every level is generated afresh each run, so no two runs have the same map.
 
 1. Pick a hero and type your name.
 2. You arrive in the south of a level. **Packs** of monsters sleep around it and wake when you come into view.
-3. Kills give **experience** and drop **gold**, and sometimes gear, potions or spells.
+3. Kills give **experience**, and now and then a **part of the monster** to sell (orcs and goblins carry some **gold** too), gear or a potion.
 4. The level's **guardian**, a boss, waits in the far north. You can leave other packs behind.
 5. When the guardian falls, the **merchant** and the **god of magic** appear and the way on opens. With a familiar along,
    runes seal the exit first: the familiar breaks the seal by solving 3 riddles.
@@ -224,10 +224,10 @@ Each level holds two spells; ordinary monsters and other chests have none:
 | 6 | four-letter scroll | Magic Book 3 |
 | 7 | none | none |
 
-The merchant and the god of magic sell one-letter spells after levels 1 and 2, up to two letters after 3 and 4, and all of them after 5 and 6.
+The merchant sells one-letter spells after levels 1 and 2, up to two letters after 3 and 4, and all of them after 5 and 6.
 
 Every hero can learn every spell, but raises only its own schools above level 1, up to level 5. Only scrolls and books found on
-the way raise a spell. The god of magic teaches new ones for gold, but never raises those you know.
+the way raise a spell. The god of magic sells nothing: at his statue you choose your spells and put them into artifacts, for free.
 
 | Hero | Schools it can raise | Spells active at once |
 | --- | --- | --- |
@@ -288,7 +288,20 @@ stronger gear, and chests far off the path hold more. Guardians always drop a ra
 - **Bonuses:** damage, attack speed, critical hits, health, armour, speed, mana, stamina, and the familiar's strength.
 - **The bag** holds 16 things and is shared by both players. It shows the hero in what they wear; click a place on them and the things that fit it light up.
 - **Weapons** have a list of their own in the bag: the one in hand first, then the strongest, with damage a second and the change from the one you hold. *Use* takes one in hand.
+- **Monsters' parts:** about 4 kills in 10 leave one: a wolf's fang, a beetle's horn, a goblin's cog. Every guardian but the Ash King leaves a
+  trophy. They fly to you like coins and go into a pouch, the *Parts* half of the bag, ten to a square; it never fills up. They're only for selling:
+  the merchant buys them one by one or all at once. Both players can sell them.
+- **Gold** comes from chests, quests, selling, and orcs and goblins (half of them have some). Other monsters carry none; the Ash King guards a hoard.
 - **Potions:** health gives back 40, mana 50. Up to 10 of a kind share one square of the bag.
+
+| Level | Parts, and what the merchant pays for each |
+| --- | --- |
+| 1 | Beetle Horn 7 · Vine Thorn 7 · Snake Fang 9 · Wolf Fang 10 · Boar Tusk 13 · Heartwood 14 · Queen's Horn 55 · Bear's Crystal 55 |
+| 2 | Slime Jelly 8 · Spider Silk 10 · Spore Cap 11 · Mold Clump 14 · Worm's Tooth 75 |
+| 3 | Old Bone 12 · Ghost Dust 15 · Zombie Tooth 18 · Fallen Crest 40 · Soul Gem 95 |
+| 4 | Orc Tusk 8 · Shaman's Charm 14 · Broken Shield 25 · Chieftain's Tusk 60 |
+| 5 | Brass Cog 10 · Rivets 10 · Rotor Blade 11 · Water Pearl 20 · Golden Cog 70 |
+| 6 | Wind Feather 18 · Living Ember 22 · Golem Stone 60 · Inferno's Heart 155 |
 
 **What the Elf wears is seen on him**, on both screens: helmet, armour, cape, belt, gloves, boots, amulet, rings, off-hand and weapon each look like their picture. In an empty slot he wears his own forest clothes. The other heroes change only their weapon so far.
 
@@ -346,6 +359,33 @@ and chests with loot.
 monster's main attack. *Resists* is the share of that type of damage it ignores. Every number, including speed and
 range, is in [docs/enemies.csv](docs/enemies.csv).
 
+### Boss areas
+
+Every guardian lives in its own hall and never leaves it; the Beetle Queen keeps to her chamber under the Great Oak. Walk out for more than a second and a half and the boss
+gives up, goes back to its place and heals a fifth of its health a second. Fully healed, it's calm again, but it won't call its helpers a second time. It takes no notice of shots
+from outside. Its guards may still follow you out.
+
+### Two storeys
+
+Levels 1–6 each lie on two floors, 3 m apart. The upper floor is part of the place: whole halls, stretches of forest and corridors lie up there, cliffs run between, and
+stairs or ramps lead up. Between about an eighth and a third of a level is upstairs. It's different every run: sometimes a few wide terraces, sometimes many small ones.
+
+- **From above** your arrows fly 30% further. Monsters that fight hand to hand can't reach you until they've come round by a stair; those that shoot still can.
+- **To get down fast,** jump: nothing can hurt you until you land. In the Woodland, the Cave and the Lava Chamber you can run off any cliff with room to land below. Elsewhere there are
+  fences, and you jump through the gaps between two tall posts with banners. Your familiar can do the same.
+- **Up there** some of the level's monsters keep watch, and there are up to two more chests than there would be otherwise.
+
+| Level | The upper floor |
+| --- | --- |
+| The Woodland | Broad grassy bluffs over sides of earth and mossy rock |
+| The Crystal Cave | Rock terraces and shelves, joined by passages through the rock |
+| The Crypt | Halls and corridors a floor up, with stone stairs and parapets |
+| The Orc Fort | Log-walled ramparts in the courtyards, with boarded ramps |
+| The Flooded Hall | Dry stone galleries over the water |
+| The Lava Chamber | Terraces on basalt columns |
+
+The guardian's hall, the way in and out and the quests are always on the ground, and there are always two ways to the guardian. The Ash King's Lair has one floor.
+
 ### How groups behave
 
 Monsters live with their own kind, and each group has its own way of fighting:
@@ -399,8 +439,7 @@ the eggs first. *At half health* she shrieks and gets faster.
 
 ### 2. The Crystal Cave
 
-Winding caverns of rough purple rock, lit only by glowing crystals. Stalagmites narrow the way, and chasms must be walked
-round, though arrows fly over them.
+Winding caverns of rough purple rock, lit only by glowing crystals. Stalagmites narrow the way.
 
 *Landmarks:* the Violet Geode, the Singing Crystal, the Moon Geode. *Quests:* the Shy Light, the Singing Crystals, the Runaway Cart.
 
@@ -448,12 +487,13 @@ skeletons every 10 seconds, up to 6. *At half health* he gets faster and adds ri
 
 ### 4. The Orc Fort
 
-A great main gate leads into muddy courtyards behind palisades, with tents and campfires, watchtowers at the corners and
-gatehouses between them. The throne is in the keep at the end, whose horned tower shows over the walls. A pack that wakes raises the alarm and wakes sleeping packs nearby.
+A great main gate leads into seven huge muddy yards behind palisades, close together, with short gates between them: one, then two side by side, then the
+muster ground, two more, and the last before the keep. Each holds several camps (a fire with tents round it) and some 20 orcs. Watchtowers stand at the
+corners. A pack that wakes raises the alarm and wakes sleeping packs nearby, so draw them out one camp at a time. In every yard one orc is bigger than the rest: he
+hits 30% harder and has three times the health, and is otherwise an ordinary orc. Arrows fly through campfires.
+The chieftain waits before his throne in the keep, whose horned tower shows over the walls. Like every guardian he never leaves his hall.
 
-**High ground.** In one courtyard, a wooden ledge stands 3 m above the ground, with a guarded chest on it. The only way up is its ramp. Up there your
-arrows fly 30% further, and orcs with clubs and axes can't reach you until they've come round by the ramp; archers still can. To get down fast, walk
-out between the two posts with red banners: you jump, and nothing can hurt you until you land. Your familiar can do the same.
+**High ground.** Log ramparts stand in the courtyards, reached by boarded ramps. Orc warriors and archers hold them.
 
 *Landmarks:* the War Banner, the Chieftain's Standard, the Blood Banner. *Quests:* Cages of the Orc Fort, What's for Dinner, Their Own Catapult.
 
@@ -553,7 +593,7 @@ through the way out. The gate closes behind you, so there's no going back.
   Near its far end the bridge is **broken**, too wide to jump. A little way back, by a lantern, a **rope** hangs over the side:
   press F beside it (or tap the prompt). Your familiar jumps on your back, you climb down into the mist together, let go at the
   rope's end, and land in the Orc Fort's first yard.
-- ⚓ **The River Dock**, between the Orc Fort and the Flooded Hall (you see it across the gap from the broken bridge; the way up is a secret passage: when the chieftain falls no gate opens, so search the throne room for loose stones and push them. With a familiar along, runes seal the passage then): boathouses, a barge at the quay, and the old
+- ⚓ **The River Dock**, between the Orc Fort and the Flooded Hall (you see it across the gap from the broken bridge; the way up is a secret passage: when the chieftain falls no gate opens, so search the throne room for loose stones and push them: a narrow stair winds up through the rock behind them. With a familiar along, runes seal the passage then): boathouses, a barge at the quay, and the old
   sluice the water runs into. South of the quay the **Fallen King**, a dwarf king's great stone head, lies in the river.
 - ⚒️ **The Dwarf Forge**, between the Flooded Hall and the Lava Chamber: a dry hall of the old dwarves, with a great furnace, a
   trip hammer, and two stone kings before the deep door.

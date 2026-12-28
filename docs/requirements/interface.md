@@ -16,8 +16,9 @@ The menus move over one step at a time. Shared parts: `src/ui/frame.ts` and `src
 - **Bag:** all the places the game has: belt, cape, off-hand, second ring, collar and charm too.
 - **Trade:** three parts side by side. Left: the merchant, his shelves (All, Books, Potions, Weapons, Gear) and at least 10 wares. Middle: what's picked against what's worn, stat by stat, with Buy & Equip and Buy Only. Right: the hero with what they wear, the gold, the bag.
 - Buyback shows what was sold to him in this level (the last 12), for what he paid.
+- **Monsters' parts** (user, 2026-12-28): only for selling, ten to a square like potions, in a *Parts* half of the bag so they never crowd out gear. With nothing picked, the merchant's parchment offers to buy them all.
 - Potions: 10 of a kind to a square, for everyone. The merchant has 10 of each; the price is for one (ten for the price of one could be sold back at a profit).
-- Books and scrolls at the merchant's teach only new spells, as at the statue; only the hero can buy them.
+- Books and scrolls at the merchant's teach only new spells; only the hero can buy them.
 - On a phone held upright the parts follow one another, and what's picked covers them.
 - The merchant is the same goblin everywhere, as in his picture (`public/art/merchant.webp`): red waistcoat, goggles, earrings, sly eyes, chin in hand. His tent suits each level.
 - **Magic:** the wheel on big windows, school tabs with a list where it doesn't fit (under 1100 wide or 640 high).

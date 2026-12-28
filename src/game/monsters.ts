@@ -426,6 +426,9 @@ type Mode = 'chase' | 'windup' | 'attack' | 'recover' | 'retreat' | 'sink' | 'un
 /** The half of a slime: smaller, weaker, and it doesn't split again. */
 const halfOf = (d: MonsterDef): MonsterDef => ({ ...d, tier: 'weak', hp: Math.round(d.hp * 0.35), radius: d.radius * 0.65, touch: Math.round(d.touch * 0.7), score: Math.round(d.score / 3), drop: 0, speed: d.speed * 1.25, split: undefined });
 
+/** One in each yard of the Orc Fort: the same orc, so many times bigger, with so many times the health, hitting so much harder. */
+export const CAPTAIN = { size: 1.3, health: 3, power: 1.3 };
+
 export class Monster implements Enemy {
   readonly id = nextMonsterId++;
   readonly kind: MonsterKind;
@@ -460,6 +463,8 @@ export class Monster implements Enemy {
   /** Second phase: the roar is still to come / has come; and how much faster it is since. */
   private roarPending = false;
   enraged = false;
+  /** At which shares of its health it has called its helpers (once each, even if it heals). */
+  private readonly called = new Set<number>();
   private speedMul = 1;
   private cooldownMul = 1;
   /** A chained attack: how many more times it goes, and this wind-up's length. */
@@ -508,15 +513,17 @@ export class Monster implements Enemy {
   warded = false;
   cry: { r: number; color: number } | null = null;
   private readonly small: boolean;
+  readonly captain: boolean;
 
-  constructor(kind: MonsterKind, x: number, z: number, small = false) {
+  constructor(kind: MonsterKind, x: number, z: number, small = false, captain = false) {
     this.kind = kind;
+    this.captain = captain;
     this.small = small;
     this.def = small ? halfOf(MONSTERS[kind]) : MONSTERS[kind];
-    this.radius = this.def.radius;
+    this.radius = this.def.radius * (captain ? CAPTAIN.size : 1);
     this.score = this.def.score;
     this.color = new THREE.Color(COLORS[kind]);
-    this.maxHp = this.hp = scaledHp(this.def.hp); // per difficulty
+    this.maxHp = this.hp = scaledHp(this.def.hp * (captain ? CAPTAIN.health : 1)); // per difficulty
     this.bossName = this.def.bossName ?? null;
     this.attacks = [...this.def.attacks];
     // (Not every spider in a nest spins at once.)
@@ -526,6 +533,7 @@ export class Monster implements Enemy {
     this.healTimer = this.def.heal?.every ?? 0;
     this.summonTimer = this.def.summonEvery?.every ?? 0;
     this.visual = createMonsterVisual(kind);
+    if (captain) this.visual.group.scale.setScalar(CAPTAIN.size);
     this.pose = { x, z, yaw: 0, y: 0, speed: 0, act: 0, mode: 0, flash: 0, stun: 0, death: 0, calm: 0, trait: small ? 1 : 0 };
     this.visual.apply(this.pose, 0, 0);
   }
@@ -639,7 +647,8 @@ export class Monster implements Enemy {
     const s = this.def.summonAt;
     if (s) {
       const after = this.hp / this.maxHp;
-      const crossed = s.at.filter((f) => before > f && after <= f).length;
+      const crossed = s.at.filter((f) => before > f && after <= f && !this.called.has(f)).length;
+      for (const f of s.at) if (after <= f) this.called.add(f);
       if (crossed) this.summon = { kind: s.kind, count: s.count * crossed };
     }
     return false;
@@ -648,6 +657,15 @@ export class Monster implements Enemy {
   /** An ally's healing (the shaman). */
   heal(amount: number): void {
     if (!this.dying) this.hp = Math.min(this.maxHp, this.hp + amount);
+  }
+
+  recover(amount: number): void {
+    this.heal(amount);
+    if (this.dying || this.hp < this.maxHp || !(this.enraged || this.roarPending)) return;
+    this.roarPending = this.enraged = false;
+    this.speedMul = this.cooldownMul = 1;
+    this.cooldowns.splice(0, this.attacks.length - this.def.attacks.length);
+    this.attacks = [...this.def.attacks];
   }
 
   stun(seconds: number): void {
@@ -697,7 +715,9 @@ export class Monster implements Enemy {
 
   tuple(): EnemyTuple {
     const o = this.pose;
-    return [this.id, ENEMY_KIND_LIST.indexOf(this.kind), q(o.x), q(o.z), q(o.yaw), q(o.y), q(o.speed), q(o.act), o.mode, q(o.flash), o.stun, q(o.death), o.calm, q(o.trait ?? 0), o.move ?? 0];
+    const t: EnemyTuple = [this.id, ENEMY_KIND_LIST.indexOf(this.kind), q(o.x), q(o.z), q(o.yaw), q(o.y), q(o.speed), q(o.act), o.mode, q(o.flash), o.stun, q(o.death), o.calm, q(o.trait ?? 0), o.move ?? 0];
+    if (this.captain) t[15] = 1;
+    return t;
   }
 
   private cancel(): void {

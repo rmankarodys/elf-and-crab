@@ -55,15 +55,18 @@ export class DamageNumbers {
     ctx.font = `900 ${typeof amount === 'string' ? 25 : resisted ? 34 : kind === 'hit' ? 40 : magic ? 44 : 50}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.lineWidth = 8;
     ctx.strokeStyle = 'rgba(20, 10, 10, 0.9)';
     const text = typeof amount === 'string' ? amount : kind === 'gold' ? `+${Math.round(amount)}` : `${Math.round(amount)}${resisted ? '🛡' : ''}`;
+    // (A long name is written smaller, on a bigger sign.)
+    const long = Math.max(1, ctx.measureText(text).width / 116);
+    if (long > 1) ctx.font = `900 ${Math.floor(25 / long)}px system-ui, sans-serif`;
+    ctx.lineWidth = 8 / long;
     ctx.strokeText(text, 64, 34);
     ctx.fillStyle = magic ? `#${ELEMENT_COLOR[kind as Element].toString(16).padStart(6, '0')}` : kind === 'hurt' ? '#ff5050' : kind === 'big' ? '#ffb02e' : kind === 'gold' ? '#ffd24a' : kind === 'pure' ? '#9cc4ff' : '#ffffff';
     ctx.fillText(text, 64, 34);
     n.texture.needsUpdate = true;
     n.sprite.position.set(x + (Math.random() - 0.5) * 0.4, y, z);
-    n.size = typeof amount === 'string' ? 1.5 : kind === 'hit' || kind === 'gold' ? 0.9 : magic ? 1.05 : 1.3;
+    n.size = typeof amount === 'string' ? 1.5 * long : kind === 'hit' || kind === 'gold' ? 0.9 : magic ? 1.05 : 1.3;
     n.vx = (Math.random() - 0.5) * 0.8;
     n.age = 0;
     n.sprite.visible = true;

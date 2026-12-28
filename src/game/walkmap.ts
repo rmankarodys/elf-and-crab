@@ -4,7 +4,7 @@
  * Pure 2D (XZ plane), no three.js — unit tested.
  */
 
-import type { Ledge } from '../world/ledge';
+import type { Storey } from '../world/storey';
 
 export const TILE = 2;
 export const WALL = 0;
@@ -33,8 +33,8 @@ export class WalkMap {
   readonly originZ: number;
   /** cols × rows, row-major (index = row · cols + col): WALL or FLOOR. */
   readonly tiles: Uint8Array;
-  /** High ground: its edges can't be walked over (ledge.ts). They stop neither sight nor shots. */
-  ledge: Ledge | null = null;
+  /** The upper storey: its edges can't be walked over (storey.ts). They stop neither sight nor shots. */
+  storey: Storey | null = null;
 
   constructor(cols: number, rows: number, originX: number, originZ: number, tiles: Uint8Array) {
     this.cols = cols;
@@ -79,17 +79,29 @@ export class WalkMap {
     return this.isFloor(this.col(x), this.row(z));
   }
 
-  /** Is a circle of radius `r` at (x, z) nowhere over an edge of the ledge? */
-  private offEdges(x: number, z: number, r: number): boolean {
-    return !this.ledge || this.ledge.edges.every(([x0, z0, x1, z1]) => (x - Math.max(x0, Math.min(x, x1))) ** 2 + (z - Math.max(z0, Math.min(z, z1))) ** 2 >= r * r);
+  /** The upper storey's edges within `r` of (x, z): each one side of a tile, [x0, z0, x1, z1]. */
+  private *edgesNear(x: number, z: number, r: number): Generator<[number, number, number, number]> {
+    if (!this.storey) return;
+    const { edge } = this.storey;
+    for (let rr = Math.max(0, this.row(z - r) - 1); rr <= Math.min(this.rows - 1, this.row(z + r)); rr++)
+      for (let c = Math.max(0, this.col(x - r) - 1); c <= Math.min(this.cols - 1, this.col(x + r)); c++) {
+        const bits = edge[rr * this.cols + c];
+        if (!(bits & 6)) continue;
+        const [x1, z1] = [this.originX + (c + 1) * TILE, this.originZ + (rr + 1) * TILE];
+        if (bits & 2) yield [x1, z1 - TILE, x1, z1];
+        if (bits & 4) yield [x1 - TILE, z1, x1, z1];
+      }
   }
 
-  /** Does the border between two neighbouring tiles lie along an edge of the ledge? */
+  /** Is a circle of radius `r` at (x, z) nowhere over an edge of the upper storey? */
+  private offEdges(x: number, z: number, r: number): boolean {
+    for (const [x0, z0, x1, z1] of this.edgesNear(x, z, r)) if ((x - Math.max(x0, Math.min(x, x1))) ** 2 + (z - Math.max(z0, Math.min(z, z1))) ** 2 < r * r) return false;
+    return true;
+  }
+
+  /** Is the border between two neighbouring tiles an edge of the upper storey? */
   private barred(c: number, r: number, c2: number, r2: number): boolean {
-    if (!this.ledge) return false;
-    const x = this.originX + ((c + c2) / 2 + 0.5) * TILE;
-    const z = this.originZ + ((r + r2) / 2 + 0.5) * TILE;
-    return this.ledge.edges.some(([x0, z0, x1, z1]) => (c !== c2 ? x0 === x1 && Math.abs(x - x0) < 0.01 && z > z0 && z < z1 : z0 === z1 && Math.abs(z - z0) < 0.01 && x > x0 && x < x1));
+    return !!this.storey && (this.storey.edge[r * this.cols + c] & (c2 > c ? 2 : c2 < c ? 8 : r2 > r ? 4 : 1)) !== 0;
   }
 
   /** Can you step from floor tile (c, r) to its neighbour (dc, dr) away, without cutting a corner or going over an edge? */
@@ -99,7 +111,7 @@ export class WalkMap {
     return this.isFloor(c + dc, r) && this.isFloor(c, r + dr) && !this.barred(c, r, c + dc, r) && !this.barred(c, r, c, r + dr) && !this.barred(c + dc, r, c + dc, r + dr) && !this.barred(c, r + dr, c + dc, r + dr);
   }
 
-  /** Is a circle of radius `r` at (x, z) entirely clear of wall tiles (and, unless `over`, of the ledge's edges)? */
+  /** Is a circle of radius `r` at (x, z) entirely clear of wall tiles (and, unless `over`, of the upper storey's edges)? */
   clear(x: number, z: number, r: number, over = false): boolean {
     if (!this.floorAt(x, z) || (!over && !this.offEdges(x, z, r))) return false;
     const c0 = this.col(x - r);
@@ -118,7 +130,7 @@ export class WalkMap {
     return true;
   }
 
-  /** Pushes a circle of radius `r` at `p` out of the walls and off the ledge's edges, unless it's `over` them (sliding along both). Returns true if it moved. */
+  /** Pushes a circle of radius `r` at `p` out of the walls and off the upper storey's edges, unless it's `over` them (sliding along both). Returns true if it moved. */
   clampCircle(p: Pt, r: number, over = false): boolean {
     const sx = p.x;
     const sz = p.z;
@@ -162,8 +174,8 @@ export class WalkMap {
           }
           moved = true;
         }
-      if (this.ledge && !over)
-        for (const [x0, z0, x1, z1] of this.ledge.edges) {
+      if (!over)
+        for (const [x0, z0, x1, z1] of this.edgesNear(p.x, p.z, r)) {
           // Back to the side its middle is on.
           const [dx, dz] = [p.x - Math.max(x0, Math.min(p.x, x1)), p.z - Math.max(z0, Math.min(p.z, z1))];
           const d = Math.hypot(dx, dz);
@@ -329,7 +341,7 @@ export class WalkMap {
           if (!dr && !dc) continue;
           const tc = c + dc;
           const tr = r + dr;
-          if (this.ledge ? !this.open(c, r, dc, dr) : !this.isFloor(tc, tr)) continue;
+          if (this.storey ? !this.open(c, r, dc, dr) : !this.isFloor(tc, tr)) continue;
           const d = field[tr * this.cols + tc];
           if (d >= 0 && d < low) {
             low = d;

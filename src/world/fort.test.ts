@@ -16,11 +16,42 @@ describe('the Orc Fort', () => {
     }
   });
 
+  it('is a few great yards full of orcs, not a maze of chambers like the Crypt', () => {
+    for (const l of levels) {
+      const yards = l.halls.filter((h) => h.kind === 'normal' && h.r > 10);
+      expect(yards).toHaveLength(7);
+      const orcs = yards.map((h) => l.packs.filter((p) => !p.boss && Math.abs(p.x - h.x) < h.r && Math.abs(p.z - h.z) < h.r).reduce((n, p) => n + p.kinds.length, 0));
+      for (const h of yards) expect(h.r).toBeGreaterThanOrEqual(24);
+      expect(Math.min(...orcs)).toBeGreaterThanOrEqual(5);
+      expect(orcs.reduce((a, b) => a + b) / 7).toBeGreaterThan(14);
+    }
+  });
+
+  it('has one bigger orc in each great yard, and nowhere else', () => {
+    for (const l of levels) {
+      const yards = l.halls.filter((h) => h.kind === 'normal' && h.r > 10);
+      const led = l.packs.filter((p) => p.captain);
+      expect(led).toHaveLength(yards.length);
+      for (const h of yards) expect(led.filter((p) => Math.abs(p.x - h.x) < h.r && Math.abs(p.z - h.z) < h.r)).toHaveLength(1);
+      for (const p of led) expect(['orcwarrior', 'orcscout']).toContain(p.kinds[0]);
+    }
+    for (const r of ROOMS) if (r !== room) expect(generateLevel(r, 3).packs.some((p) => p.captain)).toBe(false);
+  });
+
+  it('has the chieftain before his throne, well inside his hall', () => {
+    for (const l of levels) {
+      const [hall, pack, throne] = [l.halls.find((h) => h.kind === 'boss')!, l.packs.find((p) => p.boss)!, l.props.find((p) => p.kind === 'throne')!];
+      expect(Math.abs(pack.x - hall.x)).toBeLessThan(1);
+      expect(Math.abs(pack.z - hall.z)).toBeLessThan(hall.r - 8);
+      expect(Math.hypot(pack.x - throne.x, pack.z - throne.z)).toBeLessThan(8);
+    }
+  });
+
   it('puts gatehouses between the courtyards, watchtowers at their corners, and a great tower behind the throne', () => {
     for (const l of levels) {
       const plan = planFort(l);
       const boss = l.halls.find((h) => h.kind === 'boss')!;
-      expect(plan.gates.length).toBeGreaterThan(30);
+      expect(plan.gates.length).toBeGreaterThanOrEqual(9);
       const yards = l.halls.filter((h) => h.kind === 'normal');
       const watched = yards.filter((h) => plan.towers.some((t) => Math.hypot(t.x - h.x, t.z - h.z) < (h.r + 6) * 1.5));
       expect(watched.length).toBeGreaterThanOrEqual(yards.length * 0.9);

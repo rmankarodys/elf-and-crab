@@ -234,10 +234,10 @@ once differs too: Mage 5 (starts with Fireball), Beast Master 3, Archer 2, Knigh
 ### The god of magic
 
 When a guardian falls, a statue of the **god of magic** rises on the other side of the exit door (a violet dot on the map).
-Walk up and press **F** for the **spell wheel**: click a spell, then *Make ready* or *Put away*; scrolls of two
-new spells show their price on the wheel, and a book lets you pick one of three new ones. Spells you know can't be raised here:
-only the scrolls and books found on the way do that. How many are found, and of how many letters, is fixed for each level
-(`SPELL_FINDS` in `src/game/loot.ts`), as is what's sold after it (`soldUpTo` in `src/game/inventory.ts`). **R** shows the same wheel anywhere, to look at.
+Walk up and press **F** for the **spell wheel**: click a spell, then *Make ready* or *Put away*, or copy
+one into an artifact. He sells nothing: new spells come from what's found on the way and from the merchant, and only
+the scrolls and books found on the way raise those you know. How many are found, and of how many letters, is fixed for each level
+(`SPELL_FINDS` in `src/game/loot.ts`), as is what the merchant sells after it (`soldUpTo` in `src/game/inventory.ts`). **R** shows the same wheel anywhere, to look at.
 
 ### Outposts
 
@@ -273,7 +273,8 @@ picture by `python3 scripts/icons.py`; the list is in `docs/requirements/icons.m
 
 The **merchant** waits in every outpost (a golden dot on the map; a goblin in a red waistcoat; his tent suits each level). Walk up and press
 **F** (or tap the prompt) to trade, as often as you like before you leave: twelve things for sale (weapons, gear, a spell book, a scroll, potions), with
-shelves to pick from, *Buy & Equip*, and *Buyback* for what you sold. Anything in the bag sells for 30% of its worth. Both players can buy from the shared purse. The bag pauses a solo game; with a familiar along, the game keeps going.
+shelves to pick from, *Buy & Equip*, and *Buyback* for what you sold. **Monsters' parts** (fangs, horns, cogs: 4 kills in 10 leave one) have a pouch of their own in
+the bag, ten to a square, and are only for selling, all at once if you like; only orcs, goblins, chests and quests give gold (`src/game/spoils.ts`, `loot.ts`; pictures: `scripts/part-pictures.mjs`). Anything in the bag sells for 30% of its worth. Both players can buy from the shared purse. The bag pauses a solo game; with a familiar along, the game keeps going.
 
 ## Team play: the familiar's power meter, combos and pings
 
@@ -336,10 +337,12 @@ level label on both screens. They're placed from the level's seed, so the tablet
   `plates`, `watcher`.
 - 🏹 **Shots over hills** (`src/game/flight.ts`): arrows, bolts, rivets and enemy shots fly straight for their mark, up
   or down, whatever the ground does below; over a rise in a shallow arc; with nobody to aim at, into the hillside.
-- 🪜 **High ground** (`src/world/ledge.ts`, placed by `ledgePlan.ts`; a trial, in the Orc Fort only): a planked ledge 3 m up, with one ramp and a gap in its fence
-  to jump down from. Its edges can't be walked over (`WalkMap.ledge`), so foes and familiars come round by the ramp; sight and shots pass.
-  Blows and touches don't reach across; archers do. The hero's arrows fly 30% further from up there. The hero and the familiar jump down by walking
-  out through the gap (nothing hits the hero meanwhile). `hills.ts` adds its height on both screens; its timbers (`ledgeWork` in `fort.ts`) fade when they hide the hero.
+- 👑 **Boss areas** (`Enemies.hold`, or a pack's own `area`; numbers in `AWAY`, `src/game/enemies.ts`): a boss stays in its hall. With the hero out of it, it walks back and heals (`recover`), and doesn't wake.
+- 🪜 **Two storeys** (`src/world/storey.ts`: the rules, no three.js; `storeyPlan.ts`: where; `storeyWork.ts`: how it looks): 12–31% of levels 1–6 lies 3 m up.
+  The planner raises whole regions of a finished level, then adds shelves and passages through the rock. It puts stairs where there's room, lowers whatever
+  would be cut off or leave only one way to the guardian, and keeps the start, the exit, the guardian's hall, quests, water and paths on the ground. `STYLES` has the amounts for each layout.
+  Its edges can't be walked over (`WalkMap.storey`), so foes and familiars come round by the stairs; sight and shots pass, blows and touches don't. Hero and familiar jump down by
+  walking off (nothing hits the hero meanwhile). It's raised land, not a floor over a floor: nobody can walk underneath. `hills.ts` adds the height on both screens; chunks that hide the hero fade.
 - 🌳🐺🦊 **The Woodland's places** (`src/world/annexes.ts` lays them out, `annexWorks.ts` builds them, `src/game/places.ts`
   has the quests' rules): caves and buildings on the level's own map, south of the forest, so nothing is loaded when
   you step through a door. **Under the Great Oak** (the Beetle Queen; tread on her eggs before they hatch; epic
@@ -393,9 +396,9 @@ Ash King**, a volcanic dragon; beat him and a golden gate rises in his hall: wal
 | Level | Who lives there | Guardian |
 | --- | --- | --- |
 | 1 · The Woodland — one open wood to cross any way you like: tall oaks, pines, birches and ancient giants, glades, two footpaths from landmark to landmark, a shallow brook, small thickets, mossy boulders, ferns | forest beasts, thorn vines, a treant | 🐻 The Crystal Bear |
-| 2 · The Crystal Cave — winding natural caverns of rough rock, lit only by glowing crystals; chasms to walk round (arrows fly over) | underworld dwellers | 🪱 The Giant Cave Worm |
+| 2 · The Crystal Cave — winding natural caverns of rough rock, lit only by glowing crystals | underworld dwellers | 🪱 The Giant Cave Worm |
 | 3 · The Crypt — a grid of pale stone halls lined with burial niches, cross-shaped chapels, candles; some sarcophagi burst open with skeletons as you pass | the undead | 💀 The Necromancer |
-| 4 · The Orc Fort — muddy courtyards behind palisades, a main gate, gatehouses and watchtowers, the throne in a tall keep; a woken pack raises the alarm for its neighbours | orcs | 🪓 The Orc Chieftain |
+| 4 · The Orc Fort — seven huge muddy yards behind palisades, some 20 orcs in each and one bigger, tougher one (`CAPTAIN` in `monsters.ts`), a main gate, gatehouses and watchtowers, the throne in a tall keep its chieftain never leaves; a woken pack raises the alarm for its neighbours | orcs | 🪓 The Orc Chieftain |
 | 5 · The Flooded Hall — open flooded caverns: ankle-deep water, ripples, waterfalls, floating debris | goblins, water elementals | ⚙️ The Scrap Boss |
 | 6 · The Lava Chamber — halls with lava pits (arrows fly over them) | fire and wind elementals, rock golems | 🔥 The Inferno |
 | 7 · The Ash King's Lair — a long approach to a vast round hall: obsidian spires, lava pools, lavafalls, a rune circle | — (the dragon alone) | 🐉 **The Ash King** (final boss) |

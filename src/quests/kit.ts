@@ -269,11 +269,12 @@ export interface QuestInfo {
   won: string;
   xp: number;
   gold?: number;
-  item?: { slot: ItemSlot; rarity: Rarity; name: string; stats: Stats };
+  /** (`art`: its painted picture, public/art/items/<slot>-<art>.webp; it's worn looking like that, too.) */
+  item?: { slot: ItemSlot; rarity: Rarity; name: string; art: number; stats: Stats };
 }
 
 export function rewardItem(i: NonNullable<QuestInfo['item']>): Item {
-  return { kind: 'item', id: newId(), slot: i.slot, rarity: i.rarity, name: i.name, stats: { ...i.stats }, value: RARITY_INFO[i.rarity].value };
+  return { kind: 'item', id: newId(), slot: i.slot, rarity: i.rarity, name: i.name, art: i.art, stats: { ...i.stats }, value: RARITY_INFO[i.rarity].value };
 }
 
 export type { EnemyKind };

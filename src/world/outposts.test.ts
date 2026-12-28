@@ -17,7 +17,7 @@ const SEEDS = [1, 2, 3, 77, 1234, 99991];
 describe('the outpost beyond the exit gate', () => {
   it('is solid ground until the gate opens, and leaves the level itself as it was', () => {
     for (const [room] of OUTPOSTS) for (const seed of SEEDS) {
-      const [l, plain] = [generateLevel(room, seed), generateLevel({ ...room, outpost: undefined }, seed)];
+      const [l, plain] = [generateLevel({ ...room, flat: true }, seed), generateLevel({ ...room, outpost: undefined, flat: true }, seed)];
       const o = l.outpost!;
       expect(l.map.floorAt(o.x, o.z)).toBe(false);
       expect([l.start, l.exit, l.packs, l.props, l.chests]).toEqual([plain.start, plain.exit, plain.packs, plain.props, plain.chests]);
@@ -63,6 +63,28 @@ describe('the outpost beyond the exit gate', () => {
       const at = (z: number) => h.at[Math.round((z - h.originZ) / 2) * h.cols + Math.round((o.x - h.originX) / 2)];
       expect(at(o.z) - at(e.z)).toBeGreaterThan(CLIMB.high - 1);
       for (let z = e.z; z > o.z; z -= 2) expect(at(z - 2) - at(z)).toBeLessThan(STEEPEST * 2 + 0.01);
+    }
+  });
+
+  it('is reached by a narrow stair that winds, wide enough for anyone', () => {
+    for (const seed of SEEDS) {
+      const l = generateLevel(ROOMS[3], seed);
+      const o = l.outpost!;
+      const off = o.stair!.map((p) => p.x - o.x);
+      expect(Math.max(...off)).toBeGreaterThan(6);
+      expect(Math.min(...off)).toBeLessThan(-6);
+      setFloor(l.map, o.floor, true);
+      for (const p of o.stair!) {
+        // (The capybara is the widest: it's pushed aside a little at most.)
+        const q = { x: p.x, z: p.z };
+        l.map.clampCircle(q, 1);
+        expect(l.map.floorAt(p.x, p.z)).toBe(true);
+        expect(Math.hypot(q.x - p.x, q.z - p.z)).toBeLessThan(1.1);
+      }
+      const rows = new Map<number, number>();
+      for (const i of o.passage) rows.set(Math.floor(i / l.map.cols), (rows.get(Math.floor(i / l.map.cols)) ?? 0) + 1);
+      const wide = [...rows.values()].sort((a, b) => a - b);
+      expect(wide[Math.floor(wide.length / 2)]).toBeLessThanOrEqual(3);
     }
   });
 

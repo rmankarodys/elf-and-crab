@@ -1,3 +1,4 @@
+import { byEdge, raised } from './storey';
 import { pastBank, VIEW } from './river';
 import * as THREE from 'three';
 import { swayStem, type Wind } from './natural';
@@ -256,9 +257,10 @@ export class ForestLife {
     const trails = level.trails ?? [];
     const cave = level.annexes?.length ? level.annexes[0].box.z0 - 4 : Infinity;
     const big = level.props.filter((p) => p.r > 0.2);
-    const taken = (x: number, z: number, room: number) => big.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + room) || (level.annexes ?? []).some((a) => a.doors.some((d) => Math.hypot(d.out.x - x, d.out.z - z) < (a.kind === 'mill' ? 6 : 3)));
+    const byCliff = (x: number, z: number) => byEdge(level.storey, x, z, 1.2);
+    const taken = (x: number, z: number, room: number) => big.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + room) || byCliff(x, z) || (level.annexes ?? []).some((a) => a.doors.some((d) => Math.hypot(d.out.x - x, d.out.z - z) < (a.kind === 'mill' ? 6 : 3)));
     const mill = level.annexes?.find((a) => a.kind === 'mill')?.doors[0].out;
-    this.free = (x, z) => z < cave && pastBank(level.river, x, z) < -1 && m.clear(x, z, 0.8) && !(mill && Math.hypot(mill.x - 1.5 - x, mill.z - 3 - z) < 8) && !big.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + 0.5) ** 2);
+    this.free = (x, z) => z < cave && pastBank(level.river, x, z) < -1 && m.clear(x, z, 0.8) && !byCliff(x, z) && !raised(level.storey, x, z) && !(mill && Math.hypot(mill.x - 1.5 - x, mill.z - 3 - z) < 8) && !big.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + 0.5) ** 2);
     const spot = (): { x: number; z: number } => {
       for (;;) {
         const p = m.randomFloor(rng, 1.5);

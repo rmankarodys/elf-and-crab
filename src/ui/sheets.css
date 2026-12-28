@@ -108,7 +108,6 @@
 .node.no { border-style: dashed; } .node.no > x-ico { filter: grayscale(1); opacity: 0.5; }
 .node.on { background: color-mix(in srgb, var(--c) 48%, #0a212b); }
 .ec-sheet .node kbd { position: absolute; bottom: -11px; min-width: 0; height: 20px; padding: 0 5px; font-size: 12px; letter-spacing: 1px; }
-.node .price { position: absolute; bottom: -12px; padding: 1px 7px; border-radius: 8px; border: 2px solid var(--ink); background: var(--gold); color: var(--ink); font: 800 13px/1.2 'Nunito Sans', system-ui, sans-serif; white-space: nowrap; }
 .node .rdy { position: absolute; right: -6px; top: -6px; width: 22px; height: 22px; box-sizing: border-box; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--ink); background: var(--mint); color: var(--ink); font-size: 11px; }
 .wheel .school { position: absolute; translate: -50% -50%; display: flex; flex-direction: column; align-items: center; color: color-mix(in srgb, var(--c) 75%, #fff); font: 400 clamp(12px, 2.7cqmin, 16px)/1.1 var(--title); text-shadow: 0 1px 3px #000; white-space: nowrap; } .wheel .school x-ico { font-size: 22px; } .wheel .school small { font: 600 12px/1.2 'Nunito Sans', system-ui, sans-serif; opacity: 0.8; } .wheel .school.own small { color: var(--gold); font-weight: 800; opacity: 1; }
 .hub { position: absolute; inset: 36.5%; display: grid; place-items: end center; border-radius: 50%; border: 4px solid var(--gold); background: url(/art/god-of-magic.jpg) 50% 30% / 210%; }
@@ -180,6 +179,7 @@ body:has(:is(.skill-panel, .spell-panel):not([hidden])) .bag-panel { visibility:
 .bagger.trade.guest { height: min(650px, calc(100vh - 214px)); }
 .trade .ec-box { padding: 12px; display: flex; flex-direction: column; gap: 10px; } .trade .ec-box > * { flex: none; }
 .trade .ec-box h3 { margin: 0; } .trade h3 .ec-g { width: 18px; height: 18px; color: #58c96f; }
+.pockets .ec-btn small { font: inherit; opacity: 0.85; } .trade .bag-head .pockets { flex: 1; }
 .stall-head, .bag-head { display: flex; align-items: center; justify-content: center; gap: 14px; } .stall-head .ec-btn small { font: inherit; }
 .trade .stall-head .ec-btn[aria-pressed='false'] { --face: #2c7fb0; --edge: #1a4f74; }
 .trade .ec-box > .keeper { flex: 1 1 0; min-height: 0; display: grid; align-items: end; padding: 6px; overflow: hidden; border: 3px solid #160f0a; border-radius: 8px; background: url(/art/merchant.webp) 50% 30% / cover; }

@@ -215,7 +215,7 @@ describe('how rare a spell is', () => {
     expect(n.meteor / 1000).toBeCloseTo(1, 0);
   });
 
-  it('the god of magic’s book holds only spells the hero doesn’t know', () => {
+  it('a bought book holds only spells the hero doesn’t know', () => {
     const b = new Spellbook();
     b.reset('mage');
     const rng = mulberry32(3);

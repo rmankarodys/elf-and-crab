@@ -1,7 +1,7 @@
 import { btn, glyph, leafLine, Sheet } from './frame';
-import { pics, GOLD } from './icon';
+import { pics } from './icon';
 import { HEROES, type HeroClass } from '../game/heroes';
-import { canCarry, type StockEntry } from '../game/inventory';
+import { canCarry } from '../game/inventory';
 import { RARITY_INFO, type Item } from '../game/items';
 import { iconOf, runesHtml } from './inventory';
 import { BOOK_LETTERS, ELEMENT_COLOR, HERO_MAGIC, LETTER_COLOR, MAX_SPELL_LEVEL, SCHOOLS, SPELLBOOK, SPELL_KEYS, chargeTime, isEnchant, manaCost, topLevel, type BookLevel, type Letter, type School, type SpellKey } from '../game/spells';
@@ -16,11 +16,8 @@ export interface SpellView {
   /** That book's level. */
   book: BookLevel | null;
   level: (k: SpellKey) => number;
-  /** Before the god of magic's statue: active spells can be changed… */
+  /** Before the god of magic's statue: active spells can be changed. */
   here: boolean;
-  /** …and these learned for gold. */
-  gifts: StockEntry[] | null;
-  gold: number;
   /** What can carry spells, worn and in the bag. */
   artifacts: { item: Item; worn: boolean }[];
   /** The spells in what's worn, and the places the lit ones leave for them. */
@@ -48,15 +45,13 @@ const costOf = (k: SpellKey, l: number) => (isEnchant(k) ? 'Stays on until you s
 /**
  * The hero's spells (R, its button beside the gem, or before the god of magic): a wheel of all there are, with a
  * list by school in its place on small screens, and a parchment about the chosen one. Before the statue they're
- * made ready, put away, learned from scrolls and put into artifacts. And a book's three to pick from.
+ * made ready, put away and put into artifacts. And a book's three to pick from.
  */
 export class SpellPanel {
   onPick?: (k: SpellKey) => void;
   onToggle?: (k: SpellKey) => void;
   /** No room: `k` takes the place of active spell `out`. */
   onSwap?: (out: SpellKey, k: SpellKey) => void;
-  /** Gold for gift `i`. */
-  onOffer?: (i: number) => void;
   /** Copies spell `k` onto item `id`, for good. */
   onInscribe?: (id: number, k: SpellKey) => void;
   /** Wakes an artifact's spell, or puts it to sleep. */
@@ -94,8 +89,7 @@ export class SpellPanel {
         const k = this.chosen;
         this.chosen = null;
         this.onPick?.(k);
-      } else if (d.gift) this.onOffer?.(Number(d.gift));
-      else if (d.wake) this.onWake?.(d.wake as SpellKey);
+      } else if (d.wake) this.onWake?.(d.wake as SpellKey);
       else if ('use' in d) this.use(this.sel);
       else if (d.out) {
         this.out = d.out as SpellKey;
@@ -200,15 +194,9 @@ export class SpellPanel {
     return this.view!.artifacts.filter((a) => canCarry(a.item, k));
   }
 
-  /** The scroll of `k` still to be had here. */
-  private gift(k: SpellKey): StockEntry | null {
-    if (this.view!.level(k)) return null; // (learned since)
-    return this.view!.gifts?.find((g) => !g.sold && g.what.kind === 'scroll' && g.what.spell === k) ?? null;
-  }
-
   private render(force: boolean): void {
     const v = this.view!;
-    const key = JSON.stringify([v.hero, v.known, v.offer, v.here, v.gifts, v.gold, this.sel, this.out, this.chosen, this.copying, this.onto, v.worn, v.artifacts.map((a) => [a.item.id, a.worn, a.item.spells])]);
+    const key = JSON.stringify([v.hero, v.known, v.offer, v.here, this.sel, this.out, this.chosen, this.copying, this.onto, v.worn, v.artifacts.map((a) => [a.item.id, a.worn, a.item.spells])]);
     if (!force && key === this.key) return;
     this.key = key;
     if (v.offer) this.drawOffer(v.offer);
@@ -254,9 +242,9 @@ export class SpellPanel {
     }).join('');
     const node = (k: SpellKey, deg: number) => {
       const [x, y] = at(deg, 41);
-      const [on, l, gift] = [this.isActive(k), v.level(k), this.gift(k)];
-      const said = `${SPELLBOOK[k].name}${on ? ', ready' : l ? '' : gift ? `, ${gift.price} gold` : ', not learned'}`;
-      return `<button type="button" class="node${l ? '' : ' no'}${on ? ' on' : ''}${this.sel === k ? ' sel' : ''}" data-spell="${k}" style="--c:${colorOf(k)};left:${x}%;top:${y}%" aria-label="${said}" title="${SPELLBOOK[k].name}">${pics(SPELLBOOK[k].icon)}${gift ? `<span class="price">${GOLD} ${gift.price}</span>` : `<kbd>${SPELLBOOK[k].letters}</kbd>`}${on ? `<span class="rdy">${glyph('check')}</span>` : ''}</button>`;
+      const [on, l] = [this.isActive(k), v.level(k)];
+      const said = `${SPELLBOOK[k].name}${on ? ', ready' : l ? '' : ', not learned'}`;
+      return `<button type="button" class="node${l ? '' : ' no'}${on ? ' on' : ''}${this.sel === k ? ' sel' : ''}" data-spell="${k}" style="--c:${colorOf(k)};left:${x}%;top:${y}%" aria-label="${said}" title="${SPELLBOOK[k].name}">${pics(SPELLBOOK[k].icon)}<kbd>${SPELLBOOK[k].letters}</kbd>${on ? `<span class="rdy">${glyph('check')}</span>` : ''}</button>`;
     };
     const schools = WHEEL.map((s, i) => {
       const [x, y] = at(i * 60, 25);
@@ -271,9 +259,8 @@ export class SpellPanel {
     const school = SPELLBOOK[this.sel].school;
     const tabs = WHEEL.map((s) => btn(`data-school="${s}" role="tab" aria-label="${SCHOOLS[s].name}${isOwn(v.hero, s) ? ', speciality' : ''}" aria-selected="${s === school}"`, `${pics(SCHOOLS[s].icon)}${isOwn(v.hero, s) ? '<sup>★</sup>' : ''}`, 'small')).join('');
     const rows = ofSchool(school).map((k) => {
-      const gift = this.gift(k);
       const level = `level ${v.level(k)} of ${topLevel(v.hero, k)}`;
-      const state = this.isActive(k) ? `Ready · ${level}` : v.level(k) ? `Known · ${level}` : gift ? `${GOLD} ${gift.price}` : 'Not learned yet';
+      const state = this.isActive(k) ? `Ready · ${level}` : v.level(k) ? `Known · ${level}` : 'Not learned yet';
       return `<button type="button" class="spell-row${v.level(k) ? '' : ' no'}${this.sel === k ? ' sel' : ''}" data-spell="${k}"><span class="ic">${pics(SPELLBOOK[k].icon)}</span><span><b>${SPELLBOOK[k].name}</b><small>${state}</small></span>${keysHtml(k)}</button>`;
     });
     return `<div class="splist"><div class="tabs" role="tablist">${tabs}</div>${rows.join('')}<p class="why">${this.count}</p></div>`;
@@ -297,9 +284,7 @@ export class SpellPanel {
     const v = this.view!;
     const l = v.level(k);
     const why = (t: string, cls = '') => `<p class="why ${cls}">${t}</p>`;
-    const g = this.gift(k);
-    if (g) return btn(`data-gift="${v.gifts!.indexOf(g)}"`, `Learn · ${GOLD} ${g.price}`, 'primary', v.gold < g.price) + why(v.gold < g.price ? `Need ${g.price - v.gold} more gold` : `You will have ${v.gold - g.price} gold`);
-    if (!l) return why('Not learned yet. Scrolls and books teach new spells. Every level but the last hides one in a chest, its guardian drops another, and the merchant and the god of magic sell more.');
+    if (!l) return why('Not learned yet. Scrolls and books teach new spells. Every level but the last hides one in a chest, its guardian drops another, and the merchant sells more.');
     const on = this.isActive(k);
     if (!v.here) return why(`${on ? 'Ready to cast.' : 'Known, but not ready.'} Change it at the god of magic’s statue, in the camps between levels.`);
     const grow = l < topLevel(v.hero, k) ? why('Scrolls and books you find can raise it.') : '';
@@ -311,7 +296,7 @@ export class SpellPanel {
 
   // ── Artifacts ───────────────────────────────────────────────────────────────────────────────
 
-  /** Under it all: the spells in what's worn, the way to put one in, and the god of magic's book. */
+  /** Under it all: the spells in what's worn, and the way to put one in. */
   private artifacts(): string {
     const v = this.view!;
     const chips = v.worn
@@ -324,10 +309,7 @@ export class SpellPanel {
     if (!v.here) return `${worn}<p class="small">Gear can hold spells too: put one in at the god of magic’s statue.</p>`;
     const room = v.known.some((s) => this.carriers(s.key).length);
     const fill = room ? btn('data-fill', 'Put a spell into an artifact', 'small') : `<p class="small">${v.known.length ? 'Nothing you have has room for a spell. Find or buy some gear.' : 'Learn a spell, and you can put it into your gear here.'}</p>`;
-    const i = v.gifts?.findIndex((g) => g.what.kind === 'book') ?? -1;
-    const what = v.gifts?.[i]?.what;
-    const book = what?.kind !== 'book' ? '' : v.gifts![i].sold ? '<p class="small">The book is yours already.</p>' : btn(`data-gift="${i}"`, `Magic Book ${what.book}: pick one of three new ${BOOK_LETTERS[what.book]} spells · ${GOLD} ${v.gifts![i].price}`, 'small', v.gold < v.gifts![i].price);
-    return `${worn}${fill}${book}<span class="pill">${GOLD} ${v.gold}</span>`;
+    return `${worn}${fill}`;
   }
 
   /** Which artifact should carry `k`? Picked, it's asked once more: it can't be undone. */

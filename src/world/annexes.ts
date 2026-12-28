@@ -190,7 +190,7 @@ function withWoodlandPlaces(level: Level, theme: Pick<LevelTheme, 'feature' | 'l
       doors: [{ out: { x: oak.x, z: oak.z + 3.5 }, outTo: { x: oak.x, z: oak.z + 6.6 }, in: inside, inTo: { x: inside.x, z: inside.z - 4 } }],
       packs: [
         pack(a, ['beetle', 'beetle', 'beetle', 'beetle']), pack(b, ['beetle', 'beetle', 'beetle']),
-        { ...queen, kinds: ['beetlequeen', 'beetle', 'beetle'], boss: true },
+        { ...queen, kinds: ['beetlequeen', 'beetle', 'beetle'], boss: true, area: queen.r + 1 },
       ],
       prize: { x: queen.x, z: queen.z - 9 },
       eggs: [ring(b, 5, 1.2), ring(side, 1.4, 4), ring(queen, 8.6, 1.35), ring(queen, 8.6, 2.2), ring(queen, 8.6, -1.35), ring(queen, 8.6, -2.2)],

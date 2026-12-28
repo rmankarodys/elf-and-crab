@@ -3,11 +3,13 @@ import { generateLevel } from '../world/levelgen';
 import { ROOMS } from '../world/rooms';
 import type { QuestKind } from '../world/plots';
 import { mulberry32 } from '../util/rng';
+import { ITEM_ART } from '../game/items';
+import { heartroot } from '../game/places';
 import { Catapult, Stew } from './camp';
 import { Chimes, MineCart, ShyLight } from './cave';
 import { Gambler, LastFlame } from './crypt';
 import { Fishing, flow, Pipes, POOL, Race } from './flood';
-import { makeQuests, QUESTS, type QuestEvent, type SideQuest, type Step } from './index';
+import { makeQuests, QUESTS, rewardItem, type QuestEvent, type SideQuest, type Step } from './index';
 import { BEASTS_OF_STARS, DwarfDoor, StarBeast, TREASURES, Watcher } from './lair';
 import { Embers, Golem, LavaFloor } from './lava';
 
@@ -86,6 +88,12 @@ const play = <T extends SideQuest>(kind: QuestKind, seed = 1): Player & { q: T }
 const at = (q: SideQuest, x: number, z: number) => ({ x: q.plot.x + x, z: q.plot.z + z });
 
 describe('side quests', () => {
+  it('every named reward has a painted picture of its kind', () => {
+    const rewards = [...Object.values(QUESTS).flatMap((i) => i.item ?? []), ...TREASURES].map(rewardItem);
+    expect(rewards.length).toBeGreaterThan(10);
+    for (const it of [...rewards, heartroot()]) expect(ITEM_ART[it.slot as 'ring']?.names[(it.art ?? 0) - 1], it.name).toBeTruthy();
+  });
+
   it('every level has three to five, no two of a kind', () => {
     const extra = [4, 0, 1, 1, 0, 0, 0]; // (the Woodland's own, Sir Aldric, the cages)
     ROOMS.forEach((r, i) => {

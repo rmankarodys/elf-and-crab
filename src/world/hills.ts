@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { TILE } from '../game/walkmap';
-import { footprint, raised, RIM, type Ledge } from './ledge';
+import { heightOf, raised, RIM, type Storey } from './storey';
 import { mulberry32 } from '../util/rng';
 import type { Level, LevelTheme } from './levelgen';
 import { CLIMB } from './outposts';
@@ -31,7 +31,7 @@ const LAND: Record<LevelTheme['layout'], { rise: number; wide: number; terraces?
 /** No slope is steeper than this (m up per m). */
 export const STEEPEST = 0.42;
 /** What needs level ground round it. */
-const LEVEL_PROPS = new Set(['pool', 'lavapit', 'chasm', 'throne', 'sarcophagus', 'tent', 'campfire', 'boiler', 'landmark']);
+const LEVEL_PROPS = new Set(['pool', 'lavapit', 'throne', 'sarcophagus', 'tent', 'campfire', 'boiler', 'landmark']);
 
 const UPRIGHT = new Set(['pillar', 'spire', 'brazier']);
 
@@ -44,8 +44,8 @@ export interface Hills {
   at: Float32Array;
   /** How high the river's water stands. */
   water?: number;
-  /** High ground: that much on top of all this, with sheer sides. */
-  ledge?: Ledge;
+  /** The upper storey: that much on top of all this, with sheer sides. */
+  storey?: Storey;
 }
 
 /** Smooth noise, −1 … 1, its bumps `wide` m apart. */
@@ -175,7 +175,7 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
     for (const p of level.quests ?? []) each((x, z, i) => (h.at[i] += (0.5 - h.at[i]) * (1 - THREE.MathUtils.smoothstep(Math.hypot(x - p.x, z - p.z), p.r, p.r + 3))));
   } else for (const s of [...spots, ...(level.quests ?? []).filter((p) => !level.annexes?.some((a) => a.quest === p)).map((p): [number, number, number, number] => [p.x, p.z, p.r + 1, 6])]) level_(...s);
   // (An outpost lies as high as the gate that leads to it.)
-  if (level.outpost && level.exit) level_(level.outpost.x, level.outpost.z, level.outpost.r + (level.outpost.kind === 'dock' ? 34 : 6), 10, land.islands ? 0.6 : heightIn(h, level.exit.x, level.exit.z)); // (out of the water, where the level lies under it)
+  if (level.outpost && level.exit) level_(level.outpost.x, level.outpost.z, level.outpost.r + (level.outpost.kind === 'dock' ? CLIMB.rows * TILE + 18 : 6), 10, land.islands ? 0.6 : heightIn(h, level.exit.x, level.exit.z)); // (out of the water, where the level lies under it)
   if (level.outpost) level_(level.outpost.gate.x, level.outpost.gate.z - 8, 15, 8, heightIn(h, level.outpost.x, level.outpost.z)); // (and what's seen of the next level through its way on)
   // (Up the secret passage, to the top of the mountain.)
   if (level.outpost?.kind === 'dock' && level.exit) {
@@ -198,14 +198,16 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
     const to = level.annexes[0].box.z0;
     each((_x, z, i) => (h.at[i] *= 1 - THREE.MathUtils.smoothstep(z, to - 44, to - 14)));
   }
-  // (A ledge stands on level ground: it brings its own height.)
-  if (level.ledge) {
-    const f = footprint(level.ledge);
+  // (What's built up stands on fairly level ground.)
+  for (const f of level.storey?.pads ?? []) {
     const y = heightIn(h, (f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2);
-    each((x, z, i) => (h.at[i] += (y - h.at[i]) * (1 - THREE.MathUtils.smoothstep(Math.hypot(Math.max(f.x0 - x, 0, x - f.x1), Math.max(f.z0 - z, 0, z - f.z1)), 1, 14))));
+    each((x, z, i) => {
+      const d = Math.hypot(Math.max(f.x0 - x, 0, x - f.x1), Math.max(f.z0 - z, 0, z - f.z1));
+      if (d < 10) h.at[i] += (y - h.at[i]) * (1 - THREE.MathUtils.smoothstep(d, 1, 10));
+    });
   }
   ease();
-  if (level.ledge) h.ledge = level.ledge;
+  if (level.storey) h.storey = level.storey;
   return h;
 }
 
@@ -233,11 +235,12 @@ texture.needsUpdate = true;
 const place = shared(new THREE.Vector4(0, 0, 1, 1));
 /** x: the height that counts as 0. */
 const base = shared(new THREE.Vector2());
-/** The ledge: its deck and its ramp (x0, z0, x1, z1), and its height's rise along x and z on the ramp, from where it's 0, and at the top. */
-const deck = shared(new THREE.Vector4());
-const ramp = shared(new THREE.Vector4());
-const rise = shared(new THREE.Vector4());
-export const HILL_UNIFORMS = { uHills: { value: texture }, uHillMap: { value: place }, uHillBase: { value: base }, uDeck: { value: deck }, uRamp: { value: ramp }, uRise: { value: rise } };
+/** The upper storey, a texel per tile: its height at the tile's corner, how it rises along x and along z, and its `rim`. */
+const floors = shared(new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType));
+floors.needsUpdate = true;
+/** Its corner (x, z), and its size in tiles (0: there's none). */
+const plan = shared(new THREE.Vector4());
+export const HILL_UNIFORMS = { uHills: { value: texture }, uHillMap: { value: place }, uHillBase: { value: base }, uFloors: { value: floors }, uPlan: { value: plan } };
 
 /** Everything drawn from now on stands on `h` (null: flat ground). */
 export function setHills(h: Hills | null): void {
@@ -250,25 +253,29 @@ export function setHills(h: Hills | null): void {
   if (h) place.set(h.originX - TILE / 2, h.originZ - TILE / 2, 1 / (cols * TILE), 1 / (rows * TILE));
   else place.set(0, 0, 1, 1);
   base.x = 0;
-  const l = h?.ledge;
-  if (!l) return void rise.set(0, 0, 0, 0);
-  const [d, r, up] = [l.deck, l.ramp, l.up];
-  // (As in `raised`.)
-  const [ix, iz] = up.x ? [-2 * RIM, RIM] : [RIM, -2 * RIM];
-  deck.set(d.x0 + RIM, d.z0 + RIM, d.x1 - RIM, d.z1 - RIM);
-  ramp.set(r.x0 + ix, r.z0 + iz, r.x1 - ix, r.z1 - iz);
-  const [kx, kz] = [(up.x * l.high) / (r.x1 - r.x0), (up.z * l.high) / (r.z1 - r.z0)];
-  rise.set(kx, kz, -(kx * (up.x > 0 ? r.x0 : r.x1) + kz * (up.z > 0 ? r.z0 : r.z1)), l.high);
+  const up = h?.storey;
+  if (!up) return void plan.set(0, 0, 0, 0);
+  if (floors.image.width !== up.cols || floors.image.height !== up.rows) floors.dispose();
+  const data = new Uint16Array(up.cols * up.rows * 4);
+  up.at.forEach((k, i) => {
+    if (!k) return;
+    const [x, z] = [up.originX + (i % up.cols) * TILE, up.originZ + Math.floor(i / up.cols) * TILE];
+    const [a, b, c] = [heightOf(up, i, x, z), heightOf(up, i, x + TILE, z), heightOf(up, i, x, z + TILE)];
+    data.set([a, b - a, c - a, up.rim[i]].map((v) => THREE.DataUtils.toHalfFloat(v)), i * 4);
+  });
+  floors.image = { data, width: up.cols, height: up.rows };
+  floors.needsUpdate = true;
+  plan.set(up.originX, up.originZ, up.cols, up.rows);
 }
 
-/** The land's height there with the ledge on it. */
+/** The land's height there, on the upper storey if there is one. */
 function topIn(h: Hills, x: number, z: number): number {
-  return heightIn(h, x, z) + raised(h.ledge, x, z);
+  return heightIn(h, x, z) + raised(h.storey, x, z);
 }
 
-/** How far the ledge raises (x, z). */
-export function ledgeAt(x: number, z: number): number {
-  return raised(current?.ledge, x, z);
+/** How far the upper storey raises (x, z). */
+export function storeyAt(x: number, z: number): number {
+  return raised(current?.storey, x, z);
 }
 
 /** The height of the land at (x, z), from wherever it was last measured (`standAt`). */
@@ -286,33 +293,42 @@ export function riverAt(): number {
   return current?.water ?? 0;
 }
 
-/** Heights are measured from here on: where whoever the camera follows stands. `up`: how far up the ledge that counts as (a camera that glides over its edge). */
-export function standAt(x: number, z: number, up = ledgeAt(x, z)): void {
+/** Heights are measured from here on: where whoever the camera follows stands. `up`: how far up the storey that counts as (a camera that glides over its edge). */
+export function standAt(x: number, z: number, up = storeyAt(x, z)): void {
   base.x = current ? heightIn(current, x, z) + up : 0;
 }
 
 /** For the vertex shader: `hillAt(xz)`, and `hillSlope(xz)`, the way the land faces there. */
 const GLSL = /* glsl */ `
 uniform highp sampler2D uHills; uniform highp vec4 uHillMap; uniform highp vec2 uHillBase;
-uniform highp vec4 uDeck, uRamp, uRise;
+uniform highp sampler2D uFloors; uniform highp vec4 uPlan;
 float softHill(vec2 p) { return texture2D(uHills, (p - uHillMap.xy) * uHillMap.zw).r - uHillBase.x; }
-float ledgeAt(vec2 p) {
-  vec4 d = vec4(p - uDeck.xy, uDeck.zw - p), r = vec4(p - uRamp.xy, uRamp.zw - p);
-  if (min(min(d.x, d.y), min(d.z, d.w)) > 0.0) return uRise.w;
-  return min(min(r.x, r.y), min(r.z, r.w)) > 0.0 ? clamp(dot(p, uRise.xy) + uRise.z, 0.0, uRise.w) : 0.0;
+/* (The same as raised() in storey.ts.) */
+float storeyAt(vec2 p) {
+  if (uPlan.z < 1.0) return 0.0;
+  vec2 q = (p - uPlan.xy) / ${TILE}.0;
+  vec2 t = floor(q);
+  if (t.x < 0.0 || t.y < 0.0 || t.x >= uPlan.z || t.y >= uPlan.w) return 0.0;
+  vec4 s = texelFetch(uFloors, ivec2(t), 0);
+  vec2 f = q - t;
+  int dx = f.x < ${RIM} ? -1 : f.x > 1.0 - ${RIM} ? 1 : 0, dz = f.y < ${RIM} ? -1 : f.y > 1.0 - ${RIM} ? 1 : 0;
+  if ((dx != 0 || dz != 0) && (int(s.a + 0.5) & ((1 << (4 + dx)) | (1 << (4 + dz * 3)) | (1 << (4 + dz * 3 + dx)))) != 0) return 0.0;
+  return s.r + s.g * f.x + s.b * f.y;
 }
-float hillAt(vec2 p) { return softHill(p) + (uRise.w > 0.0 ? ledgeAt(p) : 0.0); }
+float hillAt(vec2 p) { return softHill(p) + storeyAt(p); }
 vec3 hillSlope(vec2 p) {
   return normalize(vec3(softHill(p - vec2(2.0, 0.0)) - softHill(p + vec2(2.0, 0.0)), 4.0, softHill(p - vec2(0.0, 2.0)) - softHill(p + vec2(0.0, 2.0))));
 }
-/* How far to lift the point \`at\` (in the world) of what \`model\` places. Something solid goes up with the land under its middle, but its feet (near the ground) with what's under them. */
-float hillLift(mat4 model, vec4 at) {
-  float here = hillAt(at.xz);
+/* How far to lift the point \`at\` (in the world) of what \`model\` places. Something solid goes up with the land under its middle, but its feet (near the ground) with what's under them. One of many alike (\`root\`: its own middle) stands on one floor or the other, never torn between them. */
+float hillLift(mat4 model, vec4 at, vec4 root) {
+  float here = softHill(at.xz) + storeyAt(root.w > 0.5 ? root.xz : at.xz);
   if (model[2].w > 1.5) return hillAt(vec2(model[0].w, model[1].w));
   return model[2].w < 0.5 ? here : mix(here, hillAt(vec2(model[0].w, model[1].w)), smoothstep(0.05, 0.6, at.y));
 }
+float hillLift(mat4 model, vec4 at) { return hillLift(model, at, vec4(0.0)); }
 `;
-const LIFT = '(viewMatrix * vec4(0.0, hillLift(modelMatrix, modelMatrix * AT), 0.0, 0.0)).xyz';
+const ROOT = 'vec4 rootOf = vec4(0.0);\n#ifdef USE_INSTANCING\nrootOf = vec4((modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz, 1.0);\n#endif';
+const LIFT = '(viewMatrix * vec4(0.0, hillLift(modelMatrix, modelMatrix * AT, rootOf), 0.0, 0.0)).xyz';
 
 /** Marks a creature's root: everything in it rises with the land in one piece, instead of point by point. (Its own position is the middle that counts: never a group left at 0, 0 with things all over the level in it, or they're stretched.) */
 export function solid<T extends THREE.Object3D>(root: T): T {
@@ -359,8 +375,8 @@ function install(): void {
     return text.replace(from, to);
   };
   chunk.common += GLSL;
-  chunk.project_vertex = swap(chunk.project_vertex, 'mvPosition = modelViewMatrix * mvPosition;', `vec3 lifted = ${LIFT.replace('AT', 'mvPosition')};\nmvPosition = modelViewMatrix * mvPosition;\nmvPosition.xyz += lifted;`);
-  chunk.worldpos_vertex = swap(chunk.worldpos_vertex, 'worldPosition = modelMatrix * worldPosition;', 'worldPosition = modelMatrix * worldPosition;\nworldPosition.y += hillLift(modelMatrix, worldPosition);\nworldPosition.w = 1.0;');
+  chunk.project_vertex = swap(chunk.project_vertex, 'mvPosition = modelViewMatrix * mvPosition;', `${ROOT}\nvec3 lifted = ${LIFT.replace('AT', 'mvPosition')};\nmvPosition = modelViewMatrix * mvPosition;\nmvPosition.xyz += lifted;`);
+  chunk.worldpos_vertex = swap(chunk.worldpos_vertex, 'worldPosition = modelMatrix * worldPosition;', `worldPosition = modelMatrix * worldPosition;\n{\n${ROOT}\nworldPosition.y += hillLift(modelMatrix, worldPosition, rootOf);\n}\nworldPosition.w = 1.0;`);
   const lib = THREE.ShaderLib as unknown as Record<string, { vertexShader: string; uniforms: Record<string, unknown> }>;
   lib.sprite.vertexShader = swap(lib.sprite.vertexShader, 'vec4 mvPosition = modelViewMatrix[ 3 ];', 'vec4 mvPosition = modelViewMatrix[ 3 ];\nmvPosition.xyz += (viewMatrix * vec4(0.0, hillAt(modelMatrix[3].xz), 0.0, 0.0)).xyz;');
   for (const s of Object.values(lib)) Object.assign(s.uniforms, HILL_UNIFORMS);

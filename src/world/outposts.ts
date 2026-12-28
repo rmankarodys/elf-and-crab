@@ -40,12 +40,19 @@ export interface Outpost {
   /** The tiles of its floor (indices in the map), and those of the way in, which shuts behind the party. */
   floor: number[];
   passage: number[];
+  /** The River Dock's way in: the middle line of its winding steps, from the gate up (a point about every half metre). */
+  stair?: Spot[];
   /** The Old Chapel's way on: over the ravine. */
   bridge?: Bridge;
 }
 
 /** The river at the dock: how far east of the fire its shore is, and how far north and south it runs (m). */
 export const SHORE = { x: 18, z: 26 };
+
+/** Is (x, z) on the narrow stair up to the River Dock, or in the rock right beside it? */
+export function onStair(o: Outpost | undefined, x: number, z: number, beside = 0): boolean {
+  return !!o?.stair && z < o.stair[0].z - 1 && z > o.stair[o.stair.length - 1].z - 1 && Math.abs(x - o.x) < CLIMB.swing + CLIMB.half + 0.5 + beside;
+}
 
 /** Is (x, z) in an outpost's open water? */
 export function inWater(o: Outpost | undefined, x: number, z: number): boolean {
@@ -59,8 +66,8 @@ export function offShore(o: Outpost | undefined, x: number, z: number): boolean 
 }
 
 const RADIUS = 27;
-/** The River Dock lies on the mountain: the secret passage up to it is that much longer (rows of tiles) than the other ways in, and climbs so high (m). */
-export const CLIMB = { rows: 8, high: 7 };
+/** The River Dock lies on the mountain: the secret passage up to it is that much longer (rows of tiles) than the other ways in, climbs so high, swings so far to each side, and is so narrow (m, from its middle). */
+export const CLIMB = { rows: 18, high: 7, swing: 9, half: 1.5 };
 /** Rows of tiles added north of the level to hold it. */
 const SQUARE_ROWS = 42;
 /** How close to the fire it heals, and how much of your health a second. */
@@ -95,7 +102,22 @@ export function withOutpost(level: Level, kind: OutpostKind): Level {
   // The way in, from the gate to the camp's edge.
   const passage = new Set<number>();
   const inner = map.row(z + RADIUS * 0.9);
-  for (let r = inner; r < map.row(exit.z + 0.1); r++) for (let c = c0 - 1; c <= c0 + 1; c++) if (!floor.has(r * map.cols + c)) add(c, r, passage);
+  let stair: Spot[] | undefined;
+  if (kind === 'dock') {
+    // A narrow stair that winds up through the rock: straight in past the loose stones, then this way and that.
+    const [foot, top, way] = [exit.z - 5, z + RADIUS + 1, rng() < 0.5 ? -1 : 1];
+    stair = [];
+    for (let p = exit.z; p > z + RADIUS * 0.9; ) {
+      const t = Math.min(1, Math.max(0, (foot - p) / (foot - top)));
+      stair.push({ x: x + way * CLIMB.swing * Math.sin(t * Math.PI * 3) * Math.min(1, t * 5, (1 - t) * 5), z: p });
+      p -= 0.25;
+    }
+    for (let r = inner; r < map.row(exit.z + 0.1); r++) for (let c = 1; c < map.cols - 1; c++) {
+      const p = map.centre(c, r);
+      const by = p.z > foot ? Math.abs(c - c0) <= 1 : stair.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < CLIMB.half);
+      if (by && !floor.has(r * map.cols + c)) add(c, r, passage);
+    }
+  } else for (let r = inner; r < map.row(exit.z + 0.1); r++) for (let c = c0 - 1; c <= c0 + 1; c++) if (!floor.has(r * map.cols + c)) add(c, r, passage);
   // The way on.
   const head = map.row(z - RADIUS - 5);
   for (let r = head; r < map.row(z); r++) for (let c = c0 - 1; c <= c0 + 1; c++) add(c, r, floor);
@@ -115,6 +137,7 @@ export function withOutpost(level: Level, kind: OutpostKind): Level {
     floor: [...floor, ...passage],
     passage: [...passage],
     ...(bridge ? { bridge } : {}),
+    ...(stair ? { stair } : {}),
   };
   // The road: in at one gate, round the fire, out at the other, with paths to the stalls. Trodden bare in the square.
   const line = (p: Spot, q: Spot) => {

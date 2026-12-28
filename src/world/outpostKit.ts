@@ -120,11 +120,12 @@ export function yard(o: { x: number; z: number }): Yard {
 }
 
 /** The great fire in the middle that heals, ringed with stones, and logs to sit on. */
-export function greatFire({ put, light, fire }: Yard, rng: () => number, seats: number): void {
+export function greatFire({ works, put, light, fire }: Yard, rng: () => number, seats: number): void {
   const hearth = new Kit();
   for (let i = 0; i < 12; i++) hearth.add(lump(0.3 + rng() * 0.1), i % 2 ? ROCK : ROCK_DARK, Math.sin((i / 12) * 6.283) * 1.25, 0.12, Math.cos((i / 12) * 6.283) * 1.25, rng(), rng(), rng());
   for (let i = 0; i < 6; i++) hearth.add(cyl(0.13, 0.1, 1.7, 6), i % 2 ? BARK_DARK : 0x3a2a1e, Math.sin(i * 1.047) * 0.42, 0.62, Math.cos(i * 1.047) * 0.42, -Math.cos(i * 1.047) * 0.62, 0, Math.sin(i * 1.047) * 0.62);
   put(hearth.build(), 0, 0, 0, 0, [0, 0, 1.5]);
+  works.blocks[works.blocks.length - 1].low = true; // (shots fly through the flames)
   const flame = (n: number, r: number, h: number, wide: number) => {
     const k = new Kit();
     for (let i = 0; i < n; i++) k.add(new THREE.ConeGeometry(wide, h * (0.75 + rng() * 0.4), 5), 0xffffff, Math.sin((i / n) * 6.283) * r, 0.25 + h * 0.45, Math.cos((i / n) * 6.283) * r, (rng() - 0.5) * 0.3, rng() * 3, (rng() - 0.5) * 0.3);

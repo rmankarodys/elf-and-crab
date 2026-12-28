@@ -1,16 +1,19 @@
 import { btn, glyph, leafLine, Sheet } from './frame';
 import { pics, GOLD } from './icon';
 import { HEROES, PREFERRED_BONUS, WEAPON_ATTACKS, type HeroClass } from '../game/heroes';
-import { FAM_SLOTS, HERO_SLOTS, POTIONS, artKey, kindInfo, RARITY_INFO, SLOT_INFO, SPELL_ROOM, STACK, STAT_INFO, STAT_NAME, countOf, fits, itemScore, sellPrice, statLines, statValue, type BagEntry, type GearSlot, type Item, type StatKey } from '../game/items';
+import { FAM_SLOTS, HERO_SLOTS, ITEM_ART, POTIONS, artKey, kindInfo, RARITY_INFO, SLOT_INFO, SPELL_ROOM, STACK, STAT_INFO, STAT_NAME, countOf, fits, itemScore, sellPrice, statLines, statValue, type BagEntry, type GearSlot, type Item, type StatKey } from '../game/items';
 import { isMagic, type InvOp, type InvState, type Magic, type StockEntry } from '../game/inventory';
+import { PARTS, PART_KINDS, pouchCount, pouchWorth, type PartKind } from '../game/spoils';
 import { BOOK_LETTERS, ELEMENT_COLOR, SPELLBOOK, chargeTime, manaCost, isEnchant, type Inscribed, type SpellKey } from '../game/spells';
 
-type Selection = { from: 'bag'; i: number } | { from: 'gear'; slot: GearSlot } | { from: 'shop' | 'back'; i: number } | null;
+type Selection = { from: 'bag'; i: number } | { from: 'gear'; slot: GearSlot } | { from: 'shop' | 'back'; i: number } | { from: 'part'; part: PartKind } | null;
 /** The merchant's shelves, and what he keeps aside. */
 const SHELVES = { all: 'All', books: 'Books', potions: 'Potions', weapons: 'Weapons', gear: 'Gear' } as const;
 type View = keyof typeof SHELVES | 'back';
-const shelfOf = (e: Thing): View => (isMagic(e) ? 'books' : e.kind === 'potion' ? 'potions' : e.slot === 'weapon' ? 'weapons' : 'gear');
-type Thing = BagEntry | Magic;
+const shelfOf = (e: Thing): View => (isMagic(e) ? 'books' : e.kind === 'potion' ? 'potions' : e.kind === 'item' && e.slot === 'weapon' ? 'weapons' : 'gear');
+/** Monsters' parts, all there are of one kind. */
+type Parts = { kind: 'part'; part: PartKind; n: number };
+type Thing = BagEntry | Magic | Parts;
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 /** How far (px) a press has to move before it's a drag rather than a tap. */
@@ -19,19 +22,15 @@ const DRAG_START = 6;
 const DOUBLE_TAP_MS = 350;
 
 const BASE = import.meta.env.BASE_URL;
-/** Gear kinds shown with a basic placeholder picture until they get painted art. */
-const ONE_PICTURE = new Set(['offhand', 'collar', 'charm', 'onehand', 'twohand', 'staff']);
-
-/** An item's icon: its painted picture where it has one (bows, armor), otherwise an emoji. */
+/** An item's icon. Gear always has a painted picture: its own, one of its kind and rarity, or (kinds with one for all) number 0. */
 export function iconOf(e: Thing): string {
   if (e.kind === 'book') return pics('📖');
   if (e.kind === 'scroll') return pics('📜');
   if (e.kind === 'potion') return `<img class="item-art" src="${BASE}art/items/potion-${e.potion}-0.webp" alt="" draggable="false" />`;
+  if (e.kind === 'part') return `<img class="item-art" src="${BASE}art/items/part-${e.part}.webp" alt="" draggable="false" />`;
   const key = artKey(e);
-  if (e.art) return `<img class="item-art" src="${BASE}art/items/${key}-${e.art}.webp" alt="" draggable="false" />`;
-  // Kinds with one picture for all.
-  if (ONE_PICTURE.has(key)) return `<img class="item-art" src="${BASE}art/items/${key}-0.webp" alt="" draggable="false" />`;
-  return pics(kindInfo(e).icon);
+  const art = e.art ?? ITEM_ART[key]?.byRarity[e.rarity][0] ?? 0;
+  return `<img class="item-art" src="${BASE}art/items/${key}-${art}.webp" alt="" draggable="false" />`;
 }
 
 /** An empty place shows, faintly, what goes there. */
@@ -61,12 +60,14 @@ function nameOf(e: Thing): string {
   if (e.kind === 'book') return `Magic Book ${e.book}`;
   if (e.kind === 'scroll') return `Scroll: ${SPELLBOOK[e.spell].name}`;
   if (e.kind === 'potion') return POTIONS[e.potion].name;
+  if (e.kind === 'part') return PARTS[e.part].name;
   return e.name;
 }
 
 function colorOf(e: Thing): string {
   if (e.kind === 'item') return RARITY_INFO[e.rarity].color;
   if (e.kind === 'potion') return `#${POTIONS[e.potion].color.toString(16).padStart(6, '0')}`;
+  if (e.kind === 'part') return `#${PARTS[e.part].color.toString(16).padStart(6, '0')}`;
   if (e.kind === 'scroll') return `#${ELEMENT_COLOR[SPELLBOOK[e.spell].element].toString(16).padStart(6, '0')}`;
   return '#c79bff';
 }
@@ -98,6 +99,8 @@ export class InventoryPanel {
   private bought = '';
   /** At the merchant's: which of his things are shown, or what was sold to him. */
   private view: View = 'all';
+  /** Which half of the bag shows: the things, or the monsters' parts. */
+  private pocket: 'bag' | 'parts' = 'bag';
   /** The finger a ring is meant for, once one is chosen. */
   private finger: 'ring' | 'ring2' | null = null;
   private state: InvState | null = null;
@@ -152,7 +155,7 @@ export class InventoryPanel {
   }
 
   open(): void {
-    if (!this.isOpen) [this.bought, this.view] = ['', 'all'];
+    if (!this.isOpen) [this.bought, this.view, this.pocket] = ['', 'all', 'bag'];
     this.key = '';
     this.sheet.open();
     this.render();
@@ -193,6 +196,11 @@ export class InventoryPanel {
   private quick(src: Selection): void {
     const thing = this.thingAt(src);
     if (!src || !thing) return;
+    if (src.from === 'part') {
+      if (!this.shop) return;
+      this.sellParts(src.part);
+      return;
+    }
     if (src.from === 'bag') {
       if (thing.kind === 'potion') this.onAction?.({ op: 'use', i: src.i });
       else if (thing.kind === 'item') this.onAction?.({ op: 'equip', i: src.i });
@@ -227,7 +235,7 @@ export class InventoryPanel {
       this.tip.dataset.key = key;
       this.tip.innerHTML = spell ? inscribedHtml(spell, true) : this.cardHtml(thing, src);
       this.tip.style.setProperty('--rc', spell ? spellColor(spell.k) : colorOf(thing));
-      if (!isMagic(thing)) {
+      if (!isMagic(thing) && thing.kind !== 'part') {
         this.seen.add(thing.id); // looked at: no longer new
         (e.target as HTMLElement).closest('[data-bag]')?.classList.remove('new');
       }
@@ -246,8 +254,9 @@ export class InventoryPanel {
 
   /** What a cell holds: a selection pointing at it, if there's something there. */
   private cellSource(t: HTMLElement): Selection {
-    const cell = t.closest<HTMLElement>('[data-bag],[data-gear],[data-shop],[data-back]');
+    const cell = t.closest<HTMLElement>('[data-bag],[data-gear],[data-shop],[data-back],[data-part]');
     if (!cell || !this.state) return null;
+    if (cell.dataset.part) return { from: 'part', part: cell.dataset.part as PartKind };
     if (cell.dataset.bag !== undefined) {
       const i = Number(cell.dataset.bag);
       return this.state.bag[i] ? { from: 'bag', i } : null;
@@ -266,6 +275,7 @@ export class InventoryPanel {
     if (!s || !st) return null;
     if (s.from === 'bag') return st.bag[s.i] ?? null;
     if (s.from === 'gear') return st.gear[s.slot];
+    if (s.from === 'part') return st.parts[s.part] ? { kind: 'part', part: s.part, n: st.parts[s.part]! } : null;
     if (s.from === 'back') return st.back[s.i]?.what ?? null;
     const e = this.shop?.[s.i];
     return e && !e.sold ? e.what : null;
@@ -337,6 +347,7 @@ export class InventoryPanel {
       if (target.dataset.trash !== undefined) return { op: 'drop', i: src.i };
       return null;
     }
+    if (src.from === 'part') return target.dataset.sellZone !== undefined && this.shop ? { op: 'sellparts', part: src.part } : null;
     if (src.from === 'gear') {
       if (bagI >= 0) return { op: 'unequip', slot: src.slot, to: bagI };
       if (target.dataset.sellZone !== undefined || target.dataset.trash !== undefined) return null;
@@ -379,6 +390,16 @@ export class InventoryPanel {
         this.render();
         return;
       }
+      if (act === 'pocket') {
+        this.pocket = btn.dataset.pocket as 'bag' | 'parts';
+        this.sel = null;
+        this.render();
+        return;
+      }
+      if (act === 'sellparts') {
+        this.sellParts(btn.dataset.part as PartKind | undefined, Number(btn.dataset.n) || undefined);
+        return;
+      }
       if (act === 'finger') {
         this.finger = btn.dataset.finger as 'ring' | 'ring2';
         this.key = '';
@@ -418,7 +439,7 @@ export class InventoryPanel {
       this.render();
       return;
     }
-    const cell = t.closest<HTMLElement>('[data-bag],[data-gear],[data-shop],[data-back]');
+    const cell = t.closest<HTMLElement>('[data-bag],[data-gear],[data-shop],[data-back],[data-part]');
     if (!cell) return;
     this.bought = '';
     // A second tap on the same thing: the quick action.
@@ -441,11 +462,25 @@ export class InventoryPanel {
         return;
       }
     }
-    if (cell.dataset.bag !== undefined) this.sel = { from: 'bag', i: Number(cell.dataset.bag) };
+    if (cell.dataset.part) this.sel = { from: 'part', part: cell.dataset.part as PartKind };
+    else if (cell.dataset.bag !== undefined) this.sel = { from: 'bag', i: Number(cell.dataset.bag) };
     else if (cell.dataset.gear) this.sel = { from: 'gear', slot: cell.dataset.gear as GearSlot };
     else if (cell.dataset.back) this.sel = { from: 'back', i: Number(cell.dataset.back) };
     else this.sel = { from: 'shop', i: Number(cell.dataset.shop) };
     this.finger = null;
+    this.key = '';
+    this.render();
+  }
+
+  /** So many of a part (or all), or every part there is, for gold. */
+  private sellParts(part?: PartKind, n?: number): void {
+    const { parts } = this.state!;
+    const many = part ? (n ?? parts[part] ?? 0) : pouchCount(parts);
+    const worth = part ? many * PARTS[part].value : pouchWorth(parts);
+    this.onAction?.({ op: 'sellparts', ...(part ? { part, ...(n ? { n } : {}) } : {}) });
+    // (Of one kind there may be more to sell.)
+    if (!n) this.sel = null;
+    this.bought = `Sold ${many} ${part ? PARTS[part].name : many === 1 ? 'part' : 'parts'} for ${worth} gold.`;
     this.key = '';
     this.render();
   }
@@ -460,7 +495,7 @@ export class InventoryPanel {
     }
     // (Just bought: it's sold now, and what's shown next is where it went.)
     if (this.sel && this.sel.from !== 'gear' && !this.thingAt(this.sel)) this.sel = null;
-    const key = JSON.stringify([st.v, st.g, this.hero, this.sel, this.shop?.map((s) => [s.sold, s.price, countOf(s.what)]), this.view, this.finger, this.statsLine, this.bought, this.note]);
+    const key = JSON.stringify([st.v, st.g, this.hero, this.sel, this.shop?.map((s) => [s.sold, s.price, countOf(s.what)]), this.view, this.pocket, this.finger, this.statsLine, this.bought, this.note]);
     if (key === this.key) return;
     this.key = key;
     this.tip.hidden = true;
@@ -505,11 +540,28 @@ export class InventoryPanel {
       return `<button type="button" class="cell full${on ? ' sel' : ''}${this.seen.has(e.id) ? '' : ' new'}${place ? (e.kind === 'item' && fits(e.slot, place) ? ' fit' : ' unfit') : ''}" data-bag="${i}" style="--rc:${colorOf(e)}" aria-label="${esc(nameOf(e))}${better ? ', better than what’s worn' : ''}">${iconOf(e)}${runesHtml(e)}${many(e)}${better ? '<span class="up-mark">▲</span>' : ''}</button>`;
     });
     const full = st.bag.every((e) => e);
-    const title = `Bag <small class="${full ? 'bad' : ''}">${st.bag.filter((e) => e).length} / ${st.bag.length}</small>`;
-    const sort = btn('data-act="sort"', 'Sort', 'small');
-    const grid = `<div class="bag-grid">${cells.join('')}</div>`;
-    if (this.shop) return `<div class="bag-head"><h3>${title}</h3>${sort}</div>${grid}`;
-    return `<h3>${title}</h3>${grid}<div class="purse"><b>${GOLD} ${st.g}</b>${sort}</div><div class="bag-trash" data-trash>Drop here to throw it away</div>`;
+    const inParts = this.pocket === 'parts';
+    const tab = (p: 'bag' | 'parts', words: string) => btn(`data-act="pocket" data-pocket="${p}" role="tab" aria-selected="${this.pocket === p}"`, words, 'small');
+    const tabs = `<div class="tabs pockets" role="tablist">${tab('bag', `Bag <small class="${full ? 'bad' : ''}">${st.bag.filter((e) => e).length} / ${st.bag.length}</small>`)}${tab('parts', `Parts <small>${pouchCount(st.parts)}</small>`)}</div>`;
+    const sort = inParts ? '' : btn('data-act="sort"', 'Sort', 'small');
+    const grid = `<div class="bag-grid">${(inParts ? this.partCells() : cells).join('')}</div>`;
+    if (this.shop) return `<div class="bag-head">${tabs}${sort}</div>${grid}`;
+    return `${tabs}${grid}<div class="purse"><b>${GOLD} ${st.g}</b>${sort}</div><div class="bag-trash" data-trash>Drop here to throw it away</div>`;
+  }
+
+  /** The monsters' parts, ten to a square. */
+  private partCells(): string[] {
+    const { parts } = this.state!;
+    const cells = PART_KINDS.flatMap((part) => {
+      const all = parts[part] ?? 0;
+      const on = this.sel?.from === 'part' && this.sel.part === part;
+      return Array.from({ length: Math.ceil(all / STACK) }, (_, i) => {
+        const e: Parts = { kind: 'part', part, n: Math.min(STACK, all - i * STACK) };
+        return `<button type="button" class="cell full${on ? ' sel' : ''}" data-part="${part}" style="--rc:${colorOf(e)}" aria-label="${esc(nameOf(e))}, ${e.n}">${iconOf(e)}${many(e)}</button>`;
+      });
+    });
+    while (cells.length < this.state!.bag.length) cells.push('<span class="cell empty"></span>');
+    return cells;
   }
 
   /** All of it at once: the merchant and his wares, what's picked against what's worn, the hero and the bag. */
@@ -574,6 +626,11 @@ export class InventoryPanel {
     const place = e.kind === 'item' ? this.placeFor(e) : null;
     const about = e.kind === 'item' ? this.versusHtml(e, ware ? 'New' : 'Yours') : `<span class="art">${iconOf(e)}${many(e)}</span>${leafLine}${this.about(e, s)}`;
     const read = `<h3>${esc(nameOf(e))}</h3>${about}`;
+    if (e.kind === 'part') {
+      const { value } = PARTS[e.part];
+      const sell = (n: number, words: string, cls = '') => btn(`data-act="sellparts" data-part="${e.part}"${n < e.n ? ` data-n="${n}"` : ''}`, `${words} ${gold(value * n)}`, cls);
+      return { read, acts: sell(e.n, e.n > 1 ? `Sell All ${e.n}` : 'Sell', 'primary big') + (e.n > 1 ? sell(1, 'Sell One ·') : '') };
+    }
     const free = st.bag.filter((b) => !b).length;
     // How many like it the bag still takes.
     const room = e.kind === 'potion' ? st.bag.reduce((n, b) => n + (!b ? STACK : b.kind === 'potion' && b.potion === e.potion ? STACK - countOf(b) : 0), 0) : free;
@@ -634,6 +691,7 @@ export class InventoryPanel {
   /** What a thing is and does, against what's worn. */
   private about(e: Thing, s: NonNullable<Selection>): string {
     if (e.kind === 'potion') return `<ul><li>Gives back ${POTIONS[e.potion].amount} ${e.potion}</li></ul>${this.role === 'hero' ? `<p class="small">Drink one in a fight with <kbd>${e.potion === 'health' ? 'Q' : 'E'}</kbd></p>` : ''}`;
+    if (e.kind === 'part') return `<p>From ${PARTS[e.part].from}.</p><p class="small">The merchant pays ${GOLD} ${PARTS[e.part].value} for each.</p>`;
     if (e.kind === 'scroll') return `<p class="small">Teaches ${SPELLBOOK[e.spell].name}</p><p>${SPELLBOOK[e.spell].description}</p>`;
     if (e.kind === 'book') return `<p>Three new ${BOOK_LETTERS[e.book]} spells to pick one from.</p>`;
     const g = this.state!.gear;
@@ -648,7 +706,7 @@ export class InventoryPanel {
 
   /** The card under the mouse. */
   private cardHtml(e: Thing, s: NonNullable<Selection>): string {
-    const how = s.from === 'shop' ? 'Double-click to buy' : s.from === 'back' ? 'Double-click to buy it back' : s.from === 'gear' ? 'Double-click to take off' : e.kind === 'potion' ? 'Double-click to drink' : `Double-click to wear${this.shop ? ' · Shift-click to sell' : ''}`;
+    const how = s.from === 'shop' ? 'Double-click to buy' : s.from === 'back' ? 'Double-click to buy it back' : s.from === 'gear' ? 'Double-click to take off' : s.from === 'part' ? (this.shop ? 'Double-click to sell them all' : 'Sell them to the merchant, between the levels') : e.kind === 'potion' ? 'Double-click to drink' : `Double-click to wear${this.shop ? ' · Shift-click to sell' : ''}`;
     return `<h3>${esc(nameOf(e))}</h3>${this.about(e, s)}<p class="small">${how}</p>`;
   }
 
@@ -659,7 +717,10 @@ export class InventoryPanel {
     const st = this.state!;
     const read = (html: string) => `<div class="read" data-scroll="read">${html}</div>`;
     const back = btn('data-act="unpick"', `${glyph('back')} Back`, 'small only-small');
-    if (this.bought && !e) return back + read(`<h3>Done!</h3>${leafLine}<p>${esc(this.bought)}</p>`);
+    // At the merchant's, everything the monsters left can go at once.
+    const lot = pouchCount(st.parts);
+    const sellLot = this.shop && lot ? btn('data-act="sellparts"', `Sell ${lot > 1 ? `all ${lot} parts` : 'your one part'} <span class="nowrap">${GOLD} ${pouchWorth(st.parts)}</span>`, 'primary big') : '';
+    if (this.bought && !e) return back + read(`<h3>Done!</h3>${leafLine}<p>${esc(this.bought)}</p>`) + sellLot;
     if (!e && s?.from === 'gear') {
       const some = st.bag.some((b) => b?.kind === 'item' && fits(b.slot, s.slot));
       return back + read(`<h3>${SLOT_INFO[s.slot].label}</h3>${leafLine}<p>${s.slot === 'weapon' ? 'Bare hands.' : 'Nothing worn here.'}</p>${s.slot === 'weapon' ? this.weaponsHtml() : `<p>${some ? 'What fits is lit up in the bag.' : 'Nothing in the bag fits.'}</p>`}`);
@@ -671,7 +732,7 @@ export class InventoryPanel {
           : this.role === 'hero'
             ? '<p>Choose a thing to see what it does.</p><p class="small">Double-click wears it or drinks it. Click a place on the hero to see what fits there.</p>'
             : '<p>Tap a thing to see what it does.</p><p class="small">Tap twice to wear it or drink it, or drag it where it goes.</p>',
-      );
+      ) + sellLot;
     }
     if (this.shop && s.from !== 'gear') {
       const deal = this.dealHtml(e, s);
@@ -680,7 +741,8 @@ export class InventoryPanel {
     const full = st.bag.every((b) => b);
     const why = (t: string) => `<p class="why">${t}</p>`;
     let acts = '';
-    if (s.from === 'gear') acts = btn('data-act="unequip"', 'Take off', 'primary', full) + (full ? why('Your bag is full. Make room first.') : '');
+    if (s.from === 'part') acts = why('Sell them to the merchant, between the levels.');
+    else if (s.from === 'gear') acts = btn('data-act="unequip"', 'Take off', 'primary', full) + (full ? why('Your bag is full. Make room first.') : '');
     else {
       const places = e.kind === 'item' ? this.places(e) : [];
       const wear = places.length > 1 ? `<div class="pair">${places.map((p, i) => btn(`data-act="equip" data-to="${p}"`, `${i ? 'Right' : 'Left'} ring`, 'small')).join('')}</div>` : e.kind === 'item' ? btn('data-act="equip"', 'Equip', 'primary') : e.kind === 'potion' ? btn('data-act="use"', 'Drink', 'primary') : '';

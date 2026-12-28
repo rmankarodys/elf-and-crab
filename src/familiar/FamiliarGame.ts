@@ -1,7 +1,7 @@
 import { sendAgain } from '../util/redraw';
 import { CLINGS } from '../world/rope';
 import { ico } from '../icons';
-import { hillAt, ledgeAt, standAt } from '../world/hills';
+import { hillAt, storeyAt, standAt } from '../world/hills';
 import { menuIcon } from '../ui/menuIcons';
 import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
@@ -40,7 +40,7 @@ import { ElementalVisual } from '../game/elementalVisual';
 import type { Elf } from '../player/elf';
 import type { FamiliarBody } from '../player/beasts';
 import { BEAST_KIND_LIST, ELEMENTAL_KIND_LIST, type BeastKind, type ElementalKind, type MonsterKind } from '../game/enemies';
-import { createMonsterVisual, type MonsterLook } from '../game/monsters';
+import { CAPTAIN, createMonsterVisual, type MonsterLook } from '../game/monsters';
 import { Arrows } from '../game/arrows';
 import { Globs, PROJECTILES, PROJECTILE_KINDS } from '../game/globs';
 import { Pickups } from '../game/pickups';
@@ -513,6 +513,9 @@ export class FamiliarGame {
           if (ev.k === 2 && ev.t) {
             this.hud.popups.toast(ev.t, 0xffd24a);
             this.sfx.powerUp();
+          } else if (ev.k === 3 && ev.t) {
+            this.numbers.show(ev.t, ev.x, 1.6, ev.z, 'gold');
+            this.sfx.pop();
           } else if (ev.k === 0) {
             this.numbers.show(ev.n, ev.x, 1.6, ev.z, 'gold');
             this.sfx.coin();
@@ -925,6 +928,7 @@ export class FamiliarGame {
         if ((BEAST_KIND_LIST as string[]).includes(kind)) v = new BeastVisual(kind as BeastKind);
         else if ((ELEMENTAL_KIND_LIST as string[]).includes(kind)) v = new ElementalVisual(kind as ElementalKind);
         else v = createMonsterVisual(kind as MonsterKind);
+        if (t[15]) v.group.scale.setScalar(CAPTAIN.size);
         this.slimes.set(id, v);
         this.scene.add(v.group);
       }
@@ -1060,13 +1064,13 @@ export class FamiliarGame {
     // (Through a doorway: it doesn't glide across.)
     if (!this.camPlaced || this.camFocus.distanceTo(this.camGoal) > 40) {
       this.camFocus.copy(this.camGoal);
-      this.camUp = ledgeAt(this.camGoal.x, this.camGoal.z);
+      this.camUp = storeyAt(this.camGoal.x, this.camGoal.z);
       this.camDown = this.camDownTo;
       this.camPlaced = true;
     } else {
       this.camDown += (this.camDownTo - this.camDown) * (1 - Math.exp(-FOLLOW_LAG * dt));
       this.camFocus.lerp(this.camGoal, 1 - Math.exp(-FOLLOW_LAG * dt));
-      this.camUp += (ledgeAt(this.camGoal.x, this.camGoal.z) - this.camUp) * (1 - Math.exp(-FOLLOW_LAG * dt));
+      this.camUp += (storeyAt(this.camGoal.x, this.camGoal.z) - this.camUp) * (1 - Math.exp(-FOLLOW_LAG * dt));
     }
     // A bit further back on a tall (portrait) screen, so the sides aren't cramped.
     const d = FOLLOW_DISTANCE * (this.camera.aspect < 1 ? 1.35 : 1);

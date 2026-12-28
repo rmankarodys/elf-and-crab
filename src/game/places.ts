@@ -170,5 +170,5 @@ export function placeLine(kind: AnnexKind, state: PlaceState, foes: number, priz
 
 /** What lies in the oak's chest: the same every run. */
 export function heartroot(): Item {
-  return { kind: 'item', id: newId(), slot: 'amulet', rarity: 'epic', name: 'Heartroot Amulet', stats: { maxHp: 25, maxMana: 20, manaRegen: 0.6 }, value: RARITY_INFO.epic.value };
+  return { kind: 'item', id: newId(), slot: 'amulet', rarity: 'epic', name: 'Heartroot Amulet', art: 5, stats: { maxHp: 25, maxMana: 20, manaRegen: 0.6 }, value: RARITY_INFO.epic.value };
 }

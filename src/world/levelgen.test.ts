@@ -5,10 +5,20 @@ import { WalkMap } from '../game/walkmap';
 
 const SEEDS = [1, 2, 3, 77, 1234, 99991];
 
+/** Every level is laid out once, for all the tests that only look at it. */
+const made = new Map<string, Level>();
+function levelOf(room: (typeof ROOMS)[number], seed: number): Level {
+  const key = `${room.name} ${seed}`;
+  if (!made.has(key)) made.set(key, generateLevel(room, seed));
+  return made.get(key)!;
+}
+
+const fields = new Map<Level, Int32Array>();
 /** Walking distance (tiles) from the start to (x, z); -1 if unreachable. */
 function reach(level: Level, x: number, z: number): number {
-  const field = level.map.distanceField(level.start.x, level.start.z);
   const m = level.map;
+  const field = fields.get(level) ?? m.distanceField(level.start.x, level.start.z);
+  fields.set(level, field);
   return field[m.row(z) * m.cols + m.col(x)];
 }
 
@@ -18,7 +28,7 @@ describe('level generator', () => {
   for (const room of ROOMS) {
     it(`${room.name}: a big, connected level with a guardian and an exit`, () => {
       for (const seed of SEEDS) {
-        const level = generateLevel(room, seed);
+        const level = levelOf(room, seed);
         // Big: at least 16 000 m² (the first levels were ~6 000, the old rooms ~2 000).
         expect(floorArea(level)).toBeGreaterThan(room.layout === 'lair' ? 4000 : 16000);
         // You start on open floor, and every hall, pack, chest and the exit can be walked to.
@@ -57,7 +67,7 @@ describe('level generator', () => {
   it('always sets the orcs’ throne in the hall, facing the gate, with its pillars and a clear exit', () => {
     const room = ROOMS.find((r) => r.feature === 'throne')!;
     for (const seed of SEEDS) {
-      const l = generateLevel(room, seed);
+      const l = levelOf(room, seed);
       const hall = l.halls.find((h) => h.kind === 'boss')!;
       const inside = l.props.filter((p) => Math.abs(p.x - hall.x) < hall.r && Math.abs(p.z - hall.z) < hall.r);
       const throne = inside.filter((p) => p.kind === 'throne');
@@ -72,7 +82,7 @@ describe('level generator', () => {
     for (const room of ROOMS) {
       if (room.layout === 'lair') continue;
       for (const seed of SEEDS) {
-        const l = generateLevel(room, seed);
+        const l = levelOf(room, seed);
         expect(l.landmarks.length).toBeGreaterThanOrEqual(2);
         expect(new Set(l.landmarks.map((m) => m.name)).size).toBe(l.landmarks.length);
         const zs = l.landmarks.map((m) => m.z);
@@ -86,7 +96,7 @@ describe('level generator', () => {
     for (const room of ROOMS) {
       if (room.layout === 'lair') continue;
       for (const seed of SEEDS) {
-        const l = generateLevel(room, seed);
+        const l = levelOf(room, seed);
         const m = l.map;
         const boss = l.halls.find((h) => h.kind === 'boss')!;
         const field = m.distanceField(boss.x, boss.z);
@@ -110,7 +120,9 @@ describe('level generator', () => {
           if (Math.hypot(p.x - l.start.x, p.z - l.start.z) > 25 && Math.hypot(p.x - boss.x, p.z - boss.z) > boss.r + 6)
             for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (m.isFloor(c + a, r + b)) tiles[(r + b) * m.cols + c + a] = 0;
         }
-        const blocked = new WalkMap(m.cols, m.rows, m.originX, m.originZ, tiles).distanceField(l.start.x, l.start.z);
+        const walled = new WalkMap(m.cols, m.rows, m.originX, m.originZ, tiles);
+        walled.storey = m.storey;
+        const blocked = walled.distanceField(l.start.x, l.start.z);
         expect(blocked[m.row(boss.z) * m.cols + m.col(boss.x)], `${room.name} seed ${seed}`).toBeGreaterThanOrEqual(0);
       }
     }

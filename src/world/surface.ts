@@ -449,6 +449,9 @@ export function waterMaterial(u: SurfaceUniforms): THREE.MeshStandardMaterial {
   mat.onBeforeCompile = (shader, renderer) => {
     compile.call(mat, shader, renderer);
     lieLevel(shader);
+    // It covers most of the screen, over a floor that's lit already: the lamps are left to that (a fifth of all the drawing).
+    const lit = THREE.ShaderChunk.lights_fragment_begin.replace('( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )', '0');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', lit);
   };
   return mat;
 }

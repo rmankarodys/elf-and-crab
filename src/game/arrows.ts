@@ -5,7 +5,7 @@ import type { Enemy } from './enemies';
 import { glowTexture } from '../util/glow';
 import { enchantColors } from './spells';
 import { q, type ArrowTuple } from '../net/snapshot';
-import { ledgeAt, solid as inOnePiece } from '../world/hills';
+import { storeyAt, solid as inOnePiece } from '../world/hills';
 import { above, atBody, letFly, pitch, type Flight } from './flight';
 
 const SPEED = 42;
@@ -137,7 +137,7 @@ export class Arrows {
     // Reuse a free arrow, or the oldest stuck one.
     const a = this.arrows.find((a) => !a.active) ?? this.arrows.reduce((o, a) => (a.stuck && a.stuck < o.stuck ? a : o));
     a.active = true;
-    const high = ledgeAt(x, z) > 1;
+    const high = storeyAt(x, z) > 1;
     a.life = LIFETIME * (high ? HIGH_GROUND : 1);
     a.stuck = 0;
     a.pierce = pierce;

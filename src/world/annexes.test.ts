@@ -15,8 +15,8 @@ describe('the Woodland’s places', () => {
 
   it('leaves the forest where it was', () => {
     for (const seed of [1, 42]) {
-      const plain = generateLevel({ ...wood, annexes: false }, seed);
-      const l = generateLevel(wood, seed);
+      const plain = generateLevel({ ...wood, annexes: false, flat: true }, seed);
+      const l = generateLevel({ ...wood, flat: true }, seed);
       expect(l.packs).toEqual(plain.packs);
       expect(l.start).toEqual(plain.start);
       expect(Array.from(l.map.tiles.slice(0, plain.map.tiles.length))).toEqual(Array.from(plain.map.tiles));

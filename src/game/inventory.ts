@@ -1,9 +1,10 @@
 /**
  * The party's belongings this run: the elf's five gear slots, the familiar's two, a 16-slot bag
- * shared by both, and the gold purse. Plus the merchant's stock between levels. Pure rules, unit
+ * shared by both, a pouch for monsters' parts, and the gold purse. Plus the merchant's stock between levels. Pure rules, unit
  * tested; the hero's game owns the one true inventory and the familiar's tablet sends requests.
  */
 import { bookLevel, rollSpell, type BookLevel, type Inscribed, type SpellKey } from './spells';
+import { PARTS, PART_KINDS, type PartKind, type Pouch } from './spoils';
 import { FAM_SLOTS, HERO_SLOTS, ITEM_SLOTS, RARITIES, SPELL_ROOM, STACK, WEAPON_TYPES, countOf, fits, itemScore, makeItem, makePotion, rollRarity, sellPrice, totalStats, type BagEntry, type GearSlot, type Item, type ItemSlot, type Potion, type Stats } from './items';
 
 export const BAG_SIZE = 16;
@@ -18,14 +19,15 @@ export type InvOp =
   | { op: 'use'; i: number } // drink a potion
   | { op: 'drop'; i: number }
   | { op: 'sell'; i: number; n?: number } // only at the merchant (`n`: so many of a stack, else all of it)
+  | { op: 'sellparts'; part?: PartKind; n?: number } // only at the merchant: `n` (or all) of a part, or the whole pouch
   | { op: 'buyback'; i: number } // what was sold to him, for what he paid
   | { op: 'buy'; i: number; n?: number; wear?: GearSlot }; // stock entry i, only at the merchant (`n` potions of it; `wear`: put straight on there)
 
 /** Magic isn't carried in the bag: it's read on the spot (a scroll: one spell; a book: a pick of three). */
 export type Magic = { kind: 'book'; book: BookLevel } | { kind: 'scroll'; spell: SpellKey };
-export const isMagic = (e: BagEntry | Magic): e is Magic => e.kind === 'book' || e.kind === 'scroll';
+export const isMagic = (e: { kind: string }): e is Magic => e.kind === 'book' || e.kind === 'scroll';
 
-/** What's for sale (`price` for one): gear, potions and magic at the merchant's, spell scrolls and books at the god of magic's statue. */
+/** What's for sale (`price` for one): gear, potions and magic, all at the merchant's. */
 export type StockEntry = { what: BagEntry | Magic; price: number; sold: boolean };
 
 /** Has it room for `k`? (Never the same spell twice.) */
@@ -35,6 +37,8 @@ export class Inventory {
   readonly gear: Record<GearSlot, Item | null> = Object.fromEntries([...HERO_SLOTS, ...FAM_SLOTS].map((s) => [s, null])) as Record<GearSlot, Item | null>;
   readonly bag: (BagEntry | null)[] = Array(BAG_SIZE).fill(null);
   gold = 0;
+  /** The monsters' parts gathered, to sell. */
+  parts: Pouch = {};
   /** What was sold to this level's merchant, the last first: it can be had back for what he paid (`price`, for all of it). */
   back: StockEntry[] = [];
   /** Goes up on every change (so the tablet only gets the inventory when it changed). */
@@ -44,6 +48,7 @@ export class Inventory {
     for (const s of Object.keys(this.gear) as GearSlot[]) this.gear[s] = null;
     this.bag.fill(null);
     this.gold = 0;
+    this.parts = {};
     this.back = [];
     this.version++;
   }
@@ -54,6 +59,11 @@ export class Inventory {
 
   addGold(n: number): void {
     this.gold += n;
+    this.version++;
+  }
+
+  addPart(k: PartKind): void {
+    this.parts[k] = (this.parts[k] ?? 0) + 1;
     this.version++;
   }
 
@@ -192,6 +202,21 @@ export class Inventory {
         this.back = [{ what: e.kind === 'potion' ? { ...e, n } : e, price, sold: false }, ...this.back].slice(0, BUYBACK);
         break;
       }
+      case 'sellparts': {
+        if (!shop) return null;
+        let sold = 0;
+        for (const k of req.part ? [req.part] : PART_KINDS) {
+          const have = this.parts[k] ?? 0;
+          const n = Math.min(have, Math.max(1, Math.floor((req.part && req.n) || have)));
+          if (!n) continue;
+          this.gold += PARTS[k].value * n;
+          sold += n;
+          if (have > n) this.parts[k] = have - n;
+          else delete this.parts[k];
+        }
+        if (!sold) return null;
+        break;
+      }
       case 'buyback': {
         const s = this.back[req.i];
         if (!s || !shop || this.gold < s.price || isMagic(s.what) || !this.add(s.what)) return null;
@@ -233,7 +258,7 @@ export class Inventory {
 
   /** Network form (plain data). */
   encode(): InvState {
-    return { v: this.version, g: this.gold, gear: { ...this.gear }, bag: [...this.bag], back: this.back };
+    return { v: this.version, g: this.gold, gear: { ...this.gear }, bag: [...this.bag], back: this.back, parts: { ...this.parts } };
   }
 }
 
@@ -244,6 +269,7 @@ export interface InvState {
   bag: (BagEntry | null)[];
   /** What can be bought back from the merchant. */
   back: StockEntry[];
+  parts: Pouch;
 }
 
 /** The longest spells sold after level `level`: of one letter after levels 1 and 2, up to two after 3 and 4, then all. */
@@ -268,12 +294,4 @@ export function makeStock(level: number, rng: () => number, spells: readonly Spe
     ...(['health', 'mana'] as const).map((p): StockEntry => ({ what: makePotion(p, STACK), price: makePotion(p).value * 2, sold: false })),
     ...WEAPON_TYPES.map((w) => gear(makeItem(rng, rollRarity(rng, odds), level + 1, 'weapon', w))),
   ];
-}
-
-/** What the god of magic gives for an offering after level `level`, to a hero with `spells` it doesn't know yet: scrolls of two of them, and a book of new ones. (Spells it knows can't be raised there.) */
-export function makeGifts(level: number, rng: () => number, spells: readonly SpellKey[]): StockEntry[] {
-  const stock: StockEntry[] = [];
-  const { from, book } = onSale(level, spells);
-  for (let i = 0; i < 2 && from.length; i++) stock.push({ what: { kind: 'scroll', spell: from.splice(from.indexOf(rollSpell(rng, from)), 1)[0] }, price: 60 + level * 20, sold: false });
-  return [...stock, ...book];
 }

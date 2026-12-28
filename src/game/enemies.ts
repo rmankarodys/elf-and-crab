@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { clampToArena, keepSide, outOfReach, pushOutOfCircles, walkMap, type Circle } from './combat';
 import { BEASTS, Beast } from './beasts';
 import { ELEMENTALS, Elemental } from './elementals';
-import { MONSTERS, Monster } from './monsters';
+import { CAPTAIN, MONSTERS, Monster } from './monsters';
 import type { ProjectileKind } from './globs';
 import type { DamageType } from './spells';
 
@@ -63,6 +63,19 @@ export interface Strike {
   wild?: boolean;
 }
 
+/** Where a boss lives, and all it ever leaves: a hall's middle, and how far out it reaches (m; round, or square). */
+export interface Area {
+  x: number;
+  z: number;
+  r: number;
+  round?: boolean;
+}
+
+/** With the hero out of a boss's area this long (s) it gives up, goes back to its spot and heals this share of its health a second. */
+export const AWAY = { after: 1.5, heal: 0.2 };
+
+const within = (a: Area, p: { x: number; z: number }): boolean => (a.round ? Math.hypot(p.x - a.x, p.z - a.z) < a.r : Math.abs(p.x - a.x) < a.r && Math.abs(p.z - a.z) < a.r);
+
 /** An enemy calling in reinforcements (a boss's summons). */
 export interface Summon {
   kind: EnemyKind;
@@ -73,9 +86,9 @@ export interface Summon {
 
 /**
  * Network form of any enemy: [id, kind, x, z, yaw, y, speed, act, mode, flash, stun, death, calm].
- * mode: 0 moving, 1 winding up, 2 attacking, 3 dazed or retreating. A 14th, `trait`, and a 15th, `move`: see BeastPose.
+ * mode: 0 moving, 1 winding up, 2 attacking, 3 dazed or retreating. A 14th, `trait`, and a 15th, `move`: see BeastPose. A 16th, 1: a bigger one (CAPTAIN).
  */
-export type EnemyTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?];
+export type EnemyTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?, number?];
 
 /** What the game needs from any enemy. */
 export interface Enemy {
@@ -108,6 +121,8 @@ export interface Enemy {
   readonly touchKnock: number;
   /** Speed multiplier for this step, set by area effects (resets after each update). */
   slow: number;
+  /** Bigger and stronger than its kind (CAPTAIN). */
+  readonly captain?: boolean;
   /** Mini-bosses and bosses get a health bar. */
   readonly bossName: string | null;
   /** The share of a blow of `amount` it shrugs off just now, if not its kind's usual (it feels the blow here too: armour chips, fire scorches). */
@@ -139,6 +154,8 @@ export interface Enemy {
   hurt(amount: number, dirX: number, dirZ: number): boolean;
   stun(seconds: number): void;
   calm(seconds: number): void;
+  /** Bosses: heals; back at full health its rage is over (but it doesn't call its helpers again). */
+  recover?(amount: number): void;
   /** Runs from the hero, harmless, for `seconds` (bosses don't). */
   scare(seconds: number): void;
   /** Pushed about `metres` along (dirX, dirZ) — less for heavy foes; returns how far it goes. */
@@ -173,10 +190,10 @@ export function enemyName(kind: EnemyKind): string {
 }
 
 /** Makes an enemy of any kind. */
-export function createEnemy(kind: EnemyKind, x: number, z: number, small = false): Enemy {
+export function createEnemy(kind: EnemyKind, x: number, z: number, small = false, captain = false): Enemy {
   if ((BEAST_KIND_LIST as EnemyKind[]).includes(kind)) return new Beast(kind as BeastKind, x, z);
   if ((ELEMENTAL_KIND_LIST as EnemyKind[]).includes(kind)) return new Elemental(kind as ElementalKind, x, z);
-  return new Monster(kind as MonsterKind, x, z, small);
+  return new Monster(kind as MonsterKind, x, z, small, captain);
 }
 
 /** How close (m) the hero must come, in plain sight, to wake a sleeping pack. */
@@ -233,6 +250,10 @@ interface Brain {
   /** Health at the last look, and when it was last hurt. */
   hp: number;
   hurtAt: number;
+  /** Bosses: the area of its own (null: the level's `hold`), how long the hero has been out of it (s), and whether they've fought since. */
+  area: Area | null;
+  away: number;
+  fought: boolean;
 }
 
 /** A wolf pack on the hunt: since when, and whose turn it is to go in (until when). */
@@ -291,7 +312,7 @@ export class Enemies {
   }
 
   /** Places the level's packs, asleep: members stand round the pack's spot. */
-  spawnPacks(packs: readonly { x: number; z: number; kinds: readonly EnemyKind[]; boss: boolean; deep?: boolean }[], obstacles: readonly Circle[]): Enemy[] {
+  spawnPacks(packs: readonly { x: number; z: number; kinds: readonly EnemyKind[]; boss: boolean; deep?: boolean; captain?: boolean; area?: number }[], obstacles: readonly Circle[]): Enemy[] {
     return packs.flatMap((pack) => {
       const id = this.nextPack++;
       const made = pack.kinds.map((kind, i) => {
@@ -299,13 +320,14 @@ export class Enemies {
         const lead = pack.boss && i === 0;
         const a = (i / pack.kinds.length) * Math.PI * 2 + id;
         const d = lead || pack.kinds.length === 1 ? 0 : pack.boss ? 5 : 1.5 + (i % 2) * 1.5;
-        const e = createEnemy(kind, pack.x + Math.cos(a) * d, pack.z + Math.sin(a) * d);
+        const e = createEnemy(kind, pack.x + Math.cos(a) * d, pack.z + Math.sin(a) * d, false, !!pack.captain && i === 0);
         const pos = { x: e.x, z: e.z };
         pushOutOfCircles(pos, e.radius, obstacles);
         clampToArena(pos, e.radius);
         e.setPosition(pos.x, pos.z);
         this.add(e, id, true, pack.deep);
         if (pack.deep) e.doze?.(true);
+        if (lead && pack.area) this.brains.get(e)!.area = { x: pack.x, z: pack.z, r: pack.area, round: true };
         return e;
       });
       for (const e of made) this.brains.get(e)!.mates = made.filter((o) => o.kind === e.kind).length;
@@ -339,6 +361,23 @@ export class Enemies {
     }
   }
 
+  /** The guardian's own hall: it never leaves it. */
+  hold: Area | null = null;
+  /** The boss that last gave up and went back to heal (Game says so), and how often that has happened. */
+  retreats = 0;
+  lastRetreat: Enemy | null = null;
+
+  /** The area `s` keeps to, if it's a boss. */
+  private areaOf(s: Enemy, b: Brain): Area | null {
+    return s.bossName ? (b.area ?? (SIDE_BOSSES.includes(s.kind) ? null : this.hold)) : null;
+  }
+
+  /** Is the hero outside the area this boss keeps to? */
+  private outside(s: Enemy, b: Brain): boolean {
+    const area = this.areaOf(s, b);
+    return !!area && !!this.heroAt && !within(area, this.heroAt);
+  }
+
   /** War camps: a pack that wakes calls the sleeping packs within this many metres (0: none). */
   alarmRadius = 0;
   /** Times the alarm has been raised (Game shows it), and where it was last raised. */
@@ -348,7 +387,7 @@ export class Enemies {
   /** Wakes `e` and its whole pack (it was hit, or saw the hero) — in a war camp, its neighbours too. */
   wake(e: Enemy, spread = true): void {
     const b = this.brains.get(e);
-    if (!b?.asleep) return;
+    if (!b?.asleep || (e.alive && this.outside(e, b))) return; // (a boss doesn't stir for somebody outside its area)
     const up = [...this.brains].filter(([o, ob]) => ob.pack === b.pack && ob.asleep && o.alive);
     for (const [, ob] of up) ob.asleep = false;
     for (const [o, ob] of up) if (ob.deep) o.doze?.(false);
@@ -503,7 +542,7 @@ export class Enemies {
 
   /** How hard `s` hits now, as a share of its usual. */
   power(s: Enemy): number {
-    return 1 - (this.weakened.get(s)?.by ?? 0);
+    return (s.captain ? CAPTAIN.power : 1) * (1 - (this.weakened.get(s)?.by ?? 0));
   }
 
   /** Blind foes: seconds left, and which way they're groping. */
@@ -520,7 +559,7 @@ export class Enemies {
     this.all.push(e);
     this.group.add(e.group);
     sleepHidden(e.group);
-    this.brains.set(e, { pack, asleep, deep, home: { x: e.x, z: e.z }, stroll: null, rest: Math.random() * 3, sees: false, waypoint: null, settled: asleep, calmHp: e.hp, mates: 1, slot: null, slotTime: 0, flee: 0, fled: false, hp: e.hp, hurtAt: -99, at: { x: e.x, z: e.z }, look: 0.5, round: 0, side: 1, tries: 0 });
+    this.brains.set(e, { pack, asleep, deep, home: { x: e.x, z: e.z }, stroll: null, rest: Math.random() * 3, sees: false, waypoint: null, settled: asleep, calmHp: e.hp, mates: 1, slot: null, slotTime: 0, flee: 0, fled: false, hp: e.hp, hurtAt: -99, at: { x: e.x, z: e.z }, look: 0.5, round: 0, side: 1, tries: 0, area: null, away: 0, fought: false });
     return e;
   }
 
@@ -625,6 +664,22 @@ export class Enemies {
     const strikes: Strike[] = [];
     for (const s of [...this.all]) {
       const b = this.brains.get(s)!;
+      // A boss keeps to its area. When the hero leaves it, it gives up, goes back and heals.
+      const area = this.areaOf(s, b);
+      const out = s.alive && this.outside(s, b);
+      const before = b.away;
+      b.away = out ? b.away + dt : 0;
+      const givenUp = out && (b.asleep || b.away > AWAY.after);
+      if (givenUp) {
+        s.recover?.(s.maxHp * AWAY.heal * dt);
+        b.calmHp = s.hp;
+        if (b.fought && before <= AWAY.after) {
+          b.fought = false;
+          this.retreats++;
+          this.lastRetreat = s;
+        }
+      } else if (area && !out && !b.asleep) b.fought = true;
+      if (b.asleep && givenUp) continue;
       if (b.asleep && !s.alive) {
         // Killed before it noticed anything: its pack wakes, and it falls like any other.
         this.wake(s);
@@ -662,7 +717,7 @@ export class Enemies {
         }
       }
       const leash = HABITS[s.kind]?.leash;
-      const homeward = !!leash && b.settled && s.alive && !s.harmless && this.time - b.hurtAt > ANGRY && Math.hypot(hero.x - b.home.x, hero.z - b.home.z) > leash;
+      const homeward = givenUp || !!leash && b.settled && s.alive && !s.harmless && this.time - b.hurtAt > ANGRY && Math.hypot(hero.x - b.home.x, hero.z - b.home.z) > leash;
       if (homeward && Math.hypot(s.x - b.home.x, s.z - b.home.z) < 1.5) {
         this.settle(s, b);
         continue;
@@ -706,9 +761,16 @@ export class Enemies {
       s.prey = prey;
       const power = this.power(s);
       const was = { x: s.x, z: s.z };
-      for (const spit of s.update(dt, goal, this.all, obstacles)) spits.push(power < 1 || s.blind ? { ...spit, power, wild: s.blind } : spit);
+      for (const spit of s.update(dt, goal, this.all, obstacles)) spits.push(power !== 1 || s.blind ? { ...spit, power, wild: s.blind } : spit);
       const now = { x: s.x, z: s.z };
-      if (map.ledge && Math.hypot(now.x - was.x, now.z - was.z) < 2 && keepSide(now, was)) s.setPosition(now.x, now.z);
+      if (map.storey && Math.hypot(now.x - was.x, now.z - was.z) < 2 && keepSide(now, was)) s.setPosition(now.x, now.z);
+      if (area && s.alive && !within(area, s)) {
+        const { x, z, r } = area;
+        const most = r - 0.05;
+        const far = Math.hypot(s.x - x, s.z - z);
+        if (area.round) s.setPosition(x + ((s.x - x) / far) * most, z + ((s.z - z) / far) * most);
+        else s.setPosition(Math.min(x + most, Math.max(x - most, s.x)), Math.min(z + most, Math.max(z - most, s.z)));
+      }
       if (s.strike) strikes.push({ ...s.strike, wild: s.blind, damage: s.strike.damage * power, from: { x: s.x, z: s.z, r: s.radius } });
       if (s.summon) {
         this.summon(s.summon.kind, s.x, s.z, s.summon.count, obstacles, b.pack, s.summon.small);

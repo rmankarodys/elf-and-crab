@@ -25,8 +25,6 @@ export class Gear {
   shop: StockEntry[] | null = null;
   /** The interact key has been let go since the last trade, so a held F doesn't open it again. */
   private tradeReady = false;
-  /** What the god of magic offers this level (null until first asked). */
-  gifts: StockEntry[] | null = null;
   highlighted = false;
   /** What the familiar's tablet last got (inventory version, shop state). */
   private sentInv = -1;
@@ -117,7 +115,7 @@ export class Gear {
   /** A bag request from the elf's panel or the familiar's tablet. */
   applyInv(req: InvOp, fromFamiliar: boolean): void {
     if (this.g.state !== 'playing') return;
-    if ((req.op === 'buy' || req.op === 'sell' || req.op === 'buyback') && this.g.phase !== 'shop') return;
+    if ((req.op === 'buy' || req.op === 'sell' || req.op === 'sellparts' || req.op === 'buyback') && this.g.phase !== 'shop') return;
     // Magic is read by the hero, at once, and only if there's something new in it.
     const magic = req.op === 'buy' ? this.shop?.[req.i]?.what : undefined;
     if (magic && isMagic(magic) && (fromFamiliar || !this.newIn(magic))) return;
@@ -129,7 +127,7 @@ export class Gear {
       else this.read(res.bought);
       this.g.sfx.coin();
     }
-    if (req.op === 'sell') this.g.sfx.coin();
+    if (req.op === 'sell' || req.op === 'sellparts') this.g.sfx.coin();
     if (req.op === 'equip' || (req.op === 'buy' && req.wear)) this.g.sfx.powerUp();
     if (fromFamiliar && (req.op === 'equip' || (req.op === 'buy' && req.wear)) && this.g.companion.kind) this.g.hud.toast(`${FAMILIARS[this.g.companion.kind].emoji} The familiar changed gear`, 0xc79bff);
     this.refreshGear();
@@ -209,21 +207,11 @@ export class Gear {
     this.g.hud.toast('🔮 The god of magic has risen near the door', 0xc79bff);
   }
 
-  /** Before the god of magic's statue: spells can be chosen, and learned for gold. */
+  /** Before the god of magic's statue: spells can be chosen, and put into artifacts. He sells nothing. */
   get atShrine(): boolean {
     const at = this.g.dungeon.shrineAt;
     const p = this.g.player.position;
     return !!at && Math.hypot(p.x - at.x, p.z - at.z - 0.6) < PRAY_REACH;
-  }
-
-  /** Gold for a scroll or a book: only for spells that are new (known ones grow from what's found on the way). */
-  makeOffering(i: number): void {
-    const what = this.gifts?.[i]?.what;
-    if (this.g.state !== 'playing' || !what || !this.atShrine) return;
-    if (!isMagic(what) || !this.newIn(what) || !this.g.inv.apply({ op: 'buy', i }, this.gifts)) return;
-    this.read(what);
-    this.g.sfx.coin();
-    this.g.spellPanel.update(this.g.magic.spellView());
   }
 
   /** Spells the hero doesn't know yet. */

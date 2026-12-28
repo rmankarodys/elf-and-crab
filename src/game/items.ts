@@ -102,7 +102,7 @@ export const STACK = 10;
 export type BagEntry = Item | Potion;
 
 /** How many things are in a square. */
-export const countOf = (e: { kind: string; n?: number }): number => (e.kind === 'potion' ? (e.n ?? 1) : 1);
+export const countOf = (e: { kind: string; n?: number }): number => (e.kind === 'potion' || e.kind === 'part' ? (e.n ?? 1) : 1);
 
 export const POTIONS: Record<PotionKind, { name: string; icon: string; amount: number; value: number; color: number }> = {
   health: { name: 'Health Potion', icon: ico('items/potion-health'), amount: 40, value: 18, color: 0xff2436 },

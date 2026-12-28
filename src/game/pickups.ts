@@ -8,6 +8,7 @@ import { PICKUP_CODES, q, type PickupTuple } from '../net/snapshot';
 import { glowTexture } from '../util/glow';
 import type { BagEntry, Rarity } from './items';
 import { gearCode, gearFromCode, gearModel, gearName, lookOf, potionModel, type GearLook } from './gearModels';
+import { PARTS, PART_KINDS, type PartKind } from './spoils';
 import { ELEMENT_COLOR, SPELLBOOK, SPELL_KEYS, type SpellKey } from './spells';
 
 const LIFETIME = 14; // power-ups; loot stays until picked up
@@ -17,8 +18,8 @@ const PICKUP_RADIUS = 1.4;
 const MAGNET_RADIUS = 3.5;
 const MAGNET_SPEED = 14;
 
-/** Anything lying on the floor to pick up: a power-up, or loot (gold, a spell scroll or book). */
-export type LootKind = 'gold' | 'book' | `scroll_${SpellKey}` | 'item_common' | 'item_rare' | 'item_epic' | 'potion_health' | 'potion_mana' | 'scrap';
+/** Anything lying on the floor to pick up: a power-up, or loot (gold, a monster's part, a spell scroll or book). */
+export type LootKind = 'gold' | 'book' | `scroll_${SpellKey}` | 'item_common' | 'item_rare' | 'item_epic' | 'potion_health' | 'potion_mana' | 'scrap' | `part_${PartKind}`;
 export type PickupKind = PowerUpType | LootKind;
 
 export interface Collected {
@@ -42,10 +43,15 @@ const LOOT_COLORS: Record<LootKind, number> = {
   potion_health: 0xff2436,
   potion_mana: 0x2a62ff,
   scrap: 0xffb347,
+  ...(Object.fromEntries(PART_KINDS.map((k) => [`part_${k}`, PARTS[k].color])) as Record<`part_${PartKind}`, number>),
   ...(Object.fromEntries(SPELL_KEYS.map((k) => [`scroll_${k}`, ELEMENT_COLOR[SPELLBOOK[k].element]])) as Record<`scroll_${SpellKey}`, number>),
 };
 /** The spell on a scroll. */
 export const scrollSpell = (k: PickupKind): SpellKey | null => (k.startsWith('scroll_') ? (k.slice(7) as SpellKey) : null);
+/** Which monster's part it is. */
+export const partOf = (k: PickupKind): PartKind | null => (k.startsWith('part_') ? (k.slice(5) as PartKind) : null);
+/** Little things, which fly to whoever's near. */
+const flies = (k: PickupKind) => k === 'gold' || k === 'scrap' || k.startsWith('part_');
 const isLoot = (k: PickupKind): k is LootKind => k in LOOT_COLORS;
 const colorOf = (k: PickupKind) => (isLoot(k) ? LOOT_COLORS[k] : POWER_UPS[k].color);
 const FLOAT_HEIGHT = 1.1;
@@ -56,6 +62,7 @@ const BEAM: Record<Rarity, [height: number, strength: number]> = { common: [1.6,
 const rarityOf = (t: PickupKind) => (t.startsWith('item_') ? (t.slice(5) as Rarity) : null);
 /** Coins hover lower (they're small). */
 const COIN_HEIGHT = 0.45;
+const PART_HEIGHT = 0.7;
 
 interface Pickup {
   id: number;
@@ -273,6 +280,7 @@ export class Pickups {
       potion_health: () => potionModel('health'),
       potion_mana: () => potionModel('mana'),
       scrap,
+      ...(Object.fromEntries(PART_KINDS.map((k) => [`part_${k}`, () => partSprite(k)])) as Record<`part_${PartKind}`, () => THREE.Sprite>),
       ...(Object.fromEntries(SPELL_KEYS.map((k) => [`scroll_${k}`, scroll(LOOT_COLORS[`scroll_${k}`])])) as Record<`scroll_${SpellKey}`, () => THREE.Group>),
     };
   }
@@ -296,7 +304,7 @@ export class Pickups {
     let model = this.made.get(type);
     if (!model) {
       model = this.icons[type]();
-      model.scale.setScalar(type === 'gold' ? 0.48 : type === 'scrap' ? 0.8 : type.startsWith('potion_') ? 1 : 1.35); // readable from the default camera distance (coins: small)
+      model.scale.setScalar(type === 'gold' ? 0.48 : type === 'scrap' ? 0.8 : type.startsWith('part_') ? 0.95 : type.startsWith('potion_') ? 1 : 1.35); // readable from the default camera distance (coins: small)
       model.traverse((o) => (o.castShadow = true));
       this.made.set(type, model);
     }
@@ -339,8 +347,9 @@ export class Pickups {
     if (name) group.add(name);
     group.scale.setScalar(0.01);
     this.group.add(group);
-    if (type === 'gold' || type === 'scrap') {
+    if (flies(type)) {
       const k = type === 'gold' ? 1 : 1.6;
+      if (partOf(type)) glow.material.opacity = 0.3; // (its picture shows)
       glow.scale.setScalar(0.9 * k);
       glow.position.y = COIN_HEIGHT;
       ring.scale.setScalar(0.3 * k);
@@ -376,7 +385,7 @@ export class Pickups {
 
   /** Bobs and turns; gear first hops out of whatever dropped it, tumbling, and lands with a ring of light. */
   private float(p: Pickup, time: number): void {
-    const rest = (p.type === 'gold' || p.type === 'scrap' ? COIN_HEIGHT : FLOAT_HEIGHT) + Math.sin(time * 2.4 + p.group.position.x) * 0.15;
+    const rest = (p.type.startsWith('part_') ? PART_HEIGHT : flies(p.type) ? COIN_HEIGHT : FLOAT_HEIGHT) + Math.sin(time * 2.4 + p.group.position.x) * 0.15;
     p.icon.position.y = rest;
     p.icon.rotation.y = time * (p.look ? 1.3 : 2);
     if (!p.look) return;
@@ -422,8 +431,8 @@ export class Pickups {
       p.age += dt;
       p.life -= dt;
       const gp = p.group.position;
-      if ((p.type === 'gold' || p.type === 'scrap') && p.age > 0.4) {
-        // Coins and scrap fly to whoever's near.
+      if (flies(p.type) && p.age > 0.4) {
+        // Coins, parts and scrap fly to whoever's near.
         let best: Point | null = null;
         let bestD = MAGNET_RADIUS;
         for (const c of collectors) {
@@ -458,6 +467,13 @@ export class Pickups {
     }
     return collected;
   }
+}
+
+/** A monster's part: its picture, always facing you. */
+function partSprite(k: PartKind): THREE.Sprite {
+  const map = typeof document === 'undefined' ? null : new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}art/items/part-${k}.webp`);
+  if (map) map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Sprite(new THREE.SpriteMaterial({ map, alphaTest: 0.4 }));
 }
 
 function beamGeometry(): THREE.BufferGeometry {
