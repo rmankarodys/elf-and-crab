@@ -68,6 +68,7 @@ Each level is laid out afresh every run, so there is no fixed map. These things 
 - Levels 1–6 have three named landmarks, always in the same order: one in the southern third, one in the middle, one in
   the northern third.
 - Each level keeps its terrain, its inhabitants, its outpost and its places to go into.
+- Treasure lies in what the place would have: a chest its people left behind, or something nobody made, like a hollow stump in the forest or a giant clam in the Flooded Hall.
 - Levels 1–6 lie on two floors, 3 m apart, with stairs or ramps up and cliffs to jump down from (the Crypt has stairs only): grassy forest banks, cave
   terraces, crypt halls, orc ramparts, galleries over the water and basalt terraces. How much is upstairs, and where,
   changes with every run.

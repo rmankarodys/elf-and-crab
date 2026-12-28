@@ -292,7 +292,7 @@ Monsters, chests and guardians drop gear in three rarities: **common**, **rare**
 
 A common piece of group C beats an epic one of group A. A piece's picture shows its level, from plain to gilded. The merchant sells
 the gear of the level you've just cleared; what a quest gives is one level better, up to 10. A run started from a later level
-begins with plain gear from the level before. Chests far off the path hold more. Guardians always drop a rare or epic piece, and each but the last [a scroll or a magic book](#magic).
+begins with plain gear from the level before. Chests far off the path hold more. What they look like goes by the level, and there are always two kinds: one people made (a forester's chest, a miner's tub, a stone coffer, an orc war chest, a sea chest, a smith's strongbox) and one nobody did (a hollow stump, a geode, a spiders' cocoon, a beast's skull, a giant clam, a bubble of hardened lava). They open alike and hold the same. Guardians always drop a rare or epic piece, and each but the last [a scroll or a magic book](#magic).
 
 - **The hero wears** a weapon, off-hand, helmet, armour, cape, belt, gloves, boots, amulet and two rings.
 - **The familiar wears** a collar and a charm.

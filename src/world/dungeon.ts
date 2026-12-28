@@ -22,6 +22,7 @@ import { riverDock } from './riverDock';
 import { dwarfForge } from './dwarfForge';
 import { lastWatch } from './lastWatch';
 import { ANNEX_LOOKS, annexWorks } from './annexWorks';
+import { chestShape, isWild } from './chestShapes';
 import { ANNEX_HOMES, annexAt, hasChest, type Annex, type AnnexKind } from './annexes';
 import { ForestLife } from './forestLife';
 import { INSECTS, insectMaterial } from './insects';
@@ -31,7 +32,7 @@ import { inWater, onStair, setFloor, type Outpost, type OutpostKind } from './ou
 import { Folk } from '../player/folk';
 import { freeze, refreeze } from '../util/matrices';
 import { SHRINE_RADIUS, Shrine } from './shrine';
-import { ROOMS, type RoomDef } from './rooms';
+import { ROOMS, type RoomDef, type RoomFeature } from './rooms';
 import { bankGround, bankWork, onBank } from './banks';
 import { logBlocks, type Log } from './logs';
 import { logGeometry } from './logShapes';
@@ -294,7 +295,7 @@ export class Dungeon {
   /** Chest lids (in the level's chest order): how open (0 → 1), and where they're heading. */
   /** Sarcophagus lids by the prop's index (they slide off when the dead inside wake). */
   private readonly sarcophagi = new Map<number, THREE.Object3D>();
-  private readonly chestLids: { lid: THREE.Object3D; open: number; target: number; glow: THREE.Sprite }[] = [];
+  private readonly chestLids: { lid: THREE.Object3D; swing: number; open: number; target: number; glow: THREE.Sprite }[] = [];
   private readonly fireflies: { sprite: THREE.Sprite; base: THREE.Vector3; seed: number }[] = [];
   /** (`falls`: ash, coming down instead of going up.) */
   private readonly embers: { sprite: THREE.Sprite; x: number; z: number; speed: number; seed: number; falls?: true }[] = [];
@@ -747,9 +748,10 @@ export class Dungeon {
       this.beacon.children.forEach((c, i) => ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (i === 0 ? 0.22 : 0.9) * pulse);
       this.beacon.rotation.y = time * 0.3;
     }
+    for (const c of this.shown) c.chest.target = Number(Math.hypot(c.x - focus.x, c.z - focus.z) < 2.4);
     for (const c of this.chestLids) {
       c.open += (c.target - c.open) * (1 - Math.exp(-6 * dt));
-      c.lid.rotation.x = -c.open * 1.9;
+      c.lid.rotation.x = -c.open * c.swing;
       c.glow.material.opacity = c.target ? Math.max(0, 0.9 - c.open * 0.9) : 0.35 + Math.sin(time * 3) * 0.15;
     }
     if (this.cover && !this.hidden && this.coverDown < 1) {
@@ -1566,42 +1568,40 @@ export class Dungeon {
     obj.add(crown);
   }
 
-  /** Treasure chests in the side rooms: wood, gold bands, a lid that swings open. */
+  /** What treasure lies in (chestShapes.ts): some of it made, some not. */
   private buildChests(): void {
-    const wood = new THREE.MeshStandardMaterial({ color: 0x8a5530, roughness: 0.8, flatShading: true });
-    const band = new THREE.MeshStandardMaterial({ color: 0xe0b040, metalness: 0.7, roughness: 0.35, flatShading: true });
-    // (After the level's own come those in its caves.)
-    for (const c of [...this.level.chests, ...this.prizes.map((a) => a.prize)]) {
-      const chest = new THREE.Group();
-      chest.position.set(c.x, 0, c.z);
-      const home = annexAt(this.level, c.x, c.z);
-      if (home) chest.userData.annex = home.kind; // (else it's hidden with the rest of the level from in there)
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 1.0), wood);
-      body.position.y = 0.45;
-      const lid = new THREE.Group();
-      lid.position.set(0, 0.9, -0.5); // hinged at the back
-      const lidTop = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.6, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), wood);
-      lidTop.position.z = 0.5;
-      lid.add(lidTop);
-      for (const x of [-0.55, 0.55]) {
-        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 1.04), band);
-        strap.position.set(x, 0.45, 0);
-        chest.add(strap);
-        const lidStrap = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.14, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), band);
-        lidStrap.position.set(x, 0, 0.5);
-        lid.add(lidStrap);
-      }
-      const lock = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.3, 0.1), band);
-      lock.position.set(0, 0.8, 0.52);
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffd34d, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.4 }));
-      glow.position.y = 1.2;
-      glow.scale.setScalar(3.2);
-      chest.add(body, lid, lock, glow);
-      chest.traverse((o) => (o.castShadow = o.receiveShadow = true));
-      this.group.add(chest);
-      this.obstacles.push({ x: c.x, z: c.z, radius: 0.9 });
-      this.chestLids.push({ lid, open: 0, target: 0, glow });
-    }
+    // (After the level's own come those in its caves, which people left there.)
+    const own = this.level.chests.length;
+    [...this.level.chests, ...this.prizes.map((a) => a.prize)].forEach((c, i) => this.putChest(this.room.feature, i < own && isWild(this.level.seed, i), c));
+  }
+
+  /** The test run's: one of each to look at, with nothing to take. They open for whoever steps up, and shut again. */
+  showChests(at: readonly { x: number; z: number; feature: RoomFeature; wild: boolean }[]): void {
+    for (const c of at) this.shown.push({ x: c.x, z: c.z, chest: this.putChest(c.feature, c.wild, c) });
+  }
+
+  private readonly shown: { x: number; z: number; chest: { target: number } }[] = [];
+
+  private putChest(feature: RoomFeature, wild: boolean, c: { x: number; z: number }): { target: number } {
+    const mat = this.once('chest', worksMaterial);
+    const shape = chestShape(feature, wild);
+    const chest = new THREE.Group();
+    chest.position.set(c.x, 0, c.z);
+    const home = annexAt(this.level, c.x, c.z);
+    if (home) chest.userData.annex = home.kind; // (else it's hidden with the rest of the level from in there)
+    const lid = new THREE.Group();
+    lid.position.set(0, ...shape.hinge);
+    lid.add(new THREE.Mesh(shape.lid, mat));
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: shape.glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.4 }));
+    glow.position.y = 1.2;
+    glow.scale.setScalar(3.2);
+    chest.add(new THREE.Mesh(shape.body, mat), new THREE.Mesh(shape.lit, new THREE.MeshBasicMaterial({ vertexColors: true })), lid, glow);
+    chest.traverse((o) => (o.castShadow = o.receiveShadow = true));
+    this.group.add(chest);
+    this.obstacles.push({ x: c.x, z: c.z, radius: 0.9 });
+    const moving = { lid, swing: shape.swing, open: 0, target: 0, glow };
+    this.chestLids.push(moving);
+    return moving;
   }
 
   private glow(color: number, emissive: number, intensity: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}): THREE.MeshStandardMaterial {

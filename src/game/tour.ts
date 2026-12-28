@@ -1,6 +1,6 @@
-import { ROOMS } from '../world/rooms';
+import { ROOMS, type RoomFeature } from '../world/rooms';
 import type { Level } from '../world/levelgen';
-import { SIDES } from '../world/storey';
+import { raised, SIDES } from '../world/storey';
 import { ANNEX_NAMES } from '../world/annexes';
 import { OUTPOST_NAMES } from '../world/outposts';
 import { QUESTS } from '../quests';
@@ -88,6 +88,30 @@ export function tourStops(level: Level): Stop[] {
   return stops;
 }
 
+/** Both chests of every environment, to look at by the start: this level's own come first. */
+export function tourChests(level: Level, room: number, blocks: readonly { x: number; z: number; radius: number }[]): { x: number; z: number; feature: RoomFeature; wild: boolean }[] {
+  const { map, start, storey } = level;
+  const kinds = [room, ...ROOMS.keys()].filter((r, i, all) => ROOMS[r].hasExit && all.indexOf(r) === i).flatMap((r) => [false, true].map((wild) => ({ feature: ROOMS[r].feature, wild })));
+  // The nearest spots with room around them, clear of the way ahead.
+  const spots: { x: number; z: number }[] = [];
+  const field = map.distanceField(start.x, start.z);
+  const free: { x: number; z: number; far: number }[] = [];
+  field.forEach((d, i) => {
+    if (d < 0) return;
+    const p = map.centre(i % map.cols, Math.floor(i / map.cols));
+    const far = Math.hypot(p.x - start.x, p.z - start.z);
+    // (Before him as he starts, if there's room.)
+    if (far < 45) free.push({ ...p, far: far + (p.z > start.z - 3 ? 12 : 0) });
+  });
+  for (const p of free.sort((a, b) => a.far - b.far)) {
+    if (spots.length === kinds.length) break;
+    if (Math.abs(p.x - start.x) < 2.4 || !map.clear(p.x, p.z, 1.6) || raised(storey, p.x, p.z) > 0) continue;
+    if (spots.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 3.9) || blocks.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.radius + 1.9)) continue;
+    spots.push({ x: p.x, z: p.z });
+  }
+  return spots.map((p, i) => ({ ...p, ...kinds[i] }));
+}
+
 /** What the test run needs of the game (much of it nobody else's business). */
 interface Host {
   trying: { seed: number; pace: number } | null;
@@ -102,7 +126,7 @@ interface Host {
   onward: boolean;
   wave: number;
   offerSkill: boolean;
-  dungeon: { inOutpost: boolean };
+  dungeon: { inOutpost: boolean; obstacles: readonly { x: number; z: number; radius: number }[]; showChests(at: ReturnType<typeof tourChests>): void };
   enemies: { all: readonly unknown[]; clear(): void };
   player: { position: { x: number; z: number }; spawn(x: number, z: number, yaw: number): void };
   companion: { kind: string | null; appear(kind: string, x: number, z: number): void };
@@ -172,6 +196,7 @@ export function startTour(game: unknown): void {
     g.hud.fade.set(false);
     tour.busy = false;
     stops = tourStops(g.level);
+    g.dungeon.showChests(tourChests(g.level, tour.room, g.dungeon.obstacles));
     visit(stop);
   };
 
