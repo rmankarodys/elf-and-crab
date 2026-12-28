@@ -1,6 +1,6 @@
 /**
  * The river along the Woodland's east side: where its bank runs, how far you can wade in, and how wide it is.
- * It flows north. Everything that needs to know asks here: the level, the land, the ground's paint, the map.
+ * It flows south, down from the mountains and past the River Dock. Everything that needs to know asks here: the level, the land, the ground's paint, the map.
  */
 
 interface Spot {
@@ -20,6 +20,8 @@ const STEP = 2;
 export const RIVER_WIDTH = 26;
 /** You can wade this far in (m); then it's too deep. */
 export const WADE = 4;
+/** The king's hammer lies this far from the near bank (m): out of reach, in plain sight. */
+const HAMMER_OUT = 13;
 /** Half the width of a view between the trees (m). */
 export const VIEW = 11;
 
@@ -44,6 +46,13 @@ export function pastBank(river: River | undefined, x: number, z: number): number
 export function inRiver(river: River | undefined, x: number, z: number): boolean {
   const off = pastBank(river, x, z);
   return off >= 0 && off < RIVER_WIDTH;
+}
+
+/** Where the Fallen King's hammer lies (fallenKing.ts): in mid-river, before the view where the brook comes in. */
+export function hammerSpot(river: River): Spot | null {
+  const [z] = river.views;
+  if (z === undefined) return null;
+  return { x: HAMMER_OUT - pastBank(river, 0, z), z };
 }
 
 /** How deep in someone at (x, z) stands: 0 on land … 1 as far as they can wade. */

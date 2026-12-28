@@ -120,9 +120,9 @@ clearing, one white, one gold and one ember-red. At ground level, spread the thr
 still marks a different third of the level.
 In the game the Great Oak is white, the Hollow Oak gold and the Ember Oak ember-red.
 
-The river is the Woodland's east edge and flows north. It can't be crossed: you
+The river is the Woodland's east edge and flows south, down from the mountains. It can't be crossed: you
 can wade in a few steps, then you stop. No foes come out of it for now. Trees stand along the bank, with three or four open
-views, one of them near the Old Mill where the brook joins. Thick woods line the far bank.
+views, one of them near the Old Mill where the brook joins: a giant stone hammer lies there in midstream, the Fallen King's. Thick woods line the far bank.
 
 - **Lives here:** forest beasts and living plants. The Crystal Bear holds a glade in the north.
 - **Landmarks:** the Great Oak, the Hollow Oak, the Ember Oak.
@@ -235,12 +235,12 @@ the Great Bridge.
 
 **The way on: ⚓ The River Dock.** It lies on the mountain, on the far side of the ravine: the place seen from the broken bridge.
 On its west side stand the bridge's old gateposts, barred off now. Boathouses, and a quay with a barge. The river runs along the east
-side, with a dim, pine-covered bank beyond it, and drains into an old sluice to the north. The boatmen still work here.
+side, with a dim, pine-covered bank beyond it. It comes out of the mountain by an old sluice to the north, and flows south past the quay to fall into the ravine. The boatmen still work here.
 
 **Map.** The quay sits on a quieter reach between cascades. South of the dock, a colossal weathered stone
 head lies on its side in the water. Moss covers its brow and the current runs through its carved beard.
 This is the **Fallen King**. North of the dock, the sluice marks the way into the mountain.
-He is a dwarf king: the old dwarves once ruled this far south. His stone hammer lies in the shallows further north.
+He is a dwarf king: the old dwarves once ruled this far south. His stone hammer lies far from him, in the river along the Woodland: the current carried it down.
 
 ### 5. The Flooded Hall
 
@@ -292,8 +292,8 @@ to reveal the dragon. The party still reaches the arena by the three quiet halls
 
 ## How the places are connected
 
-- **Water:** The map shows a river bend around the Woodland and a gorge beside the Dock. Their exact connection remains open. In play,
-  the river passes the Dock and runs through the sluice into the Flooded Hall. The Pump House moves it on from there.
+- **Water:** One river runs south, downhill, as on the map in the Hunters' Camp. It rises in the mountains, leaves the Flooded Hall by the
+  sluice, passes the Dock, falls through the gorge and runs along the Woodland's east edge. The Pump House moves the water inside the Hall.
 - **Crystal:** the miners followed it from the Crystal Cave, dug the Lost Mine, and broke into the Crypt.
 - **The dead:** the graves lie in layers, with the Catacombs deepest, the Crypt above them and the Chapel's graveyard on top.
 - **The dwarves:** the Forge, the Golem Workshop and the Vault are all theirs. **Reading:** their realm once ran from the
@@ -313,6 +313,6 @@ The game doesn't answer these. They matter for any future story, map screen or n
    assumption.
 5. **What time is it?** The Woodland is in daylight and the Chapel at night. The Dock has a warm, low light that could be dawn.
    It would fit a journey of one day and one night, if you want that.
-6. **Where does the river run between the Woodland and the Dock?** It leaves the Woodland on the east side and is on the east
-   side again at the Dock. **Reading:** it runs north round the mountain, through the eastern gorge. Keep the existing sluice flow.
+6. **Where does the river run between the Woodland and the Dock?** Decided: from the Dock it falls
+   through the eastern gorge and comes round the mountain to the Woodland's east side.
 7. **Who lives in Udech?** The village has a place and a look, but nothing says who its people are or how they tie into the story.

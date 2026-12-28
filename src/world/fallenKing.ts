@@ -93,11 +93,11 @@ function head(rng: () => number): THREE.BufferGeometry {
   return k.build();
 }
 
-/** The king as he lies: crown upstream (+X), beard trailing in the current, his face (+Z) turned a little to the sky. The water is at 0. */
+/** The king as he lies: crown upstream (−X), beard trailing in the current, his face (+Z) turned a little to the sky. The water is at 0. */
 export function fallenKing(seed: number): THREE.BufferGeometry {
   const geo = head(mulberry32(seed ^ 0x416));
   geo.translate(0, -4.3, 0).rotateZ(-1.32).rotateX(-0.3).scale(SIZE, SIZE, SIZE).translate(0, 2.2, 0);
-  return weather(geo, 0.42);
+  return weather(geo, 0.42).scale(-1, 1, 1);
 }
 
 /** His hammer, standing out of the water where it fell, and what else broke off. */
@@ -121,6 +121,6 @@ export function kingsWake(seed: number): THREE.BufferGeometry {
   const fleck = (x: number, z: number, long: number, wide: number) => k.add(new THREE.CircleGeometry(1, 7).rotateX(-Math.PI / 2).scale(long, 1, wide), FOAM, x, 0.09 + rng() * 0.02, z);
   for (let i = 0; i < 13; i++) fleck(5.6 + rng() * 0.5 - Math.abs(i - 6) * 0.22, (i - 6) * 0.72, 0.35 + rng() * 0.3, 0.3 + rng() * 0.2);
   for (let i = 0; i < 16; i++) fleck(4 - i * 0.62, 3.9 + rng() * 0.5, 0.4 + rng() * 0.35, 0.13 + rng() * 0.1);
-  for (let i = 0; i < 18; i++) fleck(-10 - rng() * 7, (rng() - 0.3) * 7, 0.7 + rng() * 1.2, 0.08 + rng() * 0.08);
-  return k.build().scale(SIZE, 1, SIZE);
+  for (let i = 0; i < 18; i++) fleck(-9 - rng() * 4, (rng() - 0.3) * 7, 0.7 + rng() * 1.2, 0.08 + rng() * 0.08);
+  return k.build().scale(-SIZE, 1, SIZE);
 }

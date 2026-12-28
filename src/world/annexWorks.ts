@@ -428,7 +428,8 @@ function oldMill(a: Annex, map: WalkMap, rng: () => number): OutpostWorks {
   const tower = millTower(rng);
   y.put(tower.body, tx, tz, 0, 4.5, [0, 0, 1.7], [-0.9, -0.9, 0.8], [0.9, -0.9, 0.8], [-0.9, 0.9, 0.8], [0.9, 0.9, 0.8]);
   y.light(tower.lit, tx, tz, 0, 0xffb050);
-  y.works.wheels.push({ geo: millWheel(), x: mx - 1.7, y: 1.55, z: mz + MILL.d + 0.95, turn: 0, speed: -0.55, mill: true });
+  // (The brook runs east under it.)
+  y.works.wheels.push({ geo: millWheel(), x: mx - 1.7, y: 1.55, z: mz + MILL.d + 0.95, turn: 0, speed: 0.55, mill: true });
   y.works.blocks.push({ x: mx - 1.7, z: mz + MILL.d + 0.9, radius: 1.1 }, { x: mx - 3, z: mz + MILL.d + 0.9, radius: 0.9 });
   y.fire(door.out.x + 1.35, 2.7, door.out.z + 0.1, 0.8, 16, 12, 0);
   // Planks over the brook to the door.
@@ -460,7 +461,7 @@ function oldMill(a: Annex, map: WalkMap, rng: () => number): OutpostWorks {
   const gear = new Kit().add(new THREE.TorusGeometry(1.35, 0.13, 6, 24), BARK).add(cyl(0.16, 0.16, 0.8, 8), BARK_DARK, 0, 0, 0, Math.PI / 2);
   for (let i = 0; i < 3; i++) gear.box(0.16, 2.7, 0.12, PLANK_DARK, 0, 0, 0, 0, 0, (i / 3) * Math.PI);
   for (let i = 0; i < 20; i++) gear.box(0.24, 0.13, 0.16, LOG_END, Math.cos((i / 20) * 6.283) * 1.52, Math.sin((i / 20) * 6.283) * 1.52, 0, 0, 0, (i / 20) * 6.283);
-  y.works.wheels.push({ geo: gear.build(), x: at(0).x, y: 1.7, z: door.in.z + 0.05, turn: 0, speed: -0.6, mill: true });
+  y.works.wheels.push({ geo: gear.build(), x: at(0).x, y: 1.7, z: door.in.z + 0.05, turn: 0, speed: 0.6, mill: true });
   // (On the wheel's own axle, through the front wall; it turns the stones from there.)
   const long = door.in.z + 0.5 - at(0).z - 1.2;
   const axle = new Kit().add(cyl(0.17, 0.17, long, 8), BARK, 0, 1.7, 0, Math.PI / 2);

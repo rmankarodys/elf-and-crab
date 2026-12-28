@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { landAt, makeHills, riverAt, setHills } from './hills';
 import { generateLevel } from './levelgen';
-import { inRiver, pastBank, RIVER_WIDTH, VIEW, WADE, wading } from './river';
+import { hammerSpot, inRiver, pastBank, RIVER_WIDTH, VIEW, WADE, wading } from './river';
 import { ROOMS } from './rooms';
 
 const wood = ROOMS.find((r) => r.feature === 'woodland')!;
@@ -31,6 +31,15 @@ describe.each([1, 7, 42, 99, 2024])('the river, seed %i', (seed) => {
     expect(river!.views.length).toBeGreaterThanOrEqual(3);
     expect(river!.views).toContain(mouth.z);
     for (const p of level.props) if (p.kind === 'tree' && pastBank(river, p.x, p.z) > -20) for (const v of river!.views) expect(Math.abs(p.z - v)).toBeGreaterThanOrEqual(VIEW);
+  });
+
+  it('has the king\'s hammer lying in the middle, out of reach and in plain sight', () => {
+    const at = hammerSpot(river!)!;
+    const off = pastBank(river, at.x, at.z);
+    // (With what broke off it, it's some 7 m to either side.)
+    expect(off - 7).toBeGreaterThan(WADE);
+    expect(off + 7).toBeLessThan(RIVER_WIDTH);
+    expect(river!.views).toContain(at.z);
   });
 
   it('lies below its banks and above its bed', () => {

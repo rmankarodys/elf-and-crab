@@ -431,7 +431,7 @@ Monsters live with their own kind, and each group has its own way of fighting:
 ### 1. The Woodland
 
 The biggest level (280 m wide, 520 m long): an open forest by day, to cross any way you like: oaks, pines and birches, a few giant ancient trees, sunny glades, two
-footpaths, a shallow brook, thickets and mossy boulders. A broad river, flowing north, is its east edge: you can wade in a few steps (slower the deeper
+footpaths, a shallow brook, thickets and mossy boulders. A broad river, flowing south from the mountains, is its east edge: you can wade in a few steps (slower the deeper
 you go), then it's too deep. Arrows fly on over it. The brook runs into it, and the trees stand back there and in a few other places for a view. Sunbeams, flowers, reeds and lilies. Gusts of wind run through the wood and bow
 the trees, ferns and grass one after another. Butterflies, bees at the flowers, dragonflies over the brook, beetles and ladybirds; little birds fly
 up, grasshoppers leap aside and deer bolt when you come near. (Elsewhere: moths round the lamps, dragonflies over the Flooded Hall.)
@@ -619,7 +619,7 @@ through the way out. The gate closes behind you, so there's no going back.
   press F beside it (or tap the prompt). Your familiar jumps on your back, you climb down into the mist together, let go at the
   rope's end, and land in the Orc Fort's first yard.
 - ⚓ **The River Dock**, between the Orc Fort and the Flooded Hall (you see it across the gap from the broken bridge; the way up is a secret passage: when the chieftain falls no gate opens, so search the throne room for loose stones and push them: a narrow stair winds up through the rock behind them. With a familiar along, runes seal the passage then): boathouses, a barge at the quay, and the old
-  sluice the water runs into. South of the quay the **Fallen King**, a dwarf king's great stone head, lies in the river.
+  sluice the river comes out of. South of the quay the **Fallen King**, a dwarf king's great stone head, lies in the river. (His hammer lies in the Woodland's river, where the brook comes in.)
 - ⚒️ **The Dwarf Forge**, between the Flooded Hall and the Lava Chamber: a dry hall of the old dwarves, with a great furnace, a
   trip hammer, and two stone kings before the deep door.
 - 🏰 **The Last Watch**, between the Lava Chamber and the Ash King's Lair: a battered tower with its beacon still burning, in

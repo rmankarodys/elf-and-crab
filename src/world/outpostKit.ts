@@ -22,7 +22,7 @@ export interface OutpostWorks {
   folk: FolkPlan[];
   /** A painted picture (a file in public/art) on something standing there: `y` its middle, `out` how far before the thing's own middle; it clears away as that does (`wide`). */
   picture?: { file: string; x: number; y: number; z: number; out: number; turn: number; w: number; h: number; wide: number };
-  /** Open water, level with the shore. */
+  /** A river, level with the shore, flowing south. */
   water?: { x0: number; x1: number; z0: number; z1: number };
   /** Ash falling all round. */
   ash?: { x: number; z: number; r: number };

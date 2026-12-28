@@ -1,4 +1,4 @@
-import { pastBank, RIVER_WIDTH, wading } from './river';
+import { pastBank, RIVER_WIDTH, wading, hammerSpot } from './river';
 import { MOUTH } from './lostMine';
 import { inRavine, type Bridge } from './bridge';
 import { ropeSpot } from './rope';
@@ -18,6 +18,7 @@ import { LOOKS } from './merchantLooks';
 import { huntersCamp } from './huntersCamp';
 import { minersPost } from './minersPost';
 import { oldChapel } from './oldChapel';
+import { kingsHammer } from './fallenKing';
 import { riverDock } from './riverDock';
 import { dwarfForge } from './dwarfForge';
 import { lastWatch } from './lastWatch';
@@ -886,6 +887,16 @@ export class Dungeon {
       this.group.add(mesh);
       this.nearOnly.push([mesh, 100]);
     }
+    const fell = hammerSpot(river);
+    if (fell) {
+      // (Held level with the water, not with the bed under it.)
+      const hammer = new THREE.Mesh(kingsHammer(this.level.seed), level(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, side: THREE.DoubleSide })));
+      hammer.position.set(fell.x, riverAt(), fell.z);
+      hammer.rotation.y = -0.7;
+      hammer.receiveShadow = true;
+      this.group.add(hammer);
+      this.nearOnly.push([hammer, 100]);
+    }
     const ring = new THREE.RingGeometry(0.8, 1, 28).rotateX(-Math.PI / 2);
     for (let i = 0; i < 6; i++) {
       const mesh = new THREE.Mesh(ring, level(new THREE.MeshBasicMaterial({ color: 0xdcf6f4, transparent: true, opacity: 0, depthWrite: false })));
@@ -1276,7 +1287,10 @@ export class Dungeon {
     }
     if (w.water) {
       const { x0, x1, z0, z1 } = w.water;
-      const river = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2), waterMaterial(this.surface));
+      const sheet = new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2);
+      // (Red: how far across, from this bank to the other.)
+      sheet.setAttribute('color', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0], 3));
+      const river = new THREE.Mesh(sheet, riverMaterial(this.surface, x1 - x0));
       river.position.set((x0 + x1) / 2, landAt((x0 + x1) / 2, (z0 + z1) / 2) + 0.07, (z0 + z1) / 2);
       river.receiveShadow = true;
       river.renderOrder = 1;

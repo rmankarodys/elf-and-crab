@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../util/rng';
-import { fallenKing, kingsHammer, kingsWake } from './fallenKing';
+import { fallenKing, kingsWake } from './fallenKing';
 import { boardwalk, stores } from './minersPost';
 import { sluiceGate } from './outpostGates';
 import {
@@ -203,7 +203,7 @@ export function dockAfar({ put, light, fire }: Yard, rng: () => number, rim: num
   fire(0, 2.8, rim - 2.4, 0, 18, 16, 0);
 }
 
-/** The River Dock, between the Orc Fort and the Flooded Hall: boatmen, a barge at the quay, and the old sluice the river runs into. */
+/** The River Dock, between the Orc Fort and the Flooded Hall: boatmen, a barge at the quay, and the old sluice the river comes out of. */
 export function riverDock(o: Outpost, seed: number): OutpostWorks {
   const rng = mulberry32(seed ^ 0xd0c4);
   const y = yard(o);
@@ -256,13 +256,12 @@ export function riverDock(o: Outpost, seed: number): OutpostWorks {
   put(rowboat(), 21.4, -9.6, 0.5);
   put(rowboat(), 24.6, -15.6, -1.1);
   light(new Kit().add(cyl(0.13, 0.16, 0.36, 6), 0xffffff, 0, 2.95, 0).build(), SHORE.x + 8.2, -13.7, 0, 0xffc460);
-  // The Fallen King, upstream, his face to the quay; his hammer behind him. A boat lies by him, its lantern on his cheek.
-  put(fallenKing(seed), 34, 14.5, -Math.PI / 2 - 0.12);
-  put(kingsWake(seed), 34, 14.5, -Math.PI / 2 - 0.12);
-  put(kingsHammer(seed), 40, -13, -0.7);
-  put(rowboat(), 24.4, 19.6, 0.35);
-  light(new Kit().add(cyl(0.13, 0.16, 0.36, 6), 0xffffff, 0, 1.0, 0).build(), 23.9, 18.1, 0, 0xffc460);
-  fire(25.4, 2.2, 16.6, 0, 30, 18, 0);
+  // The Fallen King, his face to the quay (his hammer lies downstream in the Woodland: river.ts). A boat lies by him, its lantern on his cheek.
+  put(fallenKing(seed), 34, 8, -Math.PI / 2 + 0.12);
+  put(kingsWake(seed), 34, 8, -Math.PI / 2 + 0.12);
+  put(rowboat(), 24.4, 12.4, 0.35);
+  light(new Kit().add(cyl(0.13, 0.16, 0.36, 6), 0xffffff, 0, 1.0, 0).build(), 23.9, 10.9, 0, 0xffc460);
+  fire(25.4, 2.2, 9.4, 0, 30, 18, 0);
   // The far bank, dim.
   const bank = new Kit();
   for (let i = 0; i < 16; i++) boulder(bank, rng, pick(rng, [0x4c5650, 0x3f4a48, 0x59625a]), rng() * 4, 0.6 + rng(), (i - 7.5) * 4.6, 2 + rng() * 1.6, 1.1);

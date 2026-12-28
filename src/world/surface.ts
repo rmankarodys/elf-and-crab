@@ -202,7 +202,7 @@ const PAINT: Record<Ground, string> = {
       float light = 1.0 - smoothstep(0.0, 0.1, texture2D(uNoise, p * vec2(0.6, 1.2) / 10.0 + run * 1.3 + (ra - 0.5) * 0.2).g);
       deep = mix(deep, vec3(0.22, 0.4, 0.38), light * smoothstep(0.35, 0.65, ra) * 0.6);
       /* the sun, glinting on the ripples */
-      float spark = step(0.8, texture2D(uNoise, p / 5.3 + run * 1.6).a) * smoothstep(0.55, 0.8, texture2D(uNoise, p.yx / 4.1 - run * 2.3).a);
+      float spark = step(0.8, texture2D(uNoise, p / 5.3 + run * 1.6).a) * smoothstep(0.55, 0.8, texture2D(uNoise, p.yx / 4.1 + run.yx * 2.3).a);
       glow += vec3(1.0, 0.93, 0.7) * spark * (1.0 - smoothstep(1.3, 1.9, w)) * smoothstep(0.45, 0.65, ra) * 0.9;
       float foam = (1.0 - smoothstep(0.0, 0.3, abs(w - 1.95 - 0.15 * sin(uTime + p.x)))) * smoothstep(0.4, 0.55, ra);
       deep = mix(deep, vec3(0.6, 0.75, 0.75), foam * 0.7);
@@ -491,27 +491,27 @@ export function waterMaterial(u: SurfaceUniforms): THREE.MeshStandardMaterial {
  * The river: a strip whose vertex colours say how far across it a point is (r: 0 at the near bank … 1 at the far one).
  * It runs north, faster in the middle, clear at the edges and dark where it's deep, with foam along its banks.
  */
-export function riverMaterial(u: SurfaceUniforms): THREE.MeshStandardMaterial {
+export function riverMaterial(u: SurfaceUniforms, wide = RIVER_WIDTH): THREE.MeshStandardMaterial {
   const mat = painted(
     { roughness: 0.14, metalness: 0.1, transparent: true, depthWrite: false, vertexColors: true },
-    'river',
+    `river-${wide}`,
     u,
     {},
     '',
     `{
       vec2 p = vWorld.xz;
-      float w = vColor.r * ${RIVER_WIDTH.toFixed(1)};
-      float edge = min(w, ${RIVER_WIDTH.toFixed(1)} - w);
+      float w = vColor.r * ${wide.toFixed(1)};
+      float edge = min(w, ${wide.toFixed(1)} - w);
       vec2 q = vec2(w, p.y);
-      float a = texture2D(uNoise, q * vec2(1.0, 0.45) / 17.0 + vec2(0.0, uTime * 0.045)).r;
-      float b = texture2D(uNoise, q * vec2(1.5, 0.5) / 11.0 + vec2(a * 0.12, uTime * 0.1)).r;
+      float a = texture2D(uNoise, q * vec2(1.0, 0.45) / 17.0 + vec2(0.0, -uTime * 0.045)).r;
+      float b = texture2D(uNoise, q * vec2(1.5, 0.5) / 11.0 + vec2(a * 0.12, -uTime * 0.1)).r;
       float deep = smoothstep(0.8, 6.5, edge + (a - 0.5) * 2.5);
       vec3 col = mix(vec3(0.075, 0.22, 0.2), vec3(0.018, 0.115, 0.16), deep);
-      /* long streaks of light, carried along */
-      float lines = texture2D(uNoise, q * vec2(1.25, 0.4) / 12.0 + vec2((b - 0.5) * 0.16, uTime * 0.085)).g;
+      /* long streaks of light, carried along: south, down from the mountains */
+      float lines = texture2D(uNoise, q * vec2(1.25, 0.4) / 12.0 + vec2((b - 0.5) * 0.16, -uTime * 0.085)).g;
       float light = 1.0 - smoothstep(0.0, 0.1, lines);
       col += vec3(0.12, 0.25, 0.25) * light * (0.25 + 0.75 * a);
-      float spark = step(0.8, texture2D(uNoise, q / 5.3 + vec2(0.0, uTime * 0.12)).a) * smoothstep(0.58, 0.8, texture2D(uNoise, q.yx / 4.1 + vec2(uTime * 0.15, 0.0)).a);
+      float spark = step(0.8, texture2D(uNoise, q / 5.3 + vec2(0.0, -uTime * 0.12)).a) * smoothstep(0.58, 0.8, texture2D(uNoise, q.yx / 4.1 + vec2(-uTime * 0.15, 0.0)).a);
       glow += vec3(1.0, 0.93, 0.7) * spark * smoothstep(0.45, 0.65, b) * 0.7;
       float foam = (1.0 - smoothstep(0.05, 0.42, abs(edge - 0.55 - 0.3 * a - 0.12 * sin(uTime * 1.3 + p.y * 0.7)))) * smoothstep(0.42, 0.6, b);
       foam = max(foam, smoothstep(0.7, 0.8, b) * deep * 0.5);
