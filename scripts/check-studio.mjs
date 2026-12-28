@@ -110,11 +110,6 @@ try {
   }
   assert.equal(faces.size, 6);
   await page.selectOption('#mood', 'Automatic');
-  await page.selectOption('#variant', 'Side by side');
-  await page.waitForFunction(() => document.querySelector('#notice').textContent.includes('Experimental'));
-  await capture('Elf-both');
-  await page.selectOption('#variant', 'Experimental');
-  await ready();
   for (const action of ['AttackBow', 'Jump', 'Hit', 'Victory', 'Death']) {
     await page.selectOption('#clip', action);
     await page.locator('#seek').evaluate((s) => {

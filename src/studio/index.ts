@@ -100,23 +100,17 @@ let height = 2,
   elapsed = 0,
   accumulator = 0;
 const files = new Map<string, { name: string; url: string }>();
-const builtIn = { name: 'Original: the Elf before. Experimental: his new look.', url: 'portrait' };
 const closeup = input('closeup');
 const mood = select('mood');
 for (const name of moods) mood.add(new Option(name));
 const query = new URLSearchParams(location.search);
-const preview = query.get('face') || query.get('elf');
-if (preview) {
-  variant.selectedIndex = preview === 'compare' ? 1 : 2;
-  closeup.checked = query.has('face');
-}
+closeup.checked = query.has('face');
 let gap = 0;
 const tracked = new T.Vector3();
 closeup.onchange = () => orient(view);
 el('restore').onclick = async () => {
   const old = files.get('elf');
   files.delete('elf');
-  variant.selectedIndex = 2;
   await load();
   if (old) release(old.url);
 };
@@ -240,17 +234,17 @@ seek.oninput = () => {
 async function load() {
   const token = ++generation;
   const id = cast.value,
-    file = files.get(id) ?? (id === 'elf' ? builtIn : undefined);
+    file = files.get(id);
   el('portraitPanel').hidden = id !== 'elf';
   el('restore').hidden = !files.has('elf');
-  el('moodLabel').hidden = file !== builtIn || !variant.selectedIndex;
   el('gear').hidden = !isHero(id);
   for (const option of Array.from(variant.options)) option.disabled = option.index > 0 && !file;
   if (!file) variant.selectedIndex = 0;
+  el('moodLabel').hidden = variant.selectedIndex === 2;
   el('filename').textContent = file?.name ?? 'Choose a hero GLB to compare.';
   status('Loading models…');
   try {
-    const group = variant.selectedIndex === 2 ? [] : [actor(id, id === 'elf' ? 'before' : '')];
+    const group = variant.selectedIndex === 2 ? [] : [actor(id, '')];
     if (file && variant.selectedIndex) group.push(actor(id, file.url));
     const loaded = await Promise.all(group);
     if (generation !== token) return;

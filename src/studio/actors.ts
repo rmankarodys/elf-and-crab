@@ -2,8 +2,6 @@ import type { Portrait } from '../player/archerPortrait';
 import * as T from 'three';
 import { Elf } from '../player/elf';
 import { AnimatedHero } from '../player/animatedHero';
-// The Elf as he was before his new look, to compare with: goes (with its folder) once the new one is approved.
-import { AnimatedHero as ElfBefore } from './before/animatedHero';
 import { SKELETON } from '../player/heroLooks';
 import { loadFamiliarBodies, type FamiliarBody } from '../player/beasts';
 import { FAMILIAR_KINDS, type FamiliarKind } from '../game/familiars';
@@ -36,7 +34,7 @@ export interface Actor {
 async function hero(id: HeroClass, url: string): Promise<Actor> {
   const [elf, model] = await Promise.all([
     Elf.load('/models/elf.glb'),
-    url === 'before' ? (ElfBefore.load('/models/heroes/elf.glb', 'elf') as Promise<unknown> as Promise<AnimatedHero | null>) : url === 'portrait' ? AnimatedHero.load('/models/heroes/elf.glb', 'elf') : AnimatedHero.load(url || `/models/heroes/${SKELETON[id] ?? id}.glb`, url ? undefined : id),
+    AnimatedHero.load(url || `/models/heroes/${SKELETON[id] ?? id}.glb`, url ? undefined : id),
   ]);
   if (!model) throw Error('Could not read the hero GLB.');
   const actions = model['actions'];

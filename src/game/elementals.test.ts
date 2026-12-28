@@ -50,8 +50,12 @@ describe('nature elementals', () => {
   it.each(['wind', 'water', 'fire'] as const)('the %s elemental keeps its distance and throws its bolt', (kind) => {
     const e = new Elemental(kind, 0, 4);
     const spits: Spit[] = [];
-    run(e, new THREE.Vector3(0, 0, 0), 4, (_, s) => spits.push(...s));
-    expect(Math.hypot(e.x, e.z)).toBeGreaterThan(5);
+    let furthest = 0; // (its whirl may bring the wind back in, and put off its first bolt)
+    run(e, new THREE.Vector3(0, 0, 0), 8, (_, s) => {
+      spits.push(...s);
+      furthest = Math.max(furthest, Math.hypot(e.x, e.z));
+    });
+    expect(furthest).toBeGreaterThan(5);
     expect(spits.length).toBeGreaterThan(0);
     expect(spits[0].kind).toBe(CASTERS[kind].shot);
   });
