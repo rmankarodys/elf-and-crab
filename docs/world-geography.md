@@ -183,7 +183,7 @@ On the regional map, let the watchtowers overlap the bases of the arches. Place 
 above the bridge and leave the rope out of the illustration.
 
 **In the game today.** The bridge runs north from the chapel, over a wide ravine full of mist, towards the River Dock on
-the far side: its lit windows, its gate and its red-and-white river light show through the night haze, and the river falls over
+the far side: its lit windows and the lanterns at its gate show through the night haze, and the river falls over
 the edge into the mist. The orcs' fort can't be seen from here: it lies down below. The old dwarves built the bridge. Halfway over, two of
 their stone kings keep watch from a wider court; one has lost his head. The chapel folk's lanterns light the southern half,
 old torches the northern half. It's a quiet walk without foes. Here and there the low walls have fallen.
@@ -230,7 +230,7 @@ down into the floor. (Hints come after 25 and 55 seconds.) Steps cut in the rock
 the Great Bridge.
 
 **The way on: ⚓ The River Dock.** It lies on the mountain, on the far side of the ravine: the place seen from the broken bridge.
-On its west side stand the bridge's old gateposts, barred off now. Boathouses, a quay with a barge, and a red-and-white river light. The river runs along the east
+On its west side stand the bridge's old gateposts, barred off now. Boathouses, and a quay with a barge. The river runs along the east
 side, with a dim, pine-covered bank beyond it, and drains into an old sluice to the north. The boatmen still work here.
 
 **Map.** The quay sits on a quieter reach between cascades. South of the dock, a colossal weathered stone

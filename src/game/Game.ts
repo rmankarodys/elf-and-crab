@@ -19,7 +19,7 @@ import { inRiver, wading } from '../world/river';
 import { Ahead } from '../world/ahead';
 import { ANNEX_NAMES, hasChest, inSight, type AnnexKind } from '../world/annexes';
 import { Race } from '../quests/flood';
-import { FIRE_HEAL, FIRE_REACH, OUTPOST_CALLS, OUTPOST_ICONS, OUTPOST_NAMES } from '../world/outposts';
+import { FIRE_HEAL, FIRE_REACH, OUTPOST_CALLS, OUTPOST_ICONS, OUTPOST_NAMES, offShore } from '../world/outposts';
 import { ROOMS, runLabel, type RunPhase } from '../world/rooms';
 import { TelegraphRings } from './telegraph';
 import { CameraPush } from './cameraPush';
@@ -470,7 +470,7 @@ export class Game {
     this.hud.actionBar.onLearn = (slot) => this.learnSlot(slot);
     this.hud.actionBar.onUse = (slot) => this.useSlot(slot);
     elf.onStep = (strength) => (this.player.wade < 1 ? this.sfx.wade(strength) : this.sfx.footstep(strength));
-    this.arrows.overWater = (x, z) => inRiver(this.level.river, x, z);
+    this.arrows.openAir = (x, z) => inRiver(this.level.river, x, z) || offShore(this.level.outpost, x, z);
     familiars.crab.onStep = (strength) => this.sfx.scuttle(strength);
     familiars.capybara.onStep = (strength) => this.sfx.footstep(strength * 0.4);
     familiars.goldfish.onStep = (strength) => this.sfx.scuttle(strength * 0.5);

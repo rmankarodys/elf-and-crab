@@ -137,16 +137,6 @@ function crane(): THREE.BufferGeometry {
   return k.build();
 }
 
-/** The river light: a white tower with red bands, its fire never out. */
-function riverLight(): { body: THREE.BufferGeometry; lamp: THREE.BufferGeometry } {
-  const k = new Kit().add(cyl(2.0, 1.8, 0.7, 10), ROCK_DARK, 0, 0.35, 0);
-  for (let i = 0; i < 6; i++) k.add(cyl(1.5 - i * 0.12, 1.38 - i * 0.12, 1.25, 10), i % 2 ? 0xa8412f : 0xd8cfbb, 0, 1.3 + i * 1.25, 0);
-  k.box(0.9, 1.7, 0.2, HULL_DARK, 0, 1.5, 1.42).box(0.4, 0.7, 0.2, 0x2a2622, 0, 4.6, 1.12);
-  k.add(cyl(1.2, 1.2, 0.2, 10), PLANK_DARK, 0, 8.25, 0).add(new THREE.TorusGeometry(1.12, 0.05, 4, 14).rotateX(Math.PI / 2), IRON, 0, 8.95, 0).add(new THREE.ConeGeometry(1.15, 1.2, 10), 0xa8412f, 0, 10.5, 0).add(lump(0.16), 0xd8a848, 0, 11.2, 0);
-  for (let i = 0; i < 6; i++) k.box(0.08, 1.6, 0.08, IRON, Math.sin(i * 1.047) * 0.75, 9.1, Math.cos(i * 1.047) * 0.75);
-  return { body: k.build(), lamp: new Kit().add(cyl(0.5, 0.5, 1.2, 8), 0xffffff, 0, 9.1, 0).build() };
-}
-
 /** The dock's gate: two masts, a beam, an anchor hanging from it. */
 function mastGate(): THREE.BufferGeometry {
   const way = new Kit();
@@ -177,7 +167,7 @@ function bridgehead(rng: () => number): THREE.BufferGeometry {
 
 /**
  * The dock as it's seen from the broken bridge, on the ravine's far rim `rim` m from the fire: its gate, the
- * boathouses with their windows lit, the river light, and the river falling over the edge into the mist.
+ * boathouses with their windows lit, and the river falling over the edge into the mist.
  */
 export function dockAfar({ put, light, fire }: Yard, rng: () => number, rim: number): void {
   put(mastGate(), 0, rim - 4.4);
@@ -188,10 +178,6 @@ export function dockAfar({ put, light, fire }: Yard, rng: () => number, rim: num
     light(house.lit, x, rim + z, turn, 0xffb24a);
   }
   fire(-12, 2.2, rim - 5.4, 0, 16, 14, 0);
-  const tower = riverLight();
-  put(tower.body, 9.6, rim - 8.4, -0.2);
-  light(tower.lamp, 9.6, rim - 8.4, 0, 0xffe08a);
-  fire(9.6, 9.2, rim - 8.4, 4.2, 34, 28, 0);
   // The river comes down past it, and over.
   const [river, foam] = [new Kit(), new Kit()];
   river.box(11, 0.1, 21, 0x3f7f92, 0, 0.06, -7);
@@ -277,10 +263,6 @@ export function riverDock(o: Outpost, seed: number): OutpostWorks {
   const shed = boathouse(rng, 5.2, 4);
   put(shed.body, -17.4, 9.6, 1.5, 4, ...solidBox(5.6, 4.4, 1.2), [-1.5, 2.8, 0.7], [1.5, 2.8, 0.7]);
   light(shed.lit, -17.4, 9.6, 1.5, 0xffb24a);
-  const tower = riverLight();
-  put(tower.body, 11.6, -19.4, -0.4, 1.6, [0, 0, 2.1]);
-  light(tower.lamp, 11.6, -19.4, 0, 0xffe08a);
-  fire(11.6, 9.2, -19.4, 3.2, 30, 24, 0);
 
   put(crane(), 14.6, 5.6, -0.15, 0, [0, 0, 1.3]);
   put(stores(rng), 11, 17.4, -0.3, 0, [-0.8, 0.1, 0.7], [0.2, 0.2, 0.8], [1.1, 0, 0.5]);

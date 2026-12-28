@@ -52,6 +52,12 @@ export function inWater(o: Outpost | undefined, x: number, z: number): boolean {
   return o?.kind === 'dock' && x > o.x + SHORE.x && x < o.x + SHORE.x + 44 && Math.abs(z - o.z) < SHORE.z;
 }
 
+/** Off an outpost's edge, where a shot flies on: over the dock's river, or anywhere past the ravine's south rim beside and beyond the bridge. */
+export function offShore(o: Outpost | undefined, x: number, z: number): boolean {
+  if (o?.kind === 'dock') return x > o.x + SHORE.x - TILE / 2 && Math.abs(z - o.z) < SHORE.z; // (the quay's last tile may end that much short of the water)
+  return !!o?.bridge && z < o.bridge.from;
+}
+
 const RADIUS = 27;
 /** The River Dock lies on the mountain: the secret passage up to it is that much longer (rows of tiles) than the other ways in, and climbs so high (m). */
 export const CLIMB = { rows: 8, high: 7 };

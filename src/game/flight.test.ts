@@ -74,6 +74,24 @@ describe('shots over hills and valleys', () => {
     expect(hit).toEqual([far]);
   });
 
+  it('stop at a wall, but fly on where there is only open air past the edge', () => {
+    const last = (openAir: boolean) => {
+      setWalkMap(new WalkMap(100, 100, -100, -100, new Uint8Array(10000).map((_, i) => (i % 100 < 55 ? 1 : 0)))); // (floor up to x = 10)
+      const arrows = new Arrows();
+      arrows.openAir = () => openAir;
+      arrows.fire(0, 0, { x: 1, z: 0 });
+      let x = 0;
+      for (let i = 0; i < 90; i++) {
+        arrows.update(1 / 60, [], []);
+        x = arrows.snapshot()[0]?.[1] ?? x;
+      }
+      return { x, there: arrows.snapshot().length };
+    };
+    expect(last(false).x).toBeLessThan(11);
+    expect(last(true).x).toBeGreaterThan(40);
+    expect(last(true).there).toBe(0); // (gone, not hanging there)
+  });
+
   it('on flat land fly level', () => {
     const f = letFly(3, 4, 0, -1, 1.3, []);
     expect(above(f, 3, -30)).toBeCloseTo(1.3);

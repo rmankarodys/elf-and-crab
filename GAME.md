@@ -553,7 +553,7 @@ through the way out. The gate closes behind you, so there's no going back.
   Near its far end the bridge is **broken**, too wide to jump. A little way back, by a lantern, a **rope** hangs over the side:
   press F beside it (or tap the prompt). Your familiar jumps on your back, you climb down into the mist together, let go at the
   rope's end, and land in the Orc Fort's first yard.
-- ⚓ **The River Dock**, between the Orc Fort and the Flooded Hall (you see it across the gap from the broken bridge; the way up is a secret passage: when the chieftain falls no gate opens, so search the throne room for loose stones and push them. With a familiar along, runes seal the passage then): boathouses, a barge at the quay, a river light, and the old
+- ⚓ **The River Dock**, between the Orc Fort and the Flooded Hall (you see it across the gap from the broken bridge; the way up is a secret passage: when the chieftain falls no gate opens, so search the throne room for loose stones and push them. With a familiar along, runes seal the passage then): boathouses, a barge at the quay, and the old
   sluice the water runs into. South of the quay the **Fallen King**, a dwarf king's great stone head, lies in the river.
 - ⚒️ **The Dwarf Forge**, between the Flooded Hall and the Lava Chamber: a dry hall of the old dwarves, with a great furnace, a
   trip hammer, and two stone kings before the deep door.

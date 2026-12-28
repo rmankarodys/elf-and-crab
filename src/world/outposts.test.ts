@@ -6,7 +6,7 @@ import { generateLevel } from './levelgen';
 import { minersPost } from './minersPost';
 import { oldChapel } from './oldChapel';
 import { makeHills, STEEPEST } from './hills';
-import { CLIMB, setFloor } from './outposts';
+import { CLIMB, offShore, setFloor, SHORE } from './outposts';
 import { riverDock } from './riverDock';
 import { ropeSpot } from './rope';
 import { ROOMS, runLabel } from './rooms';
@@ -78,5 +78,17 @@ describe('the outpost beyond the exit gate', () => {
     expect(runLabel(2, 0, 'cleared', null, true)).toContain('Great Bridge');
     expect(runLabel(2, 0, 'cleared', null, true, true)).toContain('rope');
     expect(runLabel(3, 0, 'cleared', null, false, false, true)).toContain('Search the throne room');
+  });
+
+  it('shots fly on over the ravine and the dock\'s river, and nowhere else', () => {
+    const [chapel, dock, miners] = [ROOMS[2], ROOMS[3], ROOMS[1]].map((room) => generateLevel(room, 7).outpost!);
+    expect([chapel.kind, dock.kind]).toEqual(['chapel', 'dock']);
+    const b = chapel.bridge!;
+    expect(offShore(chapel, b.x + 7, b.from - 20)).toBe(true);
+    expect(offShore(chapel, b.x, b.to - 5)).toBe(true);
+    expect(offShore(chapel, chapel.x + 30, chapel.z)).toBe(false);
+    expect(offShore(dock, dock.x + SHORE.x + 2, dock.z)).toBe(true);
+    expect(offShore(dock, dock.x - 30, dock.z)).toBe(false);
+    expect(offShore(miners, miners.x + 30, miners.z)).toBe(false);
   });
 });

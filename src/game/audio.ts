@@ -13,6 +13,9 @@ export class Sfx {
   private fireGain: GainNode | null = null;
   private firePan: StereoPannerNode | null = null;
   private fireLevel = 0;
+  /** How high the flames are now, and for how long still (s). */
+  private flare = 1;
+  private flareLeft = 0;
 
   constructor() {
     onSettings(() => this.level());
@@ -53,10 +56,15 @@ export class Sfx {
     const ctx = this.ctx;
     if (!ctx || !this.fireGain || !this.firePan) return;
     this.fireLevel = level;
-    // A soft hiss only near a fire (nothing at all away from one), and crackles, more the closer.
-    this.fireGain.gain.setTargetAtTime(level * 0.05, ctx.currentTime, 0.25);
+    // The flames rise and sink, each time for as long and as high as it happens.
+    if ((this.flareLeft -= dt) <= 0) {
+      this.flareLeft = 0.15 + Math.random() * 0.7;
+      this.flare = 0.65 + Math.random() * 0.6;
+    }
+    // Only near a fire (nothing at all away from one), and crackles, more the closer.
+    this.fireGain.gain.setTargetAtTime(level * 0.11 * this.flare, ctx.currentTime, 0.25);
     this.firePan.pan.setTargetAtTime(pan * 0.7, ctx.currentTime, 0.15);
-    if (level > 0.05 && Math.random() < dt * level * 4) this.crackle();
+    if (level > 0.05 && Math.random() < dt * level * 2.6) this.crackle();
   }
 
   /** Bowstring release. */
@@ -402,22 +410,17 @@ export class Sfx {
     roomGain.gain.value = 0.06;
     room.connect(roomFilter).connect(roomGain).connect(master);
 
-    // Fire bed: band-passed noise with a slow flutter, panned toward the nearest fire.
+    // Fire bed: a low, soft rush of flames, panned toward the nearest fire. (It flickers in setAmbience, never to a beat.)
     const fire = this.loop();
-    const fireFilter = ctx.createBiquadFilter();
-    fireFilter.type = 'bandpass';
-    fireFilter.frequency.value = 700;
-    fireFilter.Q.value = 0.5;
+    const [low, soft] = [ctx.createBiquadFilter(), ctx.createBiquadFilter()];
+    for (const f of [low, soft]) f.type = 'lowpass';
+    low.frequency.value = 260;
+    soft.frequency.value = 520;
+    low.Q.value = soft.Q.value = 0;
     this.fireGain = ctx.createGain();
     this.fireGain.gain.value = 0;
     this.firePan = ctx.createStereoPanner();
-    const flutter = ctx.createOscillator();
-    flutter.frequency.value = 5.3;
-    const flutterDepth = ctx.createGain();
-    flutterDepth.gain.value = 250;
-    flutter.connect(flutterDepth).connect(fireFilter.frequency);
-    flutter.start();
-    fire.connect(fireFilter).connect(this.fireGain).connect(this.firePan).connect(master);
+    fire.connect(low).connect(soft).connect(this.fireGain).connect(this.firePan).connect(master);
   }
 
   private loop(): AudioBufferSourceNode {
@@ -428,22 +431,27 @@ export class Sfx {
     return src;
   }
 
+  /** Wood snapping: a short, warm pop, now and then two or three close together. */
   private crackle(): void {
     const ctx = this.ctx;
     if (!ctx || !this.noise || !this.firePan) return;
-    const t = ctx.currentTime;
-    const dur = 0.008 + Math.random() * 0.025;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noise;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.value = 1800 + Math.random() * 3000;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime((0.01 + this.fireLevel * 0.14) * (0.4 + Math.random() * 0.6), t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    src.connect(filter).connect(gain).connect(this.firePan);
-    src.start(t, Math.random() * 1.9);
-    src.stop(t + dur);
+    const loud = (0.02 + this.fireLevel * 0.2) * (0.25 + Math.random() ** 2 * 0.75);
+    for (let i = 0, t = ctx.currentTime; i < (Math.random() < 0.25 ? 3 : 1); i++, t += 0.03 + Math.random() * 0.09) {
+      const dur = 0.02 + Math.random() * 0.045;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 500 + Math.random() ** 2 * 1700;
+      filter.Q.value = 1.6;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(loud / (i + 1), t + 0.002);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(filter).connect(gain).connect(this.firePan);
+      src.start(t, Math.random() * 1.9);
+      src.stop(t + dur);
+    }
   }
 
   private tone(type: OscillatorType, from: number, to: number, dur: number, vol: number, delay = 0): void {
