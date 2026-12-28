@@ -70,7 +70,7 @@ describe('forest beasts', () => {
     expect(warned).toBe(true);
     expect(pound?.damage).toBe(BEAR.poundDamage);
 
-    b.hurt(BEASTS.bear.hp / 2 + 1, 0, 0);
+    b.hurt(b.maxHp / 2 + 1, 0, 0);
     let summon = null as Beast['summon'];
     run(b, target, BEAR.roar + 0.2, (s) => (summon ??= s.summon));
     expect(summon).toEqual({ kind: 'beetle', count: BEAR.roarBeetles });

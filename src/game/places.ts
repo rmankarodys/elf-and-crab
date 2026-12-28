@@ -1,7 +1,7 @@
 import { ico } from '../icons';
 import { hasChest, type AnnexKind } from '../world/annexes';
 import type { Item } from './items';
-import { newId, RARITY_INFO } from './items';
+import { artifact, artifactLevel } from './items';
 
 /**
  * The quests of the Woodland's places (world/annexes.ts): pure rules, unit tested. All are optional,
@@ -170,5 +170,5 @@ export function placeLine(kind: AnnexKind, state: PlaceState, foes: number, priz
 
 /** What lies in the oak's chest: the same every run. */
 export function heartroot(): Item {
-  return { kind: 'item', id: newId(), slot: 'amulet', rarity: 'epic', name: 'Heartroot Amulet', art: 5, stats: { maxHp: 25, maxMana: 20, manaRegen: 0.6 }, value: RARITY_INFO.epic.value };
+  return artifact({ slot: 'amulet', rarity: 'epic', name: 'Heartroot Amulet', art: 5, stats: { maxHp: 25, maxMana: 20, manaRegen: 0.6 } }, artifactLevel(0));
 }

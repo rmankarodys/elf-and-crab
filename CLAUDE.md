@@ -25,7 +25,7 @@ commands are for other projects and don't apply here.
 ## Commands
 - `npm run dev`: game on http://localhost:5173, server on :8787
 - `npm test`, `npm run build`
-- Test links: `/?spells=5` (all spells and skills), `/?camp=2` (outposts), `/?quest=<id>` (a side quest),
+- Test links: `/?tour` (every environment, place by place: `/?tour=2.5&seed=9`), `/?spells=5` (all spells and skills), `/?camp=2` (outposts), `/?quest=<id>` (a side quest),
   `/?oak`, `/?mill`, `/?den`, `/?mine`, `/?catacombs`, `/?kitchen`, `/?pumps`, `/?workshop`, `/?vault` (places to go into),
   `/?join=TEST` (the familiar's practice room)
 

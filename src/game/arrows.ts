@@ -207,6 +207,14 @@ export class Arrows {
   }
 
   /** Moves arrows and returns the slimes they hit this step. */
+  /** Those in the air now, for foes who jump aside. */
+  flying(): { x: number; z: number; dirX: number; dirZ: number }[] {
+    return this.arrows.filter((a) => a.active && a.stuck <= 0).map((a) => {
+      const len = Math.hypot(a.dir.x, a.dir.z) || 1;
+      return { x: a.mesh.position.x, z: a.mesh.position.z, dirX: a.dir.x / len, dirZ: a.dir.z / len };
+    });
+  }
+
   update(dt: number, slimes: readonly Enemy[], obstacles: readonly Circle[]): ArrowHit[] {
     const hits: ArrowHit[] = [];
     this.fizzled.length = 0;
@@ -239,7 +247,7 @@ export class Arrows {
       }
       let solid = false;
       for (const o of obstacles) {
-        if (o.low) continue; // arrows fly over pits
+        if (o.low || o.vault) continue; // arrows fly over pits, and what's only waist-high
         const t = segmentCircleHit(p.x, p.z, bx, bz, o);
         if (t !== null && t < bestT) {
           bestT = t;

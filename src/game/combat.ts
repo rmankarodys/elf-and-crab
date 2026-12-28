@@ -1,5 +1,7 @@
 /** Pure 2D (XZ-plane) geometry and rules for combat — no three.js, easy to test. */
 import { apart, crosses } from '../world/storey';
+import type { Log } from '../world/logs';
+import type { Vault } from '../world/vaults';
 import { WalkMap, type Shape } from './walkmap';
 
 export interface Circle {
@@ -10,6 +12,10 @@ export interface Circle {
   low?: boolean;
   /** The hero's own Rock Wall: its shots go through. */
   own?: boolean;
+  /** Part of this fallen tree (logs.ts). */
+  log?: Log;
+  /** About half the hero's height: he vaults it (vaults.ts), and his arrows go over it. */
+  vault?: Vault;
 }
 
 export interface Point {

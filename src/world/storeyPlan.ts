@@ -25,12 +25,14 @@ interface Style {
   dig: boolean;
   /** Ragged outlines, and cliffs to jump down from anywhere (else: straight, fenced, with gaps). */
   natural: boolean;
+  /** Whole rooms lie up or down instead, joined by stairs from wall to wall: no cliffs at all. */
+  rooms?: boolean;
 }
 
 const STYLES: Partial<Record<LevelTheme['layout'], Style>> = {
   forest: { share: [0.16, 0.26], wide: 52, shelves: [0, 0], bluffs: [0, 0], apart: 40, deep: [4, 6], dig: false, natural: true },
   cavern: { share: [0.26, 0.38], wide: 38, shelves: [2, 5], bluffs: [0, 0], apart: 30, deep: [4, 6], dig: true, natural: true },
-  crypt: { share: [0.28, 0.4], wide: 44, shelves: [3, 6], bluffs: [0, 0], apart: 30, deep: [4, 5], dig: true, natural: false },
+  crypt: { share: [0.3, 0.42], wide: 44, shelves: [0, 0], bluffs: [0, 0], apart: 30, deep: [4, 5], dig: false, natural: false, rooms: true },
   fortress: { share: [0.24, 0.34], wide: 34, shelves: [2, 5], bluffs: [0, 0], apart: 34, deep: [3, 4], dig: false, natural: false },
   open: { share: [0.2, 0.32], wide: 36, shelves: [1, 4], bluffs: [0, 2], apart: 36, deep: [4, 5], dig: true, natural: false },
   halls: { share: [0.28, 0.4], wide: 40, shelves: [2, 5], bluffs: [0, 0], apart: 32, deep: [4, 6], dig: true, natural: true },
@@ -384,6 +386,99 @@ class Planner {
     if (this.reached < size * 0.9) throw new Error('storeyPlan: too much of the level is cut off');
   }
 
+  /** Whole rooms, with their halves of the halls between them, lie one floor up. Where a hall leads from one floor to the other, a flight of stairs fills it from wall to wall. */
+  rooms(): void {
+    const { m, at, keep, style, rng } = this;
+    const n = m.cols * m.rows;
+    interface Flight { tiles: Tile[]; low: number; top: number; along: Spot; niches: number[]; mid: Spot; luck: number }
+    const found: Flight[] = [];
+    for (let r = 4; r < m.rows - 12; r++) for (let c = 4; c < m.cols - 12; c++) for (const [dx, dz] of [[1, 0], [0, 1]]) {
+      const tile = (k: number, w: number): Tile => [c + dx * k + dz * w, r + dz * k + dx * w];
+      if (!m.isFloor(...tile(0, 0)) || m.isFloor(...tile(0, -2))) continue;
+      for (const wide of [3, 4, 5]) {
+        const [tiles, niches]: [Tile[], number[]] = [[], []];
+        let ok = true;
+        for (let k = -FOOT; k < RUN + FOOT && ok; k++) for (let w = 0; w < wide && ok; w++) {
+          ok = m.isFloor(...tile(k, w));
+          if (k < 0 || k >= RUN) continue;
+          ok &&= !keep[this.i(...tile(k, w))];
+          tiles.push(tile(k, w));
+        }
+        // Beside it, the walls: a burial niche in them is filled in.
+        for (let k = 0; k < RUN && ok; k++) for (const [w, out] of [[-1, -2], [wide, wide + 1]]) {
+          const t = tile(k, w);
+          if (!m.isFloor(...t)) continue;
+          ok = !keep[this.i(...t)] && !m.isFloor(...tile(k, out)) && !m.isFloor(...tile(k - 1, w)) && !m.isFloor(...tile(k + 1, w));
+          niches.push(this.i(...t));
+        }
+        if (ok) found.push({ tiles, low: this.i(...tile(-1, 1)), top: this.i(...tile(RUN, 1)), along: { x: dx, z: dz }, niches, mid: this.middle(this.box(tiles)), luck: rng() });
+      }
+    }
+    found.sort((a, b) => b.luck - a.luck);
+    let flights: Flight[] = [];
+    for (const f of found) if (flights.every((g) => Math.hypot(g.mid.x - f.mid.x, g.mid.z - f.mid.z) > 15)) flights.push(f);
+    // What's left when every flight is taken out: the parts that can lie up or down.
+    const part = new Int32Array(n);
+    const sizes: number[] = [];
+    const split = () => {
+      part.fill(-1);
+      sizes.length = 0;
+      const shut = new Uint8Array(n);
+      for (const f of flights) for (const i of [...f.tiles.map((t) => this.i(...t)), ...f.niches]) shut[i] = 1;
+      for (let i = 0; i < n; i++) {
+        if (!m.tiles[i] || shut[i] || part[i] >= 0) continue;
+        const all = [i];
+        part[i] = sizes.length;
+        for (const k of all) for (const d of [1, -1, m.cols, -m.cols]) if (m.tiles[k + d] && !shut[k + d] && part[k + d] < 0) {
+          part[k + d] = part[i];
+          all.push(k + d);
+        }
+        sizes.push(all.length);
+      }
+    };
+    split();
+    // (A bit of hall between two flights is no room.)
+    for (let less = true; less; ) {
+      const small = flights.find((f) => part[f.low] === part[f.top] || sizes[part[f.low]] < 40 || sizes[part[f.top]] < 40);
+      less = !!small;
+      if (small) flights = flights.filter((f) => f !== small);
+      split();
+    }
+    // What must lie even lies in one part, or its parts go together.
+    const joined = sizes.map((_, k) => k);
+    const root = (k: number): number => (joined[k] === k ? k : root(joined[k]));
+    const low = new Set<number>();
+    for (let i = 0; i < n; i++) if (part[i] >= 0 && keep[i] === 1) low.add(part[i]);
+    for (const e of this.even) {
+      const parts = [...new Set(e.tiles.map((i) => part[i]).filter((k) => k >= 0))];
+      parts.forEach((k) => (joined[root(k)] = root(parts[0])));
+      if (e.low && parts.length) low.add(parts[0]);
+    }
+    const down = new Set([...low].map(root));
+    const groups = [...new Set(joined.map((_, k) => root(k)))].filter((k) => !down.has(k)).map((k) => ({ k, size: sizes.reduce((sum, s, j) => sum + (root(j) === k ? s : 0), 0), luck: rng() })).sort((a, b) => b.luck - a.luck);
+    let room = this.reached * (style.share[0] + rng() * (style.share[1] - style.share[0]));
+    const up = new Set<number>();
+    for (const g of groups) if (g.size <= room * 1.15) {
+      up.add(g.k);
+      room -= g.size;
+    }
+    const high = (i: number) => Number(part[i] >= 0 && up.has(root(part[i])));
+    for (let i = 0; i < n; i++) if (m.tiles[i] && part[i] >= 0) at[i] = high(i);
+    for (const f of flights) {
+      const [a, b] = [high(f.low), high(f.top)];
+      if (a === b) for (const i of [...f.tiles.map((t) => this.i(...t)), ...f.niches]) at[i] = a;
+      else {
+        const k = this.stairs.push({ ...this.box(f.tiles), up: b ? f.along : { x: -f.along.x, z: -f.along.z } }) + 1;
+        for (const t of f.tiles) at[this.i(...t)] = k;
+        for (const i of f.niches) m.tiles[i] = 0;
+        this.flights.push(f.mid);
+      }
+    }
+    m.storey = makeStorey(m, at, this.stairs);
+    this.reached = this.reach();
+    this.findHearts();
+  }
+
   /** Every terrace has a heart: its tile furthest from any edge. */
   private findHearts(): void {
     const { m, at, keep } = this;
@@ -708,12 +803,17 @@ export function withStorey(level: Level, layout: LevelTheme['layout']): Level {
   const style = STYLES[layout];
   if (!style) return level;
   const plan = new Planner(level, style, layout === 'fortress');
-  plan.terraces();
-  plan.shelves();
-  plan.bluffs();
+  if (style.rooms) plan.rooms();
+  else {
+    plan.terraces();
+    plan.shelves();
+    plan.bluffs();
+  }
   if (!plan.hearts.length) return level;
-  plan.passages();
-  if (!style.natural) plan.openGaps();
+  if (!style.rooms) {
+    plan.passages();
+    if (!style.natural) plan.openGaps();
+  }
   const { m: map } = plan;
   const storey = (map.storey = makeStorey(map, plan.at, plan.stairs, { gaps: plan.gaps, pads: plan.pads, lamps: plan.lamps, fenced: !style.natural }));
   // Nothing stands on a stair, hangs over a cliff, or is in the way of a jump.

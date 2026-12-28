@@ -68,7 +68,7 @@ export class Skills {
       this.useReserve(rank - 1);
       return;
     }
-    if (this.g.cooldowns.of(id) > 0 || this.g.player.dashing || (this.g.phase === 'ready' && !this.g.practice && id !== 'roll')) return;
+    if (this.g.cooldowns.of(id) > 0 || this.g.player.busy || (this.g.phase === 'ready' && !this.g.practice && id !== 'roll')) return;
     const free = id === 'leap' && this.rampage > 0;
     if (!free && this.g.resources.stamina < def.cost) {
       this.g.hud.toast(`${ico('items/stamina')} Not enough stamina`, grey);
@@ -501,7 +501,7 @@ export class Skills {
       s.setPosition(p.x + c.x * at.ahead + c.z * at.side, p.z + c.z * at.ahead - c.x * at.side);
     }
     if (Math.random() < 0.5) this.dust(p.x - c.x * 0.6, p.z - c.z * 0.6, 3);
-    if (this.g.player.dashing) return;
+    if (this.g.player.busy) return;
     this.charge = null;
     const x = p.x + c.x * 1.4;
     const z = p.z + c.z * 1.4;

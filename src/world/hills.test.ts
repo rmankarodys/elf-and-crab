@@ -22,7 +22,9 @@ describe('hills', () => {
             if (c) steep = Math.max(steep, Math.abs(y - h.at[r * h.cols + c - 1]) / TILE);
             if (r) steep = Math.max(steep, Math.abs(y - h.at[(r - 1) * h.cols + c]) / TILE);
           }
-        expect(hi - lo, 'how much it rises').toBeGreaterThan(1.5);
+        // (The crypt is built level: only its stairs lead up and down.)
+        if (room.layout === 'crypt') expect(steep).toBe(0);
+        else expect(hi - lo, 'how much it rises').toBeGreaterThan(1.5);
         expect(steep).toBeLessThan(STEEPEST + 0.06);
         setHills(h);
         for (const p of [level.start, ...(level.exit ? [level.exit] : [])]) expect(Math.abs(landAt(p.x + 3, p.z) - landAt(p.x - 3, p.z))).toBeLessThan(1);

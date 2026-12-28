@@ -10,7 +10,7 @@ import { Kit } from './works';
 
 /**
  * What the upper storey is made of: floors painted like the ground below, and sheer sides that suit the
- * place (earth and mossy rock, cave rock, cut stone, logs, or columns of basalt). Built in the level's own
+ * place (cave rock, cut stone, logs, or columns of basalt; the Woodland's banks: banks.ts). Built in the level's own
  * coordinates; what the land's shader will lift (hills.ts) is taken off beforehand, so nothing is torn at a cliff.
  */
 interface Look {
@@ -20,7 +20,6 @@ interface Look {
   banner: [number, number];
 }
 const LOOKS: Partial<Record<RoomFeature, Look>> & { brazier: Look } = {
-  woodland: { side: 'rock', color: [0x6f5a3c, 0x7d7a68], banner: [0x2f6b3a, 0x41864a] },
   crystals: { side: 'rock', color: null, banner: [0x4a3f8c, 0x6354ae] },
   brazier: { side: 'stone', color: null, banner: [0x3b3550, 0x524a6c] },
   throne: { side: 'logs', color: [0x7b5533, 0x5d3f26], banner: [0xa31c22, 0xc8282c] },
@@ -36,12 +35,12 @@ function settle(s: Storey, geo: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 
 /** The floors up there, and the ramps, of the tiles from (c0, r0) on (null: none here). */
-export function storeyFloor(s: Storey, m: WalkMap, c0: number, r0: number, size: number): THREE.BufferGeometry | null {
+export function storeyFloor(s: Storey, m: WalkMap, c0: number, r0: number, size: number, skip?: (c: number, r: number) => boolean): THREE.BufferGeometry | null {
   const at: number[] = [];
   for (let r = r0; r < Math.min(r0 + size, m.rows); r++)
     for (let c = c0; c < Math.min(c0 + size, m.cols); c++) {
       const i = r * m.cols + c;
-      if (!s.at[i]) continue;
+      if (!s.at[i] || skip?.(c, r)) continue;
       const [x, z] = [m.originX + c * TILE, m.originZ + r * TILE];
       const y = (dx: number, dz: number) => heightOf(s, i, x + dx, z + dz);
       const [a, b, d, e] = [[x, y(0, 0), z], [x + TILE, y(TILE, 0), z], [x, y(0, TILE), z + TILE], [x + TILE, y(TILE, TILE), z + TILE]];

@@ -28,12 +28,13 @@ Aim assist is wider on touch.
 
 ## Difficulty, progress and options
 
-- **Difficulty:** 🌱 Easy (monsters 65% HP, 55% damage, half score), ⚔️ Normal, 🔥 Hard (135% HP, 130% damage,
-  1.5× score) — picked on the title screen and remembered.
+- **Difficulty:** 🌱 Easy, ⚔️ Normal, 🔥 Hard: monsters' health and damage, how much they gain with every level (`GROWTH`:
+  health, damage, armour, resistance, haste, speed) and how clever they get (`wits`; what they do with it: `CLEVER` in `habits.ts`),
+  all in `src/game/difficulty.ts` — picked on the title screen and remembered.
 - **Continue:** the furthest level you've reached is remembered; the title screen then lets you **start in** any level up
   to it. Beating the Ash King on a difficulty earns a trophy shown on the title screen.
 - **Music:** every level can have four songs: normal, fight, boss and quest. Drop them into `src/music/` as
-  `<level>-<zone>.mp3` (`1-normal.mp3`, `1-fight.mp3`…); silence at the ends is skipped, they loop, and all play equally
+  `<level>-<zone>.mp3` (`1-normal.mp3`, `1-fight.mp3`…; the Woodland has all four), and `menu.mp3` for the title screen; silence at the ends is skipped, they loop, and all play equally
   loud. Without a fight or quest song the normal one plays on; without a boss song, or any, the level keeps its theme
   composed in code. **U** silences everything.
 - **Settings:** music and sound on or off, and the volume of each, on both screens, and camera shake and full screen on the hero's (`src/game/settings.ts`, `src/ui/settings.ts`, `src/ui/fullscreen.ts`);
@@ -268,7 +269,7 @@ bag, onto the merchant to sell, onto the bin to drop. **Q** / **E** drink a heal
 | 🎀 Collar · 🍀 Charm (the familiar) | familiar damage, shorter familiar cooldowns, familiar speed |
 
 Bows, armor, helmets, capes, belts, gloves, boots, rings and amulets have painted icons (`public/art/items/`, cut from the art sheets by
-`python3 scripts/make-item-icons.py`); plainer designs come as commons, gilded and steel ones as epics.
+`python3 scripts/make-item-icons.py`); from the plainest to the gilded, a kind's ten pictures are the ten levels of gear (`GEAR_LEVELS`, `src/game/items.ts`).
 Skills, spells, familiar abilities, power-ups, quests, places, signals and counters have painted icons too (`art/icons/`, packed into one
 picture by `python3 scripts/icons.py`; the list is in `docs/requirements/icons.md`).
 
@@ -343,7 +344,10 @@ level label on both screens. They're placed from the level's seed, so the tablet
   The planner raises whole regions of a finished level, then adds shelves and passages through the rock. It puts stairs where there's room, lowers whatever
   would be cut off or leave only one way to the guardian, and keeps the start, the exit, the guardian's hall, quests, water and paths on the ground. `STYLES` has the amounts for each layout.
   Its edges can't be walked over (`WalkMap.storey`), so foes and familiars come round by the stairs; sight and shots pass, blows and touches don't. Hero and familiar jump down by
-  walking off (nothing hits the hero meanwhile). It's raised land, not a floor over a floor: nobody can walk underneath. `hills.ts` adds the height on both screens; chunks that hide the hero fade.
+  walking off (nothing hits the hero meanwhile; it costs him 1 stamina: `Player.payJump`). The Crypt is laid out by whole rooms (`Planner.rooms`): stairs from wall to wall, no edges at all. The Woodland's edges are drawn as grassy banks (`banks.ts`). It's raised land, not a floor over a floor: nobody can walk underneath. `hills.ts` adds the height on both screens; chunks that hide the hero fade.
+- 🪵 **Fallen trees** (`src/world/logs.ts`: the rules; `logPlan.ts`: where; `logShapes.ts`: how they look): 3–5 in the Woodland, from the level's seed. The hero hurdles one he walks at (`HURDLE`, 1 stamina)
+  or steps over it if he has none (`Player.step`); `steerMove` takes the small round its nearer end, and whatever is 1 m wide or more breaks it (`Enemies.onBreak`; the tablet hears by `lb` in the snapshot).
+- 🪨 **Vaulting** (`src/world/vaults.ts`: what and when; `Player.overRocks`): an obstacle with a `vault` (its height; for a tomb, the way it lies) is vaulted, 1 stamina. Set in `Dungeon.buildProp`.
 - 🌳🐺🦊 **The Woodland's places** (`src/world/annexes.ts` lays them out, `annexWorks.ts` builds them, `src/game/places.ts`
   has the quests' rules): caves and buildings on the level's own map, south of the forest, so nothing is loaded when
   you step through a door. **Under the Great Oak** (the Beetle Queen; tread on her eggs before they hatch; epic

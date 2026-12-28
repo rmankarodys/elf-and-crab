@@ -8,7 +8,7 @@ import { isMagic, makeStock, type InvOp, type Magic, type StockEntry } from '../
 import { artifactKeys, keyLabel } from '../abilities';
 import { HEROES } from '../heroes';
 import { CAMP } from '../quests';
-import { POTIONS, countOf, makeItem, makePotion, type PotionKind } from '../items';
+import { POTIONS, artifactLevel, countOf, makeItem, makePotion, type PotionKind } from '../items';
 import { q, type Snapshot } from '../../net/snapshot';
 import type { Game } from '../Game';
 
@@ -306,7 +306,7 @@ export class Gear {
     switch (thanks) {
       case 'all': {
         off(CAMP.discountAll);
-        const gift = makeItem(Math.random, 'rare', next + 1);
+        const gift = makeItem(Math.random, 'rare', artifactLevel(this.g.room));
         stock.unshift({ what: gift, price: Math.round(gift.value * (1 - CAMP.discountAll)), sold: false });
         return 'Pip! You’re home! — All of them, safe. Everything’s a quarter off for you, and I’ve brought out something special.';
       }

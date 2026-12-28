@@ -612,7 +612,7 @@ export class InventoryPanel {
     const own = e.weapon && this.hero && HEROES[this.hero].preferred === e.weapon ? `<p class="small good">★ ${HEROES[this.hero].name}’s own kind of weapon</p>` : '';
     const free = SPELL_ROOM[e.slot] - (e.spells?.length ?? 0);
     const spells = (e.spells ?? []).map((x) => inscribedHtml(x, false)).join('') + (free ? `<p class="small">◌ Room for ${free > 1 ? `${free} spells` : 'a spell'}</p>` : '');
-    return `<p class="small">${RARITY_INFO[e.rarity].label} · ${kindInfo(e).label}${SLOT_INFO[e.slot].familiar ? ' · for the familiar' : ''}</p>
+    return `<p class="small">${RARITY_INFO[e.rarity].label} · level ${e.level} · ${kindInfo(e).label}${SLOT_INFO[e.slot].familiar ? ' · for the familiar' : ''}</p>
       <div class="swap">${pic(worn, worn ? 'Equipped' : 'Nothing', 'old')}${glyph('to')}${pic(e, label, 'new')}</div>${fingers}${leafLine}
       <table>${rows.join('')}</table>${leafLine}${own}${spells}`;
   }
@@ -695,7 +695,7 @@ export class InventoryPanel {
     if (e.kind === 'scroll') return `<p class="small">Teaches ${SPELLBOOK[e.spell].name}</p><p>${SPELLBOOK[e.spell].description}</p>`;
     if (e.kind === 'book') return `<p>Three new ${BOOK_LETTERS[e.book]} spells to pick one from.</p>`;
     const g = this.state!.gear;
-    const kind = `${RARITY_INFO[e.rarity].label} · ${kindInfo(e).label}${SLOT_INFO[e.slot].familiar ? ' · for the familiar' : ''}`;
+    const kind = `${RARITY_INFO[e.rarity].label} · level ${e.level} · ${kindInfo(e).label}${SLOT_INFO[e.slot].familiar ? ' · for the familiar' : ''}`;
     const own = e.weapon && this.hero && HEROES[this.hero].preferred === e.weapon ? `<p class="small good">★ ${HEROES[this.hero].name}’s own kind of weapon</p>` : '';
     const power = e.slot === 'weapon' ? `<p>${powerWords(weaponPower(e, g, this.hero), s.from !== 'gear' && g.weapon ? weaponPower(g.weapon, g, this.hero) : null)}</p>` : '';
     const against = s.from === 'gear' ? '' : this.places(e).map((p) => compare(e, g[p])).join('');

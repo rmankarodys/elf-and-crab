@@ -3,7 +3,7 @@ import { insideArena, setWalkMap } from '../game/combat';
 import { TILE } from '../game/walkmap';
 import { generateLevel, type Level } from './levelgen';
 import { ROOMS } from './rooms';
-import { aloft, apart, byEdge, crosses, HIGH, JUMP, raised, SIDES, stepsOff, type Spot } from './storey';
+import { aloft, apart, byEdge, climbsUp, crosses, HIGH, JUMP, raised, SIDES, stepsOff, type Spot } from './storey';
 
 const seeds = [1, 2, 3, 77, 1234, 99991, 31337, 500, 8, 4242];
 const share = ({ map: m, storey: s }: Level) => {
@@ -26,6 +26,30 @@ for (const room of ROOMS.filter((r) => r.hasExit)) describe(`the upper storey of
     }
     expect(new Set(levels.map((l) => l.storey!.stairs.length)).size).toBeGreaterThan(2);
     expect(generateLevel(room, seeds[0]).storey).toEqual(levels[0].storey);
+  });
+
+  it('can be climbed from below: over any natural cliff, or through the gaps of a fence, and never from above', () => {
+    for (const [i, l] of levels.entries()) {
+      const { map: m, storey: s } = l;
+      let ways = 0;
+      for (const f of floors(l))
+        for (const [dc, dr, bit] of SIDES) {
+          expect(climbsUp(s, f.p, dc, dr, 3)).toBeNull();
+          const below = { x: f.p.x + dc * TILE, z: f.p.z + dr * TILE };
+          if (!m.floorAt(below.x, below.z) || raised(s, below.x, below.z) || s!.at[(f.r + dr) * m.cols + f.c + dc]) continue;
+          const up = climbsUp(s, below, -dc, -dr, 1.5);
+          const open = !s!.fenced || (s!.drop[f.i] & bit) !== 0;
+          expect(up !== null, `seed ${seeds[i]}`).toBe(open);
+          if (!up) continue;
+          ways++;
+          expect(up.far).toBeCloseTo(TILE / 2);
+          expect(raised(s, below.x + up.x * (up.far + 0.55), below.z + up.z * (up.far + 0.55))).toBe(HIGH);
+          expect(climbsUp(s, below, dc, dr, 1.5)).toBeNull();
+          expect(climbsUp(s, below, -dc, -dr, 0.5)).toBeNull();
+        }
+      // (The Crypt has walls all round its upper floor.)
+      if (room.feature !== 'brazier') expect(ways, `seed ${seeds[i]}`).toBeGreaterThan(20);
+    }
   });
 
   it('cuts nothing off: everything can be walked to, and from', () => {
@@ -104,7 +128,9 @@ for (const room of ROOMS.filter((r) => r.hasExit)) describe(`the upper storey of
         expect(aloft(s, 0, HIGH, 0, 0.7, near.x, near.z)).toBeCloseTo(0);
         expect(aloft(s, 1, HIGH, 0, 0.7, land.x, land.z)).toBeCloseTo(0);
       }
-      expect(jumps).toBeGreaterThan(5);
+      // (The crypt has stairs only: no cliffs.)
+      if (room.layout === 'crypt') expect(s!.edge.every((e) => !e)).toBe(true);
+      else expect(jumps).toBeGreaterThan(5);
     }
   });
 

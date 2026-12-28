@@ -1,4 +1,4 @@
-import { SongPlayer, songFor, songsOf, type MusicZone } from './songs';
+import { SILENCE, SongPlayer, songFor, songsOf, type MusicZone } from './songs';
 
 /**
  * Background music: the level's recorded songs where there are any (songs.ts), otherwise composed in
@@ -84,7 +84,7 @@ export class Music {
   private theme: Theme | null = null;
   private boss = false;
   private songs: SongPlayer | null = null;
-  private room = -1;
+  private room = SILENCE;
   private step = 0;
   private nextTime = 0;
   private enabled = true;
@@ -100,13 +100,13 @@ export class Music {
     this.songs = new SongPlayer(ctx, destination);
   }
 
-  /** Room `room`'s music for `zone` (or silence for -1), fading over from what's on. */
+  /** Room `room`'s music for `zone` (the title screen's for TITLE, none for SILENCE), fading over from what's on. */
   play(room: number, zone: MusicZone): void {
     let song: string | null = null;
     if (this.songs) {
       if (room !== this.room) {
         this.room = room;
-        if (room >= 0) this.songs.keep(songsOf(room));
+        if (room !== SILENCE) this.songs.keep(songsOf(room));
       }
       song = songFor(room, zone);
       if (song && this.songs.failed(song)) song = null;

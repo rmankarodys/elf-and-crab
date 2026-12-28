@@ -84,6 +84,7 @@ async function boot(): Promise<void> {
   game.start();
   loaded();
 
+  if (import.meta.env.DEV && !joinCode && new URLSearchParams(location.search).has('tour')) void import('./game/tour').then((t) => t.startTour(game));
   if (import.meta.env.DEV) {
     void import('three/addons/libs/stats.module.js').then(({ default: Stats }) => {
       const stats = new Stats();

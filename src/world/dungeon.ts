@@ -32,11 +32,14 @@ import { Folk } from '../player/folk';
 import { freeze, refreeze } from '../util/matrices';
 import { SHRINE_RADIUS, Shrine } from './shrine';
 import { ROOMS, type RoomDef } from './rooms';
+import { bankGround, bankWork, onBank } from './banks';
+import { logBlocks, type Log } from './logs';
+import { logGeometry } from './logShapes';
 import { byEdge, raised } from './storey';
 import { storeyFloor, storeyWork } from './storeyWork';
 import { gatehouse, keepTower, planFort, seenFromAfar, watchtower, type FortWork } from './fort';
 import { bannerGeometry, boardwalkGeometry, boilerGeometry, carpetGeometry, gantryGeometry, pipesGeometry, throneGeometry, wheelGeometry, worksMaterial } from './works';
-import { basaltMaterial, clearTo, fallingLeaves, groundMaterial, keepFoot, lavaFallMaterial, level, riverMaterial, masonryMaterial, meadowGrass, surfaceUniforms, waterMaterial, type SurfaceUniforms } from './surface';
+import { bankMaterial, basaltMaterial, clearTo, fallingLeaves, groundMaterial, keepFoot, lavaFallMaterial, level, riverMaterial, masonryMaterial, meadowGrass, surfaceUniforms, waterMaterial, type SurfaceUniforms } from './surface';
 
 export const GATE_HALF_WIDTH = 2.2;
 const GATE_HEIGHT = 4;
@@ -100,6 +103,8 @@ interface WallChunk {
   minZ: number;
   maxZ: number;
   mats: THREE.Material[];
+  /** Shown while it fades (`frontOf`). */
+  fronts?: THREE.Mesh[];
   opacity: number;
 }
 
@@ -230,6 +235,9 @@ export class Dungeon {
   readonly map: WalkMap;
   readonly wallHeight: number;
   readonly obstacles: Circle[] = [];
+  /** The fallen trees that still lie whole. */
+  readonly logs: Log[] = [];
+  private readonly logMeshes = new Map<Log, THREE.Mesh>();
   /** Tall things (pillars, trees, crystal clusters) a camera may need to see through. */
   readonly occluders: THREE.Object3D[] = [];
   /** Where the elf arrives (looking north). */
@@ -250,7 +258,7 @@ export class Dungeon {
   private readonly glowing: THREE.MeshStandardMaterial[] = [];
   private readonly chunks: WallChunk[] = [];
   /** The upper storey, by chunk (row * 1000 + column). */
-  private readonly storeys = new Map<number, { mats: THREE.Material[]; opacity: number }>();
+  private readonly storeys = new Map<number, { mats: THREE.Material[]; fronts: THREE.Mesh[]; opacity: number }>();
   /** The Woodland's trees: gathered while building, then drawn together. */
   private readonly trees: Tree[] = [];
   private forest: Forest | null = null;
@@ -957,6 +965,12 @@ export class Dungeon {
     // How the walls are made: the forest's edge, rough cave rock, pale cut stone, a palisade, columns of cooled lava, or brick.
     const levelStyle = outdoor ? 'forest' : this.room.feature === 'crystals' ? 'rock' : this.room.feature === 'throne' ? 'palisade' : this.room.feature === 'lava' || this.room.feature === 'dragonlair' ? 'basalt' : 'brick';
     const crisp = this.room.feature === 'brazier'; // the crypt: even, pale cut stone
+    const up = this.level.storey;
+    const upBeside = (col: number, r: number) => {
+      if (!up || up.at[r * m.cols + col]) return false;
+      for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) if (m.isFloor(col + dc, r + dr) && up.at[(r + dr) * m.cols + col + dc]) return true;
+      return false;
+    };
     const outpost = this.level.outpost;
     const land = outpost && OUTPOST_LAND[outpost.kind]?.walls;
     const mines = (this.level.annexes ?? []).filter((a) => ANNEX_HOMES[a.kind] !== 'woodland').flatMap((a) => a.doors.map((d) => d.out));
@@ -1053,8 +1067,10 @@ export class Dungeon {
                 }
               continue;
             }
+            // (In the crypt the walls round a flight of stairs are as high as those at its top.)
+            const lift = crisp && !own && d <= 3 && upBeside(col, r) ? this.level.storey!.high : 0;
             if (d === 1) {
-              const tall = keep || H;
+              const tall = (keep || H) + lift;
               for (let row = 0; row < Math.ceil(tall); row++) {
                 const h = Math.min(1, tall - row);
                 mat4.compose(v.set(p.x, row + h / 2, p.z), q.identity(), s.set(1, h, 1));
@@ -1064,12 +1080,13 @@ export class Dungeon {
               }
             } else if (d <= 3) {
               const jitter = (rng() - 0.5) * 0.4;
-              caps.push(new THREE.Matrix4().compose(v.set(p.x, (keep || H) - 0.25 + jitter, p.z), q.identity(), s.set(1, 1, 1)));
+              caps.push(new THREE.Matrix4().compose(v.set(p.x, (keep || H) + lift - 0.25 + jitter, p.z), q.identity(), s.set(1, 1, 1)));
             }
           }
         if (!blocks.length && !caps.length && !trunks.length && !rocks.length && !stakes.length && !columns.length && !bushes.length) continue;
         const chunk = new THREE.Group();
         const mats: THREE.Material[] = [];
+        const fronts: THREE.Mesh[] = [];
         const add = (geo: THREE.BufferGeometry, list: THREE.Matrix4[], material: THREE.MeshStandardMaterial, colors?: THREE.Color[]) => {
           if (!list.length) return;
           if (!outdoor) keepFoot(material, 0.6, 1.2);
@@ -1080,7 +1097,9 @@ export class Dungeon {
           });
           mesh.castShadow = mesh.receiveShadow = true;
           mesh.computeBoundingSphere();
-          chunk.add(mesh);
+          const front = frontOf(mesh);
+          fronts.push(front);
+          chunk.add(front, mesh);
           mats.push(material);
         };
         const wall = levelWall;
@@ -1101,7 +1120,7 @@ export class Dungeon {
         this.nearOnly.push([chunk, 75]);
         const z0 = m.originZ + cr * TILE;
         // (Undergrowth is too low to hide anyone; the trees see to themselves.)
-        if (!outdoor) this.chunks.push({ minX: x0, maxX: x0 + CHUNK * TILE, minZ: z0, maxZ: z0 + CHUNK * TILE, mats, opacity: 1 });
+        if (!outdoor) this.chunks.push({ minX: x0, maxX: x0 + CHUNK * TILE, minZ: z0, maxZ: z0 + CHUNK * TILE, mats, fronts, opacity: 1 });
       }
   }
 
@@ -1194,9 +1213,11 @@ export class Dungeon {
           mesh.computeBoundingSphere();
           const [bx, bz] = [m.originX + c0 * TILE, m.originZ + r0 * TILE];
           mesh.userData.centre = { x: bx + (CHUNK * TILE) / 4, z: bz + (CHUNK * TILE) / 4 };
+          const front = frontOf(mesh);
+          mesh.add(front);
           mark(mesh);
           this.nearOnly.push([mesh, look.far + 6]);
-          this.chunks.push({ minX: bx, maxX: bx + (CHUNK * TILE) / 2, minZ: bz, maxZ: bz + (CHUNK * TILE) / 2, mats: [mat], opacity: 1 });
+          this.chunks.push({ minX: bx, maxX: bx + (CHUNK * TILE) / 2, minZ: bz, maxZ: bz + (CHUNK * TILE) / 2, mats: [mat], fronts: [front], opacity: 1 });
         }
       this.raise(annexWorks(a, m, this.level.seed), 56);
     }
@@ -1624,6 +1645,9 @@ export class Dungeon {
           obj.add(lump);
         }
         obj.rotation.y = rng() * Math.PI * 2;
+        // (About half the hero's height, to vault.)
+        obj.scale.y = 0.64;
+        blocks.vault = { high: 0.84 * k };
         tall = false;
         break;
       }
@@ -1733,11 +1757,14 @@ export class Dungeon {
         const lid = new THREE.Mesh(this.once('sarcLid', () => new THREE.BoxGeometry(1.35, 0.25, 2.55)), this.once('sarcLidMat', () => new THREE.MeshStandardMaterial({ color: 0xcfc4ae, roughness: 0.8, flatShading: true })));
         lid.position.y = 1.02;
         const effigy = new THREE.Mesh(this.once('sarcEffigy', () => new THREE.CapsuleGeometry(0.28, 1.3, 3, 6).rotateX(Math.PI / 2)), stone);
-        effigy.position.y = 0.25;
+        effigy.position.y = 0.06;
         lid.add(effigy);
         obj.add(body, lid);
         obj.rotation.y = p.angle ?? 0;
         if (index >= 0) this.sarcophagi.set(index, lid);
+        // (About half the hero's height, to vault from either side.)
+        obj.scale.y = 0.8;
+        blocks.vault = { high: 0.94, along: { x: Math.sin(obj.rotation.y), z: Math.cos(obj.rotation.y) } };
         tall = false;
         break;
       }
@@ -1883,6 +1910,11 @@ export class Dungeon {
           this.decor(bit);
         }
         this.ferns(rng);
+        for (const l of this.level.logs ?? []) {
+          this.logs.push(l);
+          this.obstacles.push(...logBlocks(l));
+          this.logMeshes.set(l, this.work(logGeometry(l), l.x, 0, l.z, l.yaw));
+        }
         // Fireflies drifting about.
         const glowMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xf4ff9a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
         for (let i = 0; i < 160; i++) {
@@ -2046,6 +2078,13 @@ export class Dungeon {
         squares.set(key, [...(squares.get(key) ?? []), m]);
       }
     }
+    // More of them along the foot of the banks.
+    if (this.level.storey) for (const { x, z } of bankWork(this.level.storey, this.map, 0, 0, Math.max(this.map.cols, this.map.rows)).ferns) {
+      if (near(x, z, 1.4) || !this.map.floorAt(x, z)) continue;
+      const k = 0.6 + rng() * 0.45;
+      const key = `${Math.floor(x / 24)}:${Math.floor(z / 24)}`;
+      squares.set(key, [...(squares.get(key) ?? []), new THREE.Matrix4().compose(fv.set(x, 0, z), fq.setFromEuler(fe.set(0, rng() * 6, 0)), fs.set(k, k, k))]);
+    }
     const [geo, mat] = [fernGeometry(), fernMaterial(this.surface)];
     for (const list of squares.values()) {
       const mesh = new THREE.InstancedMesh(geo, mat, list.length);
@@ -2059,6 +2098,19 @@ export class Dungeon {
       this.group.add(mesh);
       this.nearOnly.push([mesh, 55]);
     }
+  }
+
+  /** Something big went through a fallen tree: splinters are left, to walk over. False if it was broken already. */
+  breakLog(log: Log): boolean {
+    const i = this.logs.indexOf(log);
+    if (i < 0) return false;
+    this.logs.splice(i, 1);
+    const rest = this.obstacles.filter((o) => o.log !== log);
+    this.obstacles.splice(0, this.obstacles.length, ...rest); // (others hold on to the list)
+    const mesh = this.logMeshes.get(log)!;
+    mesh.geometry.dispose();
+    mesh.geometry = logGeometry(log, true);
+    return true;
   }
 
   /** The works' shared material: one mesh per thing, drawn only near the focus. */
@@ -2116,11 +2168,15 @@ export class Dungeon {
     const paint = new THREE.Color().setHSL(wall.h, wall.s, wall.l);
     for (let r0 = 0; r0 < m.rows; r0 += CHUNK)
       for (let c0 = 0; c0 < m.cols; c0 += CHUNK) {
-        const top = storeyFloor(up, m, c0, r0, CHUNK);
-        if (!top) continue;
-        const work = storeyWork(up, m, c0, r0, CHUNK, feature, paint);
+        // (The Woodland has grassy banks instead of cliffs.)
+        const grassy = feature === 'woodland';
+        const top = storeyFloor(up, m, c0, r0, CHUNK, grassy ? (c, r) => onBank(up, c, r) : undefined);
+        const bank = grassy ? bankGround(up, m, c0, r0, CHUNK) : null;
+        if (!top && !bank) continue;
+        const work = grassy ? { still: bankWork(up, m, c0, r0, CHUNK).works, lit: null } : storeyWork(up, m, c0, r0, CHUNK, feature, paint);
         const chunk = new THREE.Group();
         const mats: THREE.Material[] = [];
+        const fronts: THREE.Mesh[] = [];
         const add = (geo: THREE.BufferGeometry | null, mat: THREE.Material, casts: boolean) => {
           if (!geo) return;
           const mesh = new THREE.Mesh(geo, mat);
@@ -2128,17 +2184,20 @@ export class Dungeon {
           mesh.receiveShadow = casts;
           mesh.geometry.computeBoundingSphere();
           mesh.geometry.boundingSphere!.radius += up.high; // (its corners are drawn up to that much higher than they're built)
-          chunk.add(mesh);
+          const front = frontOf(mesh);
+          fronts.push(front);
+          chunk.add(front, mesh);
           mats.push(mat);
         };
         const sheet = groundMaterial(ground, new THREE.Color().setHSL(floor.h, floor.s, floor.l), outdoor ? new THREE.Color(0x1c2f12) : new THREE.Color(0x0e0c10), this.surface);
         add(top, sheet, true);
+        add(bank, bankMaterial(this.surface), true);
         add(work.still, worksMaterial(), true);
         add(work.lit, new THREE.MeshBasicMaterial({ color: 0xffa040 }), false);
         this.group.add(chunk);
         chunk.userData.centre = { x: m.originX + (c0 + CHUNK / 2) * TILE, z: m.originZ + (r0 + CHUNK / 2) * TILE };
         this.nearOnly.push([chunk, this.room.outdoor ? 125 : 90]);
-        this.storeys.set(Math.floor(r0 / CHUNK) * 1000 + Math.floor(c0 / CHUNK), { mats, opacity: 1 });
+        this.storeys.set(Math.floor(r0 / CHUNK) * 1000 + Math.floor(c0 / CHUNK), { mats, fronts, opacity: 1 });
       }
     const flame = feature === 'crystals' ? [0x9a7aff, 0x8a6aff] : [0xffb060, 0xffa040];
     for (const g of up.gaps) this.flame(g.x + g.dx * 0.3 + g.dz * (g.half + 0.25), up.high + 2.6, g.z + g.dz * 0.3 + g.dx * (g.half + 0.25), 1.2, 12, 12, 0xffb060, 0xffa040, 0.4);
@@ -2459,13 +2518,35 @@ function ownMaterials(obj: THREE.Object3D): THREE.Material[] {
   return mats;
 }
 
+/** Never seen itself: drawn just before `mesh` while that fades, it leaves only its front to show, not every stone within. */
+function frontOf(mesh: THREE.Mesh): THREE.Mesh {
+  const mat = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4, side: (mesh.material as THREE.Material).side });
+  let front: THREE.Mesh;
+  if (mesh instanceof THREE.InstancedMesh) {
+    const all = new THREE.InstancedMesh(mesh.geometry, mat, 0);
+    all.instanceMatrix = mesh.instanceMatrix;
+    all.count = mesh.count;
+    all.boundingSphere = mesh.boundingSphere;
+    front = all;
+  } else front = new THREE.Mesh(mesh.geometry, mat);
+  front.position.copy(mesh.position);
+  front.visible = false;
+  front.renderOrder = 5.5;
+  front.userData.of = mesh;
+  return front;
+}
+
 /** Eases a fadeable's opacity toward `target`; it only turns transparent while faded. */
-function fade(item: { mats: THREE.Material[]; opacity: number }, target: number, dt: number): void {
+function fade(item: { mats: THREE.Material[]; fronts?: THREE.Mesh[]; opacity: number }, target: number, dt: number): void {
   if (Math.abs(item.opacity - target) < 0.005) return;
   const was = item.opacity < 0.995;
   item.opacity += (target - item.opacity) * (1 - Math.exp(-10 * dt));
   if (Math.abs(item.opacity - target) < 0.01) item.opacity = target;
   const now = item.opacity < 0.995;
+  if (was !== now) item.fronts?.forEach((f) => {
+    f.visible = now;
+    (f.userData.of as THREE.Mesh).renderOrder = now ? 6 : 0; // (after the glows behind it, or they'd be hidden)
+  });
   for (const m of item.mats) {
     m.opacity = item.opacity;
     if (was !== now) {

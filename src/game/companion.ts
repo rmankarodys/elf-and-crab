@@ -1,3 +1,4 @@
+import { overLog } from '../world/logs';
 import { fallen } from '../world/bridge';
 import { CLINGS } from '../world/rope';
 import { sleepHidden } from '../util/matrices';
@@ -386,7 +387,10 @@ export class Companion {
     const fromX = this.position.x;
     const fromZ = this.position.z;
     this.position.addScaledVector(this.velocity, dt);
-    pushOutOfCircles(this.position, radius, obstacles);
+    // (Over fallen trees it scrambles.)
+    this._height = 0;
+    for (const o of obstacles) if (o.log) this._height = Math.max(this._height, overLog(o, this.position));
+    pushOutOfCircles(this.position, radius, obstacles.filter((o) => !o.log));
     clampToArena(this.position, radius);
     keepSide(this.position, { x: fromX, z: fromZ });
     const { storey } = walkMap();

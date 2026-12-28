@@ -2,6 +2,7 @@
  * What monsters and chests drop: a part of the monster now and then (spoils.ts), gold from orcs, goblins and chests
  * (more in later levels and from tougher foes), sometimes a piece of gear or a potion; and the two spell finds of each level. Pure rules, unit tested; Game spawns the pickups.
  */
+import { scaledHp } from './difficulty';
 import { rollRarity, type PotionKind, type Rarity } from './items';
 import type { BookLevel } from './spells';
 import type { EnemyKind } from './enemies';
@@ -58,13 +59,13 @@ export const LOOT = {
   chestRarity: [40, 45, 15] as [number, number, number],
 };
 
-/** Monsters this tough (max HP) count as elites. */
+/** Monsters this tough (max HP, before they grow with the difficulty and the level) count as elites. */
 export const ELITE_HP = 140;
 
 export function tierOf(enemy: { bossName: string | null; maxHp: number; captain?: boolean }): Tier {
   if (enemy.bossName) return 'guardian';
   if (enemy.captain) return 'normal'; // (a bigger orc has more health, and nothing more)
-  return enemy.maxHp >= ELITE_HP ? 'elite' : 'normal';
+  return enemy.maxHp >= scaledHp(ELITE_HP) ? 'elite' : 'normal';
 }
 
 const between = (rng: () => number, lo: number, hi: number) => lo + Math.floor(rng() * (hi - lo + 1));

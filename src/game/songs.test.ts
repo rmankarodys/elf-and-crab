@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { SONGS, ZonePicker, measure, songFor, songsOf } from './songs';
+import { SILENCE, SONGS, TITLE, ZonePicker, measure, songFor, songsOf } from './songs';
 
 const songs = { '1-normal': 'n1', '1-fight': 'f1', '2-normal': 'n2', '3-boss': 'b3' };
 
 describe('songs', () => {
   it('finds the files in src/music, named after a level and a zone', () => {
     expect(SONGS['1-normal']).toBeTruthy();
-    for (const name of Object.keys(SONGS)) expect(name).toMatch(/^[1-7]-(normal|fight|boss|quest)$/);
+    for (const name of Object.keys(SONGS)) expect(name).toMatch(/^([1-7]-(normal|fight|boss|quest)|menu)$/);
   });
 
   it('falls back to the normal song, and to the composed music for a boss or a level without songs', () => {
@@ -16,7 +16,10 @@ describe('songs', () => {
     expect(songFor(1, 'boss', songs)).toBeNull();
     expect(songFor(2, 'boss', songs)).toBe('b3');
     expect(songFor(2, 'normal', songs)).toBeNull();
-    expect(songFor(-1, 'normal', songs)).toBeNull();
+    expect(songFor(TITLE, 'normal', songs)).toBeNull();
+    expect(songFor(TITLE, 'normal', { ...songs, menu: 'm' })).toBe('m');
+    expect(songsOf(TITLE, { ...songs, menu: 'm' })).toEqual(['m']);
+    expect(songFor(SILENCE, 'normal', { ...songs, menu: 'm' })).toBeNull();
     expect(songsOf(0, songs)).toEqual(['n1', 'f1']);
   });
 

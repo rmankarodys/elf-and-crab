@@ -17,6 +17,7 @@ import { Turrets } from '../game/turrets';
 import { SKILL_VALUES } from '../game/skills';
 import { ALLY_KINDS, Ally, type AllyKind } from '../game/ally';
 import { MOVES } from '../player/moves';
+import { CLIMBS, wallAt } from '../player/climb';
 import { ELEMENT_COLOR, SPELLBOOK, SPELL_KEYS } from '../game/spells';
 import { MAX_LEVEL, levelFor, levelProgress } from '../game/progression';
 import { CAGE_STATES, CAMP_STATUSES, FOX_STATES, KNIGHT_STATES, campTrackerLine, foxTrackerLine, knightTrackerLine, placeCampQuest, placeFoxQuest, placeKnightQuest, type CageState, type CampPlan, type FoxPlan, type KnightPlan } from '../game/quests';
@@ -59,7 +60,7 @@ import { DamageNumbers, NUMBER_CODES, RESISTED } from '../game/numbers';
 import { SpellFx } from '../game/spellfx';
 import { AutoQuality } from '../ui/quality';
 import { jadeRing } from '../game/parts/shared';
-import { MUSIC_ZONES } from '../game/songs';
+import { TITLE, MUSIC_ZONES } from '../game/songs';
 
 const FOV = 45;
 /** Third-person follow camera: always looking north, this far back (m) and this steep (radians). */
@@ -292,6 +293,11 @@ export class FamiliarGame {
   private receive(s: Snapshot): void {
     // The hero walked into another room (or started over): build it.
     if (s.room !== ROOMS.indexOf(this.dungeon.room) || (s.lvl ?? 0) !== this.dungeon.level.seed) this.loadRoom(s.room, s.lvl ?? 0, !!s.practice);
+    if (s.lb) this.dungeon.level.logs?.forEach((l, i) => {
+      if (!(s.lb! & (1 << i)) || !this.dungeon.breakLog(l)) return;
+      this.effects.burst(l.x, 0.5, l.z, new THREE.Color(0xb98a55), 30, 6, 0.18);
+      this.sfx.slam();
+    });
     this.buffer.push(s, performance.now() / 1000);
     if (s.ev.length) {
       const events = s.ev;
@@ -754,7 +760,7 @@ export class FamiliarGame {
     (this.quality ??= new AutoQuality(this.renderer, 50)).frame(dt);
     // The tablet plays the same music as the hero.
     const latest = this.buffer.latest;
-    this.sfx.music.play(latest && latest.state !== 'ready' ? latest.room : -1, MUSIC_ZONES[latest?.mz ?? 0] ?? 'normal');
+    this.sfx.music.play(latest && latest.state !== 'ready' ? latest.room : TITLE, MUSIC_ZONES[latest?.mz ?? 0] ?? 'normal');
     this.sfx.music.update();
     this.updateStick();
     this.updateCamera(dt);
@@ -893,10 +899,12 @@ export class FamiliarGame {
     const bossKind = s.boss ? ROOMS[s.room]?.boss : undefined;
     const bossT = bossKind ? s.slimes.find((t) => SLIME_KIND_CODES[t[1]] === bossKind) : undefined;
     this.pointers.boss.at = bossT ? (this.pointers.boss.at ?? new THREE.Vector3()).set(bossT[2], 2, bossT[3]) : null;
-    this.elf.group.position.set(h.x, h.y ?? 0, h.z);
+    // (Up a cliff: worked out here, as the land jumps up under him halfway between two snapshots.)
+    const wall = h.cl && CLIMBS[h.cl[2] ?? 0] === 'wall';
+    this.elf.group.position.set(h.x, wall ? wallAt(h.cl![1], h.cl![3] ?? 0).up - storeyAt(h.x, h.z) : h.y ?? 0, h.z);
     this.elf.group.rotation.x = h.cl ? 0 : Math.min(0.9, Math.max(0, -(h.y ?? 0)) * 0.12); // (falling off the bridge)
-    this.elf.setClimb(h.cl?.[0] ?? 0, h.cl?.[1] ?? 0);
-    this.camDownTo = h.cl ? Math.max(-7, h.y ?? 0) : 0;
+    this.elf.setClimb(h.cl?.[0] ?? 0, h.cl?.[1] ?? 0, CLIMBS[h.cl?.[2] ?? 0], h.cl?.[3] ?? 0);
+    this.camDownTo = h.cl && !wall ? Math.max(-7, h.y ?? 0) : 0;
     this.elf.setGuarded(h.v === 0);
     this.elf.setAura(h.u ?? 0);
     this.elf.setEnchant(h.en ?? 0);

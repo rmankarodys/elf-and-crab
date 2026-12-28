@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { deathShare } from './reactions';
-import { scaledHp } from './difficulty';
+import { foeHaste, foeWits, scaledHp } from './difficulty';
 import { clampToArena, insideArena, pushOutOfCircles, rangeIntent, type Circle } from './combat';
 import { steerMove } from './steer';
 import { resist } from './resists';
@@ -729,6 +729,10 @@ export class Monster implements Enemy {
     }
   }
 
+  get busy(): boolean {
+    return this.mode !== 'chase';
+  }
+
   private setMode(mode: Mode, time: number): void {
     this.mode = mode;
     this.timer = time;
@@ -970,8 +974,9 @@ export class Monster implements Enemy {
 
   private think(dt: number, target: THREE.Vector3, others: readonly Enemy[], obstacles: readonly Circle[]): [number, Spit[]] {
     const p = this.pose;
-    for (let i = 0; i < this.cooldowns.length; i++) this.cooldowns[i] = Math.max(0, this.cooldowns[i] - dt);
-    this.gap = Math.max(0, this.gap - dt);
+    const quick = dt * foeHaste();
+    for (let i = 0; i < this.cooldowns.length; i++) this.cooldowns[i] = Math.max(0, this.cooldowns[i] - quick);
+    this.gap = Math.max(0, this.gap - quick);
     this.timer -= dt;
     let tx = target.x - p.x;
     let tz = target.z - p.z;
@@ -1172,9 +1177,10 @@ export class Monster implements Enemy {
           return this.ring(p.x, p.z, n, a.shot, a.speed, this.spin);
         }
         let base = Math.atan2(tx, tz);
-        if (a.lead) {
-          // Aim where the hero will be when the shot gets there.
-          const flight = dist / (PROJECTILES[a.shot].speed * (a.speed ?? 1));
+        // Aim where the hero will be when the shot gets there (ordinary archers learn it level by level).
+        const lead = a.lead ? 1 : this.bossName ? 0 : foeWits();
+        if (lead > 0) {
+          const flight = (lead * dist) / (PROJECTILES[a.shot].speed * (a.speed ?? 1));
           base = Math.atan2(target.x + this.targetVel.x * flight - p.x, target.z + this.targetVel.y * flight - p.z);
         }
         const out = this.radius + 0.4;

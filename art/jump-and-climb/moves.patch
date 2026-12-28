@@ -20,7 +20,7 @@ index a74c08f..6caf2fd 100644
      this.elf.setGuarded(h.v === 0);
      this.elf.setAura(h.u ?? 0);
 diff --git a/src/game/Game.ts b/src/game/Game.ts
-index fa22412..03ba806 100644
+index d94cfca..4c70dfb 100644
 --- a/src/game/Game.ts
 +++ b/src/game/Game.ts
 @@ -11,6 +11,7 @@ import { Skills } from './parts/skills';
@@ -31,7 +31,7 @@ index fa22412..03ba806 100644
  import { storeyAt, standAt } from '../world/hills';
  import * as THREE from 'three';
  import { Dungeon } from '../world/dungeon';
-@@ -1174,6 +1175,10 @@ export class Game {
+@@ -1175,6 +1176,10 @@ export class Game {
      this.magic.showSpells();
      this.showCooldowns();
      this.player.update(dt, !panel && !this.crossing && this.fall === null);
@@ -42,7 +42,7 @@ index fa22412..03ba806 100644
      if (this.player.landed) {
        this.player.landed = false;
        this.effects.burst(this.player.position.x, 0.2, this.player.position.z, new THREE.Color(0xb09070), 12, 3, 0.14);
-@@ -1905,7 +1910,7 @@ export class Game {
+@@ -1906,7 +1911,7 @@ export class Game {
        t: q(this.time),
        state,
        ...(this.practice ? { practice: 1 } : {}),
@@ -67,14 +67,14 @@ index 69ea5c5..0f96338 100644
    u?: number;
    /** The weapon's enchantment s, as bits (bit i: ENCHANT_KEYS[i]). */
 diff --git a/src/player/alive.ts b/src/player/alive.ts
-index 85b0463..80e6bbe 100644
+index 85b0463..407b25c 100644
 --- a/src/player/alive.ts
 +++ b/src/player/alive.ts
 @@ -1,6 +1,7 @@
  import * as THREE from 'three';
  import { Spring, angleDelta, damp, splitBody } from './gait';
  import type { ElfMotion } from './elf';
-+import { onLadder, onRope, overIt, type ClimbKind, type Hold, type Spot } from './climb';
++import { onLadder, onRope, overIt, vaultIt, type ClimbKind, type Hold, type Spot } from './climb';
  
  /** What ails a hero (bits of `ElfMotion.ail`, and of the snapshot's `st`). */
  export const AIL = { poisoned: 1, slowed: 2, weak: 4 } as const;
@@ -152,7 +152,7 @@ index 85b0463..80e6bbe 100644
    }
  
    /** Everything settles at once (a fall, a win, a new start). */
-@@ -138,11 +162,79 @@ export class Alive {
+@@ -138,11 +162,103 @@ export class Alive {
      o.quaternion.slerp(turn.setFromEuler(euler.set(x * RAD, y * RAD, z * RAD, 'YXZ')), k);
    }
  
@@ -205,10 +205,16 @@ index 85b0463..80e6bbe 100644
 +    this.bring('pelvis', k, (h.bend / RAD) * 0.4, 0, (-h.sway / RAD) * 0.5);
 +    this.bring('spine', k, (h.bend / RAD) * 0.6, 0, (h.sway / RAD) * 0.9);
 +    this.bring('chest', k, 0, 0, (h.sway / RAD) * 0.4);
++    if (h.vault) {
++      const [x, y, z] = h.vault.tip.map((v) => v / RAD);
++      this.bring('pelvis', k, x, y, z);
++      this.bring('spine', k, x > 0 ? x * 0.7 : 0, -y * 0.5, -z * 0.08);
++      this.bring('chest', k, x > 0 ? x * 0.4 : 0, -y * 0.5, -z * 0.04);
++    }
 +    for (const [i, side, e] of [[0, 'L', 1], [1, 'R', -1]] as const) {
-+      const toes = turn2.setFromAxisAngle(ACROSS, h.toes[i]);
++      const toes = turn2.setFromEuler(euler.set(h.toes[i], 0, h.vault?.tip[2] ?? 0, 'ZYX'));
 +      const sole = spot(h.feet[i]).add(way.set(0, ANKLE[1], -ANKLE[0]).applyQuaternion(toes));
-+      this.limb([`hip${side}`, `knee${side}`, `ankle${side}`], sole, pole.set(e * (on === 'over' ? 0.12 : on === 'rope' ? 0.75 : 0.5), 0.15, 1), toes, -1, k);
++      this.limb([`hip${side}`, `knee${side}`, `ankle${side}`], sole, pole.set(e * (on === 'over' || on === 'vault' ? 0.12 : on === 'rope' ? 0.75 : 0.5), 0.15, 1), toes, -1, k);
 +      if (!h.hands) continue;
 +      // A fist round a rung lies on its side, thumbs toward each other; round a rope it's upright.
 +      const fist = turn2.setFromEuler(euler.set(-0.35, 0, (h.flat[i] * e * Math.PI) / 2, 'XYZ'));
@@ -216,12 +222,30 @@ index 85b0463..80e6bbe 100644
 +      this.limb([`sh${side}`, `el${side}`, `wr${side}`], wrist, pole.set(e * 0.7, -1, -0.15), fist, 1, k);
 +    }
 +    if (h.hands) return;
++    if (h.vault) {
++      this.vaulting(h.vault, k);
++      return;
++    }
 +    // On foot: the arms out for balance.
 +    const out = k * Math.sin(Math.min(1, this.climb.at) * Math.PI);
 +    this.bring('shL', out, -16, 0, 58);
 +    this.bring('elL', out, -34);
 +    this.bring('shR', out, -10, 0, -46);
 +    this.bring('elR', out, -30);
++  }
++
++  /** Vaulting: the weight on the left palm, the other arm out, the eyes ahead. */
++  private vaulting({ tip, palm, down }: NonNullable<Hold['vault']>, k: number): void {
++    const flat = turn2.setFromEuler(euler.set(0.1, 0.25, Math.PI / 2, 'XYZ'));
++    const wrist = spot(palm).add(way.set(0, 0.075, -0.05));
++    this.limb(['shL', 'elL', 'wrL'], wrist, pole.set(0.6, 0, -1), flat, 1, k * down);
++    const out = k * Math.sin(Math.min(1, this.climb.at) * Math.PI);
++    // (The free arm is thrown up and over as the legs go, and swings down as he lands.)
++    const swing = Math.min(1, Math.max(0, (this.climb.at - 0.12) / 0.6));
++    this.bring('shR', out, 34 - 96 * swing, 0, -44 - 34 * Math.sin(swing * Math.PI));
++    this.bring('elR', out, -46 + 26 * Math.sin(swing * Math.PI));
++    this.turn('cape', -tip[2] * k, 0, -tip[2] * 0.2 * k); // (it streams out behind him, clear of the table)
++    this.bring('head', k, (-tip[0] / RAD) * 0.55, 0, (-tip[2] / RAD) * 0.5);
 +  }
 +
    /** Sinks by `down` (a share of the legs' length), the feet staying where they are. */
@@ -233,7 +257,7 @@ index 85b0463..80e6bbe 100644
      this.pelvis.position.y -= down * this.leg;
      for (const s of ['L', 'R']) {
        this.turn('hip' + s, -a);
-@@ -225,18 +317,15 @@ export class Alive {
+@@ -225,18 +341,15 @@ export class Alive {
  
      this.crouch(clamp(this.dip.update(0, dt) * 0.3, 0, 0.16) * legs + (brace * 0.45 + low * 0.045 + ill * 0.02 + mud * 0.03) * legs);
  
@@ -251,18 +275,18 @@ index 85b0463..80e6bbe 100644
 -    }
 +    const { hold: grasp, at, on, high } = this.climb;
 +    if (grasp > 0.01) {
-+      this.grip(on === 'over' ? overIt(at, high) : on === 'ladder' ? onLadder(at, high) : onRope(at), grasp, on);
++      this.grip(on === 'over' ? overIt(at, high) : on === 'vault' ? vaultIt(at, high) : on === 'ladder' ? onLadder(at, high) : onRope(at), grasp, on);
 +      // He looks where he's going: up, down past his arm, or at his feet.
-+      const going = dt > 0 && on !== 'over' ? clamp(((at - this.climbed) / dt) * 3, -1, 1) : -0.5;
++      const going = dt > 0 && on !== 'over' && on !== 'vault' ? clamp(((at - this.climbed) / dt) * 3, -1, 1) : -0.5;
 +      this.looks = damp(this.looks, going, 6, dt);
-+      this.bring('head', grasp, this.looks > 0 ? -20 * this.looks : -30 * this.looks, this.looks < 0 && on !== 'over' ? -24 * this.looks : 0);
++      if (on !== 'vault') this.bring('head', grasp, this.looks > 0 ? -20 * this.looks : -30 * this.looks, this.looks < 0 && on !== 'over' ? -24 * this.looks : 0);
 +    } else this.looks = 0;
 +    this.climbed = at;
  
      // Hair: left behind by a run, swung out by a turn, thrown by a blow.
      const step = Math.sin(t * 13) * run;
 diff --git a/src/player/animatedHero.ts b/src/player/animatedHero.ts
-index 42f00d9..965156d 100644
+index 42f00d9..3b044e1 100644
 --- a/src/player/animatedHero.ts
 +++ b/src/player/animatedHero.ts
 @@ -12,6 +12,7 @@ import type { ElfMotion } from './elf';
@@ -301,7 +325,7 @@ index 42f00d9..965156d 100644
 +  setClimb(hold: number, at: number, on: ClimbKind = 'rope', high = 0): void {
 +    if (!this.alive) return;
 +    this.alive.climb = { hold, at, on, high };
-+    this.sling(hold > 0.35 && on !== 'over');
++    this.sling(hold > 0.35 && (on === 'rope' || on === 'ladder'));
 +  }
 +
 +  /** The weapon goes on his back while he needs both hands. */
@@ -331,12 +355,12 @@ index 42f00d9..965156d 100644
    /** Just hurt, and can't be again for a moment: a soft glow. */
 diff --git a/src/player/climb.test.ts b/src/player/climb.test.ts
 new file mode 100644
-index 0000000..79f75fb
+index 0000000..81a8a67
 --- /dev/null
 +++ b/src/player/climb.test.ts
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,79 @@
 +import { describe, expect, it } from 'vitest';
-+import { downLadder, LADDER, onLadder, onRope, OVER, overAt, overIt, upLadder, type Hold, type Spot } from './climb';
++import { downLadder, LADDER, onLadder, onRope, OVER, overAt, overIt, upLadder, VAULT, vaultAt, vaultIt, type Hold, type Spot } from './climb';
 +
 +/** What each hand and foot does as he goes from 0 to `to`: how long each keeps hold, and how high above his feet they get. */
 +function follow(to: number, at: (u: number) => Hold, path: (u: number) => { up: number; ahead: number }) {
@@ -400,20 +424,33 @@ index 0000000..79f75fb
 +      expect(overAt(0, high).up + overAt(1, high).up).toBeCloseTo(0);
 +    }
 +  });
++
++  it('vaults a table with the hand down and both feet clear of it', () => {
++    for (const high of VAULT.high) {
++      expect(follow(1, (k) => vaultIt(k, high), (k) => vaultAt(k, high)).jump).toBeLessThan(0.03);
++      for (let k = 0; k <= 1; k += 0.005) {
++        const [h, at] = [vaultIt(k, high), vaultAt(k, high)];
++        for (const [, y, z] of h.feet) if (Math.abs(z + at.ahead) < VAULT.deep / 2) expect(y + at.up).toBeGreaterThan(high);
++        if (h.vault!.down > 0) expect(h.vault!.palm[1] + at.up).toBeCloseTo(high);
++      }
++      expect(vaultIt(0.45, high).vault!.down).toBe(1);
++      for (const k of [0, 1]) expect(vaultAt(k, high).up).toBeCloseTo(0);
++    }
++  });
 +});
 diff --git a/src/player/climb.ts b/src/player/climb.ts
 new file mode 100644
-index 0000000..e6c0f39
+index 0000000..5cb83ea
 --- /dev/null
 +++ b/src/player/climb.ts
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,198 @@
 +/**
 + * How a hero holds on: hand over hand up a rope, rung by rung up a ladder, and over a log or a low
 + * wall on foot. Where the hands and feet are comes from how far along he is and nothing else, so they
 + * stay where they took hold while the body goes by, up or down, fast or slow, and however long he
 + * stops. (No three.js: unit tested. alive.ts bends the arms and legs to fit.)
 + */
-+export const CLIMBS = ['rope', 'ladder', 'over'] as const; // index = wire code: append only
++export const CLIMBS = ['rope', 'ladder', 'over', 'vault'] as const; // index = wire code: append only
 +export type ClimbKind = (typeof CLIMBS)[number];
 +
 +/** A ladder he can climb: this far between rungs, this wide between the rails, and this far ahead of him (m); the rails go on `rails` above its top. The first rung is one gap off the ground. */
@@ -430,6 +467,8 @@ index 0000000..e6c0f39
 +  hands: [Spot, Spot] | null;
 +  /** How far each fist is turned to lie round a rung (1), not upright round a rope or a rail (0). */
 +  flat: [number, number];
++  /** A vault: how much of him goes with it, how the hips are tipped (back is negative, turned, to his right; radians), and his left palm: where it goes, and how far it's down (0 … 1). */
++  vault?: { tip: Spot; palm: Spot; down: number };
 +  /** The soles, under the ball of the foot (left, right), and how far each foot points down (radians). */
 +  feet: [Spot, Spot];
 +  toes: [number, number];
@@ -531,6 +570,58 @@ index 0000000..e6c0f39
 +    hips: [-0.05 * up, -0.05, 0.02],
 +    bend: 0.1 + 0.16 * smooth(k / 0.25) * (1 - smooth((k - 0.35) / 0.3)),
 +    sway: -0.07 * up,
++  };
++}
++
++/** Over a table on one hand: how long it takes (s), how far (m), and how high and deep the table may be (m). */
++export const VAULT = { time: 0.95, far: 3.4, high: [0.7, 1], deep: 1 } as const;
++
++type Key = readonly [at: number, ...values: number[]];
++/** A smooth way through `keys`; it rests wherever two in a row are the same, and never swings past one. */
++function through(keys: readonly Key[], k: number): number[] {
++  const next = keys.findIndex(([at]) => at > k);
++  const i = next < 0 ? keys.length - 1 : Math.max(1, next);
++  const [a, b] = [keys[i - 1], keys[i]];
++  const span = b[0] - a[0];
++  const t = Math.min(1, Math.max(0, (k - a[0]) / span));
++  const slope = (j: number, n: number) => {
++    const [was, here, then] = [keys[j - 1], keys[j], keys[j + 1]];
++    if (!was || !then || (here[n] - was[n]) * (then[n] - here[n]) <= 0) return 0;
++    return (then[n] - was[n]) / (then[0] - was[0]);
++  };
++  return a.slice(1).map((from, j) => {
++    const n = j + 1;
++    const [p, q] = [slope(i - 1, n) * span, slope(i, n) * span];
++    return from + p * t + (3 * (b[n] - from) - 2 * p - q) * t * t + (2 * (from - b[n]) + p + q) * t * t * t;
++  });
++}
++
++/** Where he is, `k` (0 … 1) of the way over a table `high` m high: this far ahead of its middle, and this high up. */
++export function vaultAt(k: number, high: number): { ahead: number; up: number } {
++  const c = Math.min(1, Math.max(0, k));
++  // (Slower at the top, where he hangs in the air over his hand.)
++  const [up] = through([[0, 0], [0.2, 0], [0.34, high - 0.56], [0.47, high - 0.45], [0.58, high - 0.53], [0.82, 0], [1, 0]], c);
++  return { ahead: (c - 0.5 + Math.sin(c * Math.PI * 2) * 0.06) * VAULT.far, up };
++}
++
++/** The left hand down on the table, the arm straight, and the whole of him flung out flat over it, his legs kicked out to the right and ahead; down on one foot, then the other, and on. */
++export function vaultIt(k: number, high: number): Hold {
++  const at = vaultAt(k, high);
++  const here = ([x, y, z]: number[]): Spot => [x, y - at.up, z - at.ahead];
++  const right = through([[0, -0.12, 0, -1.5], [0.06, -0.12, 0, -1.5], [0.2, -0.36, 0.5, -1.1], [0.3, -0.84, high + 0.52, -0.35], [0.4, -0.86, high + 0.92, 0.36], [0.52, -0.68, high + 0.76, 0.84], [0.66, -0.4, high * 0.85, 1.18], [0.79, -0.13, 0, 1.25], [1, -0.13, 0, 1.25]], k);
++  // (The lower leg is tucked, and snaps out after the other.)
++  const left = through([[0, 0.12, 0, -1.2], [0.2, 0.12, 0, -1.2], [0.29, -0.26, high * 0.8, -0.85], [0.36, -0.5, high + 0.24, -0.38], [0.44, -0.56, high + 0.4, 0.12], [0.56, -0.6, high + 0.38, 0.8], [0.69, -0.24, high * 0.72, 1.3], [0.86, 0.12, 0, 1.6], [1, 0.12, 0, 1.6]], k);
++  const [pitch, yaw, roll, sink] = through([[0, 0.12, 0, 0, -0.03], [0.17, 0.26, -0.3, 0.08, -0.18], [0.31, 0, 0.2, -0.95, 0], [0.42, -0.2, 0.55, -1.3, 0], [0.55, -0.26, 0.62, -1.14, 0], [0.69, 0, 0.3, -0.4, -0.02], [0.85, 0.42, -0.1, 0, -0.28], [1, 0.14, 0, 0, -0.05]], k);
++  const off = through([[0, 0], [0.2, 0], [0.4, 1], [0.57, 1], [0.8, 0], [1, 0]], k)[0];
++  return {
++    hands: null,
++    flat: [0, 0],
++    vault: { tip: [pitch, yaw, roll], palm: here([0.35, high, -0.17]), down: smooth((k - 0.18) / 0.19) * (1 - smooth((k - 0.54) / 0.13)) },
++    feet: [here(left), here(right)],
++    toes: [0.6 * off, 0.75 * off],
++    hips: [-0.2 * off, sink, 0],
++    bend: 0,
++    sway: 0,
 +  };
 +}
 +

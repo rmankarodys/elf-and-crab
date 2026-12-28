@@ -11,6 +11,8 @@ import { groupSize, type PackGroup } from './groups';
 import { withPlots, type QuestPlot } from './plots';
 import { withAnnexes, type Annex } from './annexes';
 import { raised, type Storey } from './storey';
+import { withLogs } from './logPlan';
+import type { Log } from './logs';
 import { withStorey } from './storeyPlan';
 import { withOutpost, type Outpost, type OutpostKind } from './outposts';
 import { FLOOR, TILE, WALL, WalkMap, insideShape, type Shape } from '../game/walkmap';
@@ -126,6 +128,8 @@ export interface Level {
   quests?: QuestPlot[];
   /** What of it lies one floor up (storey.ts). */
   storey?: Storey;
+  /** Fallen trees to jump over (logs.ts). */
+  logs?: Log[];
 }
 
 interface Spot {
@@ -144,6 +148,7 @@ export function generateLevel(theme: LevelTheme, seed: number): Level {
   if (theme.outpost && theme.layout !== 'practice') level = withOutpost(level, theme.outpost);
   openShallows(level);
   if (!theme.flat) level = withStorey(level, theme.layout);
+  if (theme.layout === 'forest') level = withLogs(level);
   return theme.layout === 'fortress' ? withCaptains(level) : level;
 }
 

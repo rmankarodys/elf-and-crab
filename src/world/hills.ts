@@ -21,7 +21,7 @@ import { pastBank, RIVER_WIDTH } from './river';
 const LAND: Record<LevelTheme['layout'], { rise: number; wide: number; terraces?: boolean; islands?: boolean } | null> = {
   forest: { rise: 6.5, wide: 58 },
   cavern: { rise: 3.6, wide: 46 },
-  crypt: { rise: 6, wide: 60, terraces: true },
+  crypt: { rise: 0, wide: 60 }, // (built level: only its stairs lead up and down)
   fortress: { rise: 3.4, wide: 60, terraces: true },
   open: { rise: 3.4, wide: 34, islands: true },
   halls: { rise: 5, wide: 60, terraces: true },
@@ -382,10 +382,21 @@ function install(): void {
   for (const s of Object.values(lib)) Object.assign(s.uniforms, HILL_UNIFORMS);
 
   // What's in the picture is looked up where it's drawn: up or down with the land under its middle
-  // (the land may lie differently under its edges, by a slope's worth).
+  // (the land may lie differently under its edges, by a slope's worth.
+  // A solid thing goes by the land under its own middle, whichever part of it is asked about.)
+  let middle: THREE.Object3D | null = null;
+  const inView = THREE.Frustum.prototype.intersectsObject;
+  THREE.Frustum.prototype.intersectsObject = function (o: THREE.Object3D): boolean {
+    middle = current ? o : null;
+    while (middle && !middle.userData.solid) middle = middle.parent;
+    const seen = inView.call(this, o);
+    middle = null;
+    return seen;
+  };
   THREE.Frustum.prototype.intersectsSphere = function (sphere: THREE.Sphere): boolean {
     const { x, y, z } = sphere.center;
-    const up = current ? y + hillAt(x, z) : y;
+    const at = middle?.matrixWorld.elements;
+    const up = current ? y + hillAt(at ? at[12] : x, at ? at[14] : z) : y;
     const reach = -sphere.radius - (current ? Math.min(12, sphere.radius * STEEPEST) : 0);
     for (const { normal: n, constant } of this.planes) if (n.x * x + n.y * up + n.z * z + constant < reach) return false;
     return true;

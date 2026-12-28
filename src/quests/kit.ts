@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { EnemyKind } from '../game/enemies';
 import type { Item, ItemSlot, Rarity, Stats } from '../game/items';
-import { newId, RARITY_INFO } from '../game/items';
+import { artifact, artifactLevel } from '../game/items';
 import type { QuestPlot } from '../world/plots';
 import { solid } from '../world/hills';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -273,8 +273,9 @@ export interface QuestInfo {
   item?: { slot: ItemSlot; rarity: Rarity; name: string; art: number; stats: Stats };
 }
 
-export function rewardItem(i: NonNullable<QuestInfo['item']>): Item {
-  return { kind: 'item', id: newId(), slot: i.slot, rarity: i.rarity, name: i.name, art: i.art, stats: { ...i.stats }, value: RARITY_INFO[i.rarity].value };
+/** A quest's artifact, won on game level `room` (0-based): its `stats` say what it's good at, the level how good. */
+export function rewardItem(i: NonNullable<QuestInfo['item']>, room: number): Item {
+  return artifact({ slot: i.slot, rarity: i.rarity, name: i.name, art: i.art, stats: i.stats }, artifactLevel(room));
 }
 
 export type { EnemyKind };

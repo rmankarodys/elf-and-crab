@@ -319,6 +319,37 @@ export function groundMaterial(kind: Ground, tint: THREE.Color, beyond: THREE.Co
   ));
 }
 
+/** The Woodland's banks (banks.ts): grass above and below, bare earth where they're steep. */
+export function bankMaterial(u: SurfaceUniforms): THREE.MeshStandardMaterial {
+  const mat = painted(
+    { roughness: 0.95 },
+    'bank',
+    u,
+    {},
+    '',
+    `{
+      vec2 p = vWorld.xz;
+      vec4 n = texture2D(uNoise, p / 27.0);
+      vec4 fine = texture2D(uNoise, p.yx / 3.3);
+      vec2 e = edgeAt(p + (n.rb - 0.5) * 1.2);
+      ${PAINT.grass}
+      float rough = texture2D(uNoise, p / 5.3).r;
+      float bare = smoothstep(0.42, 0.72, 1.0 - vFace.y + (rough - 0.5) * 0.7);
+      float tone = texture2D(uNoise, vec2(p.x + p.y, p.x - p.y) / 7.0).r;
+      vec3 soil = mix(vec3(0.115, 0.07, 0.035), vec3(0.235, 0.15, 0.075), smoothstep(0.3, 0.7, tone)) * (0.8 + 0.4 * grain);
+      soil = mix(soil, vec3(0.105, 0.17, 0.04), smoothstep(0.52, 0.66, fine.r) * 0.7);
+      col = mix(col, soil, bare * 0.92);
+      diffuseColor.rgb = col;
+    }`,
+  );
+  const compile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    compile.call(mat, shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', `${SLOPE('position')}\nvec3 objectNormal = normalize(normal + vec3(land.x * 1.7, land.y - 1.0, land.z * 1.7));`);
+  };
+  return mat;
+}
+
 /** Walls of cut stone (`size`: one stone, m): staggered courses, with `foot` colour creeping up from the ground. */
 export function masonryMaterial(size: [number, number], foot: THREE.Color, footHeight: number, ember: number, u: SurfaceUniforms): THREE.MeshStandardMaterial {
   return painted(
@@ -532,6 +563,9 @@ export function meadowGrass(count: number, u: SurfaceUniforms): THREE.InstancedM
         vec2 at = uFocus.xz + mod(home - uFocus.xz + 32.0, 64.0) - 32.0;
         vec3 m = meadow(at);
         float grow = (1.0 - smoothstep(0.15, 0.5, m.y)) * smoothstep(0.7, 1.4, edgeAt(at).x) * smoothstep(2.6, 3.6, brookAt(at)) * smoothstep(0.3, 0.5, m.x);
+        /* (none on the lip of a bank: it's lower there than the storey itself) */
+        float floorHere = storeyAt(at);
+        grow *= 1.0 - step(0.7, max(max(abs(storeyAt(at + vec2(0.6, 0.0)) - floorHere), abs(storeyAt(at - vec2(0.6, 0.0)) - floorHere)), max(abs(storeyAt(at + vec2(0.0, 0.6)) - floorHere), abs(storeyAt(at - vec2(0.0, 0.6)) - floorHere))));
         grow *= 1.0 - smoothstep(26.0, 32.0, max(abs(at.x - uFocus.x), abs(at.y - uFocus.z)));
         vec3 transformed = position * grow;
         float blow = windAt(at);

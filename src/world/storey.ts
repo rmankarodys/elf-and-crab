@@ -137,6 +137,25 @@ export function stepsOff(s: Maybe, p: Spot, vx: number, vz: number, radius: numb
   return null;
 }
 
+/** Climbing up: the faces stand this far out from the edge (m), rocks and all. */
+export const FACE = 0.3;
+
+/** Someone on the ground at `p`, heading (dx, dz), a unit long: is there high ground to climb straight ahead, its edge at most `within` m away? Fences leave only their gaps. */
+export function climbsUp(s: Maybe, p: Spot, dx: number, dz: number, within: number): { x: number; z: number; far: number } | null {
+  if (!s) return null;
+  const i = tileOf(s, p.x, p.z);
+  if (i < 0 || s.at[i]) return null;
+  const [u, v] = [(p.x - s.originX) / TILE - (i % s.cols), (p.z - s.originZ) / TILE - Math.floor(i / s.cols)];
+  for (const [x, z, bit] of SIDES) {
+    if (dx * x + dz * z < 0.85) continue;
+    const n = i + x + z * s.cols;
+    const far = (x > 0 ? 1 - u : x < 0 ? u : z > 0 ? 1 - v : v) * TILE;
+    if (far > within || s.at[n] !== 1 || !(s.edge[i] & bit)) continue;
+    if (!s.fenced || s.drop[n] & (bit < 4 ? bit << 2 : bit >> 2)) return { x, z, far };
+  }
+  return null;
+}
+
 /** How high above the ground below someone is, `t` (0–1) of the way through a leap from height `from` to height `to`, at (x, z). */
 export function aloft(s: Maybe, t: number, from: number, to: number, arc: number, x: number, z: number): number {
   const fall = from > to ? t * t : 1 - (1 - t) ** 2;

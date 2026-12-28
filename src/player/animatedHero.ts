@@ -12,6 +12,7 @@ import type { ElfMotion } from './elf';
 import { Smoke } from './smoke';
 import { ELF_CHEER, ELF_FALL, FIDGETS, MOVES, MOVE_DEFS, keyClip, moveClip, type Move } from './moves';
 import { AIL, Alive } from './alive';
+import type { ClimbKind } from './climb';
 import type { WeaponType } from '../game/items';
 import type { Worn } from './wornGear';
 
@@ -44,6 +45,8 @@ const ATTACK_IN = 0.05;
 const ATTACK_OUT = 0.14;
 /** After a bow shot, quicker: until the bow is nearly down, the drawing arm is turned so far round that a blend would flip it over. */
 const BOW_OUT = 0.09;
+/** Where a weapon hangs on his back, from the middle of his chest (m). */
+const SLUNG = new THREE.Vector3(0, 0.02, -0.27);
 /** The middle of the Elf's right fist, from the wrist (m): the bow is made for it, other weapons are moved there (their guards clear of the thumb). */
 const FIST = new THREE.Vector3(0.004, 0.03, 0.042);
 
@@ -272,6 +275,7 @@ export class AnimatedHero {
   setWeapon(weapon: THREE.Object3D | null, unit: number, turn = 0): void {
     this.weapon?.removeFromParent();
     this.weapon = weapon;
+    this.slung = false;
     this.pull?.(null); // let go of the string
     this.pull = null;
     if (!weapon || !this.wrist) return;
@@ -458,9 +462,35 @@ export class AnimatedHero {
     if (!this.one('Hit', 0.35, 0.04)) this.flinchT = 1;
   }
 
-  /** Climbing a rope (rope.ts). */
-  setClimb(hold: number, reach: number): void {
-    if (this.alive) this.alive.climb = { hold, reach };
+  /** Climbing a rope or a ladder, or stepping over something (climb.ts). */
+  setClimb(hold: number, at: number, on: ClimbKind = 'rope', high = 0): void {
+    if (!this.alive) return;
+    this.alive.climb = { hold, at, on, high };
+    this.sling(hold > 0.35 && (on === 'rope' || on === 'ladder' || on === 'wall'));
+  }
+
+  /** The weapon goes on his back while he needs both hands. */
+  private slung = false;
+  private readonly inHand = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3() };
+  private sling(on: boolean): void {
+    if (on === this.slung || !this.weapon || !this.wrist) return;
+    const w = this.weapon;
+    this.slung = on;
+    if (on) {
+      this.stopFidget();
+      for (const [n, a] of this.actions) if (n.startsWith('Attack')) a.stop();
+      this.inHand.position.copy(w.position);
+      this.inHand.quaternion.copy(w.quaternion);
+      this.inHand.scale.copy(w.scale);
+      this.model.getObjectByName('chest')!.add(w);
+      w.position.copy(SLUNG);
+      w.quaternion.setFromEuler(new THREE.Euler(0.08, Math.PI / 2, 0.5, 'ZXY'));
+    } else {
+      this.wrist.add(w);
+      w.position.copy(this.inHand.position);
+      w.quaternion.copy(this.inHand.quaternion);
+      w.scale.copy(this.inHand.scale);
+    }
   }
 
   /** Just hurt, and can't be again for a moment: a soft glow. */

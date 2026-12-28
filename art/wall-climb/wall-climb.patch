@@ -1,0 +1,499 @@
+diff --git a/GAME.md b/GAME.md
+index b43b6b4..3f3b634 100644
+--- a/GAME.md
++++ b/GAME.md
+@@ -382,6 +382,8 @@ Levels 1–6 each lie on two floors, 3 m apart. The upper floor is part of the p
+ stairs or ramps lead up. Between about an eighth and a third of a level is upstairs. It's different every run: sometimes a few wide terraces, sometimes many small ones.
+ 
+ - **From above** your arrows fly 30% further. Monsters that fight hand to hand can't reach you until they've come round by a stair; those that shoot still can.
++- **To get up fast,** climb: walk straight at a cliff and he jumps, grabs its edge and pulls himself up, for a charge of stamina. He can be hit on the way, but isn't knocked off.
++  Where there are fences, go up through their gaps. He won't climb while shooting, or as a giant, a bear or a robot. Your familiar and the monsters still need the stairs.
+ - **To get down fast,** jump: it costs 1 stamina, and nothing can hurt you until you land. Without stamina you stop at the edge; the stairs are always free. In the Woodland, the Cave and the Lava Chamber you can run off any cliff with room to land below. The Crypt has stairs only. Elsewhere there are
+   fences, and you jump through the gaps between two tall posts with banners. Your familiar can do the same.
+ - **Up there** some of the level's monsters keep watch, and there are up to two more chests than there would be otherwise.
+diff --git a/src/familiar/FamiliarGame.ts b/src/familiar/FamiliarGame.ts
+index 0a48ada..951021b 100644
+--- a/src/familiar/FamiliarGame.ts
++++ b/src/familiar/FamiliarGame.ts
+@@ -17,7 +17,7 @@ import { Turrets } from '../game/turrets';
+ import { SKILL_VALUES } from '../game/skills';
+ import { ALLY_KINDS, Ally, type AllyKind } from '../game/ally';
+ import { MOVES } from '../player/moves';
+-import { CLIMBS } from '../player/climb';
++import { CLIMBS, wallAt } from '../player/climb';
+ import { ELEMENT_COLOR, SPELLBOOK, SPELL_KEYS } from '../game/spells';
+ import { MAX_LEVEL, levelFor, levelProgress } from '../game/progression';
+ import { CAGE_STATES, CAMP_STATUSES, FOX_STATES, KNIGHT_STATES, campTrackerLine, foxTrackerLine, knightTrackerLine, placeCampQuest, placeFoxQuest, placeKnightQuest, type CageState, type CampPlan, type FoxPlan, type KnightPlan } from '../game/quests';
+@@ -899,10 +899,12 @@ export class FamiliarGame {
+     const bossKind = s.boss ? ROOMS[s.room]?.boss : undefined;
+     const bossT = bossKind ? s.slimes.find((t) => SLIME_KIND_CODES[t[1]] === bossKind) : undefined;
+     this.pointers.boss.at = bossT ? (this.pointers.boss.at ?? new THREE.Vector3()).set(bossT[2], 2, bossT[3]) : null;
+-    this.elf.group.position.set(h.x, h.y ?? 0, h.z);
++    // (Up a cliff: worked out here, as the land jumps up under him halfway between two snapshots.)
++    const wall = h.cl && CLIMBS[h.cl[2] ?? 0] === 'wall';
++    this.elf.group.position.set(h.x, wall ? wallAt(h.cl![1], h.cl![3] ?? 0).up - storeyAt(h.x, h.z) : h.y ?? 0, h.z);
+     this.elf.group.rotation.x = h.cl ? 0 : Math.min(0.9, Math.max(0, -(h.y ?? 0)) * 0.12); // (falling off the bridge)
+     this.elf.setClimb(h.cl?.[0] ?? 0, h.cl?.[1] ?? 0, CLIMBS[h.cl?.[2] ?? 0], h.cl?.[3] ?? 0);
+-    this.camDownTo = h.cl ? Math.max(-7, h.y ?? 0) : 0;
++    this.camDownTo = h.cl && !wall ? Math.max(-7, h.y ?? 0) : 0;
+     this.elf.setGuarded(h.v === 0);
+     this.elf.setAura(h.u ?? 0);
+     this.elf.setEnchant(h.en ?? 0);
+diff --git a/src/game/Game.ts b/src/game/Game.ts
+index 55bac05..e02c402 100644
+--- a/src/game/Game.ts
++++ b/src/game/Game.ts
+@@ -381,7 +381,8 @@ export class Game {
+       this.arena,
+       mode,
+     );
+-    // Every jump costs a charge of stamina.
++    this.player.canClimb = () => this.bearLeft <= 0 && this.kingLeft <= 0 && this.robotLeft <= 0;
++    // Every jump costs a charge of stamina, and so does a climb.
+     this.player.payJump = (ledge) => {
+       if (this.resources.spendStamina(1)) return true;
+       if (ledge && this.tiredHint === 0) {
+diff --git a/src/net/snapshot.ts b/src/net/snapshot.ts
+index 972f193..c7e345c 100644
+--- a/src/net/snapshot.ts
++++ b/src/net/snapshot.ts
+@@ -345,6 +345,7 @@ export function interpolate(a: Snapshot, b: Snapshot, t: number): Snapshot {
+     f: lerpAngle(a.hero.f, b.hero.f, k),
+     m: lerpAngle(a.hero.m, b.hero.m, k),
+     s: lerp(a.hero.s, b.hero.s, k),
++    ...(a.hero.cl && b.hero.cl && a.hero.cl[2] === b.hero.cl[2] ? { cl: [lerp(a.hero.cl[0], b.hero.cl[0], k), lerp(a.hero.cl[1], b.hero.cl[1], k), ...b.hero.cl.slice(2)] as HeroState['cl'] } : {}),
+     ...(a.hero.y || b.hero.y ? { y: lerp(a.hero.y ?? 0, b.hero.y ?? 0, k) } : {}),
+   };
+   if (Math.hypot(a.hero.x - b.hero.x, a.hero.z - b.hero.z) > TELEPORT) {
+diff --git a/src/player/alive.ts b/src/player/alive.ts
+index 407b25c..40b5fc5 100644
+--- a/src/player/alive.ts
++++ b/src/player/alive.ts
+@@ -1,7 +1,7 @@
+ import * as THREE from 'three';
+ import { Spring, angleDelta, damp, splitBody } from './gait';
+ import type { ElfMotion } from './elf';
+-import { onLadder, onRope, overIt, vaultIt, type ClimbKind, type Hold, type Spot } from './climb';
++import { onLadder, onRope, overIt, vaultIt, wallIt, type ClimbKind, type Hold, type Spot } from './climb';
+ 
+ /** What ails a hero (bits of `ElfMotion.ail`, and of the snapshot's `st`). */
+ export const AIL = { poisoned: 1, slowed: 2, weak: 4 } as const;
+@@ -211,8 +211,9 @@ export class Alive {
+     this.bring('pelvis', k, (h.bend / RAD) * 0.4, 0, (-h.sway / RAD) * 0.5);
+     this.bring('spine', k, (h.bend / RAD) * 0.6, 0, (h.sway / RAD) * 0.9);
+     this.bring('chest', k, 0, 0, (h.sway / RAD) * 0.4);
+-    if (h.vault) {
+-      const [x, y, z] = h.vault.tip.map((v) => v / RAD);
++    const tip = h.vault?.tip ?? h.wall?.tip;
++    if (tip) {
++      const [x, y, z] = tip.map((v) => v / RAD);
+       this.bring('pelvis', k, x, y, z);
+       this.bring('spine', k, x > 0 ? x * 0.7 : 0, -y * 0.5, -z * 0.08);
+       this.bring('chest', k, x > 0 ? x * 0.4 : 0, -y * 0.5, -z * 0.04);
+@@ -220,7 +221,7 @@ export class Alive {
+     for (const [i, side, e] of [[0, 'L', 1], [1, 'R', -1]] as const) {
+       const toes = turn2.setFromEuler(euler.set(h.toes[i], 0, h.vault?.tip[2] ?? 0, 'ZYX'));
+       const sole = spot(h.feet[i]).add(way.set(0, ANKLE[1], -ANKLE[0]).applyQuaternion(toes));
+-      this.limb([`hip${side}`, `knee${side}`, `ankle${side}`], sole, pole.set(e * (on === 'over' || on === 'vault' ? 0.12 : on === 'rope' ? 0.75 : 0.5), 0.15, 1), toes, -1, k);
++      this.limb([`hip${side}`, `knee${side}`, `ankle${side}`], sole, pole.set(e * (h.wall ? 0.12 + 1.1 * h.wall.hang : on === 'over' || on === 'vault' ? 0.12 : on === 'rope' ? 0.75 : 0.5), 0.15, 1), toes, -1, k);
+       if (!h.hands) continue;
+       // A fist round a rung lies on its side, thumbs toward each other; round a rope it's upright.
+       const fist = turn2.setFromEuler(euler.set(-0.35, 0, (h.flat[i] * e * Math.PI) / 2, 'XYZ'));
+@@ -228,6 +229,10 @@ export class Alive {
+       this.limb([`sh${side}`, `el${side}`, `wr${side}`], wrist, pole.set(e * 0.7, -1, -0.15), fist, 1, k);
+     }
+     if (h.hands) return;
++    if (h.wall) {
++      this.hauling(h.wall, k);
++      return;
++    }
+     if (h.vault) {
+       this.vaulting(h.vault, k);
+       return;
+@@ -240,6 +245,18 @@ export class Alive {
+     this.bring('elR', out, -30);
+   }
+ 
++  /** Up a wall: both palms on its edge, the elbows out and behind; the eyes on the edge, then ahead. */
++  private hauling({ tip, palms, down, back, hang }: NonNullable<Hold['wall']>, k: number): void {
++    for (const [i, side, e] of [[0, 'L', 1], [1, 'R', -1]] as const) {
++      this.bring('sh' + side, k * back, 52, 0, e * 16);
++      this.bring('el' + side, k * back, -24);
++      const flat = turn2.setFromEuler(euler.set(0.1 - 0.5 * hang, e * 0.2, (e * Math.PI) / 2, 'XYZ'));
++      const wrist = spot(palms[i]).add(way.set(0, 0.075 - 0.03 * hang, -0.05 - 0.05 * hang));
++      this.limb([`sh${side}`, `el${side}`, `wr${side}`], wrist, pole.set(e * 0.6, -0.3, -0.8), flat, 1, k * down[i]);
++    }
++    this.bring('head', k, (-tip[0] / RAD) * 1.3 - 24 * hang, 0, (-tip[2] / RAD) * 0.6);
++  }
++
+   /** Vaulting: the weight on the left palm, the other arm out, the eyes ahead. */
+   private vaulting({ tip, palm, down }: NonNullable<Hold['vault']>, k: number): void {
+     const flat = turn2.setFromEuler(euler.set(0.1, 0.25, Math.PI / 2, 'XYZ'));
+@@ -343,11 +360,11 @@ export class Alive {
+ 
+     const { hold: grasp, at, on, high } = this.climb;
+     if (grasp > 0.01) {
+-      this.grip(on === 'over' ? overIt(at, high) : on === 'vault' ? vaultIt(at, high) : on === 'ladder' ? onLadder(at, high) : onRope(at), grasp, on);
++      this.grip(on === 'over' ? overIt(at, high) : on === 'vault' ? vaultIt(at, high) : on === 'wall' ? wallIt(at, high) : on === 'ladder' ? onLadder(at, high) : onRope(at), grasp, on);
+       // He looks where he's going: up, down past his arm, or at his feet.
+-      const going = dt > 0 && on !== 'over' && on !== 'vault' ? clamp(((at - this.climbed) / dt) * 3, -1, 1) : -0.5;
++      const going = dt > 0 && (on === 'rope' || on === 'ladder') ? clamp(((at - this.climbed) / dt) * 3, -1, 1) : -0.5;
+       this.looks = damp(this.looks, going, 6, dt);
+-      if (on !== 'vault') this.bring('head', grasp, this.looks > 0 ? -20 * this.looks : -30 * this.looks, this.looks < 0 && on !== 'over' ? -24 * this.looks : 0);
++      if (on !== 'vault' && on !== 'wall') this.bring('head', grasp, this.looks > 0 ? -20 * this.looks : -30 * this.looks, this.looks < 0 && on !== 'over' ? -24 * this.looks : 0);
+     } else this.looks = 0;
+     this.climbed = at;
+ 
+diff --git a/src/player/animatedHero.ts b/src/player/animatedHero.ts
+index 3b044e1..fa8ec30 100644
+--- a/src/player/animatedHero.ts
++++ b/src/player/animatedHero.ts
+@@ -466,7 +466,7 @@ export class AnimatedHero {
+   setClimb(hold: number, at: number, on: ClimbKind = 'rope', high = 0): void {
+     if (!this.alive) return;
+     this.alive.climb = { hold, at, on, high };
+-    this.sling(hold > 0.35 && (on === 'rope' || on === 'ladder'));
++    this.sling(hold > 0.35 && (on === 'rope' || on === 'ladder' || on === 'wall'));
+   }
+ 
+   /** The weapon goes on his back while he needs both hands. */
+diff --git a/src/player/climb.test.ts b/src/player/climb.test.ts
+index 81a8a67..888487f 100644
+--- a/src/player/climb.test.ts
++++ b/src/player/climb.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, it } from 'vitest';
+-import { downLadder, LADDER, onLadder, onRope, OVER, overAt, overIt, upLadder, VAULT, vaultAt, vaultIt, type Hold, type Spot } from './climb';
++import { downLadder, LADDER, onLadder, onRope, OVER, overAt, overIt, upLadder, VAULT, vaultAt, vaultIt, WALL, wallAt, wallIt, type Hold, type Spot } from './climb';
+ 
+ /** What each hand and foot does as he goes from 0 to `to`: how long each keeps hold, and how high above his feet they get. */
+ function follow(to: number, at: (u: number) => Hold, path: (u: number) => { up: number; ahead: number }) {
+@@ -76,4 +76,19 @@ describe('climbing', () => {
+       for (const k of [0, 1]) expect(vaultAt(k, high).up).toBeCloseTo(0);
+     }
+   });
++
++  it('climbs a wall: hands on its edge, no foot through it, and up on top at the end', () => {
++    for (const high of WALL.high) {
++      expect(follow(1, (k) => wallIt(k, high), (k) => wallAt(k, high)).jump).toBeLessThan(0.05);
++      for (let k = 0; k <= 1; k += 0.005) {
++        const [h, at] = [wallIt(k, high), wallAt(k, high)];
++        for (const [, y, z] of h.feet) if (z + at.ahead > 0) expect(y + at.up).toBeGreaterThanOrEqual(high - 1e-6);
++        for (const [, y] of h.wall!.palms) expect(y + at.up).toBeCloseTo(high);
++        if (k > 0.25 && k < 0.75) expect(h.wall!.down).toEqual([1, 1]);
++      }
++      expect(wallAt(0, high)).toEqual({ ahead: -WALL.from, up: 0 });
++      expect(wallAt(1, high).ahead).toBeCloseTo(WALL.to);
++      expect(wallAt(1, high).up).toBeCloseTo(high);
++    }
++  });
+ });
+diff --git a/src/player/climb.ts b/src/player/climb.ts
+index 5cb83ea..4df9ac6 100644
+--- a/src/player/climb.ts
++++ b/src/player/climb.ts
+@@ -4,7 +4,7 @@
+  * stay where they took hold while the body goes by, up or down, fast or slow, and however long he
+  * stops. (No three.js: unit tested. alive.ts bends the arms and legs to fit.)
+  */
+-export const CLIMBS = ['rope', 'ladder', 'over', 'vault'] as const; // index = wire code: append only
++export const CLIMBS = ['rope', 'ladder', 'over', 'vault', 'wall'] as const; // index = wire code: append only
+ export type ClimbKind = (typeof CLIMBS)[number];
+ 
+ /** A ladder he can climb: this far between rungs, this wide between the rails, and this far ahead of him (m); the rails go on `rails` above its top. The first rung is one gap off the ground. */
+@@ -23,6 +23,8 @@ export interface Hold {
+   flat: [number, number];
+   /** A vault: how much of him goes with it, how the hips are tipped (back is negative, turned, to his right; radians), and his left palm: where it goes, and how far it's down (0 … 1). */
+   vault?: { tip: Spot; palm: Spot; down: number };
++  /** Up a wall: how the hips are tipped (forward, turned, to his right; radians), his palms (left, right) on its edge and how far each is down (0 … 1), how far the arms are thrown back for the jump (0 … 1), and how far he's hanging below them, his knees apart (0 … 1). */
++  wall?: { tip: Spot; palms: [Spot, Spot]; down: [number, number]; back: number; hang: number };
+   /** The soles, under the ball of the foot (left, right), and how far each foot points down (radians). */
+   feet: [Spot, Spot];
+   toes: [number, number];
+@@ -179,6 +181,56 @@ export function vaultIt(k: number, high: number): Hold {
+   };
+ }
+ 
++/** Up a wall taller than he is: how long it takes (s), how high it may be (m), and how far before its face he starts and beyond it he ends (m). */
++export const WALL = { time: 1.75, high: [2.2, 3], from: 0.8, to: 0.85 } as const;
++
++/** Where he is, `k` (0 … 1) of the way up a wall `high` m high: this far ahead of its face, and this high up. */
++export function wallAt(k: number, high: number): { ahead: number; up: number } {
++  const c = Math.min(1, Math.max(0, k));
++  const [ahead, up] = through([
++    [0, -WALL.from, 0], [0.12, -0.6, 0], [0.21, -0.42, high - 2.06], [0.3, -0.4, high - 2.2], [0.38, -0.4, high - 2.17], [0.53, -0.37, high - 1.5], [0.65, -0.27, high - 1.04],
++    [0.72, -0.21, high - 1.0], [0.8, -0.1, high - 0.8], [0.88, 0.14, high - 0.34], [0.94, 0.46, high - 0.03], [1, WALL.to, high],
++  ], c);
++  return { ahead, up };
++}
++
++/** A jump off one foot, a kick against the wall, both hands on its edge; he hangs, pulls himself up with his feet walking, pushes down until his arms are straight, sets a foot on top, and stands. */
++export function wallIt(k: number, high: number): Hold {
++  const at = wallAt(k, high);
++  const here = ([x, y, z]: number[]): Spot => [x, y - at.up, z - at.ahead];
++  const right = through([
++    [0, -0.12, 0, -0.75], [0.09, -0.12, 0, -0.75], [0.155, -0.15, high - 1.82, -0.08], [0.195, -0.15, high - 1.82, -0.08], [0.3, -0.17, high - 1.95, -0.07], [0.4, -0.17, high - 1.95, -0.07], [0.47, -0.17, high - 1.42, -0.07],
++    [0.51, -0.17, high - 1.42, -0.07], [0.62, -0.2, high - 1.1, -0.34], [0.68, -0.26, high - 0.5, -0.3], [0.735, -0.3, high + 0.13, -0.07], [0.785, -0.22, high, 0.2], [0.91, -0.22, high, 0.2], [0.95, -0.18, high + 0.08, 0.5], [0.99, -0.14, high, 0.8], [1, -0.14, high, 0.8],
++  ], k);
++  const left = through([
++    [0, 0.12, 0, -0.52], [0.13, 0.12, 0, -0.52], [0.2, 0.14, high - 1.93, -0.4], [0.29, 0.16, high - 1.8, -0.07], [0.42, 0.16, high - 1.8, -0.07], [0.53, 0.16, high - 1.2, -0.07], [0.57, 0.16, high - 1.2, -0.07],
++    [0.7, 0.13, high - 0.86, -0.42], [0.82, 0.13, high - 0.6, -0.34], [0.87, 0.13, high + 0.14, 0.02], [0.92, 0.12, high, 0.56], [1, 0.12, high, 0.56],
++  ], k);
++  const [pitch, roll, sink] = through([
++    [0, 0.08, 0, -0.03], [0.1, 0.3, 0, -0.3], [0.2, -0.1, 0.06, 0], [0.3, 0.02, 0, 0], [0.42, 0.06, -0.09, 0], [0.52, 0.16, 0.08, 0], [0.64, 0.3, 0, 0], [0.72, 0.42, 0, 0], [0.8, 0.52, -0.08, -0.02], [0.91, 0.26, 0, -0.1], [1, 0.05, 0, -0.03],
++  ], k);
++  // (Toes up against the wall, trailing in the air, flat on top.)
++  const [toeR] = through([[0, 0], [0.09, 0.3], [0.15, -0.9], [0.52, -0.9], [0.62, 0.7], [0.74, 0.35], [0.785, 0], [1, 0]], k);
++  const [toeL] = through([[0, 0], [0.14, 0.1], [0.19, 0.8], [0.29, -0.9], [0.58, -0.9], [0.68, 0.8], [0.84, 0.8], [0.89, 0.2], [0.92, 0], [1, 0]], k);
++  const grab = smooth((k - 0.11) / 0.09);
++  return {
++    hands: null,
++    flat: [0, 0],
++    wall: {
++      tip: [pitch, 0, roll],
++      palms: [here([0.25, high, 0.06]), here([-0.25, high, 0.06])],
++      down: [grab * (1 - smooth((k - 0.8) / 0.08)), grab * (1 - smooth((k - 0.76) / 0.08))],
++      back: smooth(k / 0.08) * (1 - smooth((k - 0.1) / 0.06)),
++      hang: smooth((k - 0.14) / 0.06) * (1 - smooth((k - 0.6) / 0.1)),
++    },
++    feet: [here(left), here(right)],
++    toes: [toeL, toeR],
++    hips: [0, sink, 0],
++    bend: 0,
++    sway: 0,
++  };
++}
++
+ /** How long it takes to climb onto a ladder, off its top, and each metre between (s). */
+ export const LADDER_PACE = { on: 0.35, off: 0.55, metre: 0.62 };
+ 
+diff --git a/src/player/controls.ts b/src/player/controls.ts
+index bc80db0..108cf59 100644
+--- a/src/player/controls.ts
++++ b/src/player/controls.ts
+@@ -1,11 +1,11 @@
+ import type { Climb } from '../world/rope';
+ import { HURDLE, logAhead, type Log } from '../world/logs';
+-import { OVER, overAt } from './climb';
++import { OVER, overAt, WALL, wallAt } from './climb';
+ import { AIL } from './alive';
+ import { landAt, riverAt } from '../world/hills';
+ import * as THREE from 'three';
+ import { clampToArena, insideArena, keepSide, pushOutOfCircles, walkMap, type Circle } from '../game/combat';
+-import { aloft, JUMP, raised, stepsOff } from '../world/storey';
++import { aloft, climbsUp, FACE, JUMP, raised, stepsOff } from '../world/storey';
+ import type { Elf, ElfMotion } from './elf';
+ import { angleDelta } from './crab';
+ 
+@@ -17,6 +17,8 @@ const STOP_RATE = 22;
+ const DASH_DISTANCE = 4.3;
+ const DASH_TIME = 0.18;
+ const RADIUS = 0.5;
++/** Walking at high ground for this long (s) starts the climb. */
++const CLIMB_AFTER = 0.12;
+ const TURN_RATE = 14; // rad/s
+ const AIM_HOLD = 0.45; // seconds the elf keeps facing the shot direction
+ 
+@@ -159,12 +161,12 @@ export class Player {
+ 
+   /** Being moved by a skill (a dash, a leap, a charge): nothing hits the hero meanwhile. */
+   get dashing(): boolean {
+-    return this.thrust !== null || this.carried || (this.rope !== null && !this.stepping);
++    return this.thrust !== null || this.carried || (this.rope !== null && !this.stepping && !this.scaling);
+   }
+ 
+   /** Dashing, or stepping over something: no hands or feet free for anything else. */
+   get busy(): boolean {
+-    return this.dashing || this.stepping !== null;
++    return this.dashing || this.stepping !== null || this.scaling !== null;
+   }
+ 
+   /** Pays for a jump, off a `ledge` or over a fallen tree; false: he can't. */
+@@ -174,10 +176,17 @@ export class Player {
+   /** Going over a fallen tree on foot: how long already (s), which way, and the middle of the way. */
+   private stepping: { t: number; x: number; z: number; dx: number; dz: number; high: number } | null = null;
+ 
+-  /** Ends the walk over a fallen tree (done, or cut short). */
++  /** Climbing onto high ground: how long already (s), the edge before him, the way up, and how far from it he began. */
++  private scaling: { t: number; x: number; z: number; dx: number; dz: number; far: number } | null = null;
++  /** How long he's been walking at it (s). */
++  private against = 0;
++  /** Whether he can climb now (not as a giant, a bear or a robot). */
++  canClimb: () => boolean = () => true;
++
++  /** Ends the walk over a fallen tree, or the climb (done, or cut short). */
+   stopStepping(): void {
+-    if (!this.stepping) return;
+-    this.stepping = this.rope = this.tiltWas = null;
++    if (!this.stepping && !this.scaling) return;
++    this.stepping = this.scaling = this.rope = this.tiltWas = null;
+     this.sunk = 0;
+     this.knock.set(0, 0, 0);
+     this.elf.setClimb(0, 0);
+@@ -201,6 +210,46 @@ export class Player {
+     }
+   }
+ 
++  /** High ground before him as he walks on: up it. (Not while he shoots, nor in passing.) */
++  private upCliffs(dt: number): void {
++    const { x, z } = this.steer;
++    const { storey } = walkMap();
++    const [p, was] = [this.position, this.against];
++    this.against = 0;
++    if ((!x && !z) || this.thrust || this.carried || this.aimTimer > 0 || x * Math.sin(this.facing) + z * Math.cos(this.facing) < 0.8) return;
++    const it = climbsUp(storey, p, x, z, 1.9);
++    if (!it || !this.canClimb()) return;
++    this.against = was + dt;
++    if (this.against < CLIMB_AFTER || it.far > WALL.from + FACE) return;
++    const [ex, ez] = [p.x + it.x * it.far, p.z + it.z * it.far];
++    const [tx, tz] = [ex + it.x * (WALL.to - FACE), ez + it.z * (WALL.to - FACE)];
++    if (!insideArena(tx, tz, RADIUS) || this.arena.obstacles.some((o) => Math.hypot(o.x - tx, o.z - tz) < o.radius + RADIUS)) return;
++    if (!this.payJump(true)) return;
++    this.scaling = { t: 0, x: ex, z: ez, dx: it.x, dz: it.z, far: it.far };
++    this.against = 0;
++    this.velocity.set(0, 0, 0);
++    this.knock.set(0, 0, 0);
++  }
++
++  private scale(dt: number): void {
++    const s = this.scaling!;
++    const { storey } = walkMap();
++    const high = storey?.high ?? 0;
++    s.t += dt;
++    const k = Math.min(1, s.t / WALL.time);
++    const { ahead, up } = wallAt(k, high);
++    // (From wherever he stood, to where the climb begins.)
++    const first = Math.max(0, 1 - k / 0.12);
++    const on = ahead - FACE + (WALL.from + FACE - s.far) * first * first;
++    const [x, z] = [s.x + s.dx * on, s.z + s.dz * on];
++    if (k >= 1) {
++      this.stopStepping();
++      this.position.set(x, 0, z);
++      return;
++    }
++    this.rope = { x, y: up - raised(storey, x, z), z, yaw: Math.atan2(s.dx, s.dz), hold: Math.min(1, k / 0.07, (1 - k) / 0.06), reach: k, on: 'wall', high, over: false };
++  }
++
+   private step(dt: number): void {
+     const s = this.stepping!;
+     s.t += dt;
+@@ -224,7 +273,7 @@ export class Player {
+ 
+   /** Jumping down from high ground: how far above the land under the hero the camera's idea of the ground is (it glides down with the hero). */
+   get gliding(): number {
+-    return this.thrust?.drop ? this.hop : 0;
++    return this.thrust?.drop ? this.hop : this.scaling && this.rope ? this.rope.y : 0;
+   }
+ 
+   /** Set when the hero jumps down, and when he lands; whoever shows it clears it. */
+@@ -361,7 +410,8 @@ export class Player {
+     this.facing = yaw + Math.PI;
+     this.aimTimer = 0;
+     this.thrust = null;
+-    this.rope = this.stepping = null;
++    this.rope = this.stepping = this.scaling = null;
++    this.against = 0;
+     if (this.tiltWas !== null) this.pitch = this.tiltWas;
+     this.tiltWas = null;
+     this.elf.setClimb(0, 0);
+@@ -387,6 +437,10 @@ export class Player {
+     this.elf.setClimb(r.hold, r.reach, r.on, r.high);
+     Object.assign(this.motion, { speed: r.over ? 0 : 2, moveYaw: this.facing, facing: this.facing, aiming: false, dashing: false });
+     this.elf.update(dt, this.motion);
++    if (this.scaling) {
++      this.updateCamera(dt);
++      return;
++    }
+     this.tiltWas ??= this.pitch;
+     if (r.over) {
+       const k = 1 - Math.exp(-2.6 * dt);
+@@ -400,6 +454,7 @@ export class Player {
+ 
+   update(dt: number, controlling: boolean): void {
+     if (this.stepping) this.step(dt);
++    if (this.scaling) this.scale(dt);
+     if (this.rope) {
+       this.hang(dt, this.rope);
+       return;
+@@ -466,6 +521,7 @@ export class Player {
+       this.jumped = true;
+       this.knock.set(0, 0, 0);
+     }
++    this.upCliffs(dt);
+ 
+     // Face the last shot briefly, otherwise the direction of travel.
+     const groundSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+diff --git a/src/world/storey.test.ts b/src/world/storey.test.ts
+index 9c0d30d..73b986b 100644
+--- a/src/world/storey.test.ts
++++ b/src/world/storey.test.ts
+@@ -3,7 +3,7 @@ import { insideArena, setWalkMap } from '../game/combat';
+ import { TILE } from '../game/walkmap';
+ import { generateLevel, type Level } from './levelgen';
+ import { ROOMS } from './rooms';
+-import { aloft, apart, byEdge, crosses, HIGH, JUMP, raised, SIDES, stepsOff, type Spot } from './storey';
++import { aloft, apart, byEdge, climbsUp, crosses, HIGH, JUMP, raised, SIDES, stepsOff, type Spot } from './storey';
+ 
+ const seeds = [1, 2, 3, 77, 1234, 99991, 31337, 500, 8, 4242];
+ const share = ({ map: m, storey: s }: Level) => {
+@@ -28,6 +28,30 @@ for (const room of ROOMS.filter((r) => r.hasExit)) describe(`the upper storey of
+     expect(generateLevel(room, seeds[0]).storey).toEqual(levels[0].storey);
+   });
+ 
++  it('can be climbed from below: over any natural cliff, or through the gaps of a fence, and never from above', () => {
++    for (const [i, l] of levels.entries()) {
++      const { map: m, storey: s } = l;
++      let ways = 0;
++      for (const f of floors(l))
++        for (const [dc, dr, bit] of SIDES) {
++          expect(climbsUp(s, f.p, dc, dr, 3)).toBeNull();
++          const below = { x: f.p.x + dc * TILE, z: f.p.z + dr * TILE };
++          if (!m.floorAt(below.x, below.z) || raised(s, below.x, below.z) || s!.at[(f.r + dr) * m.cols + f.c + dc]) continue;
++          const up = climbsUp(s, below, -dc, -dr, 1.5);
++          const open = !s!.fenced || (s!.drop[f.i] & bit) !== 0;
++          expect(up !== null, `seed ${seeds[i]}`).toBe(open);
++          if (!up) continue;
++          ways++;
++          expect(up.far).toBeCloseTo(TILE / 2);
++          expect(raised(s, below.x + up.x * (up.far + 0.55), below.z + up.z * (up.far + 0.55))).toBe(HIGH);
++          expect(climbsUp(s, below, dc, dr, 1.5)).toBeNull();
++          expect(climbsUp(s, below, -dc, -dr, 0.5)).toBeNull();
++        }
++      // (The Crypt has walls all round its upper floor.)
++      if (room.feature !== 'brazier') expect(ways, `seed ${seeds[i]}`).toBeGreaterThan(20);
++    }
++  });
++
+   it('cuts nothing off: everything can be walked to, and from', () => {
+     for (const [i, l] of levels.entries()) {
+       const { map: m, storey: s } = l;
+diff --git a/src/world/storey.ts b/src/world/storey.ts
+index 831cd91..4e4d467 100644
+--- a/src/world/storey.ts
++++ b/src/world/storey.ts
+@@ -137,6 +137,25 @@ export function stepsOff(s: Maybe, p: Spot, vx: number, vz: number, radius: numb
+   return null;
+ }
+ 
++/** Climbing up: the faces stand this far out from the edge (m), rocks and all. */
++export const FACE = 0.3;
++
++/** Someone on the ground at `p`, heading (dx, dz), a unit long: is there high ground to climb straight ahead, its edge at most `within` m away? Fences leave only their gaps. */
++export function climbsUp(s: Maybe, p: Spot, dx: number, dz: number, within: number): { x: number; z: number; far: number } | null {
++  if (!s) return null;
++  const i = tileOf(s, p.x, p.z);
++  if (i < 0 || s.at[i]) return null;
++  const [u, v] = [(p.x - s.originX) / TILE - (i % s.cols), (p.z - s.originZ) / TILE - Math.floor(i / s.cols)];
++  for (const [x, z, bit] of SIDES) {
++    if (dx * x + dz * z < 0.85) continue;
++    const n = i + x + z * s.cols;
++    const far = (x > 0 ? 1 - u : x < 0 ? u : z > 0 ? 1 - v : v) * TILE;
++    if (far > within || s.at[n] !== 1 || !(s.edge[i] & bit)) continue;
++    if (!s.fenced || s.drop[n] & (bit < 4 ? bit << 2 : bit >> 2)) return { x, z, far };
++  }
++  return null;
++}
++
+ /** How high above the ground below someone is, `t` (0–1) of the way through a leap from height `from` to height `to`, at (x, z). */
+ export function aloft(s: Maybe, t: number, from: number, to: number, arc: number, x: number, z: number): number {
+   const fall = from > to ? t * t : 1 - (1 - t) ** 2;

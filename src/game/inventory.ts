@@ -5,7 +5,7 @@
  */
 import { bookLevel, rollSpell, type BookLevel, type Inscribed, type SpellKey } from './spells';
 import { PARTS, PART_KINDS, type PartKind, type Pouch } from './spoils';
-import { FAM_SLOTS, HERO_SLOTS, ITEM_SLOTS, RARITIES, SPELL_ROOM, STACK, WEAPON_TYPES, countOf, fits, itemScore, makeItem, makePotion, rollRarity, sellPrice, totalStats, type BagEntry, type GearSlot, type Item, type ItemSlot, type Potion, type Stats } from './items';
+import { FAM_SLOTS, HERO_SLOTS, ITEM_SLOTS, RARITIES, gearLevel, SPELL_ROOM, STACK, WEAPON_TYPES, countOf, fits, itemScore, makeItem, makePotion, rollRarity, sellPrice, totalStats, type BagEntry, type GearSlot, type Item, type ItemSlot, type Potion, type Stats } from './items';
 
 export const BAG_SIZE = 16;
 /** How many of the things sold to him the merchant keeps aside, to be bought back. */
@@ -289,9 +289,9 @@ export function makeStock(level: number, rng: () => number, spells: readonly Spe
   const magic: StockEntry[] = from.length ? [...book, { what: { kind: 'scroll', spell: rollSpell(rng, from) }, price: 60 + level * 20, sold: false }] : [];
   const kinds: ItemSlot[] = ITEM_SLOTS.filter((s) => s !== 'weapon');
   return [
-    ...Array.from({ length: 6 - magic.length }, () => gear(makeItem(rng, rollRarity(rng, odds), level + 1, kinds.splice(Math.floor(rng() * kinds.length), 1)[0]))),
+    ...Array.from({ length: 6 - magic.length }, () => gear(makeItem(rng, rollRarity(rng, odds), gearLevel(level - 1, rng), kinds.splice(Math.floor(rng() * kinds.length), 1)[0]))),
     ...magic,
     ...(['health', 'mana'] as const).map((p): StockEntry => ({ what: makePotion(p, STACK), price: makePotion(p).value * 2, sold: false })),
-    ...WEAPON_TYPES.map((w) => gear(makeItem(rng, rollRarity(rng, odds), level + 1, 'weapon', w))),
+    ...WEAPON_TYPES.map((w) => gear(makeItem(rng, rollRarity(rng, odds), gearLevel(level - 1, rng), 'weapon', w))),
   ];
 }

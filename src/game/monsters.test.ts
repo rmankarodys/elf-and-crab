@@ -57,7 +57,7 @@ describe('monsters', () => {
 
   it('shield guards shrug off arrows to the front, not the back', () => {
     const e = new Monster('shieldguard', 0, 0); // faces +z
-    const full = MONSTERS.shieldguard.hp;
+    const full = e.maxHp;
     e.hurt(10, 0, -1); // arrow flying toward its face
     expect(e.hp).toBeCloseTo(full - 1.5);
     e.hurt(10, 0, 1); // from behind
@@ -110,7 +110,7 @@ describe('monsters', () => {
     });
     expect(hidden).toBe(true);
     expect(strike).toMatchObject({ x: 3, z: -2, damage: (MONSTERS.caveworm.attacks[0] as { damage: number }).damage });
-    expect(worm.hp).toBe(MONSTERS.caveworm.hp);
+    expect(worm.hp).toBe(worm.maxHp);
   });
 
   it('spiders leap and hit hard while leaping', () => {

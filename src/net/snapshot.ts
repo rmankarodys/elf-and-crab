@@ -51,8 +51,8 @@ export interface HeroState {
   v: number;
   /** Height off the ground (a leap). */
   y?: number;
-  /** On the rope: how much of him hangs on it (0 … 1), and which hand is up (radians). */
-  cl?: [number, number];
+  /** On a rope: how much of him hangs on it (0 … 1), and how far up it he is (m). On anything else, which (CLIMBS), and how high it is (m). */
+  cl?: [number, number, number?, number?];
   /** The glow of a skill's effect (a colour). */
   u?: number;
   /** The weapon's enchantment s, as bits (bit i: ENCHANT_KEYS[i]). */
@@ -220,6 +220,8 @@ export interface Snapshot {
   wo?: 1;
   /** The next level and its seed, to build ahead of time. */
   nx?: [number, number];
+  /** The level's fallen trees that are broken, as bits. */
+  lb?: number;
   rw: number;
   phase: RunPhase;
   /** 1 in the practice room (code TEST). */
@@ -343,6 +345,7 @@ export function interpolate(a: Snapshot, b: Snapshot, t: number): Snapshot {
     f: lerpAngle(a.hero.f, b.hero.f, k),
     m: lerpAngle(a.hero.m, b.hero.m, k),
     s: lerp(a.hero.s, b.hero.s, k),
+    ...(a.hero.cl && b.hero.cl && a.hero.cl[2] === b.hero.cl[2] ? { cl: [lerp(a.hero.cl[0], b.hero.cl[0], k), lerp(a.hero.cl[1], b.hero.cl[1], k), ...b.hero.cl.slice(2)] as HeroState['cl'] } : {}),
     ...(a.hero.y || b.hero.y ? { y: lerp(a.hero.y ?? 0, b.hero.y ?? 0, k) } : {}),
   };
   if (Math.hypot(a.hero.x - b.hero.x, a.hero.z - b.hero.z) > TELEPORT) {

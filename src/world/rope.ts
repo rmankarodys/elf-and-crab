@@ -1,4 +1,5 @@
 import { HALF, type Bridge } from './bridge';
+import { ROPE_AHEAD, ROPE_PULL, type ClimbKind } from '../player/climb';
 
 /** The way down from the broken Great Bridge: over the edge, hand under hand into the mist, and a jump from the rope's end. */
 
@@ -8,13 +9,13 @@ export const ROPE_REACH = 2.6;
 export const ROPE_DOWN = 9;
 export const ROPE_OUT = HALF + 0.75;
 /** He hangs this far outside it, and stands this far in before he goes over. */
-const [BODY, BRINK] = [0.38, HALF - 0.75];
+const [BODY, BRINK] = [ROPE_AHEAD, HALF - 0.75];
 /** When each part is over (s): at the edge, over it, down at the rope's end, off it. */
 const [EDGE, OVER, END, OFF] = [0.6, 1.4, 5, 5.3];
 /** From the rope's end until the mist has them. */
 export const ROPE_TIME = 6.4;
 /** Down this much with each hand (m). */
-const HAND = 0.62;
+const HAND = ROPE_PULL / 2;
 /** They come down into the fort's yard from this high (m), in this long (s). */
 export const DROP_IN = { high: 9, time: 0.9 };
 
@@ -26,8 +27,11 @@ export interface Climb {
   yaw: number;
   /** How much of him hangs on the rope (0 … 1). */
   hold: number;
-  /** Which hand is up: hand under hand, one after the other (radians). */
+  /** How far up the rope he is (m; negative: down), which says where each hand has hold. */
   reach: number;
+  /** What he holds on to, if not a rope, and how high it is (climb.ts). */
+  on?: ClimbKind;
+  high?: number;
   /** Over the edge: the camera goes round to look at him from outside. */
   over: boolean;
 }
@@ -59,7 +63,7 @@ export function climbing(b: Bridge, from: { x: number; z: number }, t: number): 
     y: -start * over * over - steps + off * 2 - 11 * off * off,
     yaw: -side * (Math.PI / 2),
     hold: over * (1 - part(t, OFF - 0.1, OFF + 0.2)),
-    reach: n * Math.PI,
+    reach: -start * over * over - steps,
     over: t > EDGE,
   };
 }

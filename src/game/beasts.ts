@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { deathShare } from './reactions';
-import { scaledHp } from './difficulty';
+import { foeHaste, scaledHp } from './difficulty';
 import { clampToArena, pushOutOfCircles, walkMap, type Circle } from './combat';
 import { steerMove } from './steer';
 import { BeastVisual, MOVE, type BeastPose } from './beastVisual';
@@ -414,10 +414,15 @@ export class Beast implements Enemy {
     this.struck = false;
   }
 
+  /** In the middle of something: no time to jump aside. */
+  get busy(): boolean {
+    return this.mode !== 'chase';
+  }
+
   /** The beast's brain: returns how fast it moved this step. */
   private think(dt: number, target: THREE.Vector3, others: readonly Enemy[], obstacles: readonly Circle[]): number {
     const p = this.pose;
-    this.cooldown = Math.max(0, this.cooldown - dt);
+    this.cooldown = Math.max(0, this.cooldown - dt * foeHaste());
     this.timer -= dt;
     let tx = target.x - p.x;
     let tz = target.z - p.z;
@@ -428,8 +433,8 @@ export class Beast implements Enemy {
     const face = (x: number, z: number) => (p.yaw = Math.atan2(x, z));
     // The bear's pound and charge come every few seconds whatever it's doing (at the next chance).
     if (this.big) {
-      this.poundTimer -= dt;
-      this.chargeTimer -= dt;
+      this.poundTimer -= dt * foeHaste();
+      this.chargeTimer -= dt * foeHaste();
     }
 
     // Bear: the roar at half health summons beetles.

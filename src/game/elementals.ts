@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { deathShare } from './reactions';
-import { scaledHp } from './difficulty';
+import { foeHaste, scaledHp } from './difficulty';
 import { clampToArena, insideArena, pushOutOfCircles, rangeIntent, type Circle } from './combat';
 import { steerMove } from './steer';
 import type { BeastPose } from './beastVisual';
@@ -330,6 +330,10 @@ export class Elemental implements Enemy {
     return spits;
   }
 
+  get busy(): boolean {
+    return this.mode !== 'chase';
+  }
+
   private setMode(mode: Mode, time: number): void {
     this.mode = mode;
     this.timer = time;
@@ -350,7 +354,7 @@ export class Elemental implements Enemy {
 
   private think(dt: number, target: THREE.Vector3, others: readonly Enemy[], obstacles: readonly Circle[]): [number, Spit[]] {
     const p = this.pose;
-    this.cooldown = Math.max(0, this.cooldown - dt);
+    this.cooldown = Math.max(0, this.cooldown - dt * foeHaste());
     this.timer -= dt;
     this.grabTimer = Math.max(0, this.grabTimer - dt);
     this.rootTimer = Math.max(0, this.rootTimer - dt);

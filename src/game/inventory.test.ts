@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BAG_SIZE, BUYBACK, Inventory, isMagic, makeStock } from './inventory';
 import { SPELL_KEYS, bookLevel, type SpellKey } from './spells';
-import { HERO_SLOTS, ITEM_SLOTS, SPELL_ROOM, STACK, countOf, kindFor, itemScore, RARITY_INFO, SLOT_INFO, STAT_INFO, makeItem, makePotion, rollRarity, sellPrice, statLines, totalStats, type StatKey } from './items';
+import { HERO_SLOTS, ITEM_SLOTS, SPELL_ROOM, STACK, countOf, kindFor, itemScore, GEAR_LEVELS, MAX_GEAR_LEVEL, SLOT_INFO, artifact, artifactLevel, gearLevel, statCount, STAT_INFO, makeItem, makePotion, rollRarity, sellPrice, statLines, totalStats, type StatKey } from './items';
 import { PARTS } from './spoils';
 import { mulberry32 } from '../util/rng';
 
@@ -14,7 +14,7 @@ describe('items', () => {
       const it = makeItem(rng, rarity, 1 + (i % 7), slot);
       const keys = Object.keys(it.stats) as StatKey[];
       expect(it.slot).toBe(slot);
-      expect(keys.length).toBe(Math.min(RARITY_INFO[rarity].stats, SLOT_INFO[slot].stats.length));
+      expect(keys.length).toBe(Math.min(statCount(rarity, 1 + (i % 7)), SLOT_INFO[slot].stats.length));
       for (const k of keys) {
         expect(SLOT_INFO[slot].stats).toContain(k);
         expect(it.stats[k]).toBeGreaterThan(0);
@@ -29,6 +29,28 @@ describe('items', () => {
     };
     expect(avg('epic', 1)).toBeGreaterThan(avg('common', 1) * 1.5);
     expect(avg('common', 6)).toBeGreaterThan(avg('common', 1));
+  });
+
+  it('comes in three groups: gear of the last levels beats any of the first two, whatever its rarity', () => {
+    const rng = mulberry32(9);
+    expect(GEAR_LEVELS).toHaveLength(7);
+    const group = (room: number) => (GEAR_LEVELS[room][1] <= 3 ? 'A' : GEAR_LEVELS[room][1] <= 6 && GEAR_LEVELS[room][0] >= 4 ? 'B' : GEAR_LEVELS[room][0] >= 7 ? 'C' : '?');
+    expect(GEAR_LEVELS.map((_, i) => group(i)).join('')).toBe('AABBCCC');
+    for (let room = 0; room < 7; room++) for (let i = 0; i < 40; i++) {
+      const l = gearLevel(room, rng);
+      expect(l).toBeGreaterThanOrEqual(GEAR_LEVELS[room][0]);
+      expect(l).toBeLessThanOrEqual(GEAR_LEVELS[room][1]);
+    }
+    // (Slots with big enough numbers for rounding not to blur it.)
+    const score = (r: 'common' | 'epic', level: number) => Array.from({ length: 200 }, () => itemScore(makeItem(rng, r, level, 'helmet')));
+    expect(Math.min(...score('common', 7))).toBeGreaterThan(Math.max(...score('epic', 3)) * 0.95);
+  });
+
+  it('a quest’s artifact is one level better than anything else there, up to ten', () => {
+    for (let room = 0; room < 7; room++) expect(artifactLevel(room)).toBe(Math.min(MAX_GEAR_LEVEL, GEAR_LEVELS[room][1] + 1));
+    const at = (level: number) => artifact({ slot: 'ring', rarity: 'rare', name: 'Test', stats: { crit: 0.08, attackSpeed: 0.04 } }, level);
+    expect(Object.keys(at(4).stats)).toEqual(['crit', 'attackSpeed']);
+    expect(itemScore(at(10))).toBeGreaterThan(itemScore(at(4)) * 1.8);
   });
 
   it('adds up worn stats, capped', () => {
@@ -157,7 +179,7 @@ describe('inventory', () => {
       epic += itemScore(makeItem(rng, 'epic', 3, 'weapon'));
       common += itemScore(makeItem(rng, 'common', 3, 'weapon'));
     }
-    expect(epic).toBeGreaterThan(common * 3);
+    expect(epic).toBeGreaterThan(common * 2);
     expect(itemScore(null)).toBe(0);
   });
 

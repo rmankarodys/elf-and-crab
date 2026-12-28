@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { scaledHp } from './difficulty';
 import { existsSync } from 'node:fs';
 import { ELITE_HP, LOOT, PART_OF, SPELL_FINDS, chestLoot, rollLoot, spellFind, tierOf, type Drop, type Tier } from './loot';
 import { PARTS, PART_KINDS } from './spoils';
@@ -13,8 +14,8 @@ const magic = (runs: Drop[][]) => runs.filter((d) => d.some((x) => x.kind === 'b
 
 describe('loot', () => {
   it('sorts monsters into tiers', () => {
-    expect(tierOf({ bossName: 'The Crystal Bear', maxHp: 450 })).toBe('guardian');
-    expect(tierOf({ bossName: null, maxHp: ELITE_HP + 10 })).toBe('elite');
+    expect(tierOf({ bossName: 'The Crystal Bear', maxHp: scaledHp(450) })).toBe('guardian');
+    expect(tierOf({ bossName: null, maxHp: scaledHp(ELITE_HP) + 10 })).toBe('elite');
     expect(tierOf({ bossName: null, maxHp: 30 })).toBe('normal');
   });
 

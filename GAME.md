@@ -282,8 +282,17 @@ read what it does now, at the next level and at the last one. At the god of magi
 
 ## Gear, gold and potions
 
-Monsters, chests and guardians drop gear in three rarities: **common** (1 bonus), **rare** (2) and **epic** (3). Later levels drop
-stronger gear, and chests far off the path hold more. Guardians always drop a rare or epic piece, and each but the last [a scroll or a magic book](#magic).
+Monsters, chests and guardians drop gear in three rarities: **common**, **rare** and **epic**, and in ten levels, which make three groups:
+
+| Group | Gear levels | Found on levels | Bonuses (common / rare / epic) |
+| --- | --- | --- | --- |
+| A | 1–3 | 1–2 | 1 / 2 / 2 |
+| B | 4–6 | 3–4 | 2 / 2 / 3 |
+| C | 7–10 | 5–7 | 2 / 3 / 3 |
+
+A common piece of group C beats an epic one of group A. A piece's picture shows its level, from plain to gilded. The merchant sells
+the gear of the level you've just cleared; what a quest gives is one level better, up to 10. A run started from a later level
+begins with plain gear from the level before. Chests far off the path hold more. Guardians always drop a rare or epic piece, and each but the last [a scroll or a magic book](#magic).
 
 - **The hero wears** a weapon, off-hand, helmet, armour, cape, belt, gloves, boots, amulet and two rings.
 - **The familiar wears** a collar and a charm.
@@ -357,7 +366,7 @@ touches, casts two spells and fetches loot. If the tablet loses the connection, 
 You always arrive in the south, and the guardian holds the far north. The first six levels have three named landmarks to find your way by,
 and chests with loot.
 
-**In the monster tables:** health and damage are for Normal difficulty (a hero has 85–150 health). *Damage* is for the
+**In the monster tables:** health and damage are what monsters start from: the [difficulty and the level](#difficulty-and-progress) multiply them (a hero has 85–150 health). *Damage* is for the
 monster's main attack. *Resists* is the share of that type of damage it ignores. Every number, including speed and
 range, is in [docs/enemies.csv](docs/enemies.csv).
 
@@ -373,20 +382,34 @@ Levels 1–6 each lie on two floors, 3 m apart. The upper floor is part of the p
 stairs or ramps lead up. Between about an eighth and a third of a level is upstairs. It's different every run: sometimes a few wide terraces, sometimes many small ones.
 
 - **From above** your arrows fly 30% further. Monsters that fight hand to hand can't reach you until they've come round by a stair; those that shoot still can.
-- **To get down fast,** jump: nothing can hurt you until you land. In the Woodland, the Cave and the Lava Chamber you can run off any cliff with room to land below. Elsewhere there are
+- **To get up fast,** climb: walk straight at a cliff and he jumps, grabs its edge and pulls himself up, for a charge of stamina. He can be hit on the way, but isn't knocked off.
+  Where there are fences, go up through their gaps. He won't climb while shooting, or as a giant, a bear or a robot. Your familiar and the monsters still need the stairs.
+- **To get down fast,** jump: it costs 1 stamina, and nothing can hurt you until you land. Without stamina you stop at the edge; the stairs are always free. In the Woodland, the Cave and the Lava Chamber you can run off any cliff with room to land below. The Crypt has stairs only. Elsewhere there are
   fences, and you jump through the gaps between two tall posts with banners. Your familiar can do the same.
 - **Up there** some of the level's monsters keep watch, and there are up to two more chests than there would be otherwise.
 
 | Level | The upper floor |
 | --- | --- |
-| The Woodland | Broad grassy bluffs over sides of earth and mossy rock |
+| The Woodland | Grassy rises with steep banks of earth, roots and ferns |
 | The Crystal Cave | Rock terraces and shelves, joined by passages through the rock |
-| The Crypt | Halls and corridors a floor up, with stone stairs and parapets |
+| The Crypt | Whole rooms a floor up; stone stairs fill the corridors between, from wall to wall |
 | The Orc Fort | Log-walled ramparts in the courtyards, with boarded ramps |
 | The Flooded Hall | Dry stone galleries over the water |
 | The Lava Chamber | Terraces on basalt columns |
 
 The guardian's hall, the way in and out and the quests are always on the ground, and there are always two ways to the guardian. The Ash King's Lair has one floor.
+
+### Fallen trees
+
+Three to five fallen trees lie across the Woodland's paths. Walk at one and the hero jumps it by himself, for 1 stamina; nothing can hurt him in the air. With no stamina
+left he climbs over slowly, for free, and can be hit. There's always room to walk round. Small monsters go round them, boars and guardians smash them to splinters, shots fly
+over, and your familiar scrambles across.
+
+### Boulders and tombs
+
+The Woodland's boulders and the Crypt's tombs are about half the hero's height. Run straight at one and he vaults it on one hand, for 1 stamina; nothing can hurt him on the
+way. A tomb can be vaulted from its long sides only. With no stamina left, or with something in the way behind it, he stays on his side and can walk round. His arrows fly
+over them, but they still stop the shots of monsters.
 
 ### How groups behave
 
@@ -566,8 +589,8 @@ elementals at two thirds and at one third of its health. *At half health* it get
 *Quests, in the quiet halls on the way:* Draw a Star Beast, the Dwarves' Door, the Stone Watcher.
 
 **A place to go into** (optional): ⚒️ **The Dwarves' Vault**, behind two gold-banded pillars. The Dwarves' Door is inside, and behind it stand three
-treasures. Take one, and cages drop over the others: Forge-King's Gauntlets (12% damage, 6% critical), Dragonfire Mail (12% armour,
-25 health) or the Emberstone Crown (24 mana, 1.4 mana a second).
+treasures. Take one, and cages drop over the others: Forge-King's Gauntlets (damage and critical shots), Dragonfire Mail (armour and
+health) or the Emberstone Crown (mana, and more of it a second).
 
 A long approach to one vast round hall, with black glass spires, pools and falls of lava, and a circle of runes. No other
 monsters wait here.
@@ -627,11 +650,23 @@ and for most an item of its own, gold, a friend for the rest of the level (the S
 
 ## Difficulty and progress
 
-| | Monster health | Monster damage | Score |
-| --- | --- | --- | --- |
-| 🌱 Easy | 65% | 55% | × 0.5 |
-| ⚔️ Normal | 100% | 100% | × 1 |
-| 🔥 Hard | 135% | 130% | × 1.5 |
+Monsters grow with every level. From the first level to the last:
+
+| | Health | Damage | Armour and resistance | Attack again sooner | Speed | Score |
+| --- | --- | --- | --- | --- | --- | --- |
+| 🌱 Easy | 75% → 95% | 65% → 85% | 0 → +6% | 0 → +10% | 0 → +5% | × 0.5 |
+| ⚔️ Normal | 135% → 224% | 130% → 231% | 0 → +15% | 0 → +24% | 0 → +12% | × 1 |
+| 🔥 Hard | 170% → 327% | 160% → 335% | 0 → +21% | 0 → +34% | 0 → +17% | × 1.5 |
+
+(Percentages of the monster tables. The warning before a blow never gets shorter, only the pause after it.)
+
+They also get cleverer with every level, sooner on Hard, and not at all on Easy:
+
+- **Quick ones** (wolves, spiders, scouts, archers, rivet shooters, rotors, wind elementals) jump aside from arrows.
+- **Archers** aim where you're going to be, not where you are.
+- **Runners** cut you off instead of following you.
+- **Skeletons and orc warriors** (Crypt and later) send the two at the ends of their line round your sides.
+- **A group under attack** wakes the next one nearby (Orc Fort and later).
 
 Up to 6 players can have their own profile in one browser. Each remembers its hero, difficulty, best score and the furthest level
 reached, and a new run can start from any level up to that one.

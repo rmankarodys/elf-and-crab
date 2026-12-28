@@ -2,8 +2,12 @@
  * Recorded music. Every level can have four songs, dropped into `src/music/` as `<level>-<zone>.mp3`
  * (`1-normal.mp3`, `1-fight.mp3`, `1-boss.mp3`, `1-quest.mp3`): the build picks up whatever is there.
  * Where one is missing, the level's normal song plays on; a level without that, and a boss without a
- * song, keep the music composed in code (music.ts).
+ * song, keep the music composed in code (music.ts). `menu.mp3` plays on the title screen.
  */
+
+/** In place of a room: the title screen, and nothing at all. */
+export const TITLE = -1;
+export const SILENCE = -2;
 
 export type MusicZone = 'normal' | 'fight' | 'boss' | 'quest';
 export const MUSIC_ZONES: MusicZone[] = ['normal', 'fight', 'boss', 'quest']; // index = wire code
@@ -15,6 +19,7 @@ export const SONGS: Record<string, string> = Object.fromEntries(Object.entries(F
 
 /** The song for `zone` in room `room` (0-based); null: the composed music. */
 export function songFor(room: number, zone: MusicZone, songs: Record<string, string> = SONGS): string | null {
+  if (room === TITLE) return songs.menu ?? null;
   if (room < 0) return null;
   const own = songs[`${room + 1}-${zone}`];
   if (own || zone === 'boss') return own ?? null;
@@ -23,6 +28,7 @@ export function songFor(room: number, zone: MusicZone, songs: Record<string, str
 
 /** All of a room's songs. */
 export function songsOf(room: number, songs: Record<string, string> = SONGS): string[] {
+  if (room === TITLE) return songs.menu ? [songs.menu] : [];
   return MUSIC_ZONES.map((z) => songs[`${room + 1}-${z}`]).filter((u): u is string => !!u);
 }
 

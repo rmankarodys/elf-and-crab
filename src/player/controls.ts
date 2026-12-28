@@ -1,9 +1,12 @@
 import type { Climb } from '../world/rope';
+import { HURDLE, logAhead, type Log } from '../world/logs';
+import { VAULT_FROM, vaultAhead, vaultClear } from '../world/vaults';
+import { OVER, overAt, VAULT, vaultAt, WALL, wallAt } from './climb';
 import { AIL } from './alive';
 import { landAt, riverAt } from '../world/hills';
 import * as THREE from 'three';
 import { clampToArena, insideArena, keepSide, pushOutOfCircles, walkMap, type Circle } from '../game/combat';
-import { aloft, JUMP, raised, stepsOff } from '../world/storey';
+import { aloft, climbsUp, FACE, JUMP, raised, stepsOff } from '../world/storey';
 import type { Elf, ElfMotion } from './elf';
 import { angleDelta } from './crab';
 
@@ -15,6 +18,8 @@ const STOP_RATE = 22;
 const DASH_DISTANCE = 4.3;
 const DASH_TIME = 0.18;
 const RADIUS = 0.5;
+/** Walking at high ground for this long (s) starts the climb. */
+const CLIMB_AFTER = 0.12;
 const TURN_RATE = 14; // rad/s
 const AIM_HOLD = 0.45; // seconds the elf keeps facing the shot direction
 
@@ -32,6 +37,8 @@ const NO_KEYS = new Set<string>();
 export interface Arena {
   wallHeight: number;
   obstacles: readonly Circle[];
+  /** Fallen trees to jump over. */
+  logs?: readonly Log[];
   /** Is it a passage too narrow for the camera to stand back in? */
   narrow?: (x: number, z: number) => boolean;
   /** Is it the river there? (Nothing to see through or over.) */
@@ -155,7 +162,147 @@ export class Player {
 
   /** Being moved by a skill (a dash, a leap, a charge): nothing hits the hero meanwhile. */
   get dashing(): boolean {
-    return this.thrust !== null || this.carried || this.rope !== null;
+    return this.thrust !== null || this.carried || (this.rope !== null && !this.stepping && !this.scaling);
+  }
+
+  /** Dashing, or stepping over something: no hands or feet free for anything else. */
+  get busy(): boolean {
+    return this.dashing || this.stepping !== null || this.scaling !== null;
+  }
+
+  /** Pays for a jump, off a `ledge` or over a fallen tree; false: he can't. */
+  payJump: (ledge: boolean) => boolean = () => true;
+  /** Set when the hero jumps over something; whoever shows it clears it. */
+  hurdled: false | 'log' | 'vault' = false;
+  /** Going over a fallen tree on foot: how long already (s), which way, and the middle of the way. */
+  private stepping: { t: number; x: number; z: number; dx: number; dz: number; high: number } | null = null;
+
+  /** Climbing onto high ground: how long already (s), the edge before him, the way up, and how far from it he began. */
+  private scaling: { t: number; x: number; z: number; dx: number; dz: number; far: number } | null = null;
+  /** Vaulting a rock or a tomb: how long already (s), its middle, the way over, and how far from it he began. */
+  private vaulting: { t: number; x: number; z: number; dx: number; dz: number; off: number; high: number } | null = null;
+  private runUp = 0;
+  /** How long he's been walking at it (s). */
+  private against = 0;
+  /** Whether he can climb now (not as a giant, a bear or a robot). */
+  canClimb: () => boolean = () => true;
+
+  /** Ends the walk over a fallen tree, the climb or the vault (done, or cut short). */
+  stopStepping(): void {
+    if (!this.stepping && !this.scaling && !this.vaulting) return;
+    this.stepping = this.scaling = this.vaulting = this.rope = this.tiltWas = null;
+    this.sunk = 0;
+    this.knock.set(0, 0, 0);
+    this.elf.setClimb(0, 0);
+  }
+
+  /** A fallen tree before him as he walks on: over it in a jump, or on foot if he's too tired. */
+  private overLogs(): void {
+    const { x, z } = this.steer;
+    if ((!x && !z) || this.thrust || this.carried || !this.arena.logs?.length) return;
+    if (x * Math.sin(this.facing) + z * Math.cos(this.facing) < 0.6) return;
+    const it = logAhead(this.arena.logs, this.position, x, z, HURDLE.from);
+    if (!it || it.off < 0.3) return;
+    if (this.payJump(false)) {
+      const [dx, dz] = [it.x * 0.6 + x * 0.4, it.z * 0.6 + z * 0.4];
+      const len = Math.hypot(dx, dz);
+      this.launch(dx / len, dz / len, HURDLE.far, HURDLE.time, HURDLE.arc);
+      this.hurdled = 'log';
+    } else if (it.off <= OVER.far / 2) {
+      this.stepping = { t: 0, x: this.position.x + it.x * it.off, z: this.position.z + it.z * it.off, dx: it.x, dz: it.z, high: it.log.high };
+      this.aimTimer = 0;
+    }
+  }
+
+  /** A boulder or a tomb straight before him as he walks on: over it on one hand. (Not while he shoots, nor in passing.) */
+  private overRocks(dt: number): void {
+    const { x, z } = this.steer;
+    const [p, was] = [this.position, this.runUp];
+    this.runUp = 0;
+    if ((!x && !z) || this.thrust || this.carried || this.rope || this.aimTimer > 0 || x * Math.sin(this.facing) + z * Math.cos(this.facing) < 0.8) return;
+    const it = vaultAhead(this.arena.obstacles, p, x, z);
+    if (!it || !this.canClimb()) return;
+    this.runUp = was + dt;
+    if (this.runUp < CLIMB_AFTER || it.off > VAULT_FROM.start) return;
+    const { storey } = walkMap();
+    const here = raised(storey, p.x, p.z);
+    if (!vaultClear(this.arena.obstacles, it, (fx, fz) => insideArena(fx, fz, RADIUS) && raised(storey, fx, fz) === here)) return;
+    if (!this.payJump(true)) return;
+    this.vaulting = { t: 0, ...it.mid, dx: it.x, dz: it.z, off: it.off, high: Math.min(VAULT.high[1], Math.max(VAULT.high[0], it.of.vault!.high)) };
+    this.knock.set(0, 0, 0);
+    this.hurdled = 'vault';
+  }
+
+  private vault(dt: number): void {
+    const s = this.vaulting!;
+    s.t += dt;
+    const k = Math.min(1, s.t / VAULT.time);
+    const { ahead, up } = vaultAt(k, s.high);
+    // (From wherever he stood, to where the vault begins.)
+    const first = Math.max(0, 1 - k / 0.25);
+    const on = ahead + (VAULT.far / 2 - s.off) * first * first;
+    const [x, z] = [s.x + s.dx * on, s.z + s.dz * on];
+    if (k >= 1) {
+      this.stopStepping();
+      this.position.set(x, 0, z);
+      this.velocity.set(s.dx, 0, s.dz).multiplyScalar(WALK_SPEED * 0.7); // (he runs on)
+      return;
+    }
+    this.rope = { x, y: up, z, yaw: Math.atan2(s.dx, s.dz), hold: Math.min(1, k * 10, (1 - k) * 10), reach: k, on: 'vault', high: s.high, over: false };
+  }
+
+  /** High ground before him as he walks on: up it. (Not while he shoots, nor in passing.) */
+  private upCliffs(dt: number): void {
+    const { x, z } = this.steer;
+    const { storey } = walkMap();
+    const [p, was] = [this.position, this.against];
+    this.against = 0;
+    if ((!x && !z) || this.thrust || this.carried || this.aimTimer > 0 || x * Math.sin(this.facing) + z * Math.cos(this.facing) < 0.8) return;
+    const it = climbsUp(storey, p, x, z, 1.9);
+    if (!it || !this.canClimb()) return;
+    this.against = was + dt;
+    if (this.against < CLIMB_AFTER || it.far > WALL.from + FACE) return;
+    const [ex, ez] = [p.x + it.x * it.far, p.z + it.z * it.far];
+    const [tx, tz] = [ex + it.x * (WALL.to - FACE), ez + it.z * (WALL.to - FACE)];
+    if (!insideArena(tx, tz, RADIUS) || this.arena.obstacles.some((o) => Math.hypot(o.x - tx, o.z - tz) < o.radius + RADIUS)) return;
+    if (!this.payJump(true)) return;
+    this.scaling = { t: 0, x: ex, z: ez, dx: it.x, dz: it.z, far: it.far };
+    this.against = 0;
+    this.velocity.set(0, 0, 0);
+    this.knock.set(0, 0, 0);
+  }
+
+  private scale(dt: number): void {
+    const s = this.scaling!;
+    const { storey } = walkMap();
+    const high = storey?.high ?? 0;
+    s.t += dt;
+    const k = Math.min(1, s.t / WALL.time);
+    const { ahead, up } = wallAt(k, high);
+    // (From wherever he stood, to where the climb begins.)
+    const first = Math.max(0, 1 - k / 0.12);
+    const on = ahead - FACE + (WALL.from + FACE - s.far) * first * first;
+    const [x, z] = [s.x + s.dx * on, s.z + s.dz * on];
+    if (k >= 1) {
+      this.stopStepping();
+      this.position.set(x, 0, z);
+      return;
+    }
+    this.rope = { x, y: up - raised(storey, x, z), z, yaw: Math.atan2(s.dx, s.dz), hold: Math.min(1, k / 0.07, (1 - k) / 0.06), reach: k, on: 'wall', high, over: false };
+  }
+
+  private step(dt: number): void {
+    const s = this.stepping!;
+    s.t += dt;
+    const k = s.t / OVER.time;
+    if (k >= 1) {
+      this.position.set(s.x + s.dx * overAt(1, s.high).ahead, 0, s.z + s.dz * overAt(1, s.high).ahead);
+      this.stopStepping();
+      return;
+    }
+    const { ahead, up } = overAt(k, s.high);
+    const ease = Math.min(1, k * 10, (1 - k) * 10);
+    this.rope = { x: s.x + s.dx * ahead, y: up, z: s.z + s.dz * ahead, yaw: Math.atan2(s.dx, s.dz), hold: ease, reach: k, on: 'over', high: s.high, over: false };
   }
 
   /** How high off the ground a leap has the hero. */
@@ -167,10 +314,11 @@ export class Player {
 
   /** Jumping down from high ground: how far above the land under the hero the camera's idea of the ground is (it glides down with the hero). */
   get gliding(): number {
-    return this.thrust?.drop ? this.hop : 0;
+    return this.thrust?.drop ? this.hop : this.scaling && this.rope ? this.rope.y : 0;
   }
 
-  /** Set when the hero lands from a jump down; whoever shows it clears it. */
+  /** Set when the hero jumps down, and when he lands; whoever shows it clears it. */
+  jumped = false;
   landed = false;
 
   /** A dash the way you're steering, or straight ahead if you aren't. `lean`: a lean instead of a roll. */
@@ -303,7 +451,8 @@ export class Player {
     this.facing = yaw + Math.PI;
     this.aimTimer = 0;
     this.thrust = null;
-    this.rope = null;
+    this.rope = this.stepping = this.scaling = this.vaulting = null;
+    this.against = 0;
     if (this.tiltWas !== null) this.pitch = this.tiltWas;
     this.tiltWas = null;
     this.elf.setClimb(0, 0);
@@ -326,9 +475,13 @@ export class Player {
     this.facing += angleDelta(this.facing, r.yaw) * (1 - Math.exp(-9 * dt));
     this.elf.group.position.set(r.x, r.y, r.z);
     this.elf.group.rotation.set(0, this.facing, 0);
-    this.elf.setClimb(r.hold, r.reach);
-    Object.assign(this.motion, { speed: r.over ? 0 : 2, moveYaw: this.facing, facing: this.facing, aiming: false, dashing: false });
+    this.elf.setClimb(r.hold, r.reach, r.on, r.high);
+    Object.assign(this.motion, { speed: r.over ? 0 : this.vaulting ? VAULT.far / VAULT.time : 2, moveYaw: this.facing, facing: this.facing, aiming: false, dashing: false });
     this.elf.update(dt, this.motion);
+    if (this.scaling || this.vaulting) {
+      this.updateCamera(dt);
+      return;
+    }
     this.tiltWas ??= this.pitch;
     if (r.over) {
       const k = 1 - Math.exp(-2.6 * dt);
@@ -341,6 +494,9 @@ export class Player {
   }
 
   update(dt: number, controlling: boolean): void {
+    if (this.stepping) this.step(dt);
+    if (this.scaling) this.scale(dt);
+    if (this.vaulting) this.vault(dt);
     if (this.rope) {
       this.hang(dt, this.rope);
       return;
@@ -393,6 +549,7 @@ export class Player {
       this.thrust = null;
       this.velocity.multiplyScalar(0.3);
     }
+    this.overLogs();
     if (!this.thrust?.hop) pushOutOfCircles(pos, RADIUS, this.arena.obstacles); // (a leap clears rocks and pits)
     const over = !!thrust?.drop;
     clampToArena(pos, RADIUS, over);
@@ -400,11 +557,14 @@ export class Player {
     // Off the upper storey: down in a jump.
     const { storey } = walkMap();
     const off = over ? null : stepsOff(storey, pos, this.velocity.x, this.velocity.z, RADIUS);
-    if (off) {
+    if (off && this.payJump(true)) {
       this.launch(off.x, off.z, JUMP.far, JUMP.time, JUMP.arc);
       this.thrust!.drop = raised(storey, pos.x, pos.z);
+      this.jumped = true;
       this.knock.set(0, 0, 0);
     }
+    this.upCliffs(dt);
+    if (!this.scaling) this.overRocks(dt);
 
     // Face the last shot briefly, otherwise the direction of travel.
     const groundSpeed = Math.hypot(this.velocity.x, this.velocity.z);

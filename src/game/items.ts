@@ -75,6 +75,8 @@ export interface Item {
   /** Weapons: how it's used. */
   weapon?: WeaponType;
   rarity: Rarity;
+  /** How good its kind of work is, 1 … 10 (GEAR_LEVELS says where each is found). */
+  level: number;
   name: string;
   stats: Stats;
   /** Painted icon (1–10, public/art/items/<slot>-<art>.webp) for kinds that have them. */
@@ -126,8 +128,8 @@ export const SLOT_INFO: Record<ItemSlot | 'ring2', { label: string; icon: string
 };
 
 /**
- * Gear with painted icons: each picture's name, and which pictures each rarity uses (plainer
- * ones for commons, gilded and steel ones for epics).
+ * Gear with painted icons: each picture's name, and the pictures from plain to gilded (common, rare,
+ * epic): one after the other, they are the ten levels of gear.
  */
 export const ITEM_ART: Partial<Record<ItemSlot | WeaponType, { names: string[]; byRarity: Record<Rarity, number[]> }>> = {
   bow: {
@@ -218,8 +220,8 @@ const SUFFIX: Record<StatKey, string> = {
 
 export const RARITY_INFO: Record<Rarity, { label: string; color: string; stats: number; power: number; value: number }> = {
   common: { label: 'Common', color: '#e8e2d4', stats: 1, power: 1, value: 20 },
-  rare: { label: 'Rare', color: '#5ea8ff', stats: 2, power: 1.5, value: 60 },
-  epic: { label: 'Epic', color: '#c77dff', stats: 3, power: 2.2, value: 150 },
+  rare: { label: 'Rare', color: '#5ea8ff', stats: 2, power: 1.2, value: 60 },
+  epic: { label: 'Epic', color: '#c77dff', stats: 2, power: 1.4, value: 150 },
 };
 
 function pct(v: number): string {
@@ -232,7 +234,6 @@ export function newId(): number {
   return nextId++;
 }
 
-/** Rolls a piece of gear for `slot` (random if not given) of `rarity` on level `level` (1-based). */
 /** Which art set an item uses (weapons: by type). */
 export function artKey(it: { slot: ItemSlot; weapon?: WeaponType }): ItemSlot | WeaponType {
   return it.slot === 'weapon' ? (it.weapon ?? 'onehand') : it.slot;
@@ -243,6 +244,42 @@ export function kindInfo(it: { slot: ItemSlot; weapon?: WeaponType }): { label: 
   return it.slot === 'weapon' ? WEAPON_INFO[it.weapon ?? 'onehand'] : SLOT_INFO[it.slot];
 }
 
+/**
+ * The levels of gear (1 … 10) found on each game level, lowest and highest. Three groups: 1–3 on the first two
+ * levels, 4–6 on the next two, 7–10 on the last three. Whatever its rarity, gear of a later group beats the first's.
+ */
+export const GEAR_LEVELS: readonly [number, number][] = [[1, 2], [2, 3], [4, 5], [5, 6], [7, 8], [8, 9], [9, 10]];
+export const MAX_GEAR_LEVEL = 10;
+const gearRange = (room: number) => GEAR_LEVELS[Math.max(0, Math.min(GEAR_LEVELS.length - 1, room))];
+/** The level of a piece found on game level `room` (0-based). */
+export function gearLevel(room: number, rng: () => number): number {
+  const [lo, hi] = gearRange(room);
+  return lo + Math.floor(rng() * (hi - lo + 1));
+}
+/** A quest's artifact: one better than anything else on its level. */
+export const artifactLevel = (room: number): number => Math.min(MAX_GEAR_LEVEL, gearRange(room)[1] + 1);
+
+/** How big a stat is on gear of this level, against STAT_INFO's base. */
+const levelPower = (level: number): number => 0.6 + 0.2 * (level - 1);
+/** How many stats a piece has, by rarity: more from the second group on, and again from the third. */
+export function statCount(rarity: Rarity, level: number): number {
+  return RARITY_INFO[rarity].stats + (rarity === 'epic' ? (level > 3 ? 1 : 0) : rarity === 'rare' ? (level > 6 ? 1 : 0) : level > 3 ? 1 : 0);
+}
+const gearValue = (rarity: Rarity, level: number): number => Math.round(RARITY_INFO[rarity].value * (1 + 0.15 * (level - 1)));
+const rounded = (key: StatKey, v: number): number => (key === 'maxHp' || key === 'maxMana' ? Math.round(v) : Math.round(v * 100) / 100);
+
+/** An artifact as good as an average piece of its rarity on `level`, keeping what it's good at. */
+export function artifact(it: Omit<Item, 'kind' | 'id' | 'value' | 'level'>, level: number): Item {
+  const has = (Object.entries(it.stats) as [StatKey, number][]).reduce((sum, [k, v]) => sum + v / STAT_INFO[k].base, 0);
+  const k = (statCount(it.rarity, level) * RARITY_INFO[it.rarity].power * levelPower(level)) / has;
+  const stats = Object.fromEntries((Object.entries(it.stats) as [StatKey, number][]).map(([s, v]) => [s, rounded(s, v * k)])) as Stats;
+  return { kind: 'item', id: newId(), ...it, level, stats, value: gearValue(it.rarity, level) };
+}
+
+/** A kind's ten pictures from the plainest to the finest: one for each level of gear. */
+const ladder = (byRarity: Record<Rarity, number[]>): number[] => [...new Set([...byRarity.common, ...byRarity.rare, ...byRarity.epic])];
+
+/** Rolls a piece of gear of `rarity` and `level` (1 … 10) for `slot` (random if not given). */
 export function makeItem(rng: () => number, rarity: Rarity, level: number, slot?: ItemSlot, weaponType?: WeaponType): Item {
   const s = slot ?? ITEM_SLOTS[Math.floor(rng() * ITEM_SLOTS.length)];
   const weapon = s === 'weapon' ? (weaponType ?? WEAPON_TYPES[Math.floor(rng() * WEAPON_TYPES.length)]) : undefined;
@@ -250,22 +287,20 @@ export function makeItem(rng: () => number, rarity: Rarity, level: number, slot?
   const r = RARITY_INFO[rarity];
   const pool = [...info.stats];
   const stats: Stats = {};
-  const scale = r.power * (1 + 0.15 * Math.max(0, level - 1));
-  const count = Math.min(r.stats, pool.length);
+  const scale = r.power * levelPower(level);
+  const count = Math.min(statCount(rarity, level), pool.length);
   for (let i = 0; i < count; i++) {
     const key = pool.splice(Math.floor(rng() * pool.length), 1)[0];
-    const v = STAT_INFO[key].base * scale * (0.8 + rng() * 0.4);
-    stats[key] = key === 'maxHp' || key === 'maxMana' ? Math.round(v) : Math.round(v * 100) / 100;
+    const v = STAT_INFO[key].base * scale * (0.9 + rng() * 0.2);
+    stats[key] = rounded(key, v);
   }
   const top = (Object.keys(stats) as StatKey[])[0];
   // A painted picture (and the name that goes with it), where this kind has them.
   const artSet = ITEM_ART[weapon ?? s];
-  const pictures = artSet?.byRarity[rarity];
-  const art = pictures ? pictures[Math.floor(rng() * pictures.length)] : undefined;
+  const art = artSet ? ladder(artSet.byRarity)[level - 1] : undefined;
   const noun = art && artSet ? artSet.names[art - 1] : info.nouns[Math.floor(rng() * info.nouns.length)];
   const name = rarity === 'common' ? noun : `${noun} ${SUFFIX[top]}`;
-  const value = Math.round(r.value * (1 + 0.2 * Math.max(0, level - 1)));
-  return { kind: 'item', id: newId(), slot: s, ...(weapon ? { weapon } : {}), rarity, name, stats, value, ...(art ? { art } : {}) };
+  return { kind: 'item', id: newId(), slot: s, ...(weapon ? { weapon } : {}), rarity, level, name, stats, value: gearValue(rarity, level), ...(art ? { art } : {}) };
 }
 
 export function makePotion(potion: PotionKind, n = 1): Potion {

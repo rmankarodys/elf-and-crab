@@ -3,6 +3,7 @@
  * MAX_RESIST. Whatever isn't listed does full damage. Pure data, unit tested.
  */
 import type { EnemyKind } from './enemies';
+import { toughened } from './difficulty';
 import { SCHOOLS, type DamageType, type School } from './spells';
 
 /** A school of magic, or plain weapons. */
@@ -73,6 +74,6 @@ export function resist(kind: EnemyKind, type: DamageType): number {
 export function resistText(kind: EnemyKind): string {
   return (Object.entries(RESISTS[kind]) as [ResistKey, number][])
     .filter(([k]) => k !== 'dark')
-    .map(([k, v]) => `${k === 'physical' ? '⚔️' : SCHOOLS[k as School].icon} ${Math.round(v * 100)}%`)
+    .map(([k, v]) => `${k === 'physical' ? '⚔️' : SCHOOLS[k as School].icon} ${Math.round(toughened(v, k === 'physical') * 100)}%`)
     .join(' · ');
 }

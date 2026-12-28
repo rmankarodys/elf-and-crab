@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { setWalkMap } from './combat';
+import { setFoeLevel } from './difficulty';
 import { DIVE, Elemental, FLARE } from './elementals';
 import { Enemies, type Enemy, type EnemyKind, type Strike } from './enemies';
 import { tierOf } from './loot';
@@ -296,5 +297,73 @@ describe('the last bosses', () => {
       tired = (d as unknown as { mode: string }).mode === 'stuck';
     }
     expect(tired).toBe(true);
+  });
+
+  describe('cleverer, level by level', () => {
+    const cleverAt = (room: number, run: () => void) => {
+      setFoeLevel(room);
+      try {
+        run();
+      } finally {
+        setFoeLevel(0);
+      }
+    };
+    /** How far a foe has left the line of an arrow that comes at it again and again. */
+    const jumps = (kind: EnemyKind) => {
+      const { e, pack } = field([kind], 0, 0);
+      e.wake(pack[0]);
+      let n = 0;
+      for (let i = 0; i < 60 * 40; i++) {
+        const s = pack[0];
+        const d = Math.hypot(s.x, s.z - 20);
+        e.shots = i % 30 ? [] : [{ x: s.x * 0.7, z: s.z + (20 - s.z) * 0.3, dirX: s.x / d, dirZ: (s.z - 20) / d }];
+        const was = s.group.position.y;
+        e.update(1 / 60, at(0, 20), []);
+        if (was < 0.02 && s.group.position.y > 0.02) n++;
+      }
+      return n;
+    };
+
+    it('nimble ones jump aside from shots, more often on later levels; heavy ones never do', () => {
+      let [early, late] = [0, 0];
+      cleverAt(0, () => (early = jumps('orcarcher')));
+      cleverAt(6, () => (late = jumps('orcarcher')));
+      expect(late).toBeGreaterThan(early);
+      expect(late).toBeGreaterThan(4);
+      cleverAt(6, () => expect(jumps('orcwarrior')).toBe(0));
+    });
+
+    it('the ends of a line go round the sides from the Crypt on', () => {
+      const spread = () => {
+        const { e, pack } = field(['skeleton', 'skeleton', 'skeleton', 'skeleton'], 0, -14);
+        const hero = at(0, 0);
+        e.update(1 / 60, hero, []);
+        e.wake(pack[0]);
+        let widest = 0;
+        for (let i = 0; i < 60 * 5; i++) {
+          e.update(1 / 60, hero, []);
+          if (pack.some((s) => Math.hypot(s.x, s.z) < 5)) break; // (there)
+          const side = pack.map((s) => Math.atan2(s.x, -s.z));
+          widest = Math.max(widest, Math.max(...side) - Math.min(...side));
+        }
+        return widest;
+      };
+      let [plain, clever] = [0, 0];
+      cleverAt(0, () => (plain = spread()));
+      cleverAt(3, () => (clever = spread()));
+      expect(clever).toBeGreaterThan(plain + 0.6);
+    });
+
+    it('a pack that is attacked wakes the next one, later on', () => {
+      const woken = () => {
+        setWalkMap(WalkMap.fromShape('square', 60));
+        const e = new Enemies();
+        const [a, b, far] = e.spawnPacks([{ x: 0, z: 0, kinds: ['orcwarrior'], boss: false }, { x: 11, z: 0, kinds: ['orcwarrior'], boss: false }, { x: 40, z: 0, kinds: ['orcwarrior'], boss: false }], []);
+        e.wake(a);
+        return [e.isAsleep(b), e.isAsleep(far), e.alarms];
+      };
+      cleverAt(0, () => expect(woken()).toEqual([true, true, 0]));
+      cleverAt(4, () => expect(woken()).toEqual([false, true, 0]));
+    });
   });
 });

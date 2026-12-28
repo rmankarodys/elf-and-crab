@@ -18,7 +18,7 @@ import { plainTask, type QuestEntry } from '../questLog';
 import { KnightSite } from '../knight';
 import { CageSite } from '../cages';
 import { FoxKit, FoxSite } from '../fox';
-import { makeItem, makePotion } from '../items';
+import { artifact, artifactLevel, makeItem, makePotion } from '../items';
 import { q } from '../../net/snapshot';
 import type { Game } from '../Game';
 import { DOOR_FADE, DOOR_TOTAL } from './shared';
@@ -340,7 +340,7 @@ export class Quests {
         }
         if (item) {
           const at = walkMap().nearestFloor(p.x, p.z + 1.6);
-          this.g.pickups.spawn(`item_${item.rarity}`, at.x, at.z, undefined, 0, rewardItem(item));
+          this.g.pickups.spawn(`item_${item.rarity}`, at.x, at.z, undefined, 0, rewardItem(item, this.g.room));
           this.g.sfx.chest();
         }
         this.g.hud.toast(`+${i.xp} XP${i.gold ? ` · +${i.gold} gold` : ''}${item ? ` · ${item.name}` : ''}`, 0xffd36b);
@@ -490,7 +490,7 @@ export class Quests {
     const { kind } = annex;
     this.g.gainXp(PLACES.xp[kind]);
     if (kind === 'den') {
-      const charm = makeItem(Math.random, 'rare', this.g.room + 1, 'charm');
+      const charm = makeItem(Math.random, 'rare', artifactLevel(this.g.room), 'charm');
       this.g.pickups.spawn('item_rare', x, z + 1.5, undefined, 0, { ...charm, name: 'Lantern Charm', stats: { famSpeed: FOX.charmSpeed } });
     } else {
       this.g.dungeon.openPrize(kind);
@@ -679,8 +679,7 @@ export class Quests {
       case 'plundered': {
         const r = k.quest.claim();
         if (r) this.g.gainXp(r.xp);
-        const blade = makeItem(Math.random, 'epic', this.g.room + 2, 'weapon', 'onehand');
-        this.g.pickups.spawn('item_epic', k.plan.tomb.x + 1.6, k.plan.tomb.z + 1.6, undefined, 0, { ...blade, name: 'Aldric’s Oath', stats: { damage: 0.3, crit: 0.12 } });
+        this.g.pickups.spawn('item_epic', k.plan.tomb.x + 1.6, k.plan.tomb.z + 1.6, undefined, 0, artifact({ slot: 'weapon', weapon: 'onehand', rarity: 'epic', name: 'Aldric’s Oath', stats: { damage: 0.3, crit: 0.12 } }, artifactLevel(this.g.room)));
         this.g.banner('⚔️ You take Aldric’s Oath… the runes go dark');
         this.g.sfx.chest();
         break;

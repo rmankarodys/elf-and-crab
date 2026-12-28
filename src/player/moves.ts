@@ -30,7 +30,7 @@ interface MoveDef {
   keys: Key[];
 }
 
-export const MOVES = ['Roll', 'Nock', 'Volley', 'Sweep', 'Spin', 'Bash', 'Block', 'Charge', 'Slam', 'Leap', 'Roar', 'Quake', 'Build', 'Vent', 'Gather', 'Cast', 'Falter'] as const; // index = wire code: append only
+export const MOVES = ['Roll', 'Nock', 'Volley', 'Sweep', 'Spin', 'Bash', 'Block', 'Charge', 'Slam', 'Leap', 'Roar', 'Quake', 'Build', 'Vent', 'Gather', 'Cast', 'Falter', 'Hurdle', 'Drop'] as const; // index = wire code: append only
 export type Move = (typeof MOVES)[number];
 
 const LUNGE = { hipL: [-42], kneeL: [48], ankleL: [-6], hipR: [24], kneeR: [22], ankleR: [-40] } satisfies Record<string, Turn>;
@@ -218,6 +218,31 @@ export const MOVE_DEFS: Record<Move, MoveDef> = {
       { at: 0, pose: { spine: [-8], chest: [-6, 0], head: [-8, 0], shL: [-120, 0, 30], elL: [-40], shR: [-120, 0, -30], elR: [-40], wrR: [40] } },
       { at: 0.12, pose: { spine: [-20], chest: [-12, 14], head: [-18, -10], shL: [-46, 0, 62], elL: [-30], shR: [-46, 0, -62], elR: [-30] } },
       { at: 0.45, pose: { spine: [2], chest: [0, 0], head: [0, 0], shL: [-8, 0, 10], elL: [-24], shR: [-8, 0, -10], elR: [-26], wrR: [80] } },
+    ],
+  },
+  // Over a log on the run: off one foot, the other leg thrown out ahead, the back one folded and pulled through.
+  Hurdle: {
+    time: 0.72, body: 'all', free: 0.56,
+    keys: [
+      { at: 0, hips: -0.1, pose: { pelvis: [8], spine: [12, 8], chest: [6, 8], head: [-12, -12], shL: [-46, 0, 14], elL: [-70], shR: [34, 0, -22], elR: [-46], wrR: [70], hipL: [-44], kneeL: [72], ankleL: [4], hipR: [8], kneeR: [34], ankleR: [-34], cape: [14] } },
+      { at: 0.09, hips: 0.02, pose: { pelvis: [2], spine: [4, 14], chest: [0, 10], head: [-6, -20], shL: [40, 0, 26], elL: [-50], shR: [-88, 0, -14], elR: [-44], wrR: [80], hipL: [-92], kneeL: [84], ankleL: [-6], hipR: [30], kneeR: [6], ankleR: [40], cape: [8] } },
+      { at: 0.26, hips: 0.03, pose: { pelvis: [14], spine: [20, 12], chest: [10, 8], head: [-26, -16], shL: [24, 0, 58], elL: [-34], shR: [-98, 0, -26], elR: [-22], hipL: [-104], kneeL: [16], ankleL: [-14], hipR: [6, 0, -52], kneeR: [108], ankleR: [20], cape: [38] } },
+      { at: 0.4, hips: 0, pose: { pelvis: [10], spine: [12, -2], chest: [6, -2], head: [-16, 4], shL: [-26, 0, 50], elL: [-50], shR: [-30, 0, -40], elR: [-40], hipL: [-58], kneeL: [8], ankleL: [14], hipR: [-62, 0, -30], kneeR: [112], ankleR: [6], cape: [56] } },
+      { at: 0.5, hips: -0.13, pose: { pelvis: [8], spine: [14, -8], chest: [8, -6], head: [-14, 12], shL: [-50, 0, 26], elL: [-70], shR: [26, 0, -30], elR: [-50], hipL: [-28], kneeL: [40], ankleL: [-18], hipR: [-74], kneeR: [88], ankleR: [-4], cape: [40] } },
+      { at: 0.72, hips: -0.03, pose: { pelvis: [2], spine: [6, 0], chest: [2, 0], head: [-6, 0], shL: [-6, 0, 12], elL: [-36], shR: [-10, 0, -12], elR: [-34], wrR: [76], hipL: [22], kneeL: [16], ankleL: [-20], hipR: [-26], kneeR: [24], ankleR: [-2], cape: [12] } },
+    ],
+  },
+  // Off a ledge: out into the air with the arms flung up, down on both feet, and deep into the knees.
+  Drop: {
+    time: 0.95, body: 'all', free: 0.64,
+    keys: [
+      { at: 0, hips: -0.12, pose: { pelvis: [8], spine: [18], chest: [8], head: [-10], shL: [30, 0, 22], elL: [-40], shR: [26, 0, -22], elR: [-40], wrR: [72], hipL: [-60], kneeL: [80], ankleL: [-16], hipR: [6], kneeR: [30], ankleR: [-30], cape: [10] } },
+      { at: 0.12, hips: 0.02, pose: { pelvis: [0], spine: [-8], chest: [-8], head: [4], shL: [-46, 0, 96], elL: [-30], shR: [-40, 0, -96], elR: [-30], wrR: [80], hipL: [-66], kneeL: [74], ankleL: [20], hipR: [26], kneeR: [28], ankleR: [40], cape: [-4] } },
+      { at: 0.34, hips: 0, pose: { spine: [4], chest: [0], head: [18], shL: [-26, 0, 122], elL: [-26], shR: [-20, 0, -122], elR: [-26], hipL: [-54, 0, 8], kneeL: [62], ankleL: [12], hipR: [-34, 0, -8], kneeR: [72], ankleR: [26], cape: [70] } },
+      { at: 0.53, hips: 0, pose: { pelvis: [2], spine: [8], chest: [4], head: [14], shL: [-34, 0, 88], elL: [-30], shR: [-28, 0, -88], elR: [-30], hipL: [-26, 0, 8], kneeL: [24], ankleL: [2], hipR: [-20, 0, -8], kneeR: [22], ankleR: [2], cape: [84] } },
+      { at: 0.64, hips: -0.42, pose: { pelvis: [14], spine: [30], chest: [14], head: [-28], shL: [-44, 0, 34], elL: [-40], shR: [-10, 0, -56], elR: [-30], hipL: [-94, 0, 12], kneeL: [112], ankleL: [-32], hipR: [-88, 0, -12], kneeR: [112], ankleR: [-38], cape: [52] } },
+      { at: 0.72, hips: -0.4, pose: { cape: [20] } },
+      { at: 0.95, hips: 0, pose: { pelvis: [0], spine: [4], chest: [2], head: [0], shL: [-6, 0, 12], elL: [-28], shR: [-8, 0, -12], elR: [-28], wrR: [76], ...STAND, cape: [4] } },
     ],
   },
   // Battle Roar: a breath in, arms flung wide, chest and voice out.

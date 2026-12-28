@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Spring, angleDelta, damp, splitBody } from './gait';
 import type { ElfMotion } from './elf';
+import { onLadder, onRope, overIt, vaultIt, wallIt, type ClimbKind, type Hold, type Spot } from './climb';
 
 /** What ails a hero (bits of `ElfMotion.ail`, and of the snapshot's `st`). */
 export const AIL = { poisoned: 1, slowed: 2, weak: 4 } as const;
@@ -11,6 +12,21 @@ const RAD = Math.PI / 180;
 const clamp = THREE.MathUtils.clamp;
 const turn = new THREE.Quaternion();
 const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+const turn2 = new THREE.Quaternion();
+const frame = new THREE.Matrix4();
+const [from, way, hinge, size, pole, to] = Array.from({ length: 6 }, () => new THREE.Vector3());
+const held = new THREE.Quaternion();
+const ACROSS = new THREE.Vector3(1, 0, 0);
+/** The ankle, from the ball of the foot: this far back, and up (m). */
+const ANKLE = [0.09, 0.115] as const;
+const spot = (s: Spot) => to.set(...s);
+
+/** The turn that takes "down the limb, hinge across" to `dir` and `across` (made square to it). */
+function along(dir: THREE.Vector3, across: THREE.Vector3): THREE.Quaternion {
+  const y = dir.clone().normalize();
+  const x = across.clone().addScaledVector(y, -across.dot(y)).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
+}
 
 /** How far a run at full speed leaves loose hair behind (of 1). */
 export const RUN_DRIFT = 0.75;
@@ -31,8 +47,12 @@ export class Alive {
   back = false;
   private readonly joints = new Map<string, THREE.Object3D>();
   private readonly was = new Map<THREE.Object3D, THREE.Quaternion>();
+  private readonly model: THREE.Object3D;
   private readonly pelvis: THREE.Object3D;
-  private pelvisY: number | null = null;
+  private readonly pelvisWas = new THREE.Vector3();
+  private pelvisMoved = false;
+  /** Where the hips are when he stands. */
+  private readonly stand: THREE.Vector3;
   /** Hip to ankle. */
   private readonly leg: number;
   private readonly tints: THREE.MeshToonMaterial[] = [];
@@ -58,19 +78,23 @@ export class Alive {
   private flash = 0;
   /** Can't be hurt just now: a soft glow that comes and goes. */
   guarded = false;
-  /** On a rope: how much of him hangs on it, and which hand is up. */
-  climb = { hold: 0, reach: 0 };
+  /** On a rope or a ladder, or stepping over something (climb.ts): how much it has of him (0 … 1), how far up (m) or along (0 … 1) he is, and how high the thing is. */
+  climb: { hold: number; at: number; on: ClimbKind; high: number } = { hold: 0, at: 0, on: 'rope', high: 0 };
+  private climbed = 0;
+  private looks = 0;
   private glow = 0;
   private glance = 0;
   private glanceAt = 0;
   private nextGlance = 2;
 
   constructor(model: THREE.Object3D) {
-    for (const n of ['pelvis', 'spine', 'chest', 'neck', 'head', 'cape', 'shL', 'shR', 'elL', 'elR', 'hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR']) {
+    this.model = model;
+    for (const n of ['pelvis', 'spine', 'chest', 'neck', 'head', 'cape', 'shL', 'shR', 'elL', 'elR', 'wrL', 'wrR', 'hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR']) {
       const o = model.getObjectByName(n);
       if (o) this.joints.set(n, o);
     }
     this.pelvis = this.joints.get('pelvis')!;
+    this.stand = this.pelvis.position.clone();
     this.leg = Math.abs(this.joints.get('kneeL')!.position.y) + Math.abs(this.joints.get('ankleL')!.position.y);
     model.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.MeshToonMaterial;
@@ -82,8 +106,8 @@ export class Alive {
   restore(): void {
     for (const [o, q] of this.was) o.quaternion.copy(q);
     this.was.clear();
-    if (this.pelvisY !== null) this.pelvis.position.y = this.pelvisY;
-    this.pelvisY = null;
+    if (this.pelvisMoved) this.pelvis.position.copy(this.pelvisWas);
+    this.pelvisMoved = false;
   }
 
   /** Everything settles at once (a fall, a win, a new start). */
@@ -138,11 +162,120 @@ export class Alive {
     o.quaternion.slerp(turn.setFromEuler(euler.set(x * RAD, y * RAD, z * RAD, 'YXZ')), k);
   }
 
+  /** Remembers where the clips left the hips (once), before they're moved. */
+  private keepHips(): void {
+    if (!this.pelvisMoved) this.pelvisWas.copy(this.pelvis.position);
+    this.pelvisMoved = true;
+  }
+
+  /** Turns a joint to `q` (its own turn, in its parent's space), `k` of the way. */
+  private set(o: THREE.Object3D, q: THREE.Quaternion, k: number): void {
+    if (!this.was.has(o)) this.was.set(o, o.quaternion.clone());
+    o.quaternion.slerp(q, k);
+  }
+
+  /**
+   * Bends an arm or a leg (`joints`: shoulder, elbow, wrist, or the leg's three) so that its end comes to `to`, the
+   * joint in the middle going toward `pole`, and the hand or foot turned to `end`; `k` of the way. All in the space
+   * of the hero standing at the origin. `fold`: which way the middle joint bends (1: elbows, -1: knees).
+   */
+  private limb(joints: readonly [string, string, string], to: THREE.Vector3, pole: THREE.Vector3, end: THREE.Quaternion, fold: 1 | -1, k: number): void {
+    const [a, b, c] = joints.map((n) => this.joints.get(n)!);
+    a.parent!.updateWorldMatrix(true, false);
+    frame.copy(this.model.parent!.matrixWorld).invert().multiply(a.parent!.matrixWorld).decompose(from, held, size);
+    const [upper, lower] = [b.position.length() * size.x, c.position.length() * size.x];
+    from.add(way.copy(a.position).multiply(size).applyQuaternion(held));
+    way.copy(to).sub(from);
+    const far = clamp(way.length(), Math.abs(upper - lower) + 0.01, (upper + lower) * 0.995);
+    way.normalize();
+    // The hinge, square to the limb and to where the middle joint goes.
+    hinge.crossVectors(way, pole).multiplyScalar(fold).normalize();
+    const lift = Math.acos(clamp((upper * upper + far * far - lower * lower) / (2 * upper * far), -1, 1));
+    const thigh = new THREE.Vector3().copy(way).applyAxisAngle(hinge, fold * lift);
+    const shin = way.multiplyScalar(far).addScaledVector(thigh, -upper).normalize();
+    const first = along(thigh, hinge).multiply(along(b.position, ACROSS).invert());
+    const second = along(shin, hinge).multiply(along(c.position, ACROSS).invert());
+    this.set(a, held.invert().multiply(first), k);
+    this.set(b, first.clone().invert().multiply(second), k);
+    this.set(c, second.invert().multiply(end), k);
+  }
+
+  /** Holds on: the body where `h` has it, and the hands and feet where they have hold. */
+  private grip(h: Hold, k: number, on: ClimbKind): void {
+    this.keepHips();
+    this.pelvis.parent!.updateWorldMatrix(true, false);
+    const s = this.pelvis.parent!.getWorldScale(size).y / this.model.parent!.getWorldScale(from).y;
+    const stand = this.stand;
+    to.set(stand.x + h.hips[0] / s, stand.y + h.hips[1] / s, stand.z + h.hips[2] / s);
+    this.pelvis.position.lerp(to, k);
+    this.bring('pelvis', k, (h.bend / RAD) * 0.4, 0, (-h.sway / RAD) * 0.5);
+    this.bring('spine', k, (h.bend / RAD) * 0.6, 0, (h.sway / RAD) * 0.9);
+    this.bring('chest', k, 0, 0, (h.sway / RAD) * 0.4);
+    const tip = h.vault?.tip ?? h.wall?.tip;
+    if (tip) {
+      const [x, y, z] = tip.map((v) => v / RAD);
+      this.bring('pelvis', k, x, y, z);
+      this.bring('spine', k, x > 0 ? x * 0.7 : 0, -y * 0.5, -z * 0.08);
+      this.bring('chest', k, x > 0 ? x * 0.4 : 0, -y * 0.5, -z * 0.04);
+    }
+    for (const [i, side, e] of [[0, 'L', 1], [1, 'R', -1]] as const) {
+      const toes = turn2.setFromEuler(euler.set(h.toes[i], 0, h.vault?.tip[2] ?? 0, 'ZYX'));
+      const sole = spot(h.feet[i]).add(way.set(0, ANKLE[1], -ANKLE[0]).applyQuaternion(toes));
+      this.limb([`hip${side}`, `knee${side}`, `ankle${side}`], sole, pole.set(e * (h.wall ? 0.12 + 1.1 * h.wall.hang : on === 'over' || on === 'vault' ? 0.12 : on === 'rope' ? 0.75 : 0.5), 0.15, 1), toes, -1, k);
+      if (!h.hands) continue;
+      // A fist round a rung lies on its side, thumbs toward each other; round a rope it's upright.
+      const fist = turn2.setFromEuler(euler.set(-0.35, 0, (h.flat[i] * e * Math.PI) / 2, 'XYZ'));
+      const wrist = spot(h.hands[i]).sub(way.set(0, 0.02, 0.045).applyQuaternion(fist));
+      this.limb([`sh${side}`, `el${side}`, `wr${side}`], wrist, pole.set(e * 0.7, -1, -0.15), fist, 1, k);
+    }
+    if (h.hands) return;
+    if (h.wall) {
+      this.hauling(h.wall, k);
+      return;
+    }
+    if (h.vault) {
+      this.vaulting(h.vault, k);
+      return;
+    }
+    // On foot: the arms out for balance.
+    const out = k * Math.sin(Math.min(1, this.climb.at) * Math.PI);
+    this.bring('shL', out, -16, 0, 58);
+    this.bring('elL', out, -34);
+    this.bring('shR', out, -10, 0, -46);
+    this.bring('elR', out, -30);
+  }
+
+  /** Up a wall: both palms on its edge, the elbows out and behind; the eyes on the edge, then ahead. */
+  private hauling({ tip, palms, down, back, hang }: NonNullable<Hold['wall']>, k: number): void {
+    for (const [i, side, e] of [[0, 'L', 1], [1, 'R', -1]] as const) {
+      this.bring('sh' + side, k * back, 52, 0, e * 16);
+      this.bring('el' + side, k * back, -24);
+      const flat = turn2.setFromEuler(euler.set(0.1 - 0.5 * hang, e * 0.2, (e * Math.PI) / 2, 'XYZ'));
+      const wrist = spot(palms[i]).add(way.set(0, 0.075 - 0.03 * hang, -0.05 - 0.05 * hang));
+      this.limb([`sh${side}`, `el${side}`, `wr${side}`], wrist, pole.set(e * 0.6, -0.3, -0.8), flat, 1, k * down[i]);
+    }
+    this.bring('head', k, (-tip[0] / RAD) * 1.3 - 24 * hang, 0, (-tip[2] / RAD) * 0.6);
+  }
+
+  /** Vaulting: the weight on the left palm, the other arm out, the eyes ahead. */
+  private vaulting({ tip, palm, down }: NonNullable<Hold['vault']>, k: number): void {
+    const flat = turn2.setFromEuler(euler.set(0.1, 0.25, Math.PI / 2, 'XYZ'));
+    const wrist = spot(palm).add(way.set(0, 0.075, -0.05));
+    this.limb(['shL', 'elL', 'wrL'], wrist, pole.set(0.6, 0, -1), flat, 1, k * down);
+    const out = k * Math.sin(Math.min(1, this.climb.at) * Math.PI);
+    // (The free arm is thrown up and over as the legs go, and swings down as he lands.)
+    const swing = Math.min(1, Math.max(0, (this.climb.at - 0.12) / 0.6));
+    this.bring('shR', out, 34 - 96 * swing, 0, -44 - 34 * Math.sin(swing * Math.PI));
+    this.bring('elR', out, -46 + 26 * Math.sin(swing * Math.PI));
+    this.turn('cape', -tip[2] * k, 0, -tip[2] * 0.2 * k); // (it streams out behind him, clear of the table)
+    this.bring('head', k, (-tip[0] / RAD) * 0.55, 0, (-tip[2] / RAD) * 0.5);
+  }
+
   /** Sinks by `down` (a share of the legs' length), the feet staying where they are. */
   private crouch(down: number): void {
     if (down < 0.002) return;
     const a = Math.acos(1 - Math.min(0.5, down));
-    this.pelvisY = this.pelvis.position.y;
+    this.keepHips();
     this.pelvis.position.y -= down * this.leg;
     for (const s of ['L', 'R']) {
       this.turn('hip' + s, -a);
@@ -225,18 +358,15 @@ export class Alive {
 
     this.crouch(clamp(this.dip.update(0, dt) * 0.3, 0, 0.16) * legs + (brace * 0.45 + low * 0.045 + ill * 0.02 + mud * 0.03) * legs);
 
-    // On a rope: one hand above the other, the knees drawn up in turn.
-    const { hold: rope, reach } = this.climb;
-    if (rope > 0.01) {
-      for (const [s, e] of [['L', 1], ['R', -1]] as const) {
-        const up = 0.5 + 0.5 * Math.sin(reach) * e;
-        this.bring('sh' + s, rope, -118 - 48 * up, 0, -e * 14);
-        this.bring('el' + s, rope, -72 + 55 * up);
-        this.bring('hip' + s, rope, -34 - 34 * (1 - up), 0, e * 7);
-        this.bring('knee' + s, rope, 48 + 40 * (1 - up));
-      }
-      this.bring('head', rope, -16);
-    }
+    const { hold: grasp, at, on, high } = this.climb;
+    if (grasp > 0.01) {
+      this.grip(on === 'over' ? overIt(at, high) : on === 'vault' ? vaultIt(at, high) : on === 'wall' ? wallIt(at, high) : on === 'ladder' ? onLadder(at, high) : onRope(at), grasp, on);
+      // He looks where he's going: up, down past his arm, or at his feet.
+      const going = dt > 0 && (on === 'rope' || on === 'ladder') ? clamp(((at - this.climbed) / dt) * 3, -1, 1) : -0.5;
+      this.looks = damp(this.looks, going, 6, dt);
+      if (on !== 'vault' && on !== 'wall') this.bring('head', grasp, this.looks > 0 ? -20 * this.looks : -30 * this.looks, this.looks < 0 && on !== 'over' ? -24 * this.looks : 0);
+    } else this.looks = 0;
+    this.climbed = at;
 
     // Hair: left behind by a run, swung out by a turn, thrown by a blow.
     const step = Math.sin(t * 13) * run;

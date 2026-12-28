@@ -15,6 +15,7 @@ import { SteamRobot } from './steamRobot';
 import { SKILL_VALUES } from '../game/skills';
 import { WeaponGlow } from './weaponGlow';
 import type { Move } from './moves';
+import type { ClimbKind } from './climb';
 import { gearCode, lookOf } from '../game/gearModels';
 import { heldWeapon, type Worn } from './wornGear';
 import { SKELETON, forge, weaponShape } from './heroLooks';
@@ -92,6 +93,7 @@ interface Leg {
  */
 export class Elf {
   readonly group = solid(new THREE.Group());
+  private climbing = false;
   /** Called when a foot lands while walking; `strength` 0..1 follows speed. */
   onStep?: (strength: number) => void;
 
@@ -273,9 +275,10 @@ export class Elf {
     this.active?.setGuarded(on);
   }
 
-  /** On a rope: how much of him hangs on it (0 … 1), and which hand is up (radians). */
-  setClimb(hold: number, reach: number): void {
-    this.active?.setClimb(hold, reach);
+  /** On a rope or a ladder, or stepping over something (climb.ts): how much it has of him (0 … 1), how far up (m) or along (0 … 1) he is, and how high the thing is (m). */
+  setClimb(hold: number, at: number, on: ClimbKind = 'rope', high = 0): void {
+    this.climbing = hold > 0;
+    this.active?.setClimb(hold, at, on, high);
   }
 
   /** A heavy blow: the pose is held for a beat. */
@@ -613,6 +616,8 @@ export class Elf {
   private stagger = 0;
 
   update(dt: number, m: ElfMotion): void {
+    // Off the ground he goes up and down in one piece (or a foot that's still over the edge of a cliff is drawn down to its bottom).
+    this.group.userData.whole = this.climbing || Math.abs(this.group.position.y) > 0.02;
     if (dt <= 0) return;
     this.aura?.update(dt);
     this.plates?.update(dt);

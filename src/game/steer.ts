@@ -1,3 +1,4 @@
+import { roundLog, type Log } from '../world/logs';
 import { clampToArena, type Circle, type Point } from './combat';
 
 interface Body {
@@ -24,11 +25,22 @@ export function steerMove(
   obstacles: readonly Circle[],
   side: number,
 ): void {
+  let last: Log | undefined;
   for (const ob of obstacles) {
     const ox = ob.x - p.x;
     const oz = ob.z - p.z;
     const reach = ob.radius + radius + 2;
     if (ox > reach || ox < -reach || oz > reach || oz < -reach) continue; // (a wood has over a thousand)
+    if (ob.log) {
+      // Round a fallen tree by its nearer end.
+      if (ob.log === last) continue;
+      last = ob.log;
+      const round = roundLog(ob.log, p, dx, dz, radius);
+      if (round) [dx, dz] = [round.x, round.z];
+      const len = Math.hypot(dx, dz) || 1;
+      if (round) [dx, dz] = [dx / len, dz / len];
+      continue;
+    }
     const d = Math.hypot(ox, oz);
     if (d === 0 || d > reach) continue;
     const len0 = Math.hypot(dx, dz) || 1;

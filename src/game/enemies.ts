@@ -1,4 +1,6 @@
-import { ANGRY, HABITS, PACK, SWARM } from './habits';
+import { fromLog, type Log } from '../world/logs';
+import { foeSpeed, foeWits } from './difficulty';
+import { ANGRY, CLEVER, HABITS, PACK, SWARM } from './habits';
 import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
 import { clampToArena, keepSide, outOfReach, pushOutOfCircles, walkMap, type Circle } from './combat';
@@ -7,6 +9,9 @@ import { ELEMENTALS, Elemental } from './elementals';
 import { CAPTAIN, MONSTERS, Monster } from './monsters';
 import type { ProjectileKind } from './globs';
 import type { DamageType } from './spells';
+
+/** This wide (m), it breaks fallen trees: boars, and the guardians. */
+const BREAKS = 1;
 
 export type BeastKind = 'beetle' | 'snake' | 'direwolf' | 'boar' | 'bear' | 'beetlequeen';
 export type ElementalKind = 'vine' | 'wind' | 'water' | 'fire' | 'treant' | 'golem';
@@ -141,6 +146,8 @@ export interface Enemy {
   hurry?(seconds: number, factor: number): void;
   /** Set during update(): something everybody should notice (a howl, armour breaking): a ring of this size and colour. */
   cry?: { r: number; color: number } | null;
+  /** In the middle of an attack or a move of its own. */
+  readonly busy?: boolean;
   /** A boss in its second phase (after the roar at half health). */
   readonly enraged?: boolean;
   /** A thing, not a foe (a war horn): never attacks or moves, isn't counted as a foe. */
@@ -252,6 +259,9 @@ interface Brain {
   hurtAt: number;
   /** Bosses: the area of its own (null: the level's `hold`), how long the hero has been out of it (s), and whether they've fought since. */
   area: Area | null;
+  /** Seconds until it may jump aside from a shot again, and left of the jump it's in. */
+  dodge: number;
+  jump: number;
   away: number;
   fought: boolean;
 }
@@ -269,6 +279,9 @@ interface Hunt {
  * the shortest way.
  */
 export class Enemies {
+  /** The fallen trees still lying whole, and what to do when a big one breaks one. */
+  logs: readonly Log[] = [];
+  onBreak?: (log: Log) => void;
   readonly group = new THREE.Group();
   /** Every enemy in the level. */
   readonly all: Enemy[] = [];
@@ -393,28 +406,39 @@ export class Enemies {
     for (const [o, ob] of up) if (ob.deep) o.doze?.(false);
     this.takeSides(up);
     if (spread && this.alarmRadius) this.raiseAlarm(e, this.alarmRadius);
+    else if (spread && foeWits() >= CLEVER.help) this.raiseAlarm(e, CLEVER.call, true);
   }
 
-  /** Wakes the sleeping packs within `radius` of `e`. */
-  private raiseAlarm(e: Enemy, radius: number): void {
+  /** Wakes the sleeping packs within `radius` of `e` (`quietly`: no horn blows). */
+  private raiseAlarm(e: Enemy, radius: number, quietly = false): void {
     let raised = false;
     // The guardian's pack keeps to its hall: the alarm doesn't reach it.
     const guardianPacks = new Set([...this.brains].filter(([o]) => o.bossName).map(([, ob]) => ob.pack));
     for (const [o, ob] of this.brains) {
-      if (!ob.asleep || !o.alive || guardianPacks.has(ob.pack) || Math.hypot(o.x - e.x, o.z - e.z) > radius) continue;
+      if (!ob.asleep || !o.alive || (quietly && (ob.deep || HABITS[o.kind]?.still)) || guardianPacks.has(ob.pack) || Math.hypot(o.x - e.x, o.z - e.z) > radius) continue;
       this.wake(o, false); // one call each: the alarm doesn't run through the whole camp
       raised = true;
     }
-    if (raised) {
+    if (raised && !quietly) {
       this.alarms++;
       this.lastAlarm = { x: e.x, z: e.z };
     }
+  }
+
+  /** The ends of a line go round the hero's sides, once foes are clever enough. */
+  private flank(up: [Enemy, Brain][], h: { x: number; z: number }): void {
+    const line = up.filter(([o]) => HABITS[o.kind]?.tactic === 'line');
+    if (line.length < 3 || foeWits() < CLEVER.flank) return;
+    const mid = Math.atan2(line.reduce((n, [o]) => n + o.x - h.x, 0), line.reduce((n, [o]) => n + o.z - h.z, 0));
+    line.sort(([a], [c]) => wrap(Math.atan2(a.x - h.x, a.z - h.z) - mid) - wrap(Math.atan2(c.x - h.x, c.z - h.z) - mid));
+    for (const [[, ob], side] of [[line[0], -1], [line[line.length - 1], 1]] as const) [ob.slot, ob.slotTime] = [mid + side * 1.8, 0];
   }
 
   /** Swarms: each takes its own side of the hero, whoever is furthest left going furthest round to the left. */
   private takeSides(up: [Enemy, Brain][]): void {
     const h = this.heroAt;
     if (!h) return;
+    this.flank(up, h);
     const swarm = up.filter(([o]) => HABITS[o.kind]?.tactic === 'swarm');
     if (swarm.length < 3) return;
     const bearing = (o: Enemy) => Math.atan2(o.x - h.x, o.z - h.z);
@@ -455,7 +479,7 @@ export class Enemies {
       const len = Math.hypot(gx, gz) || 1;
       return this.far.set(s.x + (gx / len) * 300, 0, s.z + (gz / len) * 300);
     };
-    if (habit.tactic === 'swarm' && b.slot !== null) {
+    if ((habit.tactic === 'swarm' || habit.tactic === 'line') && b.slot !== null) {
       const off = wrap(b.slot - bearing);
       if (Math.abs(off) < SWARM.near || b.slotTime > SWARM.tries || d > 24) b.slot = null;
       else return toward(bearing + THREE.MathUtils.clamp(off, -0.7, 0.7), Math.max(5, d * 0.8));
@@ -503,6 +527,41 @@ export class Enemies {
       return toward(bearing + (b.pack % 2 ? 0.5 : -0.5), PACK.ring);
     }
     return null;
+  }
+
+  /** The hero's shots in the air (Game sets it before every update). */
+  shots: readonly { x: number; z: number; dirX: number; dirZ: number }[] = [];
+  /** Which way the hero is going (m/s), smoothed. */
+  private readonly heroGoes = { x: 0, z: 0 };
+
+  /** A nimble foe jumps aside from a shot about to hit it (at most now and then; never in the middle of an attack). */
+  private sidestep(s: Enemy, b: Brain, dt: number): void {
+    const D = CLEVER.dodge;
+    if (b.jump > 0) {
+      b.jump = Math.max(0, b.jump - dt);
+      s.raise(s.alive ? 0.45 * Math.sin((Math.PI * b.jump) / D.time) : 0);
+      return;
+    }
+    b.dodge = Math.max(0, b.dodge - dt);
+    const wits = foeWits();
+    if (b.dodge > 0 || !wits || !HABITS[s.kind]?.nimble || s.busy || s.harmless || s.stunned || s.slow < 0.7) return;
+    for (const a of this.shots) {
+      const [dx, dz] = [s.x - a.x, s.z - a.z];
+      const along = dx * a.dirX + dz * a.dirZ;
+      const off = dx * a.dirZ - dz * a.dirX; // (which side of the shot's line it stands on)
+      if (along < 1 || along > D.sees || Math.abs(off) > s.radius + 0.5) continue;
+      if (Math.random() > wits) {
+        b.dodge = D.missed;
+        return;
+      }
+      const side = off < 0 ? -1 : 1;
+      const [x, z] = [a.dirZ * side, -a.dirX * side];
+      const go = walkMap().clear(s.x + x * D.far, s.z + z * D.far, s.radius) ? 1 : -1;
+      s.shove(x * go, z * go, D.far);
+      b.dodge = D.every;
+      b.jump = D.time;
+      return;
+    }
   }
 
   /** New monsters, awake at once (the dead rising from a sarcophagus). */
@@ -559,7 +618,7 @@ export class Enemies {
     this.all.push(e);
     this.group.add(e.group);
     sleepHidden(e.group);
-    this.brains.set(e, { pack, asleep, deep, home: { x: e.x, z: e.z }, stroll: null, rest: Math.random() * 3, sees: false, waypoint: null, settled: asleep, calmHp: e.hp, mates: 1, slot: null, slotTime: 0, flee: 0, fled: false, hp: e.hp, hurtAt: -99, at: { x: e.x, z: e.z }, look: 0.5, round: 0, side: 1, tries: 0, area: null, away: 0, fought: false });
+    this.brains.set(e, { pack, asleep, deep, home: { x: e.x, z: e.z }, stroll: null, rest: Math.random() * 3, sees: false, waypoint: null, settled: asleep, calmHp: e.hp, mates: 1, slot: null, slotTime: 0, flee: 0, fled: false, hp: e.hp, hurtAt: -99, at: { x: e.x, z: e.z }, look: 0.5, round: 0, side: 1, tries: 0, area: null, away: 0, fought: false, dodge: 0, jump: 0 });
     return e;
   }
 
@@ -652,6 +711,12 @@ export class Enemies {
     const map = walkMap();
     this.step++;
     this.time += dt;
+    if (this.heroAt && dt > 0) {
+      const [vx, vz] = [(hero.x - this.heroAt.x) / dt, (hero.z - this.heroAt.z) / dt];
+      const k = Math.hypot(vx, vz) > 20 ? 0 : Math.min(1, dt * 6); // (a leap or a teleport isn't a heading)
+      this.heroGoes.x += (vx - this.heroGoes.x) * k;
+      this.heroGoes.z += (vz - this.heroGoes.z) * k;
+    }
     this.heroAt = { x: hero.x, z: hero.z };
     // The way to the hero round the walls, redone when the hero moves to another tile.
     const tile = map.row(target.z) * map.cols + map.col(target.x);
@@ -733,6 +798,12 @@ export class Enemies {
       } else if (s.alive && b.sees && !s.blind) {
         goal = this.groupMove(s, b, target) ?? target;
         if (goal !== target && HABITS[s.kind]?.tactic === 'pack' && b.flee <= 0) prey = target;
+        const far = Math.hypot(target.x - s.x, target.z - s.z);
+        if (goal === target && target === hero && far > CLEVER.ahead.from && !s.bossName && !s.busy && !(s instanceof Monster && s.shoots)) {
+          // Cutting the hero off instead of running after them.
+          const t = Math.min(CLEVER.ahead.most, far / 14) * foeWits();
+          goal = this.far.set(target.x + this.heroGoes.x * t, 0, target.z + this.heroGoes.z * t);
+        }
       }
       else if (s.alive && !b.sees && b.waypoint) {
         // Out of sight: head round the walls. The goal is set far along that way, so nothing
@@ -759,9 +830,17 @@ export class Enemies {
         s.slow = Math.min(s.slow, 0.6);
       }
       s.prey = prey;
+      if (!s.harmless) s.slow *= foeSpeed();
+      this.sidestep(s, b, dt);
       const power = this.power(s);
       const was = { x: s.x, z: s.z };
-      for (const spit of s.update(dt, goal, this.all, obstacles)) spits.push(power !== 1 || s.blind ? { ...spit, power, wild: s.blind } : spit);
+      // The big go through fallen trees; the rest go round.
+      const heavy = s.radius >= BREAKS && this.logs.length > 0;
+      if (heavy && s.alive) for (const l of [...this.logs]) {
+        const { along, off } = fromLog(l, s);
+        if (Math.abs(off) < s.radius + l.high / 2 + 0.1 && Math.abs(along) < l.long / 2 + s.radius) this.onBreak?.(l);
+      }
+      for (const spit of s.update(dt, goal, this.all, heavy ? obstacles.filter((o) => !o.log) : obstacles)) spits.push(power !== 1 || s.blind ? { ...spit, power, wild: s.blind } : spit);
       const now = { x: s.x, z: s.z };
       if (map.storey && Math.hypot(now.x - was.x, now.z - was.z) < 2 && keepSide(now, was)) s.setPosition(now.x, now.z);
       if (area && s.alive && !within(area, s)) {
