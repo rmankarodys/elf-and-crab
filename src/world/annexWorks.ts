@@ -342,7 +342,7 @@ function millTower(rng: () => number): { body: THREE.BufferGeometry; lit: THREE.
   return { body: k.build(), lit: lit.build() };
 }
 
-/** Its inside, at the end of the loft: a ladder (`foot`: where one stands before it) up to a landing under the window, the walls going on up. */
+/** Its inside, off the mill's west wall: a ladder (`foot`: where one stands before it) up to a landing under the window, the walls going on up. */
 function towerInside(y: Yard, foot: Spot, rng: () => number): void {
   const [high, wall, top] = [TOWER.high, -2.12, 7.9];
   const edge = -LADDER.out - 0.08;
@@ -460,7 +460,13 @@ function oldMill(a: Annex, map: WalkMap, rng: () => number): OutpostWorks {
   const gear = new Kit().add(new THREE.TorusGeometry(1.35, 0.13, 6, 24), BARK).add(cyl(0.16, 0.16, 0.8, 8), BARK_DARK, 0, 0, 0, Math.PI / 2);
   for (let i = 0; i < 3; i++) gear.box(0.16, 2.7, 0.12, PLANK_DARK, 0, 0, 0, 0, 0, (i / 3) * Math.PI);
   for (let i = 0; i < 20; i++) gear.box(0.24, 0.13, 0.16, LOG_END, Math.cos((i / 20) * 6.283) * 1.52, Math.sin((i / 20) * 6.283) * 1.52, 0, 0, 0, (i / 20) * 6.283);
-  y.works.wheels.push({ geo: gear.build(), x: at(0).x, y: 1.7, z: map.originZ + Math.round((at(0).z - 9.5 - map.originZ) / 2) * 2 + 0.45, turn: 0, speed: 0.6, mill: true });
+  y.works.wheels.push({ geo: gear.build(), x: at(0).x, y: 1.7, z: door.in.z + 0.05, turn: 0, speed: -0.6, mill: true });
+  // (On the wheel's own axle, through the front wall; it turns the stones from there.)
+  const long = door.in.z + 0.5 - at(0).z - 1.2;
+  const axle = new Kit().add(cyl(0.17, 0.17, long, 8), BARK, 0, 1.7, 0, Math.PI / 2);
+  for (const e of [-1, 1]) axle.box(0.2, 1.6, 0.2, BARK_DARK, e * 0.32, 0.8, 0).box(0.2, 0.2, 0.9, PLANK_DARK, e * 0.32, 0.1, 0);
+  axle.box(0.95, 0.18, 0.24, BARK_DARK, 0, 1.45, 0);
+  y.put(axle.build(), at(0).x, door.in.z + 0.5 - long / 2, 0, 0, [0, -0.7, 0.8], [0, 0.4, 0.8], [0, 1.3, 0.8]);
   y.put(sacks(rng, 8), at(1).x, at(1).z);
   y.put(sacks(rng, 6), at(2).x, at(2).z, 1.2);
   const barrels = new Kit();
@@ -481,7 +487,7 @@ function oldMill(a: Annex, map: WalkMap, rng: () => number): OutpostWorks {
   y.put(frame.build(), door.in.x, door.in.z);
   y.light(new Kit().box(1.9, 2.4, 0.05, 0xffffff, 0, 1.25, 0.45).add(new THREE.PlaneGeometry(1.8, 2.4).rotateX(-Math.PI / 2), 0xffffff, 0, 0.09, -0.8).build(), door.in.x, door.in.z, 0, 0xffeec0);
   y.fire(door.in.x, 1.9, door.in.z - 1, 0, 20, 12, 0, 0xffe6b0);
-  for (const [r, x, z] of [[0, -6, -7.2], [0, 6.6, -7.2], [1, 5.6, -6.2]] as const) {
+  for (const [r, x, z] of [[0, -3.4, -8.2], [0, 9.6, -8.2], [0, -10.2, -4.4]] as const) {
     const p = a.rooms[r];
     y.put(new Kit().add(cyl(0.12, 0.12, 0.05, 6), IRON, 0, 2.2, 0).add(new THREE.ConeGeometry(0.2, 0.16, 6), IRON, 0, 2.62, 0).build(), p.x + x, p.z + z);
     y.light(new Kit().add(cyl(0.1, 0.13, 0.32, 6), 0xffffff, 0, 2.4, 0).build(), p.x + x, p.z + z, 0, 0xffc460);

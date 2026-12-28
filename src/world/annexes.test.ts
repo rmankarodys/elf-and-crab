@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { placeCampQuest, placeFoxQuest, placeKnightQuest } from '../game/quests';
-import { ANNEX_HOMES, annexAt, DOOR_REACH, hasChest, TOWER, type AnnexKind } from './annexes';
+import { ANNEX_HOMES, annexAt, DOOR_REACH, hasChest, MILL, TOWER, type AnnexKind } from './annexes';
 import { generateLevel } from './levelgen';
 import { ROOMS } from './rooms';
 
@@ -78,6 +78,18 @@ describe('the Woodland’s places', () => {
       expect(near(l.logs ?? []), `${l.seed}`).toBeGreaterThan(4);
       for (const p of l.props) expect(Math.hypot(p.x - at.x, p.z - at.z), `${l.seed} ${p.kind}`).toBeGreaterThan(p.r + TOWER.half);
       expect(l.map.clear(mill.window!.x, mill.window!.z, 0.6)).toBe(true);
+    }
+  });
+
+  it('has the mill laid out inside as it stands outside: the door to the right, the tower on the left', () => {
+    for (const l of levels) {
+      const mill = l.annexes!.find((a) => a.kind === 'mill')!;
+      const [d, room] = [mill.doors[0], mill.rooms[0]];
+      const scale = 2.75;
+      expect(Math.abs(d.in.x - room.x - MILL.door * scale)).toBeLessThan(1);
+      const out = { x: MILL.door + TOWER.fromDoor.x, z: MILL.d + 0.7 + TOWER.fromDoor.z };
+      expect(Math.abs(mill.rooms[1].x - room.x - out.x * scale)).toBeLessThan(2);
+      expect(Math.abs(mill.rooms[1].z - room.z - out.z * scale)).toBeLessThan(2);
     }
   });
 

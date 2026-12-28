@@ -208,22 +208,22 @@ function withWoodlandPlaces(level: Level, theme: Pick<LevelTheme, 'feature' | 'l
   const site = millSite(level, fox ? [fox.kit, ...fox.trail, fox.den] : []);
   if (site) {
     const { box, at, hall } = plot('mill');
-    hall(-9, 66, 9, 82);
-    hall(-3, 62, 3, 66);
-    hall(-7, 48, 7, 62);
-    hall(-3, 42, 3, 48); // (the foot of the tower)
-    const [low, loft] = [{ ...at(0, 74), r: 8 }, { ...at(0, 55), r: 6.5 }];
+    // The same plan as outside, 2.75 times as large: the door to the right in the front, the stones behind the wheel, the tower off the west wall.
+    hall(-11, 66, 11, 84);
+    hall(-19, 70, -13, 76); // (the foot of the tower)
+    hall(-13, 72, -11, 76);
+    const [low, foot] = [{ ...at(0, 75), r: 9 }, { ...at(-16, 74), r: 2.8 }];
     const middle = { x: site.x, z: site.z - MILL.bank - MILL.d };
     const door = { x: middle.x + MILL.door, z: middle.z + MILL.d + 0.7 };
     // Room for it among the trees, and on the other bank to see it from.
     props = props.filter((p) => p.kind === 'landmark' || (Math.hypot(p.x - middle.x, p.z - middle.z) > 8.5 + p.r && Math.hypot(p.x - site.x, p.z - site.z - 5) > 6.5 + p.r));
     annexes.push({
-      kind: 'mill', box, rooms: [low, loft],
-      doors: [{ out: door, outTo: { x: door.x, z: door.z + 3.2 }, in: at(1, 81.5), inTo: at(1, 78) }],
-      packs: [pack({ x: site.x - 3, z: site.z + 6 }, ['direwolf', 'direwolf']), pack(at(-4, 70), ['direwolf', 'direwolf']), pack(at(0, 55), ['direwolf', 'direwolf'])],
-      prize: at(-4.6, 50.4),
-      eggs: [], window: at(0, 44.2),
-      blocks: [{ ...at(-3.5, 75.5), r: 2.1 }, { ...at(7.4, 68), r: 1.3 }, { ...at(7.2, 71), r: 1.1 }, { ...at(-7.6, 67.4), r: 1 }, { ...at(5.6, 58), r: 1.1 }, { ...at(5.4, 60.4), r: 1 }, { ...at(-5.8, 59.6), r: 1.1 }],
+      kind: 'mill', box, rooms: [low, foot],
+      doors: [{ out: door, outTo: { x: door.x, z: door.z + 3.2 }, in: at(5, 83.5), inTo: at(5, 80) }],
+      packs: [pack({ x: site.x - 3, z: site.z + 6 }, ['direwolf', 'direwolf']), pack(at(1, 70.5), ['direwolf', 'direwolf']), pack(at(-16, 74), ['direwolf', 'direwolf'])],
+      prize: at(6.5, 68.4),
+      eggs: [], window: at(-16, 72.2),
+      blocks: [{ ...at(-4.7, 77), r: 2.1 }, { ...at(9.4, 76), r: 1.3 }, { ...at(9.4, 79), r: 1.1 }, { ...at(-9.6, 67.4), r: 1 }, { ...at(-6.6, 67.5), r: 1.1 }, { ...at(9.8, 73.2), r: 1 }, { ...at(1.5, 68.2), r: 1.1 }],
     });
   }
 
