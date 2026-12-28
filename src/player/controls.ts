@@ -279,6 +279,14 @@ export class Player {
     s.t += dt;
     const k = Math.min(1, s.t / WALL.time);
     const { ahead, up } = wallAt(k, high);
+    // Pulling back, he lets go and jumps off (until he's over the edge).
+    if (k > 0.15 && k < 0.8 && this.steer.x * s.dx + this.steer.z * s.dz < -0.5) {
+      this.stopStepping();
+      this.launch(-s.dx, -s.dz, 1.2, 0.25 + up * 0.08, 0.15);
+      this.thrust!.drop = up;
+      this.jumped = true;
+      return;
+    }
     // (From wherever he stood, to where the climb begins.)
     const first = Math.max(0, 1 - k / 0.12);
     const on = ahead - FACE + (WALL.from + FACE - s.far) * first * first;
@@ -493,26 +501,15 @@ export class Player {
     this.pointCamera();
   }
 
-  update(dt: number, controlling: boolean): void {
-    if (this.stepping) this.step(dt);
-    if (this.scaling) this.scale(dt);
-    if (this.vaulting) this.vault(dt);
-    if (this.rope) {
-      this.hang(dt, this.rope);
-      return;
-    }
-    const k = controlling ? this.keys : NO_KEYS;
-    this.aimTimer = Math.max(0, this.aimTimer - dt);
-    this.slowTimer = Math.max(0, this.slowTimer - dt);
-    if (this.slowTimer === 0) this.slowFactor = 1;
-
+  /** Which way the keys or the joystick say to go (`steer`). */
+  private wish(k: ReadonlySet<string>): { wx: number; wz: number; wlen: number; magnitude: number } {
     // Input relative to the camera's yaw.
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     let fwd = +(k.has('KeyW') || k.has('ArrowUp')) - +(k.has('KeyS') || k.has('ArrowDown'));
     let strafe = +(k.has('KeyD') || k.has('ArrowRight')) - +(k.has('KeyA') || k.has('ArrowLeft'));
     let magnitude = 1;
-    if (!fwd && !strafe && controlling) {
+    if (!fwd && !strafe && k !== NO_KEYS) {
       // Analog touch joystick.
       fwd = this.moveInput.y;
       strafe = this.moveInput.x;
@@ -524,6 +521,26 @@ export class Player {
 
     this.steer.x = wlen > 0 ? wx / wlen : 0;
     this.steer.z = wlen > 0 ? wz / wlen : 0;
+    return { wx, wz, wlen, magnitude };
+  }
+
+  update(dt: number, controlling: boolean): void {
+    if (this.stepping) this.step(dt);
+    if (this.scaling) {
+      this.wish(controlling ? this.keys : NO_KEYS);
+      this.scale(dt);
+    }
+    if (this.vaulting) this.vault(dt);
+    if (this.rope) {
+      this.hang(dt, this.rope);
+      return;
+    }
+    const k = controlling ? this.keys : NO_KEYS;
+    this.aimTimer = Math.max(0, this.aimTimer - dt);
+    this.slowTimer = Math.max(0, this.slowTimer - dt);
+    if (this.slowTimer === 0) this.slowFactor = 1;
+
+    const { wx, wz, wlen, magnitude } = this.wish(k);
 
     const thrust = this.thrust;
     if (thrust) {

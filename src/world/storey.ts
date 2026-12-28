@@ -132,7 +132,8 @@ export function stepsOff(s: Maybe, p: Spot, vx: number, vz: number, radius: numb
     if (!(s.drop[i] & bit)) continue;
     const out = vx * dx + vz * dz;
     const left = (dx > 0 ? 1 - u : dx < 0 ? u : dz > 0 ? 1 - v : v) * TILE;
-    if (out > 1 && out > Math.abs(vx * dz + vz * dx) * 0.6 && left < radius + 0.12) return { x: dx, z: dz };
+    // (Up or down a ramp he may brush along its side; he has to turn to it.)
+    if (out > 1 && out > Math.abs(vx * dz + vz * dx) * (s.at[i] > 1 ? 1.2 : 0.6) && left < radius + 0.12) return { x: dx, z: dz };
   }
   return null;
 }
@@ -202,9 +203,10 @@ export function makeStorey(map: WalkMap, at: Uint8Array, stairs: Stair[], more: 
         };
         if (k > 1 ? joins(k, other, dc, dr) : other > 1 && joins(other, k, -dc, -dr)) continue;
         s.edge[i] |= bit;
-        if (k !== 1 || other || !floor(c + 2 * dc, r + 2 * dr) || on(c + 2 * dc, r + 2 * dr)) continue;
+        if (!k || other || !floor(c + 2 * dc, r + 2 * dr) || on(c + 2 * dc, r + 2 * dr)) continue;
         const p = map.centre(c, r);
-        if (!s.fenced || s.gaps.some((g) => g.dx === dc && g.dz === dr && Math.abs((p.x + dc - g.x) * dc + (p.z + dr - g.z) * dr) < 0.1 && Math.abs((p.x - g.x) * dr + (p.z - g.z) * dc) < g.half)) s.drop[i] |= bit;
+        // (Off the sides of a ramp, too, unless there are fences.)
+        if (!s.fenced || k === 1 && s.gaps.some((g) => g.dx === dc && g.dz === dr && Math.abs((p.x + dc - g.x) * dc + (p.z + dr - g.z) * dr) < 0.1 && Math.abs((p.x - g.x) * dr + (p.z - g.z) * dc) < g.half)) s.drop[i] |= bit;
       }
     }
   return s;

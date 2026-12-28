@@ -5,7 +5,7 @@ import { mulberry32 } from '../util/rng';
 import { flames } from './fort';
 import { BARK_DARK, cyl, IRON, lump } from './outpostKit';
 import type { RoomFeature } from './rooms';
-import { heightOf, raised, SIDES, type Storey } from './storey';
+import { FACE, heightOf, raised, SIDES, type Storey } from './storey';
 import { Kit } from './works';
 
 /**
@@ -26,6 +26,20 @@ const LOOKS: Partial<Record<RoomFeature, Look>> & { brazier: Look } = {
   puddles: { side: 'stone', color: null, banner: [0xb87424, 0xd8923a] },
   lava: { side: 'basalt', color: null, banner: [0xb8481c, 0xd8642a] },
 };
+
+/** Flattened against a cliff that faces (dx, dz): it stands out `FACE` at most, so nobody at its foot is inside it; nor round a corner (`e`: how far along its tile it is). */
+function against(geo: THREE.BufferGeometry, thick: number, dx: number, dz: number, e: number, turn: [number, number, number]): THREE.BufferGeometry {
+  const flat = Math.min(1, (FACE - 0.02) / thick);
+  geo.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn))).scale(dx ? flat : 1, 1, dz ? flat : 1);
+  const p = geo.getAttribute('position');
+  const [at, end] = [(dx + dz) * e, TILE / 2 + FACE - 0.02];
+  for (let i = 0; i < p.count; i++) {
+    const along = Math.min(end - at, Math.max(-end - at, dx ? p.getZ(i) : p.getX(i)));
+    if (dx) p.setZ(i, along);
+    else p.setX(i, along);
+  }
+  return geo;
+}
 
 /** Takes off what the shader will add. */
 function settle(s: Storey, geo: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -97,9 +111,9 @@ export function storeyWork(s: Storey, m: WalkMap, c0: number, r0: number, size: 
             const e = -0.7 + j * 0.7 + (rng() - 0.5) * 0.3;
             const tall = h(e);
             for (let y = 0.1; y < tall - 0.2; y += 0.95) {
-              const [px, pz] = put(e, 0.02 + rng() * 0.18);
+              const [px, pz] = put(e, 0.02);
               const size = Math.min(0.62 + rng() * 0.3, Math.max(0.25, tall - y + 0.12));
-              k.add(lump(size), color(rng() < 0.45), px, y + size * 0.3, pz, rng() * 3, rng() * 3, rng() * 3);
+              k.add(against(lump(size), size, dx, dz, e, [rng() * 3, rng() * 3, rng() * 3]), color(rng() < 0.45), px, y + size * 0.3, pz);
             }
           }
         } else if (look.side === 'stone') {
@@ -121,7 +135,7 @@ export function storeyWork(s: Storey, m: WalkMap, c0: number, r0: number, size: 
             const e = -0.8 + j * 0.4;
             const stake = fence && (j + c + r) % 2 === 0;
             const tall = h(e) + (stake ? 0.75 + rng() * 0.2 : 0.08);
-            const [px, pz] = put(e, 0.2);
+            const [px, pz] = put(e, 0.08);
             k.add(cyl(0.23, 0.21, tall, 6), color(rng() < 0.4), px, tall / 2, pz);
             if (stake) k.add(new THREE.ConeGeometry(0.22, 0.42, 6), 0x9a7048, px, tall + 0.2, pz);
           }
@@ -130,8 +144,8 @@ export function storeyWork(s: Storey, m: WalkMap, c0: number, r0: number, size: 
           for (let j = 0; j < 3; j++) {
             const e = -0.66 + j * 0.66;
             const tall = Math.max(0.15, h(e) - 0.05 - rng() * 0.5 * Number(j !== 1));
-            const [px, pz] = put(e, 0.08 + rng() * 0.2);
-            k.add(new THREE.CylinderGeometry(0.4, 0.43, tall, 6), color(rng() < 0.4), px, tall / 2, pz, 0, rng() * 3, 0);
+            const [px, pz] = put(e, 0.02);
+            k.add(against(new THREE.CylinderGeometry(0.4, 0.43, tall, 6), 0.43, dx, dz, e, [0, rng() * 3, 0]), color(rng() < 0.4), px, tall / 2, pz);
           }
       }
     }

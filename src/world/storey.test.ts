@@ -134,6 +134,32 @@ for (const room of ROOMS.filter((r) => r.hasExit)) describe(`the upper storey of
     }
   });
 
+  it('can be jumped off from half way up its ramps, unless they are fenced', () => {
+    let jumps = 0;
+    for (const l of levels) {
+      const { map: m, storey: s } = l;
+      for (let i = 0; i < m.tiles.length; i++) {
+        if (!m.tiles[i] || s!.at[i] < 2) continue;
+        const p = m.centre(i % m.cols, Math.floor(i / m.cols));
+        const { up } = s!.stairs[s!.at[i] - 2];
+        for (const [dx, dz, bit] of SIDES) {
+          const near = { x: p.x + dx * 0.45, z: p.z + dz * 0.45 };
+          const off = stepsOff(s, near, dx * 5, dz * 5, 0.5);
+          expect(!!off).toBe((s!.drop[i] & bit) !== 0);
+          if (!off) continue;
+          jumps++;
+          expect(s!.fenced).toBe(false);
+          expect(Math.abs(dx * up.x + dz * up.z)).toBe(0); // (over its sides)
+          expect(stepsOff(s, near, dx * 3 + up.x * 5, dz * 3 + up.z * 5, 0.5)).toBeNull(); // (not just for brushing along)
+          const land = { x: near.x + dx * JUMP.far, z: near.z + dz * JUMP.far };
+          expect(m.floorAt(land.x, land.z)).toBe(true);
+          expect(raised(s, land.x, land.z)).toBe(0);
+        }
+      }
+    }
+    if (['woodland', 'crystals', 'lava'].includes(room.feature)) expect(jumps).toBeGreaterThan(5);
+  });
+
   it('has ramps that run from the ground to the floor above', () => {
     for (const { storey: s, map: m } of levels) for (const t of s!.stairs) {
       const [mx, mz] = [(t.x0 + t.x1) / 2, (t.z0 + t.z1) / 2];

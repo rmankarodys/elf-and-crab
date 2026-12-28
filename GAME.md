@@ -382,9 +382,9 @@ Levels 1–6 each lie on two floors, 3 m apart. The upper floor is part of the p
 stairs or ramps lead up. Between about an eighth and a third of a level is upstairs. It's different every run: sometimes a few wide terraces, sometimes many small ones.
 
 - **From above** your arrows fly 30% further. Monsters that fight hand to hand can't reach you until they've come round by a stair; those that shoot still can.
-- **To get up fast,** climb: walk straight at a cliff and he jumps, grabs its edge and pulls himself up, for a charge of stamina. He can be hit on the way, but isn't knocked off.
+- **To get up fast,** climb: walk straight at a cliff and he jumps, grabs its edge and pulls himself up, for a charge of stamina. He can be hit on the way, but isn't knocked off. Pull back to let go and jump down again, for free.
   Where there are fences, go up through their gaps. He won't climb while shooting, or as a giant, a bear or a robot. Your familiar and the monsters still need the stairs.
-- **To get down fast,** jump: it costs 1 stamina, and nothing can hurt you until you land. Without stamina you stop at the edge; the stairs are always free. In the Woodland, the Cave and the Lava Chamber you can run off any cliff with room to land below. The Crypt has stairs only. Elsewhere there are
+- **To get down fast,** jump: it costs 1 stamina, and nothing can hurt you until you land. Without stamina you stop at the edge; the stairs are always free. In the Woodland, the Cave and the Lava Chamber you can run off any cliff with room to land below, and off the sides of the ramps on your way up. The Crypt has stairs only. Elsewhere there are
   fences, and you jump through the gaps between two tall posts with banners. Your familiar can do the same.
 - **Up there** some of the level's monsters keep watch, and there are up to two more chests than there would be otherwise.
 
