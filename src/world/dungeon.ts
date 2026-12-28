@@ -1313,6 +1313,8 @@ export class Dungeon {
     }
     if (w.dark) place(w.dark.geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), w.dark.x, w.dark.z, 0);
     this.obstacles.push(...w.blocks);
+    // (Not over whoever sits there.)
+    this.logs.push(...w.logs.filter((l) => !w.folk.some((f) => f.task === 'sit' && Math.hypot(f.x - l.x, f.z - l.z) < 1.2)));
     for (const f of w.fires) this.flame(f.x, f.y, f.z, f.size, f.intensity, f.reach, f.color ?? 0xffa048, 0xffa040, f.loud);
     for (const s of w.wheels) {
       const mesh = place(s.geo, mat, s.x, s.z, s.turn);
@@ -2173,7 +2175,7 @@ export class Dungeon {
   /** Something big went through a fallen tree: splinters are left, to walk over. False if it was broken already. */
   breakLog(log: Log): boolean {
     const i = this.logs.indexOf(log);
-    if (i < 0) return false;
+    if (i < 0 || !this.logMeshes.has(log)) return false; // (nor a seat by an outpost's fire)
     this.logs.splice(i, 1);
     const rest = this.obstacles.filter((o) => o.log !== log);
     this.obstacles.splice(0, this.obstacles.length, ...rest); // (others hold on to the list)

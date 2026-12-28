@@ -1,7 +1,7 @@
 import type { Circle, Point } from '../game/combat';
 
 /**
- * Fallen trees across the Woodland's paths: low enough to jump, never the only way. The hero hurdles
+ * Fallen trees across the Woodland's paths (and the seats round an outpost's fire): low enough to jump, never the only way. The hero hurdles
  * them, the small go round, the big break them, and shots fly over. (No three.js: unit tested.)
  */
 export interface Log {
@@ -13,6 +13,8 @@ export interface Log {
   /** How high it is, and how deep (m). */
   high: number;
   birch: boolean;
+  /** How far he jumps over this one (m), if there's less room than in the Woodland. */
+  far?: number;
 }
 
 /** From this close (m, to its middle) he jumps, this far, in this long (s), this high. */

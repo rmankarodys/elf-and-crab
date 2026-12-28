@@ -195,7 +195,8 @@ export function oldChapel(o: Outpost, seed: number): OutpostWorks {
   for (const [x, z, h] of [[-21.4, -5, 8.5], [21.6, -8.2, 9], [-20.4, 14.2, 7.5], [22, 8.8, 8], [5.4, 22.2, 7], [-23.4, 8.6, 7]]) put(bareTree(rng, h, pick(rng, [0x4c4038, 0x5a4b40])), x, z, rng() * 6, 0, [0, 0, 0.5]);
   const loose = new Kit();
   for (let i = 0; i < 5; i++) boulder(loose, rng, pick(rng, STONE), (rng() - 0.5) * 2.4, 0.2, (rng() - 0.5) * 1.6, 0.35 + rng() * 0.35);
-  put(loose.build(), 21.2, -2.2, 0, 0, [0, 0, 1.4]);
+  put(loose.build(), 19.4, -2.4, 0, 0, [0, 0, 1.2]);
+  y.vault(0.8);
 
   lanterns(y, [[-3, 15], [3, 10], [-3, -10.4], [3, -14.6], [-3, -21.4]]);
 

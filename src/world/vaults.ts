@@ -1,11 +1,13 @@
 import type { Circle, Point } from '../game/combat';
 
-/** What the hero vaults on one hand, about half his own height: the Woodland's boulders, the Crypt's tombs. (No three.js: unit tested.) */
+/** What the hero vaults on one hand, about half his own height: the Woodland's boulders, the Crypt's tombs, the outposts' tables and low walls. (No three.js: unit tested.) */
 export interface Vault {
   /** How high it is (m). */
   high: number;
   /** The way it lies, if it's long: only its long sides can be vaulted. */
   along?: Point;
+  /** What it's a part of, if several circles make up one thing: he's over all of it at once. */
+  piece?: object;
 }
 
 /** Vaulting starts this far from the middle (m), or as near as he gets; from this far he's seen to be heading for it. */
@@ -36,5 +38,5 @@ export function vaultAhead(obstacles: readonly Circle[], p: Point, dx: number, d
 /** Is the way over clear: nothing solid where he comes down, or in reach of his legs as they swing out to his right? */
 export function vaultClear(obstacles: readonly Circle[], v: { of: Circle; x: number; z: number; mid: Point }, floor: (x: number, z: number) => boolean): boolean {
   const spots = [[1.2, 0, 0.45], [1.8, 0, 0.5], [2.3, 0, 0.45], [0, 0.9, 0.3], [0.9, 0.8, 0.3]].map(([ahead, right, r]) => ({ x: v.mid.x + v.x * ahead - v.z * right, z: v.mid.z + v.z * ahead + v.x * right, r }));
-  return spots.every((s, i) => (i > 2 || floor(s.x, s.z)) && obstacles.every((o) => o === v.of || Math.hypot(o.x - s.x, o.z - s.z) >= o.radius + s.r));
+  return spots.every((s, i) => (i > 2 || floor(s.x, s.z)) && obstacles.every((o) => o === v.of || (o.vault?.piece && o.vault.piece === v.of.vault?.piece) || Math.hypot(o.x - s.x, o.z - s.z) >= o.radius + s.r));
 }

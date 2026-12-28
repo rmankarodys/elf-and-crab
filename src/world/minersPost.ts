@@ -267,7 +267,7 @@ function gateway(): THREE.BufferGeometry {
 /** A low wall of rough stones along x, to either side of the gate. */
 export function drystone(rng: () => number, n: number): THREE.BufferGeometry {
   const k = new Kit();
-  for (let row = 0; row < 3; row++) for (let i = 0; i < n - row; i++) k.add(new THREE.DodecahedronGeometry(0.42, 0).scale(1.1, 0.72, 0.9), [ROCK, ROCK_DARK, 0x6e6a7c, 0x5a5670][Math.floor(rng() * 4)], (i - (n - row - 1) / 2) * 0.72 + (rng() - 0.5) * 0.1, 0.26 + row * 0.5, (rng() - 0.5) * 0.12, rng() * 0.4, rng() * 3, rng() * 0.4);
+  for (let row = 0; row < 2; row++) for (let i = 0; i < n - row; i++) k.add(new THREE.DodecahedronGeometry(0.42, 0).scale(1.1, 0.72, 0.9), [ROCK, ROCK_DARK, 0x6e6a7c, 0x5a5670][Math.floor(rng() * 4)], (i - (n - row - 1) / 2) * 0.72 + (rng() - 0.5) * 0.1, 0.26 + row * 0.5, (rng() - 0.5) * 0.12, rng() * 0.4, rng() * 3, rng() * 0.4);
   return k.build();
 }
 
@@ -402,7 +402,10 @@ export function minersPost(o: Outpost, seed: number): OutpostWorks {
   for (const e of [-1, 1]) hung.add(cyl(0.12, 0.15, 0.36, 6), 0xffffff, e * 3.72, 3.76, 0.1);
   light(hung.build(), 0, o.r - 3.6, 0, 0xffc460);
   fire(0, 3.7, o.r - 3.2, 0, 16, 13, 0);
-  for (const e of [-1, 1]) put(drystone(rng, 6), e * 5.8, o.r - 3.4, -e * 0.16, 0, [-1.5, 0, 0.6], [-0.5, 0, 0.6], [0.5, 0, 0.6], [1.5, 0, 0.6]);
+  for (const e of [-1, 1]) {
+    put(drystone(rng, 6), e * 5.8, o.r - 3.4, -e * 0.16, 0, [-1.5, 0, 0.6], [-0.5, 0, 0.6], [0.5, 0, 0.6], [1.5, 0, 0.6]);
+    y.vault(0.98);
+  }
 
   // The shaft, its headframe and its turning wheel.
   const [hx, hz, ht] = [-11.5, -17, 0.65];
@@ -440,11 +443,13 @@ export function minersPost(o: Outpost, seed: number): OutpostWorks {
   fire(-8.4, 0.7, 15.3, 0, 12, 9, 0.4);
   w.smoke.push({ x: o.x - 8.35, y: 3.7, z: o.z + 14.3 });
   put(table(), -10.4, 18.4, 0.25, 0, [-0.8, 0, 1.0], [0.8, 0, 1.0]);
+  y.vault(0.92);
   put(stores(rng), 9.2, 19.4, -0.3, 0, [-0.8, 0.1, 0.7], [0.2, 0.2, 0.8], [1.1, 0, 0.5]);
   put(stores(rng), -18.8, -8.6, 1.1, 0, [-0.8, 0.1, 0.7], [0.2, 0.2, 0.8], [1.1, 0, 0.5]);
   const props = new Kit();
   for (let row = 0; row < 3; row++) for (let i = 0; i < 5 - row; i++) log(props, 2.6, 0.2, (i + row) % 2 ? BARK : 0x87603b, 0, 0.21 + row * 0.34, -0.8 + row * 0.2 + i * 0.4);
   put(props.build(), 21.2, 3.2, 1.45, 0, [-0.8, 0, 0.9], [0.8, 0, 0.9]);
+  y.vault(1);
   const chock = new Kit().add(cyl(0.12, 0.1, 0.02, 8), LOG_END, 0, 0.01, 0);
   boulder(chock, rng, 0x584e7e, 0, 0.35, 0, 0.75);
   boulder(chock, rng, 0x443c64, 0.7, 0.2, 0.3, 0.45);

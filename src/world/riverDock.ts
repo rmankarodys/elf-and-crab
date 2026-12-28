@@ -289,6 +289,7 @@ export function riverDock(o: Outpost, seed: number): OutpostWorks {
     for (let i = 0; i < 6; i++) catch_.add(new THREE.OctahedronGeometry(0.24, 0).scale(1.2, 0.4, 0.5), pick(rng, FISH), x + (rng() - 0.5) * 0.5, 0.54 + rng() * 0.1, z + (rng() - 0.5) * 0.5, 0, rng() * 3, 0.2);
   }
   put(catch_.build(), 14.4, -10.2, 0.2, 0, [0.5, 0.1, 1.0]);
+  y.vault(0.7);
   // Where the Great Bridge came in, before it broke.
   put(bridgehead(rng), -22.4, 5, Math.PI / 2, 0, [-3.4, 0, 0.9], [3.4, 0, 0.9], [0, -2.4, 1.5]);
   light(new Kit().box(0.3, 0.46, 0.3, 0xffffff, -3.4, 4.2, 0.7).box(0.3, 0.46, 0.3, 0xffffff, 3.4, 4.2, 0.7).build(), -22.4, 5, Math.PI / 2, 0xffc460);

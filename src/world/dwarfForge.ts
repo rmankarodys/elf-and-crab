@@ -164,6 +164,7 @@ export function dwarfForge(o: Outpost, seed: number): OutpostWorks {
   const trough = new Kit().box(2.4, 0.7, 1, BARK_DARK, 0, 0.35, 0).box(2.1, 0.06, 0.76, 0x2a7a86, 0, 0.68, 0);
   for (const x of [-0.9, 0.9]) trough.box(0.12, 0.78, 1.08, IRON, x, 0.37, 0);
   put(trough.build(), -6.4, -16.8, 0.5, 0, [-0.7, 0, 0.7], [0.7, 0, 0.7]);
+  y.vault(0.76);
   const coal = new Kit();
   for (let i = 0; i < 40; i++) coal.add(lump(0.16 + rng() * 0.18), pick(rng, [0x25222a, 0x302c34, 0x1c1a20]), (rng() - 0.5) * 2.4 * (1 - i / 60), 0.12 + (i / 40) * 0.8, (rng() - 0.5) * 2 * (1 - i / 60), rng(), rng());
   put(coal.build(), -21.6, -8.8, 0, 0, [0, 0, 1.3]);
@@ -193,6 +194,7 @@ export function dwarfForge(o: Outpost, seed: number): OutpostWorks {
   }
 
   put(table(), 12.6, 13.4, -0.5, 0, [-0.8, 0, 1.0], [0.8, 0, 1.0]);
+  y.vault(0.92);
   const kegs = new Kit();
   for (const [x, u, z] of [[-0.8, 0, 0], [0, 0, 0], [0.8, 0, 0], [-0.4, 0.86, 0], [0.4, 0.86, 0]]) barrel(kegs, x, u, z);
   put(kegs.build(), 16.4, 16.4, -0.7, 0, [-0.6, 0, 0.6], [0.6, 0, 0.6]);

@@ -411,6 +411,12 @@ The Woodland's boulders and the Crypt's tombs are about half the hero's height. 
 way. A tomb can be vaulted from its long sides only. With no stamina left, or with something in the way behind it, he stays on his side and can walk round. His arrows fly
 over them, but they still stop the shots of monsters.
 
+### In the outposts
+
+He jumps the logs round every great fire (not the one somebody sits on), for 1 stamina like a fallen tree. He vaults what's about waist-high, if there's room behind it: the hunters' table and
+woodpile; the miners' table, stacked beams and low walls by the gate; the loose stones at the Old Chapel; the fish tubs at the River Dock; the table and the water trough at the
+Dwarf Forge; the sandbags at the Last Watch. Everything taller, spiked, hot or sacred he walks round. (`vault` in `src/world/outpostKit.ts`.)
+
 ### How groups behave
 
 Monsters live with their own kind, and each group has its own way of fighting:

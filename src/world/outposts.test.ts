@@ -10,6 +10,7 @@ import { CLIMB, offShore, setFloor, SHORE } from './outposts';
 import { riverDock } from './riverDock';
 import { ropeSpot } from './rope';
 import { ROOMS, runLabel } from './rooms';
+import { vaultAhead, vaultClear } from './vaults';
 
 const OUTPOSTS = [[ROOMS[0], huntersCamp], [ROOMS[1], minersPost], [ROOMS[2], oldChapel], [ROOMS[3], riverDock], [ROOMS[4], dwarfForge], [ROOMS[5], lastWatch]] as const;
 const SEEDS = [1, 2, 3, 77, 1234, 99991];
@@ -41,6 +42,36 @@ describe('the outpost beyond the exit gate', () => {
       const way = (x: number, z: number) => field[l.map.row(z) * l.map.cols + l.map.col(x)];
       const on = o.bridge ? ropeSpot(o.bridge) : { x: o.gate.x, z: o.gate.z + 1 };
       for (const [x, z] of [[on.x, on.z], [o.x, o.z + 6], [o.merchant.x, o.merchant.z + 4], [o.shrine.x, o.shrine.z + 4]]) expect(way(x, z)).toBeGreaterThan(0);
+    }
+  });
+
+  it('has things to jump or vault, with room to come down behind them', () => {
+    for (const [room, works] of OUTPOSTS) for (const seed of SEEDS) {
+      const l = generateLevel(room, seed);
+      const o = l.outpost!;
+      setFloor(l.map, o.floor, true);
+      const { blocks, logs, folk } = works(o, seed);
+      const solid = [...blocks, { ...o.merchant, radius: 2.1 }, { ...o.shrine, radius: 1.9 }];
+      expect(logs).toHaveLength(4);
+      // (Inward, he comes down before the fire.)
+      for (const g of logs) expect(Math.hypot(g.x - o.x, g.z - o.z) + 1.25 - g.far!).toBeGreaterThan(1.5 + 0.45);
+      const pieces = new Map(blocks.filter((b) => b.vault).map((b) => [b.vault!.piece, blocks.filter((c) => c.vault?.piece === b.vault!.piece)]));
+      expect(pieces.size).toBeGreaterThan(0);
+      let open = 0; // (a miners' wall may end too near the rock)
+      for (const row of pieces.values()) {
+        const free = row.flatMap((of) => {
+          expect(of.vault!.high).toBeLessThanOrEqual(1);
+          const n = of.vault!.along ? { x: -of.vault!.along.z, z: of.vault!.along.x } : { x: 0, z: 1 };
+          const ways = of.vault!.along ? [n, { x: -n.x, z: -n.z }] : [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ x: Math.sin(i * 0.785), z: Math.cos(i * 0.785) }));
+          return ways.filter((w) => {
+            const v = vaultAhead(blocks, { x: of.x - w.x * 1.7, z: of.z - w.z * 1.7 }, w.x, w.z);
+            return v?.of.vault?.piece === of.vault!.piece && vaultClear(solid, v!, (x, z) => l.map.floorAt(x, z)) && l.map.floorAt(of.x - w.x * 1.7, of.z - w.z * 1.7)
+              && folk.every((f) => Math.hypot(f.x - v!.mid.x - w.x * 1.7, f.z - v!.mid.z - w.z * 1.7) > 0.8);
+          });
+        });
+        if (free.length) open++;
+      }
+      expect(open, `${o.kind} ${seed}`).toBeGreaterThanOrEqual(Math.max(1, pieces.size - 1));
     }
   });
 

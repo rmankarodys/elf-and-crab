@@ -1,3 +1,4 @@
+import { logBlocks, type Log } from './logs';
 import * as THREE from 'three';
 import type { Circle } from '../game/combat';
 import type { FolkPlan } from '../player/folk';
@@ -16,6 +17,8 @@ export interface OutpostWorks {
   /** What's seen of the next level through the way on: it brings its own light. */
   dark: { geo: THREE.BufferGeometry; x: number; z: number } | null;
   blocks: Circle[];
+  /** Low enough to jump over: the seats round the fire. */
+  logs: Log[];
   /** `size` 0: a light with no flame to see. `color`: of the light (else a warm fire's). */
   fires: { x: number; y: number; z: number; size: number; intensity: number; reach: number; loud: number; color?: number }[];
   smoke: { x: number; y: number; z: number }[];
@@ -102,18 +105,29 @@ export interface Yard {
   works: OutpostWorks;
   /** (`blocks`, what can't be walked through, are given in the thing's own directions.) */
   put(geo: THREE.BufferGeometry, x: number, z: number, turn?: number, wide?: number, ...blocks: [x: number, z: number, r: number][]): void;
+  /** What was put down last can be vaulted, `high` m up: over its long sides, if its blocks stand in a row. */
+  vault(high: number): void;
   light(geo: THREE.BufferGeometry, x: number, z: number, turn: number, color: number): void;
   fire(x: number, y: number, z: number, size: number, intensity: number, reach: number, loud: number, color?: number): void;
   person(look: FolkPlan['look'], task: FolkPlan['task'], x: number, z: number, turn: number, to?: [number, number]): void;
 }
 
 export function yard(o: { x: number; z: number }): Yard {
-  const works: OutpostWorks = { still: [], lit: [], wheels: [], dark: null, blocks: [], fires: [], smoke: [], folk: [] };
+  const works: OutpostWorks = { still: [], lit: [], wheels: [], dark: null, blocks: [], logs: [], fires: [], smoke: [], folk: [] };
+  let last = 0;
   return {
     works,
     put: (geo, x, z, turn = 0, wide = 0, ...blocks) => {
       works.still.push({ geo, x: o.x + x, z: o.z + z, turn, wide });
+      last = works.blocks.length;
       for (const [bx, bz, r] of blocks) works.blocks.push({ x: o.x + x + bx * Math.cos(turn) + bz * Math.sin(turn), z: o.z + z - bx * Math.sin(turn) + bz * Math.cos(turn), radius: r });
+    },
+    vault: (high) => {
+      const row = works.blocks.slice(last);
+      const [a, b] = [row[0], row[row.length - 1]];
+      const long = Math.hypot(b.x - a.x, b.z - a.z);
+      const vault = { high, piece: row, ...(long > 0.1 ? { along: { x: (b.x - a.x) / long, z: (b.z - a.z) / long } } : {}) };
+      for (const c of row) c.vault = vault;
     },
     light: (geo, x, z, turn, color) => void works.lit.push({ geo, x: o.x + x, z: o.z + z, turn, color }),
     fire: (x, y, z, size, intensity, reach, loud, color) => void works.fires.push({ x: o.x + x, y, z: o.z + z, size, intensity, reach, loud, ...(color === undefined ? {} : { color }) }),
@@ -139,7 +153,11 @@ export function greatFire({ works, put, light, fire }: Yard, rng: () => number, 
   for (const a of [0.85, 2.3, 3.98, 5.43]) {
     const seat = new Kit();
     log(seat, 2.1, 0.27, seats, 0, 0.27, 0);
-    put(seat.build(), Math.sin(a) * 3.9, Math.cos(a) * 3.9, a, 0, [-0.6, 0, 0.35], [0, 0, 0.35], [0.6, 0, 0.35]);
+    put(seat.build(), Math.sin(a) * 3.9, Math.cos(a) * 3.9, a);
+    const at = works.still[works.still.length - 1];
+    const lying: Log = { x: at.x, z: at.z, yaw: a, long: 2.1, high: 0.54, birch: false, far: 2.6 }; // (not into the fire)
+    works.logs.push(lying);
+    works.blocks.push(...logBlocks(lying));
   }
 }
 

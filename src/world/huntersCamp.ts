@@ -169,7 +169,7 @@ function cart(): THREE.BufferGeometry {
 
 function woodpile(rng: () => number): THREE.BufferGeometry {
   const k = new Kit();
-  for (let row = 0; row < 4; row++) for (let i = 0; i < 7 - row; i++) log(k, 1.3 + rng() * 0.15, 0.19, rng() < 0.5 ? BARK : BARK_DARK, (rng() - 0.5) * 0.12, 0.2 + row * 0.32, -1.15 + row * 0.19 + i * 0.38);
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 7 - row; i++) log(k, 1.3 + rng() * 0.15, 0.19, rng() < 0.5 ? BARK : BARK_DARK, (rng() - 0.5) * 0.12, 0.2 + row * 0.32, -1.15 + row * 0.19 + i * 0.38);
   return k.build();
 }
 
@@ -329,7 +329,9 @@ export function huntersCamp(o: Outpost, seed: number): OutpostWorks {
   for (const [x, z, c] of [[-0.6, 0.1, 0xd8733a], [-0.45, -0.12, 0xd8733a], [0.1, 0.15, 0x6c8a3a], [0.3, 0, 0x6c8a3a]]) table.add(lump(0.11), c, x, 0.98, z);
   table.add(cyl(0.16, 0.22, 0.12, 9), BONE, 0.68, 0.97, -0.1).box(0.42, 0.04, 0.3, LOG_END, -0.12, 0.93, -0.2);
   put(table.build(), -11.3, 15.6, 0.5, 0, [-0.6, 0, 0.55], [0.6, 0, 0.55]);
+  y.vault(0.92);
   put(woodpile(rng), 17.8, 15.6, 0.7, 0, [0, -0.8, 0.8], [0, 0, 0.8], [0, 0.8, 0.8]);
+  y.vault(1);
   put(block(rng), 12.6, 14.8, 0, 0, [0, 0, 0.5]);
   put(cart(), 15.5, -9.8, 2.2, 0, [0, -0.5, 1.05], [0, 0.9, 0.95]);
   const stores = new Kit();

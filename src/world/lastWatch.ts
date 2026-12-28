@@ -80,6 +80,16 @@ function barricade(rng: () => number, n: number): THREE.BufferGeometry {
   return k.build();
 }
 
+/** A breastwork of sandbags along x, three high. */
+function sandbags(rng: () => number, long: number): THREE.BufferGeometry {
+  const k = new Kit();
+  for (let row = 0; row < 3; row++) {
+    const n = Math.round(long / 0.62) - row;
+    for (let i = 0; i < n; i++) for (const e of row < 2 ? [-1, 1] : [0]) k.add(new THREE.SphereGeometry(0.36, 7, 5).scale(1, 0.52, 0.72), pick(rng, [0x9a845e, 0x87724f, 0xa8926a]), (i - (n - 1) / 2) * 0.62 + (rng() - 0.5) * 0.06, 0.18 + row * 0.29, e * 0.24, 0, (rng() - 0.5) * 0.3, 0);
+  }
+  return k.build();
+}
+
 /** The captain's table: a map held down with a dagger, little figures on it. */
 function warTable(): THREE.BufferGeometry {
   const k = new Kit().box(2.9, 0.12, 1.7, PLANK, 0, 0.92, 0);
@@ -172,7 +182,10 @@ export function lastWatch(o: Outpost, seed: number): OutpostWorks {
   // Ready for whatever comes out of the gate.
   put(ballista(), 8.4, -14.8, 0.35, 0, [0, 0.8, 1.2], [0, -0.8, 1.1]);
   put(ballista(), -6.6, -19.6, -0.2, 0, [0, 0.8, 1.2], [0, -0.8, 1.1]);
-  for (const [x, z, a, n] of [[7.6, -21, 0.15, 5], [13.8, -18.4, -0.45, 5], [-10.8, -22, 0, 4], [21.6, -9.4, -1.1, 5]]) put(barricade(rng, n), x, z, a, 0, ...Array.from({ length: n }, (_, i): [number, number, number] => [(i - (n - 1) / 2) * 0.75, 0, 0.75]));
+  for (const [x, z, a, n] of [[7.6, -21, 0.15, 5], [-10.8, -22, 0, 4], [21.6, -9.4, -1.1, 5]]) put(barricade(rng, n), x, z, a, 0, ...Array.from({ length: n }, (_, i): [number, number, number] => [(i - (n - 1) / 2) * 0.75, 0, 0.75]));
+
+  put(sandbags(rng, 3.4), 13.6, -18.2, -0.45, 0, [-1.35, 0, 0.6], [-0.45, 0, 0.6], [0.45, 0, 0.6], [1.35, 0, 0.6]);
+  y.vault(0.9);
 
   // The camp: tents, the captain's table, arms.
   for (const [x, z, a, W] of [[-17.2, 9.4, 1.9, 5], [17, 9.6, -1.9, 5], [-10.4, 18.4, 2.7, 4]]) {

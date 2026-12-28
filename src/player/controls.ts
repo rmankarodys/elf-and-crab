@@ -206,7 +206,7 @@ export class Player {
     if (this.payJump(false)) {
       const [dx, dz] = [it.x * 0.6 + x * 0.4, it.z * 0.6 + z * 0.4];
       const len = Math.hypot(dx, dz);
-      this.launch(dx / len, dz / len, HURDLE.far, HURDLE.time, HURDLE.arc);
+      this.launch(dx / len, dz / len, it.log.far ?? HURDLE.far, HURDLE.time, HURDLE.arc);
       this.hurdled = 'log';
     } else if (it.off <= OVER.far / 2) {
       this.stepping = { t: 0, x: this.position.x + it.x * it.off, z: this.position.z + it.z * it.off, dx: it.x, dz: it.z, high: it.log.high };
