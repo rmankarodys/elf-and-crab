@@ -19,6 +19,7 @@ import { huntersCamp } from './huntersCamp';
 import { minersPost } from './minersPost';
 import { oldChapel } from './oldChapel';
 import { kingsHammer } from './fallenKing';
+import { Horizon, type View } from './horizon';
 import { riverDock } from './riverDock';
 import { dwarfForge } from './dwarfForge';
 import { lastWatch } from './lastWatch';
@@ -295,6 +296,8 @@ export class Dungeon {
   private scene: THREE.Scene | null = null;
   private sky!: THREE.HemisphereLight;
   private readonly hills: Hills | null;
+  /** What's seen far off: from the level, and from its outpost (those under open sky). */
+  private readonly horizons: { from: 'level' | 'outpost'; far: Horizon }[] = [];
   /** Chest lids (in the level's chest order): how open (0 → 1), and where they're heading. */
   /** Sarcophagus lids by the prop's index (they slide off when the dead inside wake). */
   private readonly sarcophagi = new Map<number, THREE.Object3D>();
@@ -384,6 +387,7 @@ export class Dungeon {
       const near = new Set(this.nearOnly.map(([o]) => o));
       for (const o of this.group.children) if (!near.has(o) && !(o as THREE.Light).isLight && o !== this.moon.target && o.userData.annex === undefined) this.outdoors.push(o);
     }
+    this.buildHorizons();
     this.focus.copy(this.entry);
     this.update(0, 0, this.entry);
     this.freezeStatic();
@@ -431,6 +435,35 @@ export class Dungeon {
     this.sky.intensity = mix(1.5, air.sky, k);
   }
 
+  /** What's seen far off, round the level and round its outpost. */
+  private buildHorizons(): void {
+    const { level, room, map } = this;
+    if (!level.exit) return; // (the practice clearing, the last lair)
+    const o = level.outpost;
+    const [x0, x1] = [map.originX, map.originX + map.cols * TILE];
+    const add = (from: 'level' | 'outpost', view: View, z0: number, z1: number) => {
+      const far = new Horizon({ x0, x1, z0, z1 }, view, this.light);
+      this.horizons.push({ from, far });
+      this.group.add(...far.parts);
+    };
+    const north = o ? o.gate.z - 10 : map.originZ;
+    const south = level.start.z + 30;
+    if (room.layout === 'forest') add('level', 'forest', north, south);
+    if (room.layout === 'fortress') add('level', 'fort', level.exit.z - 30, south);
+    if (o && (o.kind === 'chapel' || o.kind === 'dock' || o.kind === 'watch')) add('outpost', o.kind, north - 20, o.z + 60);
+  }
+
+  /** The view goes with the air: the level's gives way to its outpost's, and indoors there's none. */
+  private showHorizons(time: number): void {
+    const air = this.scene?.background as THREE.Color | undefined;
+    if (!air) return;
+    const [here, there] = this.horizons.some((h) => h.from === 'outpost') ? [1 - this.turned * 2, this.turned * 2 - 1] : [1, 0];
+    // (Nor under the roof of the chieftain's keep.)
+    const k = this.keep;
+    const open = this.inside ? 0 : k && !this.inOutpost ? THREE.MathUtils.smoothstep(Math.max(Math.abs(this.focus.x - k.x), Math.abs(this.focus.z - k.z)), k.r, k.r + 5) : 1;
+    for (const h of this.horizons) h.far.update(time, open * Math.max(0, h.from === 'level' ? here : there), air);
+  }
+
   /** Built ahead of time: kept aside until the party gets here. */
   leave(scene: THREE.Scene): void {
     scene.remove(this.group);
@@ -459,6 +492,7 @@ export class Dungeon {
     for (const a of this.life?.animals ?? []) live.add(a);
     for (const l of this.lights) top(l);
     top(this.waterSheet);
+    for (const { far } of this.horizons) top(far.clouds);
     top(this.exitBars);
     top(this.exitPortal);
     top(this.cover);
@@ -641,6 +675,7 @@ export class Dungeon {
       this.turned = Math.min(1, this.turned + dt / 2.5);
       this.turnAir();
     }
+    this.showHorizons(time);
     for (const f of this.flames) {
       f.flicker = 0.82 + Math.sin(time * 11 + f.seed) * 0.08 + Math.sin(time * 23.7 + f.seed * 3) * 0.06 + Math.sin(time * 5.3 + f.seed * 7) * 0.06;
       f.sprite.scale.setScalar(f.sprite.userData.size * (0.9 + f.flicker * 0.15));

@@ -427,10 +427,10 @@ export class Player {
     return out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
   }
 
-  /** Turn to face a shot for a moment, and play the bow animation. */
-  faceShot(dir: THREE.Vector3): void {
+  /** Turn to face a shot for a moment, and play the bow animation (`several` arrows at once: the bow held level). */
+  faceShot(dir: THREE.Vector3, several = false): void {
     this.face(dir);
-    this.elf.shoot();
+    this.elf.shoot(several);
   }
 
   /** Turn to face `dir` for a moment (a skill). */

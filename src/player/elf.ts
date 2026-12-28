@@ -248,13 +248,13 @@ export class Elf {
     this.useModel('elf');
   }
 
-  /** Release: the string snaps forward and the bow kicks; then it's redrawn (others: a swing, a cast, a throw). */
-  shoot(): void {
+  /** Release: the string snaps forward and the bow kicks; then it's redrawn (others: a swing, a cast, a throw). `several`: arrows side by side, from a bow held level. */
+  shoot(several = false): void {
     if (this.beast) {
       this.beast.attack();
       return;
     }
-    this.active?.attack(this.oneHanded ? 'onehand' : this.weaponLook);
+    this.active?.attack(this.oneHanded ? 'onehand' : this.weaponLook, several);
     this.recoil = 1;
     this.draw = 0;
     this.swing = 1;

@@ -127,7 +127,7 @@ Numbers below run from skill level 1 to 4. "Passive" skills always work and cost
 | Skill | Stamina | Cooldown | What it does |
 | --- | --- | --- | --- |
 | Dash | 1 | 5 / 4 / 3 / 2 s | Roll 4 m (5.5 m from level 2); nothing hits you on the way |
-| Double Shot | 1 | 10 / 9 / 8 / 7 s | The next 3 shots loose 2 arrows, 3 from level 3 |
+| Double Shot | 1 | 10 / 9 / 8 / 7 s | The next 3 shots loose 2 arrows, 3 from level 3 (he holds the bow level for them) |
 | Headshot | passive | | 3 / 6 / 9 / 13% chance an arrow kills outright; bosses take double damage |
 | **Bågskytt** | 3 | 30 s | Five arrows in a blink, with double the headshot chance |
 
@@ -432,7 +432,8 @@ Monsters live with their own kind, and each group has its own way of fighting:
 
 The biggest level (280 m wide, 520 m long): an open forest by day, to cross any way you like: oaks, pines and birches, a few giant ancient trees, sunny glades, two
 footpaths, a shallow brook, thickets and mossy boulders. A broad river, flowing south from the mountains, is its east edge: you can wade in a few steps (slower the deeper
-you go), then it's too deep. Arrows fly on over it. The brook runs into it, and the trees stand back there and in a few other places for a view. Sunbeams, flowers, reeds and lilies. Gusts of wind run through the wood and bow
+you go), then it's too deep. Arrows fly on over it. The brook runs into it, and the trees stand back there and in a few other places for a view. Far off stand blue mountains and the Ash King's smoking
+peak to the north, wooded hills all round, and the village of Udech to the south (`src/world/horizon.ts`; a view only: the Old Chapel, the Orc Fort, the River Dock and the Last Watch have theirs, too). Sunbeams, flowers, reeds and lilies. Gusts of wind run through the wood and bow
 the trees, ferns and grass one after another. Butterflies, bees at the flowers, dragonflies over the brook, beetles and ladybirds; little birds fly
 up, grasshoppers leap aside and deer bolt when you come near. (Elsewhere: moths round the lamps, dragonflies over the Flooded Hall.)
 

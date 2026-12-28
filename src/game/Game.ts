@@ -1362,11 +1362,11 @@ export class Game {
     const i = pickAimTarget(p, dir.x, dir.z, alive, assist, AIM_ASSIST_RANGE);
     if (i >= 0) dir.set(alive[i].x - p.x, 0, alive[i].z - p.z).normalize();
 
-    this.player.faceShot(dir);
     const volley = this.takeVolley(attack.kind === 'arrow');
     const look = attack.kind === 'bolt' ? 1 : attack.kind === 'spear' ? 2 : 0;
     const shot = { pierce: this.powers.has('pierce') || !!attack.pierce, enchant: this.magic.enchantBits, look, head: this.headshotChance() };
     const count = this.powers.has('multishot') ? MULTISHOT_ARROWS : 1;
+    this.player.faceShot(dir, count * volley.arrows > 1);
     for (const d of spreadDirections(dir.x, dir.z, count, MULTISHOT_SPREAD)) this.loose(d, volley, shot);
     this.sfx.twang();
     this.events.push({ e: 'twang' });

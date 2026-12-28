@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { heroOutline, paintMaterial, toonify } from './toon';
 import { damp } from './gait';
-import { bindBowstring, bowShot, dressArcher, fingertips, makeCloak, stance, stringRest, type Wardrobe } from './archer';
+import { bindBowstring, bowShot, dressArcher, fingertips, flatAt, makeCloak, rollHand, stance, stringRest, type Wardrobe } from './archer';
 import { BOILER_TOP, BUILDS, ELF_BUILD, elfin, elfinPart, CLOAKS, HERO_SCALE, SHIELD_RAISED, SHIELD_REST, SHIELD_YAW, STANCES, dressHero } from './heroLooks';
 import type { HeroClass } from '../game/heroes';
 import { buildElfHead, buildPortrait, type Mood, type Portrait } from './archerPortrait';
@@ -45,6 +45,8 @@ const ATTACK_IN = 0.05;
 const ATTACK_OUT = 0.14;
 /** After a bow shot, quicker: until the bow is nearly down, the drawing arm is turned so far round that a blend would flip it over. */
 const BOW_OUT = 0.09;
+/** How far the bow is turned over for several arrows at once: nearly flat (radians). */
+const BOW_OVER = -1.45;
 /** Where a weapon hangs on his back, from the middle of his chest (m). */
 const SLUNG = new THREE.Vector3(0, 0.02, -0.27);
 /** The middle of the Elf's right fist, from the wrist (m): the bow is made for it, other weapons are moved there (their guards clear of the thumb). */
@@ -100,6 +102,12 @@ export class AnimatedHero {
   /** Pulls the bow's string with the fingers (the archer with a bow in hand). */
   private pull: ((t: number | null) => void) | null = null;
   private shotReady = false;
+  /** Several arrows at once: the bow is held level, as they leave side by side. How far over it is now (0..1). */
+  private several = false;
+  private level = 0;
+  private bowString: THREE.Mesh | null = null;
+  /** The bow arm as the clips have it, before it's rolled over. */
+  private readonly armWas: [THREE.Object3D, THREE.Quaternion][] = [];
   /** How the hips are turned in the standing shot, which the aim is made for. */
   private readonly aimHips = new THREE.Quaternion();
   private sinceShot = 10;
@@ -206,6 +214,7 @@ export class AnimatedHero {
   /** The archer's bow: his fingers draw the string, in a shot made to fit where the string is. */
   private takeBow(string: THREE.Mesh): void {
     this.pull = bindBowstring(string, this.model);
+    this.bowString = string;
     const source = this.actions.get('AttackBow')?.getClip();
     if (this.shotReady || !source) return;
     this.shotReady = true;
@@ -219,6 +228,20 @@ export class AnimatedHero {
     const hips = clip.tracks.find((t) => t.name === 'pelvis.quaternion');
     if (hips) this.aimHips.fromArray(hips.values);
     this.playLocomotion();
+  }
+
+  /** Rolls the bow over for several arrows at once: about the arrow's line, so the string stays in his fingers. */
+  private levelBow(dt: number): void {
+    const shot = this.actions.get('AttackBow:upper');
+    this.level = damp(this.level, this.several ? 1 : 0, 30, dt);
+    const [string, bow, elbow] = [this.bowString, this.weapon, this.wrist?.parent];
+    if (!this.pull || !string || !bow || !this.wrist || !elbow || !shot?.isRunning()) return;
+    const over = this.level * flatAt(shot.time) * shot.getEffectiveWeight();
+    if (over < 0.01) return;
+    this.model.updateWorldMatrix(true, true);
+    const line = bow.getWorldPosition(new THREE.Vector3()).sub(string.localToWorld(stringRest(string))).normalize();
+    for (const o of [elbow, this.wrist]) this.armWas.push([o, o.quaternion.clone()]);
+    rollHand(elbow, this.wrist, line, BOW_OVER * over);
   }
 
   /** The string follows the fingers, whatever is playing now. */
@@ -301,6 +324,8 @@ export class AnimatedHero {
 
   /** Moves the clips on, and the shield with the arm. */
   private animate(dt: number): void {
+    for (const [o, q] of this.armWas) o.quaternion.copy(q);
+    this.armWas.length = 0;
     this.alive?.restore();
     this.mixer.update(dt);
     if (!this.shield) return;
@@ -319,8 +344,9 @@ export class AnimatedHero {
     this.shield.quaternion.setFromAxisAngle(UP, SHIELD_YAW).slerp(upright, 0.75 + 0.25 * this.squared);
   }
 
-  /** The basic attack (also what the game calls a "shot"): the clip for the weapon in hand. */
-  attack(weapon: WeaponType | 'none' = 'onehand'): void {
+  /** The basic attack (also what the game calls a "shot"): the clip for the weapon in hand. `several`: arrows side by side. */
+  attack(weapon: WeaponType | 'none' = 'onehand', several = false): void {
+    this.several = several && weapon === 'bow';
     this.stopFidget();
     if (weapon === 'bow') this.alive?.loose();
     // On the move: the upper body only, so the legs keep running.
@@ -604,6 +630,7 @@ export class AnimatedHero {
     if (this.pull && shot?.isRunning()) this.alive?.steady(shot.getEffectiveWeight(), this.aimHips);
     this.alive?.update(dt, m, Math.min(1, busyLegs * 1.25), busyUpper);
     if (this.alive) this.face?.sway?.(this.alive.drift, this.weights.Run * busyLegs);
+    this.levelBow(dt);
     this.syncBow();
     this.animateFace(dt, m.aiming);
     this.smoke?.update(dt);

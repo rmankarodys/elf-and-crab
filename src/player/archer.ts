@@ -901,6 +901,28 @@ export function bowShot(source: T.AnimationClip, model: T.Object3D, toString: (h
   return new T.AnimationClip(source.name, SHOT.end, tracks);
 }
 
+/** How far over the bow is held for several arrows at once, `t` seconds into a shot: upright again as it comes down. */
+export function flatAt(t: number): number {
+  return 1 - smooth(t, SHOT.hold, SHOT.end - 0.06);
+}
+
+const [rolled, along, twist, parent] = [new T.Quaternion(), new T.Vector3(), new T.Quaternion(), new T.Quaternion()];
+
+/**
+ * Rolls the hand `angle` radians about `line` (world, through the wrist), palm down, and the forearm half as far
+ * about its own length, as an arm does. Neither joint moves, so what lies on the line stays where it is.
+ */
+export function rollHand(elbow: T.Object3D, wrist: T.Object3D, line: T.Vector3, angle: number): void {
+  elbow.updateWorldMatrix(true, true);
+  wrist.getWorldQuaternion(rolled).premultiply(twist.setFromAxisAngle(line, angle));
+  along.copy(wrist.position).normalize();
+  const same = Math.sign(along.clone().applyQuaternion(elbow.getWorldQuaternion(parent)).dot(line)) || 1;
+  elbow.quaternion.multiply(twist.setFromAxisAngle(along, (angle / 2) * same));
+  elbow.updateWorldMatrix(false, true);
+  wrist.quaternion.copy(wrist.parent!.getWorldQuaternion(parent).invert().multiply(rolled));
+  wrist.updateWorldMatrix(false, true);
+}
+
 /** Where the fingers are now (world). */
 export function fingertips(model: T.Object3D, out = new T.Vector3()): T.Vector3 {
   return model.getObjectByName('wrL')!.localToWorld(out.copy(FINGERS));

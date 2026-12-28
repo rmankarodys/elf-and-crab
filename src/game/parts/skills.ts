@@ -468,7 +468,7 @@ export class Skills {
       b.target = next;
     }
     const dir = this.g.aim.set(b.target.x - p.x, 0, b.target.z - p.z).normalize();
-    this.g.player.faceShot(dir);
+    this.g.player.faceShot(dir, b.volley.arrows > 1);
     this.g.loose(dir, b.volley, { pierce: this.g.powers.has('pierce'), enchant: this.g.magic.enchantBits, head: this.g.headshotChance() * SKILL_VALUES.bagskytt.chance });
     this.g.effects.burst(p.x + dir.x, 1.3, p.z + dir.z, new THREE.Color(0xffe9a8), 6, 3, 0.07);
     this.g.sfx.twang();

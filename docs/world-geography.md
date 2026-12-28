@@ -100,7 +100,8 @@ Landmarks and places are listed from south to north.
 
 ### Udech and the southern approach
 
-**Planned, set aside for now:** the village is not in the game yet.
+**Planned, set aside for now:** the village can't be visited yet, but from the Woodland it's seen far off to the south:
+its golden terraces, its orchards in flower and the tall tiered roof.
 
 **Map.** Udech sits among terraced grain fields and flowering orchards. A tall, tiered wooden roof rises above
 the smaller houses. A low arched bridge carries the village road over the water. Beyond the last fences, the
@@ -119,6 +120,9 @@ the trees at the Old Mill. Keep the mill on its north bank. From high above, thr
 clearing, one white, one gold and one ember-red. At ground level, spread the three oaks along the route so each
 still marks a different third of the level.
 In the game the Great Oak is white, the Hollow Oak gold and the Ember Oak ember-red.
+
+**The horizon.** (Every place under open sky has one, and the Ash King's peak stands a little taller in it at each stop.) To the north stand blue, snow-capped mountains, with the Ash King's peak smoking behind them, lava on its flanks.
+Wooded hills lie all round, and Udech stands to the south. The mill's tower has the best view of it all.
 
 The river is the Woodland's east edge and flows south, down from the mountains. It can't be crossed: you
 can wade in a few steps, then you stop. No foes come out of it for now. Trees stand along the bank, with three or four open
@@ -177,6 +181,8 @@ but the far end has collapsed. Monks tend the graves while refugees shelter in t
 the party can see the red banners of Orc Fort and the river gorge beyond. A short path winds down
 from the chapel to the western end of the Great Bridge.
 
+**The horizon.** Stars, a moon in the north-west, dark snow-tipped ridges, and the lava on the Ash King's peak glowing in the night.
+
 **Bridge placement.** The Great Bridge crosses a narrow ravine directly behind Orc Fort. A broad
 central arch rises between two smaller arches. Set the piers on rocky outcrops, with moss in the
 stonework and pines visible through the arches. The deck rises gently toward the centre and joins
@@ -224,6 +230,8 @@ banners, are for jumping down.
 eastern gorge. Keep the Great Bridge visible above the rear palisade so players can orient themselves
 from the courtyards. Behind the keep, the passage climbs toward the sound of falling water.
 
+**The horizon.** Red rock all round under a rust-coloured sky, the Ash King's peak to the north, and the Great Bridge's arches high over the northern wall.
+
 - **Lives here:** orcs, under the Orc Chieftain. They hold captives in cages near the Chieftain's Standard.
 - **Landmarks:** the War Banner, the Chieftain's Standard, the Blood Banner.
 - **Place to go into:** 🍲 **The Orc Kitchen**, a log house with a smoking chimney that feeds the fort.
@@ -236,6 +244,8 @@ the Great Bridge.
 **The way on: ⚓ The River Dock.** It lies on the mountain, on the far side of the ravine: the place seen from the broken bridge.
 On its west side stand the bridge's old gateposts, barred off now. Boathouses, and a quay with a barge. The river runs along the east
 side, with a dim, pine-covered bank beyond it. It comes out of the mountain by an old sluice to the north, and flows south past the quay to fall into the ravine. The boatmen still work here.
+
+**The horizon.** Snowy mountains close by to the north with the peak behind them, warm clouds, and open air to the south.
 
 **Map.** The quay sits on a quieter reach between cascades. South of the dock, a colossal weathered stone
 head lies on its side in the water. Moss covers its brow and the current runs through its carved beard.
@@ -274,6 +284,8 @@ outer slope widen into open lava pits inside the mountain.
 
 **The way on: 🏰 The Last Watch.** A battered tower in falling ash, its beacon still burning, among burnt trees. A captain and the last
 soldiers hold it, with great crossbows aimed north. The way on is a gate shaped like a dragon's jaws.
+
+**The horizon.** The Ash King's peak right ahead, black with lava running down it; behind you the land falls away.
 
 **Map.** The tower stands on a narrow ridge above the scorched slopes. Its beacon and the red light of the
 crater are both visible from the final pass.
