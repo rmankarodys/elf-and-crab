@@ -250,7 +250,7 @@ guard both ends, a glimpse of the next level shows through the way on, and the
 The others are made the same way: the **Miners' Post** (Cave → Crypt), the **Old Chapel** (→ Orc Fort), the **River Dock**
 (→ Flooded Hall), the **Dwarf Forge** (→ Lava Chamber) and the **Last Watch** (→ the Ash King).
 (`src/world/outposts.ts`: the ground plan; `huntersCamp.ts`, `minersPost.ts`, `oldChapel.ts`, `riverDock.ts`, `dwarfForge.ts`,
-`lastWatch.ts`: what stands there, made with `outpostKit.ts`; `outpostGates.ts`: the later ways on;
+`lastWatch.ts`: what stands there, made with `outpostKit.ts` (the map on its stand in the Hunters' Camp is `public/art/world-map.webp`; F opens it whole, `src/ui/mapview.ts`); `outpostGates.ts`: the later ways on;
 `bridge.ts` and `greatBridge.ts`: the broken Great Bridge after the Old Chapel, its ground plan and its stones; `rope.ts`: the climb down from it; `OUTPOST_LAND` in
 `dungeon.ts`: their own ground, walls and air; `src/player/folk.ts`: its people;
 `ahead.ts`: the next level made ready. For trying it out in development: `/?camp` starts at the open gate, `/?camp=2` … `/?camp=6` at the later levels'.)
@@ -351,7 +351,7 @@ level label on both screens. They're placed from the level's seed, so the tablet
 - 🌳🐺🦊 **The Woodland's places** (`src/world/annexes.ts` lays them out, `annexWorks.ts` builds them, `src/game/places.ts`
   has the quests' rules): caves and buildings on the level's own map, south of the forest, so nothing is loaded when
   you step through a door. **Under the Great Oak** (the Beetle Queen; tread on her eggs before they hatch; epic
-  Heartroot Amulet, +250 XP), **the Old Mill** (start the stones and the wolves run; 120 gold, +200 XP; its window shows the whole forest on the
+  Heartroot Amulet, +250 XP), **the Old Mill** (start the stones and the wolves run; 120 gold, +200 XP; the ladder in its tower leads to a window over the real forest, `src/game/parts/tower.ts`, which is then all on the
   map, +200 XP) and **the Fox Den** (tiptoe past sleeping snakes; the **Lantern Charm**, familiar +10% speed, +100 XP;
   the far end comes out by the guardian). In development, `/?oak`, `/?mill` and `/?den` start at their doors.
 

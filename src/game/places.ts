@@ -10,7 +10,7 @@ import { artifact, artifactLevel } from './items';
  * Q04 Under the Great Oak: beetles have eaten into the oak's roots. Beat their queen; the clutches of
  * eggs either player treads on beforehand don't hatch at her call.
  * Q05 The Old Mill: wolves have moved in, and the mill has stood still ever since. Set the stones
- * turning: such a din that they run (or fight them, if you'd rather). The top window shows the whole forest.
+ * turning: such a din that they run (or fight them, if you'd rather). The window in its tower shows the whole forest.
  * Q06 The Fox Den: once the kit is home, its family lets you through their burrow. Tiptoe past the
  * snakes; the foxes' present lies in the nest.
  * The Lost Mine (Crystal Cave): a miner's chest at the bottom, beside the runaway cart (src/quests/cave.ts).
@@ -25,7 +25,6 @@ export const PLACES = {
   prizeReach: 2.4,
   nestReach: 2.2,
   eggReach: 1.5,
-  windowReach: 2.2,
   /** The mill's lever is by the stones: this close (m), so long to pull it (s). */
   leverReach: 3.7,
   leverSeconds: 1.4,
@@ -50,7 +49,7 @@ export interface PlaceInput {
   atPrize: boolean;
   /** Seconds the mill's lever was pulled this step. */
   lever?: number;
-  /** The hero is at the mill's window. */
+  /** The hero looks out of the mill's tower. */
   atWindow: boolean;
 }
 
@@ -158,7 +157,7 @@ export function placeLine(kind: AnnexKind, state: PlaceState, foes: number, priz
       return { text: `${ico('places/oak')} Beat the Beetle Queen under the Great Oak${inside && eggs ? ` · tread on her eggs (${eggs} left)` : ''}`, done: false };
     case 'mill':
       if (state === 'active') return { text: inside ? `${ico('places/mill')} Start the millstones: the din will clear the mill` : `${ico('places/mill')} Wolves live in the Old Mill · ${foes} of them`, done: false };
-      return { text: prize ? `${ico('places/mill')} Look out of the mill’s top window` : `${ico('places/mill')} The mill is free: find the miller’s chest, and the window`, done: false };
+      return { text: prize ? `${ico('places/mill')} Climb the ladder in the mill’s tower, and look out` : `${ico('places/mill')} The mill is free: find the miller’s chest, and climb the tower`, done: false };
     case 'den':
       return { text: inside ? `${ico('places/den')} Tiptoe past the sleeping snakes to the foxes’ nest` : `${ico('places/den')} The foxes left you a present in their den, under the Hollow Oak`, done: false };
     case 'mine':

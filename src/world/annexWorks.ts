@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { TILE, type WalkMap } from '../game/walkmap';
 import { mulberry32 } from '../util/rng';
-import { MILL, type Annex, type AnnexKind, type Spot } from './annexes';
+import { LADDER } from '../player/climb';
+import { MILL, TOWER, type Annex, type AnnexKind, type Spot } from './annexes';
 import type { Ground } from './surface';
 import { deepPlace } from './deepPlaces';
 import { lostMine } from './lostMine';
@@ -287,6 +288,104 @@ function millHouse(rng: () => number): { body: THREE.BufferGeometry; lit: THREE.
   return { body: k.build(), lit: lit.build() };
 }
 
+/** The mill's tower, built like the mill: a stone foot, limewashed walls in a timber frame, and a lookout under a pointed roof with a window on every side. */
+function millTower(rng: () => number): { body: THREE.BufferGeometry; lit: THREE.BufferGeometry } {
+  const [k, lit] = [new Kit(), new Kit()];
+  const [w, foot, neck] = [TOWER.half, 2, TOWER.window - 1.25];
+  const [out, top] = [w + 0.28, TOWER.window + 1.15];
+  k.box(w * 2 - 0.1, foot + 0.6, w * 2 - 0.1, ROCK_DARK, 0, foot / 2 - 0.3, 0).box(w * 2 - 0.05, neck - foot, w * 2 - 0.05, WALL_LIME, 0, (neck + foot) / 2, 0).box(out * 2 - 0.08, top - neck, out * 2 - 0.08, WALL_LIME, 0, (top + neck) / 2, 0);
+  /** Something on side `s` of the four: `u` along it, `y` up, `d` out from the middle. */
+  const on = (s: number, kit: Kit, long: number, high: number, thick: number, color: number, u: number, y: number, d: number, tilt = 0) => {
+    const [c, n] = [Math.round(Math.cos((s * Math.PI) / 2)), Math.round(Math.sin((s * Math.PI) / 2))];
+    kit.addBuilt(new Kit().box(long, high, thick, color, u, y, d, 0, 0, tilt).build().applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(c, 0, -n), new THREE.Vector3(0, 1, 0), new THREE.Vector3(n, 0, c))));
+  };
+  for (let s = 0; s < 4; s++) {
+    for (let row = 0; row < 5; row++) for (let i = 0; i < 4; i++) {
+      const long = (w * 2) / 4;
+      on(s, k, long - 0.05, foot / 5 - 0.03, 0.24, [ROCK, ROCK_DARK, 0x8c8474, 0x6f6a60][Math.floor(rng() * 4)], (i - 1.5 + (row % 2 ? 0.16 : -0.1)) * long, (row + 0.5) * (foot / 5), w);
+    }
+    // Posts, rails and a brace on every floor of it.
+    const mid = (foot + neck) / 2;
+    for (const y of [foot, mid]) on(s, k, w * 2 + 0.2, 0.22, 0.22, BARK_DARK, 0, y, w);
+    on(s, k, 0.22, neck - foot, 0.22, BARK_DARK, w, mid, w);
+    const rise = mid - foot;
+    for (const [i, y] of [foot, mid].entries()) on(s, k, Math.hypot(w * 2, rise) - 0.1, 0.16, 0.15, BARK_DARK, 0, y + rise / 2, w, (i ? -1 : 1) * Math.atan2(rise, w * 2));
+    // The lookout stands out over it, on brackets.
+    for (const y of [neck, top]) on(s, k, out * 2 + 0.24, 0.24, 0.24, BARK_DARK, 0, y, out);
+    on(s, k, 0.22, top - neck, 0.22, BARK_DARK, out, (top + neck) / 2, out);
+    for (const e of [-1, 0, 1]) on(s, k, 0.16, 0.5, 0.3, BARK_DARK, e * (w - 0.15), neck - 0.3, w + 0.12);
+    on(s, k, 1.5, 1.5, 0.14, BARK_DARK, 0, TOWER.window, out);
+    on(s, lit, 1.2, 1.2, 0.06, 0xffffff, 0, TOWER.window, out + 0.07);
+    on(s, k, 0.07, 1.24, 0.06, BARK_DARK, 0, TOWER.window, out + 0.12);
+    on(s, k, 1.24, 0.07, 0.06, BARK_DARK, 0, TOWER.window, out + 0.12);
+    for (const e of [-1, 1]) on(s, k, 0.42, 1.4, 0.07, e < 0 ? PLANK : PLANK_DARK, e * 1.0, TOWER.window, out + 0.1);
+  }
+  // A small one half way up the front.
+  k.box(0.75, 0.95, 0.14, BARK_DARK, 0, 4.4, w + 0.04);
+  lit.box(0.52, 0.72, 0.06, 0xffffff, 0, 4.4, w + 0.1);
+  // The roof: four sides of shingles up to a point, and a vane.
+  const [wide, peak, rows] = [out + 0.5, 3, 8];
+  k.add(new THREE.ConeGeometry(wide * 1.36, peak, 4, 1).rotateY(Math.PI / 4), SHINGLE_DARK, 0, top + peak / 2 - 0.02, 0);
+  const slope = Math.atan2(peak, wide);
+  for (let s = 0; s < 4; s++) for (let row = 0; row < rows; row++) {
+    const t = (row + 0.5) / rows;
+    const n = Math.max(1, Math.round((1 - t) * 8));
+    const long = (wide * 2 * (1 - t)) / n;
+    for (let i = 0; i < n; i++) {
+      const a = (s * Math.PI) / 2;
+      const [u, d] = [(i - (n - 1) / 2) * long, wide * (1 - t) + 0.02];
+      const g = new THREE.BoxGeometry(long * 0.94, 0.08, Math.hypot(peak, wide) / rows + 0.12).applyMatrix4(new THREE.Matrix4().makeRotationX(slope).setPosition(u, top + peak * t + 0.05 + rng() * 0.03, d));
+      k.add(g, rng() < 0.12 ? MOSS : [SHINGLE, SHINGLE_DARK, 0x8c5740, 0x6c4030][Math.floor(rng() * 4)], 0, 0, 0, 0, a, 0);
+    }
+  }
+  k.add(cyl(0.05, 0.04, 1.1, 5), IRON, 0, top + peak + 0.4, 0).box(0.75, 0.05, 0.05, IRON, 0.1, top + peak + 0.65, 0).add(new THREE.ConeGeometry(0.15, 0.32, 4), IRON, 0.58, top + peak + 0.65, 0, 0, 0, -Math.PI / 2).box(0.26, 0.26, 0.03, IRON, -0.32, top + peak + 0.68, 0);
+  return { body: k.build(), lit: lit.build() };
+}
+
+/** Its inside, at the end of the loft: a ladder (`foot`: where one stands before it) up to a landing under the window, the walls going on up. */
+function towerInside(y: Yard, foot: Spot, rng: () => number): void {
+  const [high, wall, top] = [TOWER.high, -2.12, 7.9];
+  const edge = -LADDER.out - 0.08;
+  const landing = new Kit();
+  for (let i = 0; i < 6; i++) landing.box(5.9, 0.1, 0.27, i % 2 ? PLANK : PLANK_DARK, 0, high - 0.05, edge - 0.14 - i * 0.29);
+  for (const e of [-1, 1]) {
+    landing.box(0.22, high - 0.1, 0.22, BARK_DARK, e * 2.7, high / 2, edge - 0.15).box(0.2, 0.2, 1.7, BARK_DARK, e * 1.5, high - 0.2, edge - 0.85);
+    // (A rail on either side of the ladder.)
+    landing.box(0.12, 1, 0.12, BARK, e * 0.62, high + 0.5, edge - 0.06).box(0.12, 1, 0.12, BARK, e * 2.8, high + 0.5, edge - 0.06).box(2.3, 0.1, 0.12, PLANK, e * 1.71, high + 0.98, edge - 0.06).box(2.3, 0.08, 0.08, PLANK_DARK, e * 1.71, high + 0.52, edge - 0.06);
+  }
+  landing.box(5.9, 0.22, 0.2, BARK_DARK, 0, high - 0.2, edge - 0.12);
+  // The ladder, to the measure his hands and feet go by (climb.ts).
+  for (const e of [-1, 1]) landing.box(0.08, high + LADDER.rails, 0.1, BARK, e * (LADDER.wide / 2), (high + LADDER.rails) / 2, -LADDER.out);
+  for (let h = LADDER.rung; h < high + 0.01; h += LADDER.rung) landing.add(cyl(0.032, 0.032, LADDER.wide, 6), LOG_END, 0, h, -LADDER.out, 0, 0, Math.PI / 2);
+  y.put(landing.build(), foot.x, foot.z, 0, 0, [-2.3, -1.4, 0.75], [-0.95, -1.4, 0.75], [0.3, -1.5, 0.75], [1.2, -1.4, 0.75], [2.4, -1.4, 0.75]);
+  // The wall with the window in it.
+  const [sill, lintel, half] = [high + 0.85, high + 2.45, 0.85];
+  const back = new Kit();
+  const boards = (k: Kit, from: number, to: number, y0: number, y1: number, z: number) => {
+    const n = Math.round((to - from) / 0.5);
+    for (let i = 0; i < n; i++) k.box(0.48, y1 - y0, 0.14, BOARDS[Math.floor(rng() * 4)], from + (i + 0.5) * 0.5, (y0 + y1) / 2, z + rng() * 0.03);
+  };
+  boards(back, -3, -1, 3.5, top, wall);
+  boards(back, 1, 3, 3.5, top, wall);
+  boards(back, -1, 1, 3.5, sill, wall);
+  boards(back, -1, 1, lintel, top, wall);
+  for (const e of [-1, 1]) back.box(0.22, top - 3.5, 0.22, BARK_DARK, e * 2.85, (top + 3.5) / 2, wall + 0.1).box(0.2, lintel - sill + 0.4, 0.24, BARK_DARK, e * (half + 0.08), (sill + lintel) / 2, wall + 0.05).box(0.62, lintel - sill, 0.07, PLANK, e * (half + 0.42), (sill + lintel) / 2, wall + 0.3, 0, e * 0.6);
+  for (const h of [sill, lintel]) back.box(half * 2 + 0.5, 0.18, h === sill ? 0.42 : 0.26, BARK_DARK, 0, h, wall + 0.1);
+  back.box(6, 0.24, 0.24, BARK_DARK, 0, top, wall + 0.05);
+  y.put(back.build(), foot.x, foot.z);
+  y.light(new Kit().box(half * 2, lintel - sill, 0.05, 0xffffff, 0, (sill + lintel) / 2, wall - 0.02).build(), foot.x, foot.z, 0, 0xcfe8ff);
+  // Its other walls (clear when they're in the way).
+  for (const e of [-1, 1]) {
+    const side = new Kit();
+    boards(side, -2, 2, 3.5, top, 0);
+    for (const u of [-1.9, 1.9]) side.box(0.2, top - 3.5, 0.24, BARK_DARK, u, (top + 3.5) / 2, 0.05);
+    side.box(4, 0.22, 0.24, BARK_DARK, 0, top, 0.05);
+    y.put(side.build(), foot.x + e * 2.98, foot.z - 0.2, -e * (Math.PI / 2), 2.4);
+  }
+  y.put(sacks(rng, 5), foot.x - 2, foot.z - 1.4);
+  y.fire(foot.x, sill + 0.8, foot.z - 1.2, 0, 26, 14, 0, 0xcfe6ff);
+}
+
 /** The wheel: two rims, spokes and paddles, turning about z. */
 function millWheel(): THREE.BufferGeometry {
   const k = new Kit().add(cyl(0.24, 0.24, 1.5, 10), BARK_DARK, 0, 0, 0, Math.PI / 2);
@@ -325,6 +424,10 @@ function oldMill(a: Annex, map: WalkMap, rng: () => number): OutpostWorks {
   for (let x = -MILL.w + 1.2; x <= MILL.w - 1.1; x += 1.4) for (const z of [-1.6, 0, 1.6]) wall.push([x, z, 1.55]);
   y.put(house.body, mx, mz, 0, 6, ...wall);
   y.light(house.lit, mx, mz, 0, 0xffb050);
+  const [tx, tz] = [door.out.x + TOWER.fromDoor.x, door.out.z + TOWER.fromDoor.z];
+  const tower = millTower(rng);
+  y.put(tower.body, tx, tz, 0, 4.5, [0, 0, 1.7], [-0.9, -0.9, 0.8], [0.9, -0.9, 0.8], [-0.9, 0.9, 0.8], [0.9, 0.9, 0.8]);
+  y.light(tower.lit, tx, tz, 0, 0xffb050);
   y.works.wheels.push({ geo: millWheel(), x: mx - 1.7, y: 1.55, z: mz + MILL.d + 0.95, turn: 0, speed: -0.55, mill: true });
   y.works.blocks.push({ x: mx - 1.7, z: mz + MILL.d + 0.9, radius: 1.1 }, { x: mx - 3, z: mz + MILL.d + 0.9, radius: 0.9 });
   y.fire(door.out.x + 1.35, 2.7, door.out.z + 0.1, 0.8, 16, 12, 0);
@@ -370,15 +473,7 @@ function oldMill(a: Annex, map: WalkMap, rng: () => number): OutpostWorks {
   const bed = new Kit();
   for (let i = 0; i < 40; i++) bed.add(cyl(0.03, 0.02, 0.9, 4), i % 2 ? STRAW : 0xb98c3a, (rng() - 0.5) * 2.4, 0.08 + rng() * 0.14, (rng() - 0.5) * 2, Math.PI / 2, 0, rng() * 3);
   y.put(bed.build(), at(6).x, at(6).z);
-  // The window with the view: steps up to it, daylight through it.
-  const w = a.window!;
-  const sill = new Kit();
-  sill.box(3, 0.3, 1.1, PLANK, 0, 0.15, -0.2).box(2.4, 0.3, 0.7, PLANK_DARK, 0, 0.45, -0.45);
-  for (const e of [-1, 1]) sill.box(0.24, 2.5, 0.24, BARK_DARK, e * 1.25, 2.1, -1.1).box(0.7, 2.1, 0.08, PLANK, e * 1.65, 2.1, -0.85, 0, e * 0.7);
-  for (const h of [0.9, 3.3]) sill.box(2.8, 0.22, 0.3, BARK_DARK, 0, h, -1.1);
-  y.put(sill.build(), w.x, w.z);
-  y.light(new Kit().box(2.3, 2.3, 0.05, 0xffffff, 0, 2.1, -1.16).build(), w.x, w.z, 0, 0xcfe8ff);
-  y.fire(w.x, 2.2, w.z + 0.6, 0, 26, 14, 0, 0xcfe6ff);
+  towerInside(y, a.window!, rng);
   // The door out, lanterns on the walls.
   const frame = new Kit();
   for (const e of [-1, 1]) frame.box(0.26, 2.6, 0.26, BARK_DARK, e * 1.1, 1.3, 0.3);

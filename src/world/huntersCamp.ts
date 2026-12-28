@@ -266,6 +266,30 @@ function cave(rng: () => number): { rock: THREE.BufferGeometry; dark: THREE.Buff
   return { rock: k.build(), dark: shadeInside(dark.build()), glow: glow.build() };
 }
 
+/** The map of the whole land: its size on the board (m; the picture is 2 to 3), and how high its middle hangs. */
+const MAP = { w: 2.1, h: 3.15, y: 2.5 };
+
+/** The board it's pinned to: two posts dug in and wedged with stones, a frame, and a little roof against the rain. */
+function mapStand(rng: () => number): THREE.BufferGeometry {
+  const k = new Kit();
+  const { w, h, y } = MAP;
+  const [side, top] = [w / 2 + 0.24, y + h / 2 + 0.3];
+  for (let i = 0; i < 6; i++) k.box((w + 0.3) / 6 - 0.02, h + 0.24, 0.08, i % 2 ? PLANK : PLANK_DARK, ((i - 2.5) * (w + 0.3)) / 6, y, -0.02);
+  for (const e of [-1, 1]) {
+    k.add(cyl(0.13, 0.11, top + 0.46, 7), BARK, e * side, (top + 0.46) / 2 - 0.1, -0.02);
+    // (A strut behind each.)
+    k.add(cyl(0.07, 0.07, 2.3, 5), BARK_DARK, e * side, 0.95, -0.62, 0.55);
+    for (let i = 0; i < 5; i++) k.add(lump(0.15 + rng() * 0.08), i % 2 ? ROCK : ROCK_DARK, e * side + Math.sin(i * 1.26) * 0.24, 0.07, Math.cos(i * 1.26) * 0.24, rng(), rng(), rng());
+    k.box(0.07, h + 0.1, 0.07, BARK_DARK, e * (w / 2 + 0.03), y, 0.05);
+  }
+  for (const e of [-1, 1]) k.add(cyl(0.08, 0.08, w + 0.75, 6), BARK_DARK, 0, y + e * (h / 2 + 0.1), 0.02, 0, 0, Math.PI / 2);
+  for (const [x, u] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.add(lump(0.045), IRON, x * (w / 2 - 0.08), y + u * (h / 2 - 0.08), 0.07);
+  // The roof: two slopes of planks and a ridge pole.
+  for (const e of [-1, 1]) for (let i = 0; i < 7; i++) k.box(0.42, 0.06, 0.5, rng() < 0.2 ? MOSS : i % 2 ? PLANK : PLANK_DARK, (i - 3) * 0.43, top + 0.34, e * 0.2, e * 0.6, 0, 0);
+  k.add(cyl(0.07, 0.07, 3.2, 6), BARK, 0, top + 0.5, 0, 0, 0, Math.PI / 2);
+  return k.build();
+}
+
 /** The Hunters' Camp, between the Woodland and the Crystal Cave: log cabins and hide tents round a great fire, at the foot of the mountain. */
 export function huntersCamp(o: Outpost, seed: number): OutpostWorks {
   const rng = mulberry32(seed ^ 0xca3b);
@@ -313,6 +337,11 @@ export function huntersCamp(o: Outpost, seed: number): OutpostWorks {
   barrel(stores, 0.85, 0, 0.25, 0.92);
   stores.box(0.8, 0.7, 0.8, PLANK, -0.95, 0.35, 0.1, 0, 0.3).box(0.6, 0.5, 0.6, PLANK_DARK, -0.9, 0.95, 0.08, 0, -0.2);
   put(stores.build(), -17.6, -4.2, 0.9, 0, [-0.8, 0, 0.6], [0.4, 0, 0.7]);
+
+  // The map of the land, by the road in, for whoever comes from the gate.
+  const [mx, mz, mt] = [5.6, 12.4, -0.35];
+  put(mapStand(rng), mx, mz, mt, 1.6, [-1.2, 0, 0.45], [-0.4, 0, 0.4], [0.4, 0, 0.4], [1.2, 0, 0.45]);
+  w.picture = { file: 'world-map.webp', x: o.x + mx, y: MAP.y, z: o.z + mz, out: 0.045, turn: mt, w: MAP.w, h: MAP.h, wide: 1.6 };
 
   // Room for more to come.
   put(plot(rng, 5, 3.8), 18.6, -14.5, -0.75, 0, [0, -0.7, 1.0]);

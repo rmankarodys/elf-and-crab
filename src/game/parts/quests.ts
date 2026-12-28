@@ -22,6 +22,7 @@ import { artifact, artifactLevel, makeItem, makePotion } from '../items';
 import { q } from '../../net/snapshot';
 import type { Game } from '../Game';
 import { DOOR_FADE, DOOR_TOTAL } from './shared';
+import { Tower } from './tower';
 
 /** The quests of a level (docs/requirements/quests.md, docs/requirements/side-quests.md): set up, run and shown on the hero’s browser. Their rules and pictures are in files of their own. */
 export class Quests {
@@ -29,6 +30,7 @@ export class Quests {
 
   constructor(g: Game) {
     this.g = g;
+    this.tower = new Tower(g);
   }
 
   /** Q01 The Lantern Fox (docs/requirements/quests.md): its places, state, the kit and how it looks, while in this level. */
@@ -42,8 +44,7 @@ export class Quests {
   /** The mill's wolves on the run, and for how long yet. */
   private fleeing: { foes: Enemy[]; left: number } | null = null;
   places: { annex: Annex; quest: PlaceQuest; site: PlaceSite; foes: Enemy[]; eggs: Eggs }[] = [];
-  /** The view from the mill: seconds the big map stays up. */
-  viewLeft = 0;
+  private readonly tower: Tower;
   fox: { plan: FoxPlan; quest: FoxQuest; kit: FoxKit; site: FoxSite } | null = null;
   /** Q03 Cages of the Orc Fort: its places, state, cages, the war horns (enemies), and alarms already counted. */
   camp: { plan: CampPlan; quest: CampQuest; site: CageSite; horns: Enemy[]; alarmsSeen: number; silenced: boolean } | null = null;
@@ -82,6 +83,7 @@ export class Quests {
 
   /** A new level: its quests, placed from its seed (the tablet places the same). */
   setupQuests(): void {
+    this.tower.reset();
     for (const s of this.sides) s.dispose();
     this.sides = this.g.practice ? [] : makeQuests(this.g.level);
     this.sidePrompt = null;
@@ -397,7 +399,6 @@ export class Quests {
     const either = (q: { x: number; z: number }, r: number) => near(hero, q, r) || near(fam, q, r);
     this.updateCrossing(dt);
     this.updateFleeing(dt);
-    if (this.viewLeft > 0 && (this.viewLeft -= dt) <= 0 && this.g.minimap.open) this.g.minimap.toggle();
     const here = annexAt(this.g.level, hero.x, hero.z);
     return this.places.map((p) => {
       const { annex, quest, site, eggs } = p;
@@ -417,17 +418,20 @@ export class Quests {
         }
       }
       const atLever = inside && annex.kind === 'mill' && !quest.running && either(annex.blocks[0], PLACES.leverReach);
+      let looks = false;
       if (annex.kind === 'mill') {
-        const text = atLever && near(hero, annex.blocks[0], PLACES.leverReach) ? 'Hold — start the millstones' : null;
-        if (text || this.sidePrompt) this.g.hud.actionBar.setPrompt(text, quest.pull / PLACES.leverSeconds);
+        const up = this.tower.step(dt, annex, inside, quest.state === 'open' || quest.state === 'done');
+        looks = up.out;
+        const text = up.prompt ?? (atLever && near(hero, annex.blocks[0], PLACES.leverReach) ? 'Hold — start the millstones' : null);
+        if (text || this.sidePrompt) this.g.hud.actionBar.setPrompt(text, up.prompt ? 0 : quest.pull / PLACES.leverSeconds);
         this.sidePrompt = text;
       }
       const events = quest.step({
         found: den ? !!this.fox?.quest.burrowOpen : inside || (annex.kind === 'mill' && near(hero, annex.doors[0].out, PLACES.millSeen)),
-        foes: p.foes.filter((f) => f.alive).length,
+        foes: p.foes.filter((f) => f.alive && this.g.enemies.all.includes(f)).length, // (the test run takes them away)
         atPrize: den || hasChest(annex.kind) ? inside && either(annex.prize, den ? PLACES.nestReach : PLACES.prizeReach) : this.sides.some((s) => s.plot === annex.quest && s.stage === 2),
         lever: atLever && (this.g.interactHeld || near(fam, annex.blocks[0], PLACES.leverReach)) ? dt : 0,
-        atWindow: inside && !!annex.window && near(hero, annex.window, PLACES.windowReach),
+        atWindow: looks,
       });
       for (const ev of events) {
         if (ev === 'found' && annex.kind === 'oak') this.g.hud.toast(`${ico('places/oak')} Beetles have eaten into the great roots`, 0xffd9a0);
@@ -507,14 +511,11 @@ export class Quests {
     this.g.sfx.powerUp();
   }
 
-  /** Out of the mill's window the whole forest can be seen: it's all on the map from now on. */
+  /** Out of the tower's window the whole forest can be seen: it's all on the map from now on. */
   private lookOut(): void {
     this.g.gainXp(PLACES.xp.mill);
     this.g.minimap.showAll(0, this.g.level.map.row(this.g.level.annexes![0].box.z0));
-    this.g.banner('🗺️ From up here you see the whole forest!');
-    this.g.minimap.setRows(0, this.g.level.map.row(this.g.level.annexes![0].box.z0));
-    if (!this.g.minimap.open) this.g.minimap.toggle();
-    this.viewLeft = 6;
+    this.g.banner('🗺️ The whole forest! It’s on your map now');
     this.g.sfx.calm();
   }
 

@@ -48,7 +48,7 @@ export interface Annex {
   prize: Spot;
   /** The oak: clutches of beetle eggs. */
   eggs: Spot[];
-  /** The mill: the window with the view. */
+  /** The mill: the foot of the ladder to the tower's window. */
   window: Spot | null;
   /** What can't be walked through in there. */
   blocks: (Spot & { r: number })[];
@@ -63,6 +63,9 @@ const GAP = 32;
 const DEEP = 52;
 /** The mill's walls: half its width and depth (m). It stands on the north bank. */
 export const MILL = { w: 4, d: 3.2, bank: 2.1, door: 2 };
+
+/** Its tower: from its door outside, how wide (half) and how high up its window is; and inside, how high the landing at the top of the ladder. */
+export const TOWER = { fromDoor: { x: -MILL.door - 5.45, z: -MILL.d - 0.7 - 0.9 }, half: 1.5, window: 12, high: 3.92 };
 
 /** Which of the level's places (x, z) is in (null: outside). */
 export function annexAt(level: Level, x: number, z: number): Annex | null {
@@ -208,6 +211,7 @@ function withWoodlandPlaces(level: Level, theme: Pick<LevelTheme, 'feature' | 'l
     hall(-9, 66, 9, 82);
     hall(-3, 62, 3, 66);
     hall(-7, 48, 7, 62);
+    hall(-3, 42, 3, 48); // (the foot of the tower)
     const [low, loft] = [{ ...at(0, 74), r: 8 }, { ...at(0, 55), r: 6.5 }];
     const middle = { x: site.x, z: site.z - MILL.bank - MILL.d };
     const door = { x: middle.x + MILL.door, z: middle.z + MILL.d + 0.7 };
@@ -218,7 +222,7 @@ function withWoodlandPlaces(level: Level, theme: Pick<LevelTheme, 'feature' | 'l
       doors: [{ out: door, outTo: { x: door.x, z: door.z + 3.2 }, in: at(1, 81.5), inTo: at(1, 78) }],
       packs: [pack({ x: site.x - 3, z: site.z + 6 }, ['direwolf', 'direwolf']), pack(at(-4, 70), ['direwolf', 'direwolf']), pack(at(0, 55), ['direwolf', 'direwolf'])],
       prize: at(-4.6, 50.4),
-      eggs: [], window: at(1, 49.2),
+      eggs: [], window: at(0, 44.2),
       blocks: [{ ...at(-3.5, 75.5), r: 2.1 }, { ...at(7.4, 68), r: 1.3 }, { ...at(7.2, 71), r: 1.1 }, { ...at(-7.6, 67.4), r: 1 }, { ...at(5.6, 58), r: 1.1 }, { ...at(5.4, 60.4), r: 1 }, { ...at(-5.8, 59.6), r: 1.1 }],
     });
   }

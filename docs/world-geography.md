@@ -128,11 +128,11 @@ views, one of them near the Old Mill where the brook joins. Thick woods line the
 - **Landmarks:** the Great Oak, the Hollow Oak, the Ember Oak.
 - **Places to go into:**
   - 🌳 **Under the Great Oak:** burrows that beetles have eaten into the roots.
-  - 🐺 **The Old Mill:** on the north bank of the brook, overrun by wolves. Its top window looks out over the whole forest.
+  - 🐺 **The Old Mill:** on the north bank of the brook, overrun by wolves. A small tower stands at its west end; the window at the top looks out over the whole forest.
   - 🦊 **The Fox Den:** a long, dark burrow from the Hollow Oak to just south of the guardian's glade.
 
 **The way on: 🏕️ The Hunters' Camp.** Log cabins and hide tents in a clearing at the foot of the mountain. In the rock to the
-north is a cave mouth with crystals glowing round it.
+north is a cave mouth with crystals glowing round it. By the road in stands a painted map of the whole land.
 
 **Map.** The camp occupies the western forest edge. The last tents sit between dark pines and the first bare
 rocks. Violet light from the cave mouth is visible through the trees.

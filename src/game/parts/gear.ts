@@ -12,6 +12,9 @@ import { POTIONS, artifactLevel, countOf, makeItem, makePotion, type PotionKind 
 import { q, type Snapshot } from '../../net/snapshot';
 import type { Game } from '../Game';
 
+/** This close to where one looks at the painted map (m). */
+const MAP_REACH = 1.9;
+
 /** What’s worn and carried, and the merchant’s tent. */
 export class Gear {
   private readonly g: Game;
@@ -236,6 +239,28 @@ export class Gear {
     }
   }
 
+  /** Before the painted map on its stand. */
+  private get atMap(): boolean {
+    const at = this.g.dungeon.inOutpost && this.g.dungeon.mapAt;
+    const p = this.g.player.position;
+    return !!at && Math.hypot(p.x - at.x, p.z - at.z) < MAP_REACH;
+  }
+
+  private openMap(): void {
+    this.tradeReady = this.g.interactHeld = false;
+    this.g.hud.actionBar.setPrompt(null);
+    this.g.mapView.open();
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  /** `held`: with F, which mustn't open it again until it's let go. */
+  closeMap(held = false): void {
+    this.g.mapView.close();
+    this.tradeReady = false;
+    this.g.interactHeld = held;
+    if (this.g.state === 'playing' && !this.g.panelOpen) this.g.player.activate();
+  }
+
   /** At the counter: F (or the prompt) opens the trade. */
   updateMerchant(): void {
     if (this.g.dungeon.hidden) {
@@ -255,14 +280,15 @@ export class Gear {
     const near = Math.hypot(p.x - at.x, p.z - at.z - 1) < TRADE_REACH;
     const pray = !near && this.atShrine;
     const rope = this.g.atRope;
-    if (!this.g.quests.sidePrompt) this.g.hud.actionBar.setPrompt(near ? 'Trade with the merchant' : pray ? 'Choose your spells' : rope ? 'Climb down the rope' : null);
+    const map = this.atMap;
+    if (!this.g.quests.sidePrompt) this.g.hud.actionBar.setPrompt(near ? 'Trade with the merchant' : pray ? 'Choose your spells' : rope ? 'Climb down the rope' : map ? 'Look at the map' : null);
     if (!this.g.interactHeld) this.tradeReady = true;
-    else if ((near || pray || rope) && this.tradeReady && !this.g.panelOpen) {
+    else if ((near || pray || rope || map) && this.tradeReady && !this.g.panelOpen) {
       if (near) this.enterShop();
       else if (rope) {
         this.tradeReady = false;
         this.g.takeRope();
-      }
+      } else if (map) this.openMap();
       else {
         this.tradeReady = this.g.interactHeld = false;
         this.g.magic.toggleSpells();

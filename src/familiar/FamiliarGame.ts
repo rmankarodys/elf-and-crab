@@ -904,7 +904,7 @@ export class FamiliarGame {
     this.elf.group.position.set(h.x, wall ? wallAt(h.cl![1], h.cl![3] ?? 0).up - storeyAt(h.x, h.z) : h.y ?? 0, h.z);
     this.elf.group.rotation.x = h.cl ? 0 : Math.min(0.9, Math.max(0, -(h.y ?? 0)) * 0.12); // (falling off the bridge)
     this.elf.setClimb(h.cl?.[0] ?? 0, h.cl?.[1] ?? 0, CLIMBS[h.cl?.[2] ?? 0], h.cl?.[3] ?? 0);
-    this.camDownTo = h.cl && !wall ? Math.max(-7, h.y ?? 0) : 0;
+    this.camDownTo = h.cl && !wall ? Math.max(-7, Math.min(0, h.y ?? 0)) : 0;
     this.elf.setGuarded(h.v === 0);
     this.elf.setAura(h.u ?? 0);
     this.elf.setEnchant(h.en ?? 0);

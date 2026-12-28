@@ -94,8 +94,8 @@ export class Player {
   private mouseDown = false;
   private touchTrigger = false;
   private readonly moveInput = { x: 0, y: 0 }; // touch joystick: x right, y forward, length ≤ 1
-  private yaw = 0;
-  private pitch = 0.55;
+  yaw = 0;
+  pitch = 0.55;
   private distance = CAMERA_DISTANCE;
   private cameraDistance = CAMERA_DISTANCE;
   private aimTimer = 0;
@@ -347,6 +347,15 @@ export class Player {
     this.thrust!.drop = high;
   }
 
+  /** Off a ladder, onto his feet at (x, z). */
+  letGo(x: number, z: number): void {
+    this.rope = this.tiltWas = null;
+    this.sunk = 0;
+    this.position.set(x, 0, z);
+    this.velocity.set(0, 0, 0);
+    this.elf.setClimb(0, 0);
+  }
+
   /** How far the hero has fallen (m): off a bridge. */
   sunk = 0;
 
@@ -484,13 +493,20 @@ export class Player {
     this.elf.group.position.set(r.x, r.y, r.z);
     this.elf.group.rotation.set(0, this.facing, 0);
     this.elf.setClimb(r.hold, r.reach, r.on, r.high);
-    Object.assign(this.motion, { speed: r.over ? 0 : this.vaulting ? VAULT.far / VAULT.time : 2, moveYaw: this.facing, facing: this.facing, aiming: false, dashing: false });
+    Object.assign(this.motion, { speed: r.over || (r.on === 'ladder' && !r.hold) ? 0 : this.vaulting ? VAULT.far / VAULT.time : 2, moveYaw: this.facing, facing: this.facing, aiming: false, dashing: false });
     this.elf.update(dt, this.motion);
     if (this.scaling || this.vaulting) {
       this.updateCamera(dt);
       return;
     }
     this.tiltWas ??= this.pitch;
+    if (r.on === 'ladder' && r.hold) {
+      // (From behind him, a little to one side.)
+      const k = 1 - Math.exp(-2.6 * dt);
+      this.yaw += angleDelta(this.yaw, r.yaw + Math.PI + 0.4) * k;
+      this.pitch += (0.4 - this.pitch) * k;
+      this.cameraDistance += (Math.min(this.distance, 9) - this.cameraDistance) * k;
+    }
     if (r.over) {
       const k = 1 - Math.exp(-2.6 * dt);
       this.yaw += angleDelta(this.yaw, r.yaw + Math.PI + 0.6) * k;

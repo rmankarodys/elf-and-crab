@@ -272,6 +272,8 @@ export class Dungeon {
   /** The merchant's tent (null where there is no level to go on to), and where it stands once he's come. */
   private tent: MerchantTent | null = null;
   tentAt: { x: number; z: number } | null = null;
+  /** Where one stands to look at the painted map. */
+  mapAt: { x: number; z: number } | null = null;
   /** The god of magic's statue (where the tent is, too), and where it stands once it has risen. */
   private shrine: Shrine | null = null;
   shrineAt: { x: number; z: number } | null = null;
@@ -807,7 +809,8 @@ export class Dungeon {
       const cz = focus.z + lz * Math.max(0, Math.min(1, t));
       const near = Math.hypot(p.x - cx, p.z - cz) < ((item.obj.userData.wide as number | undefined) ?? 3) && t > -0.05 && t < (item.obj.userData.wide ? 1.05 : 0.6); // (the fort's works are tall enough to hide the hero right in front of the camera)
       // (Its foot stays: keepFoot.)
-      fade(item, near || Math.hypot(p.x - focus.x, p.z - focus.z) < 2.5 ? 0.22 : 1, dt);
+      // (What's there to be looked at stays whole for whoever steps up to it.)
+      fade(item, near || (!item.obj.userData.read && Math.hypot(p.x - focus.x, p.z - focus.z) < 2.5) ? 0.22 : 1, dt);
     }
   }
 
@@ -818,6 +821,7 @@ export class Dungeon {
     const seen = new Set<unknown>();
     this.group.traverse((o) => {
       const mesh = o as THREE.Mesh;
+      (o.userData.picture as THREE.Texture | null | undefined)?.dispose();
       if (mesh.geometry && !seen.has(mesh.geometry)) {
         seen.add(mesh.geometry);
         mesh.geometry.dispose();
@@ -1241,9 +1245,26 @@ export class Dungeon {
       mesh.castShadow = mesh.receiveShadow = true;
       if (!s.wide) continue;
       mesh.userData.wide = s.wide;
+      mesh.userData.read = w.picture?.x === s.x && w.picture.z === s.z;
       this.occluders.push(mesh);
     }
     for (const s of w.lit) place(s.geo, this.glow(s.color, s.color, 0.9), s.x, s.z, s.turn);
+    if (w.picture) {
+      const { file, x, y, z, out, turn, w: across, h, wide } = w.picture;
+      this.mapAt = { x: x + Math.sin(turn) * 1.5, z: z + Math.cos(turn) * 1.5 };
+      const map = typeof document === 'undefined' ? null : new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}art/${file}`);
+      if (map) {
+        map.colorSpace = THREE.SRGBColorSpace;
+        map.anisotropy = 8; // (sharp from the side as well)
+      }
+      const paint = new THREE.MeshStandardMaterial({ map, roughness: 0.95, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.22 }); // (can be read in the shade)
+      const mesh = place(new THREE.PlaneGeometry(across, h).translate(0, y, out), paint, x, z, turn);
+      mesh.receiveShadow = true;
+      mesh.userData.wide = wide;
+      mesh.userData.read = true;
+      mesh.userData.picture = map; // (this level's own: freed with it)
+      this.occluders.push(mesh);
+    }
     if (w.dark) place(w.dark.geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), w.dark.x, w.dark.z, 0);
     this.obstacles.push(...w.blocks);
     for (const f of w.fires) this.flame(f.x, f.y, f.z, f.size, f.intensity, f.reach, f.color ?? 0xffa048, 0xffa040, f.loud);

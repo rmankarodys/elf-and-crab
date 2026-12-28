@@ -608,7 +608,7 @@ stands near it, the merchant and the god of magic wait, and soldiers guard both 
 through the way out. The gate closes behind you, so there's no going back.
 
 - 🏕️ **The Hunters' Camp**, between the Woodland and the Crystal Cave: log cabins and hide tents in a forest clearing, at the
-  mouth of the cave.
+  mouth of the cave. A painted map of the whole land stands by the road in: F to look at it closely.
 - ⛏️ **The Miners' Post**, between the Crystal Cave and the Crypt: lodgings, a shaft and rails in a great cavern. Its miners dug
   for crystals and broke through into the Crypt's old wall.
 - ⛪ **The Old Chapel**, between the Crypt and the Orc Fort: the Crypt's stairs come out under a night sky. Monks keep the
@@ -636,8 +636,8 @@ level's quests and their rewards, and lets you pick another to follow.
   familiar 10% faster, and a shortcut to the guardian.
 - 🌳 **Under the Great Oak** (level 1): beat the Beetle Queen. Reward: 250 experience and the epic Heartroot Amulet
   (+25 health, +20 mana, +0.6 mana a second).
-- 🐺 **The Old Mill** (level 1): start the millstones and the wolves run from the din (or fight them). Reward: 200 experience and 120 gold from the miller's chest; look out of the
-  top window for 200 more, and the whole forest on your map.
+- 🐺 **The Old Mill** (level 1): start the millstones and the wolves run from the din (or fight them). Reward: 200 experience and 120 gold from the miller's chest. Then climb the ladder in
+  its tower (F) and look out of the window, any way you like (F again to climb down): 200 more, and the whole forest on your map.
 - 🔵 **The Knight Who Would Not Rest** (level 3): choose one.
   - *Free Sir Aldric:* 250 experience, and he fights beside you against the Necromancer.
   - *Take his sword:* 100 experience and an epic sword, but the Necromancer raises him against you.

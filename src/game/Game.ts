@@ -2,6 +2,7 @@ import { sendAgain } from '../util/redraw';
 import { ico } from '../icons';
 import { HeroPortrait } from '../ui/heroPortrait';
 import { QuestPanel } from '../ui/questpanel';
+import { MapView } from '../ui/mapview';
 import { arrowTurn, trackedQuest } from './questLog';
 import { AIL, WEAK_AT } from '../player/alive';
 import { Gear } from './parts/gear';
@@ -18,7 +19,7 @@ import { Dungeon } from '../world/dungeon';
 import { generateLevel, mapTint, type Level } from '../world/levelgen';
 import { inRiver, wading } from '../world/river';
 import { Ahead } from '../world/ahead';
-import { ANNEX_NAMES, hasChest, inSight, type AnnexKind } from '../world/annexes';
+import { TOWER, ANNEX_NAMES, hasChest, inSight, type AnnexKind } from '../world/annexes';
 import { Race } from '../quests/flood';
 import { FIRE_HEAL, FIRE_REACH, OUTPOST_CALLS, OUTPOST_ICONS, OUTPOST_NAMES, offShore, onStair } from '../world/outposts';
 import { ROOMS, runLabel, type RunPhase } from '../world/rooms';
@@ -270,6 +271,7 @@ export class Game {
   readonly spellPanel: SpellPanel;
   /** The quests (J), their tracker, and the one the player chose to track. */
   readonly questPanel: QuestPanel;
+  readonly mapView: MapView;
   tracking: string | null = null;
   private readonly portrait = new HeroPortrait();
   /** Extra health for the rest of the run, and speed for the rest of the level, that quests gave. */
@@ -440,6 +442,7 @@ export class Game {
     this.skillPanel.onClose = () => this.closeSkills();
     this.spellPanel = new SpellPanel(root);
     this.questPanel = new QuestPanel(root, root.querySelector<HTMLElement>('.hud .left')!);
+    this.mapView = new MapView(root, () => this.gear.closeMap());
     this.questPanel.onClose = () => this.closeQuests();
     this.questPanel.onTrack = (id) => {
       this.tracking = id;
@@ -497,6 +500,10 @@ export class Game {
     familiars.wolf.onStep = (strength) => this.sfx.scuttle(strength * 0.6);
     addEventListener('keydown', (e) => {
       if (this.hud.menu.open && ['KeyM', 'KeyI', 'KeyJ', 'KeyT', 'KeyR'].includes(e.code)) return; // (nothing opens behind the pause card)
+      if (this.mapView.isOpen) {
+        if ((e.code === 'KeyF' || e.code === 'Escape') && !e.repeat) this.gear.closeMap(e.code === 'KeyF');
+        return;
+      }
       if (e.code === 'KeyM' && !e.repeat && !this.hud.actionBar.rebinding) this.minimap.toggle();
       else if (e.code === 'KeyU' && !e.repeat && !this.hud.actionBar.rebinding) toggleSilence();
       else if (e.code === 'KeyI' && !e.repeat && !this.hud.actionBar.rebinding) this.gear.toggleBag();
@@ -651,6 +658,7 @@ export class Game {
     this.spellPanel.close();
     this.skillPanel.close();
     this.questPanel.close();
+    this.mapView.close();
     this.ward = 0;
     this.riddle = null;
     this.sealPending = false;
@@ -742,7 +750,6 @@ export class Game {
     this.fall = null;
     this.climb = null;
     this.onBridge = false;
-    this.quests.viewLeft = 0;
     this.quests.showWhere();
     this.warmed = false;
     this.quests.setupQuests();
@@ -1138,7 +1145,8 @@ export class Game {
     if (!this.headless && this.hud.menu.open && !this.hud.menu.overRun) this.drawMenu(real);
     else if (!this.headless) {
       // Walls and trees between the camera and the elf fade out.
-      this.dungeon.fadeBetween(this.camera.position, this.player.position, real);
+      if (this.lookout) this.lookOver(this.lookout, real);
+      else this.dungeon.fadeBetween(this.camera.position, this.player.position, real);
       for (const e of this.enemies.all) if (e instanceof Monster) e.visual.clearView?.(this.camera.position, this.player.position, real);
       // Big blows push the camera a little (only for this render).
       this.push.push(this.shake);
@@ -1146,11 +1154,28 @@ export class Game {
       this.push.step(real, this.shakeOffset);
       this.camera.position.add(this.shakeOffset);
       if (this.bagPanel.isOpen && this.bagPanel.picture) this.portrait.draw(this.renderer, this.elf.group, this.bagPanel.picture);
-      standAt(this.player.position.x, this.player.position.z, storeyAt(this.player.position.x, this.player.position.z) + this.player.gliding);
+      if (this.lookout) standAt(this.lookout.x, this.lookout.z);
+      else standAt(this.player.position.x, this.player.position.z, storeyAt(this.player.position.x, this.player.position.z) + this.player.gliding);
       this.renderer.render(this.scene, this.camera);
       this.camera.position.sub(this.shakeOffset);
     }
     this.onFrame?.();
+  }
+
+  /** Looking out of the mill's tower (parts/tower.ts): where it stands in the forest. */
+  lookout: THREE.Vector3 | null = null;
+
+  private readonly before = new THREE.Vector3();
+
+  /** The camera at its window, on whichever side he looks. */
+  private lookOver(at: THREE.Vector3, dt: number): void {
+    const { yaw, pitch } = this.player;
+    const [x, z] = [-Math.sin(yaw), -Math.cos(yaw)];
+    const down = pitch - 0.35;
+    this.camera.position.set(at.x + x * 2.4, TOWER.window, at.z + z * 2.4);
+    this.camera.lookAt(at.x + x * (2.4 + Math.cos(down)), TOWER.window - Math.sin(down), at.z + z * (2.4 + Math.cos(down)));
+    // (Only what's right before the window clears; the trees that had been, down there, grow back.)
+    this.dungeon.fadeBetween(this.camera.position, this.before.set(at.x + x * 3, TOWER.window, at.z + z * 3), dt);
   }
 
   /** Behind the menu: the hero picker's stage (the other screens cover the picture). */
@@ -1172,7 +1197,7 @@ export class Game {
 
   private update(dt: number): void {
     this.time += dt;
-    this.dungeon.update(this.time, dt, this.player.position);
+    this.dungeon.update(this.time, dt, this.lookout ?? this.player.position);
     this.updateAmbience(dt);
     // The bag and the skill tree pause a solo game; with a familiar along (or at the merchant) the game keeps going.
     const panel = this.panelOpen;
@@ -1931,7 +1956,7 @@ export class Game {
       fighting: this.enemies.all.some((s) => s.alive && !s.inert && !s.calmed && !this.enemies.isAsleep(s) && close(s, 18)),
       // (The knight's and the captives' music stays near them: those quests can be left open.)
       quest:
-        !!this.dungeon.inside ||
+        !!this.dungeon.inside || !!this.lookout ||
         fox === 'following' || fox === 'hiding' ||
         ((knight === 'bound' || knight === 'freeing') && close(this.knight!.plan.tomb, 25)) ||
         (this.quests.camp?.quest.status === 'active' && close(this.quests.camp.plan.centre, 35)),
@@ -2024,8 +2049,9 @@ export class Game {
   private questMarks: { x: number; z: number; tracked: boolean }[] = [];
 
   private updateMinimap(dt: number): void {
-    const p = this.player.position;
+    const p = this.lookout ?? this.player.position;
     const c = this.companion;
+    const fam = c.present && !this.lookout ? c.position : null;
     const e = this.level.exit || this.phase === 'cleared' ? this.dungeon.way : null;
     const bossHall = this.level.halls.find((h) => h.kind === 'boss');
     const inside = this.quests.places.find((pl) => pl.annex === this.dungeon.inside);
@@ -2035,14 +2061,14 @@ export class Game {
       const { annex, quest } = inside;
       const out = annex.doors[quest.prize ? annex.doors.length - 1 : 0].in;
       this.minimap.update(dt, {
-        hero: { x: p.x, z: p.z, facing: this.player.motion.facing }, familiar: c.present ? c.position : null,
+        hero: { x: p.x, z: p.z, facing: this.player.motion.facing }, familiar: fam,
         exit: { ...out, open: true }, chests: quest.prize || !hasChest(annex.kind) ? [] : [annex.prize], goal: quest.prize ? (annex.window && !quest.view ? annex.window : out) : annex.prize, pings: this.pings.list(),
       });
       return;
     }
     this.minimap.update(dt, {
       hero: { x: p.x, z: p.z, facing: this.player.motion.facing },
-      familiar: c.present ? c.position : null,
+      familiar: fam,
       exit: e ? { ...e, open: this.dungeon.exitTarget === 1 } : null,
       chests: this.level.chests,
       boss: bossHall && this.enemies.guardianAlive ? bossHall : null,
@@ -2772,7 +2798,7 @@ export class Game {
 
   /** A panel over the game (the bag, the skills, the spells): it has the mouse. */
   get panelOpen(): boolean {
-    return this.bagPanel.isOpen || this.skillPanel.isOpen || this.spellPanel.isOpen || this.questPanel.isOpen;
+    return this.mapView.isOpen || this.bagPanel.isOpen || this.skillPanel.isOpen || this.spellPanel.isOpen || this.questPanel.isOpen;
   }
 
   /** Opens the exit door. */
