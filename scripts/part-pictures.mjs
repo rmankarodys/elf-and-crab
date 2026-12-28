@@ -1,8 +1,8 @@
 /**
- * Draws the pictures of the monsters' parts (src/game/spoils.ts), in the look of the painted gear: a thick
+ * Draws the pictures of the monsters' parts (src/game/spoils.ts), the spellbooks and the scroll, in the look of the painted gear: a thick
  * dark outline, flat facets, light from the top left.
  *
- *   node scripts/part-pictures.mjs   → public/art/items/part-<name>.webp (needs Chrome)
+ *   node scripts/part-pictures.mjs   → public/art/items/part-<name>.webp, book-<1-3>.webp, scroll.webp (needs Chrome)
  *
  * Each picture is a list of shapes in a 160 × 160 square: [path, colour] has an outline, [path, colour, 1] is only shading.
  */
@@ -57,6 +57,28 @@ const ART = {
   'inferno-heart': [['M80 150Q14 104 18 60Q24 22 56 24Q74 28 80 46Q86 28 104 24Q136 22 142 60Q146 104 80 150Z', '#7a2418'], ['M80 150Q14 104 18 60Q24 22 56 24Q34 44 40 80Q50 120 80 150Z', '#b8452a', 1], ['M80 46L66 66L84 84L70 104L80 136L94 104L108 90L94 70L104 50L88 56Z', '#ffb02e'], ['M80 62L76 68L94 86L82 104L82 118L90 100L100 88L86 70Z', '#fff3a8', 1], ['M44 52L58 72L46 90L58 108', 'none'], ['M122 46L116 72L126 86', 'none'], ['M64 24Q58 12 68 2Q72 14 80 18Q86 10 94 4Q98 16 92 28Q80 30 80 46Q76 30 64 24Z', '#e8501f']],
 };
 
+// ── Magic: one book per level (blue, violet, red), and the scroll.
+const book = (base, light, dark, gem) => [
+  ['M34 26L120 14L144 116L58 146Z', dark],
+  ['M40 134L142 104L146 124L60 150Q40 152 40 134Z', '#f3e7c8'], ['M46 140L144 112M50 146L145 119', 'none'],
+  ['M22 34Q24 24 36 22L116 10L138 100L46 128Q36 132 40 146Q28 142 26 130Z', base], ['M36 22L116 10L121 30L30 100L22 34Q24 24 36 22Z', light, 1],
+  ['M22 34Q24 24 36 22L50 126Q36 132 40 146Q28 142 26 130Z', dark],
+  ['M100 12.5L116 10L120 27Z', '#f0b93c'], ['M134 84L138 100L120 105Z', '#f0b93c'],
+  [ngon(86, 66, 27, 8, 0.2), '#f0b93c'], [ngon(86, 66, 17, 6, 0.3), gem], ['M72 60L82 50L96 54L80 66Z', '#ffffff99', 1],
+];
+const MAGIC = {
+  'book-1': book('#3f7fb8', '#6fb0e0', '#27547f', '#7ff0ff'),
+  'book-2': book('#7a4bb0', '#a77bdc', '#4d2c78', '#ff9df0'),
+  'book-3': book('#b03a3a', '#e06a58', '#742224', '#ffd84a'),
+  scroll: [
+    ['M38 30L122 30L122 130L38 130Z', '#ecd9a8'], ['M38 30L78 30L52 130L38 130Z', '#fbf0cf', 1], ['M108 30L122 30L122 130L100 130Z', '#cdb27a', 1],
+    ['M56 56L104 56M56 104L104 104', 'none'], ['M80 62L86 74L99 76L90 85L92 98L80 92L68 98L70 85L61 76L74 74Z', '#7a4bb0'],
+    ['M22 14L138 14Q148 25 138 38L22 38Q12 25 22 14Z', '#e0c78c'], ['M22 14L138 14Q142 18 142 23L19 23Q18 18 22 14Z', '#fff3d0', 1],
+    ['M22 122L138 122Q148 134 138 146L22 146Q12 134 22 122Z', '#e0c78c'], ['M22 122L138 122Q142 126 142 131L19 131Q18 126 22 122Z', '#fff3d0', 1],
+    ['M14 10L28 10L28 42L14 42Z', '#c0453c'], ['M132 10L146 10L146 42L132 42Z', '#c0453c'], ['M14 118L28 118L28 150L14 150Z', '#c0453c'], ['M132 118L146 118L146 150L132 150Z', '#c0453c'],
+  ],
+};
+
 const svg = (shapes) => {
   const lines = shapes.filter(([, , shade]) => !shade);
   const under = lines.map(([d]) => `<path d="${d}" fill="none" stroke="${INK}" stroke-width="10"/>`).join('');
@@ -93,7 +115,7 @@ const made = await page.evaluate(async (all) => {
     done[name] = c.toDataURL('image/webp', 0.9).split(',')[1];
   }
   return done;
-}, Object.fromEntries(Object.entries(ART).map(([k, s]) => [k, svg(s)])));
-for (const [name, data] of Object.entries(made)) writeFileSync(`${out}/part-${name}.webp`, Buffer.from(data, 'base64'));
+}, Object.fromEntries([...Object.entries(ART).map(([k, s]) => [`part-${k}`, s]), ...Object.entries(MAGIC)].map(([k, s]) => [k, svg(s)])));
+for (const [name, data] of Object.entries(made)) writeFileSync(`${out}/${name}.webp`, Buffer.from(data, 'base64'));
 console.log(`${Object.keys(made).length} pictures`);
 await browser.close();

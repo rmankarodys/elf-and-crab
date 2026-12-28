@@ -24,8 +24,8 @@ const DOUBLE_TAP_MS = 350;
 const BASE = import.meta.env.BASE_URL;
 /** An item's icon. Gear always has a painted picture: its own, one of its kind and rarity, or (kinds with one for all) number 0. */
 export function iconOf(e: Thing): string {
-  if (e.kind === 'book') return pics('📖');
-  if (e.kind === 'scroll') return pics('📜');
+  if (e.kind === 'book') return `<img class="item-art" src="${BASE}art/items/book-${e.book}.webp" alt="" draggable="false" />`;
+  if (e.kind === 'scroll') return `<img class="item-art" src="${BASE}art/items/scroll.webp" alt="" draggable="false" />`;
   if (e.kind === 'potion') return `<img class="item-art" src="${BASE}art/items/potion-${e.potion}-0.webp" alt="" draggable="false" />`;
   if (e.kind === 'part') return `<img class="item-art" src="${BASE}art/items/part-${e.part}.webp" alt="" draggable="false" />`;
   const key = artKey(e);

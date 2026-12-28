@@ -60,7 +60,9 @@ If the hero's health runs out, the run is over. Hero level, skills, spells and g
 | Esc | Pause |
 
 **Settings** (on the title screen, on the pause card, and behind the gear on the tablet): music and sound, each on or off and with
-its own volume, and on the hero's screen whether the camera shakes at big blows. They are kept on that device.
+its own volume, and on the hero's screen whether the camera shakes at big blows, and full screen (also a button on the title screen).
+They are kept on that device, but for full screen, which browsers only start at a click. In Chrome and Edge, Esc still pauses in
+full screen, and holding it leaves; in other browsers Esc leaves full screen as well.
 
 On touch screens, the left thumb moves, the right thumb looks around, and buttons do the rest.
 

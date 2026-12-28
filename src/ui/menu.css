@@ -29,6 +29,7 @@
 .home-who:not(:has(:not([hidden]):not(:empty))) { display: none; }
 .home-who span:empty { display: none; }
 .ec .home-sound { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border-radius: 50%; border: 3px solid var(--gold); background: var(--panel); box-shadow: 0 0 0 3px var(--ink); font-size: 24px; }
+.ec .home-full { right: calc(max(18px, env(safe-area-inset-right)) + 68px); }
 
 /* The hero by the fire, and what to settle before going. */
 .ec-panel.setup-card { position: absolute; right: max(26px, env(safe-area-inset-right)); top: 50%; translate: 0 calc(-50% + 14px); width: 400px; max-height: calc(100% - 84px); padding: 46px 26px 24px; }
@@ -88,7 +89,7 @@
   .home h1 { grid-row: 1 / 5; align-self: center; } .home .logo { width: min(40vw, 80vh); }
   .ec.home .home-col .ec-btn { width: min(280px, 38vw); min-height: 48px; font-size: 19px; padding-left: 28px; }
   .home-who { grid-column: 1 / -1; justify-self: center; }
-  .ec .home-sound { width: 46px; height: 46px; right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); }
+  .ec .home-sound { width: 46px; height: 46px; right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); } .ec .home-full { right: calc(max(10px, env(safe-area-inset-right)) + 58px); }
   .ec-panel.setup-card { max-height: calc(100% - 44px); width: 380px; padding: 34px 22px 14px; } .setup-card .pick-about p { display: none; }
   .setup-card .kit { margin-top: 0; }
 }

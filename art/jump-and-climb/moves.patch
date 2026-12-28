@@ -1,0 +1,702 @@
+diff --git a/src/familiar/FamiliarGame.ts b/src/familiar/FamiliarGame.ts
+index a74c08f..6caf2fd 100644
+--- a/src/familiar/FamiliarGame.ts
++++ b/src/familiar/FamiliarGame.ts
+@@ -17,6 +17,7 @@ import { Turrets } from '../game/turrets';
+ import { SKILL_VALUES } from '../game/skills';
+ import { ALLY_KINDS, Ally, type AllyKind } from '../game/ally';
+ import { MOVES } from '../player/moves';
++import { CLIMBS } from '../player/climb';
+ import { ELEMENT_COLOR, SPELLBOOK, SPELL_KEYS } from '../game/spells';
+ import { MAX_LEVEL, levelFor, levelProgress } from '../game/progression';
+ import { CAGE_STATES, CAMP_STATUSES, FOX_STATES, KNIGHT_STATES, campTrackerLine, foxTrackerLine, knightTrackerLine, placeCampQuest, placeFoxQuest, placeKnightQuest, type CageState, type CampPlan, type FoxPlan, type KnightPlan } from '../game/quests';
+@@ -895,7 +896,7 @@ export class FamiliarGame {
+     this.pointers.boss.at = bossT ? (this.pointers.boss.at ?? new THREE.Vector3()).set(bossT[2], 2, bossT[3]) : null;
+     this.elf.group.position.set(h.x, h.y ?? 0, h.z);
+     this.elf.group.rotation.x = h.cl ? 0 : Math.min(0.9, Math.max(0, -(h.y ?? 0)) * 0.12); // (falling off the bridge)
+-    this.elf.setClimb(h.cl?.[0] ?? 0, h.cl?.[1] ?? 0);
++    this.elf.setClimb(h.cl?.[0] ?? 0, h.cl?.[1] ?? 0, CLIMBS[h.cl?.[2] ?? 0], h.cl?.[3] ?? 0);
+     this.camDownTo = h.cl ? Math.max(-7, h.y ?? 0) : 0;
+     this.elf.setGuarded(h.v === 0);
+     this.elf.setAura(h.u ?? 0);
+diff --git a/src/game/Game.ts b/src/game/Game.ts
+index fa22412..03ba806 100644
+--- a/src/game/Game.ts
++++ b/src/game/Game.ts
+@@ -11,6 +11,7 @@ import { Skills } from './parts/skills';
+ import { DOOR_FADE, DOOR_TOTAL, PLAYER_RADIUS, type Volley, ONE_ARROW, AIM_ASSIST_ANGLE, TOUCH_AIM_ASSIST_ANGLE, AIM_ASSIST_RANGE, WATER_BLUE, jadeRing, JADE } from './parts/shared';
+ import { FALL_TIME, fallen, inRavine, keepOn, offEdge, type Bridge } from '../world/bridge';
+ import { climbing, DROP_IN, hopOn, onBack, ROPE_REACH, ROPE_TIME, ropeSpot } from '../world/rope';
++import { CLIMBS } from '../player/climb';
+ import { storeyAt, standAt } from '../world/hills';
+ import * as THREE from 'three';
+ import { Dungeon } from '../world/dungeon';
+@@ -1174,6 +1175,10 @@ export class Game {
+     this.magic.showSpells();
+     this.showCooldowns();
+     this.player.update(dt, !panel && !this.crossing && this.fall === null);
++    if (this.player.jumped) {
++      this.player.jumped = false;
++      this.skills.act('Drop');
++    }
+     if (this.player.landed) {
+       this.player.landed = false;
+       this.effects.burst(this.player.position.x, 0.2, this.player.position.z, new THREE.Color(0xb09070), 12, 3, 0.14);
+@@ -1905,7 +1910,7 @@ export class Game {
+       t: q(this.time),
+       state,
+       ...(this.practice ? { practice: 1 } : {}),
+-      hero: { c: HERO_CLASSES.indexOf(this.heroClass), wt: WEAPON_TYPES.indexOf(this.weaponType() ?? ('' as WeaponType)), x: q(p.x), z: q(p.z), f: q(m.facing), s: q(m.speed), m: q(m.moveYaw), a: m.aiming ? 1 : 0, d: m.dashing ? 1 : 0, v: this.invulnerable > 0 ? 0 : 1, ...(this.player.hop > 0.02 || this.player.sunk ? { y: q(this.player.hop - this.player.sunk) } : {}), ...(this.player.rope ? { cl: [q(this.player.rope.hold), q(this.player.rope.reach)] as [number, number] } : {}), ...(m.ail ? { st: m.ail } : {}), ...(this.skills.auraColor ? { u: this.skills.auraColor } : {}), ...(this.magic.enchants.size ? { en: this.magic.enchantBits } : {}), ...(this.ward > 0 ? { w: 1 } : {}), ...(this.magic.plates ? { sk: this.magic.plates } : {}), ...(this.charging ? { cg: [SPELL_KEYS.indexOf(this.charging.key), q(this.charging.share)] as [number, number] } : {}), ...(this.magic.chanceLeft > 0 ? { ch: 1 as const } : {}), ...(this.bearLeft > 0 ? { wb: 1 as const } : {}), ...(this.kingLeft > 0 ? { mk: 1 as const } : {}), ...(this.robotLeft > 0 ? { rb: q(this.skills.robotHealth / SKILL_VALUES.steamrobot.health) } : {}), ...(this.skills.stored.length ? { rs: this.skills.storedColors } : {}) },
++      hero: { c: HERO_CLASSES.indexOf(this.heroClass), wt: WEAPON_TYPES.indexOf(this.weaponType() ?? ('' as WeaponType)), x: q(p.x), z: q(p.z), f: q(m.facing), s: q(m.speed), m: q(m.moveYaw), a: m.aiming ? 1 : 0, d: m.dashing ? 1 : 0, v: this.invulnerable > 0 ? 0 : 1, ...(this.player.hop > 0.02 || this.player.sunk ? { y: q(this.player.hop - this.player.sunk) } : {}), ...(this.player.rope ? { cl: [q(this.player.rope.hold), q(this.player.rope.reach), ...(this.player.rope.on ? [CLIMBS.indexOf(this.player.rope.on), q(this.player.rope.high ?? 0)] : [])] as [number, number, number?, number?] } : {}), ...(m.ail ? { st: m.ail } : {}), ...(this.skills.auraColor ? { u: this.skills.auraColor } : {}), ...(this.magic.enchants.size ? { en: this.magic.enchantBits } : {}), ...(this.ward > 0 ? { w: 1 } : {}), ...(this.magic.plates ? { sk: this.magic.plates } : {}), ...(this.charging ? { cg: [SPELL_KEYS.indexOf(this.charging.key), q(this.charging.share)] as [number, number] } : {}), ...(this.magic.chanceLeft > 0 ? { ch: 1 as const } : {}), ...(this.bearLeft > 0 ? { wb: 1 as const } : {}), ...(this.kingLeft > 0 ? { mk: 1 as const } : {}), ...(this.robotLeft > 0 ? { rb: q(this.skills.robotHealth / SKILL_VALUES.steamrobot.health) } : {}), ...(this.skills.stored.length ? { rs: this.skills.storedColors } : {}) },
+       fam: c.kind
+         ? { k: FAMILIAR_KINDS.indexOf(c.kind), x: q(c.position.x), z: q(c.position.z), h: q(c.facing), s: q(c.speed), y: q(c.height), ...(c.ride ? { r: 1 as const } : {}), hp: Math.ceil(c.life.health), mx: c.life.max, m: FAMILIAR_MODES.indexOf(c.life.mode), ...(c.life.up ? {} : { d: q(c.life.waking) }) }
+         : null,
+diff --git a/src/net/snapshot.ts b/src/net/snapshot.ts
+index 69ea5c5..0f96338 100644
+--- a/src/net/snapshot.ts
++++ b/src/net/snapshot.ts
+@@ -51,8 +51,8 @@ export interface HeroState {
+   v: number;
+   /** Height off the ground (a leap). */
+   y?: number;
+-  /** On the rope: how much of him hangs on it (0 … 1), and which hand is up (radians). */
+-  cl?: [number, number];
++  /** On a rope: how much of him hangs on it (0 … 1), and how far up it he is (m). On anything else, which (CLIMBS), and how high it is (m). */
++  cl?: [number, number, number?, number?];
+   /** The glow of a skill's effect (a colour). */
+   u?: number;
+   /** The weapon's enchantment s, as bits (bit i: ENCHANT_KEYS[i]). */
+diff --git a/src/player/alive.ts b/src/player/alive.ts
+index 85b0463..80e6bbe 100644
+--- a/src/player/alive.ts
++++ b/src/player/alive.ts
+@@ -1,6 +1,7 @@
+ import * as THREE from 'three';
+ import { Spring, angleDelta, damp, splitBody } from './gait';
+ import type { ElfMotion } from './elf';
++import { onLadder, onRope, overIt, type ClimbKind, type Hold, type Spot } from './climb';
+ 
+ /** What ails a hero (bits of `ElfMotion.ail`, and of the snapshot's `st`). */
+ export const AIL = { poisoned: 1, slowed: 2, weak: 4 } as const;
+@@ -11,6 +12,21 @@ const RAD = Math.PI / 180;
+ const clamp = THREE.MathUtils.clamp;
+ const turn = new THREE.Quaternion();
+ const euler = new THREE.Euler(0, 0, 0, 'YXZ');
++const turn2 = new THREE.Quaternion();
++const frame = new THREE.Matrix4();
++const [from, way, hinge, size, pole, to] = Array.from({ length: 6 }, () => new THREE.Vector3());
++const held = new THREE.Quaternion();
++const ACROSS = new THREE.Vector3(1, 0, 0);
++/** The ankle, from the ball of the foot: this far back, and up (m). */
++const ANKLE = [0.09, 0.115] as const;
++const spot = (s: Spot) => to.set(...s);
++
++/** The turn that takes "down the limb, hinge across" to `dir` and `across` (made square to it). */
++function along(dir: THREE.Vector3, across: THREE.Vector3): THREE.Quaternion {
++  const y = dir.clone().normalize();
++  const x = across.clone().addScaledVector(y, -across.dot(y)).normalize();
++  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
++}
+ 
+ /** How far a run at full speed leaves loose hair behind (of 1). */
+ export const RUN_DRIFT = 0.75;
+@@ -31,8 +47,12 @@ export class Alive {
+   back = false;
+   private readonly joints = new Map<string, THREE.Object3D>();
+   private readonly was = new Map<THREE.Object3D, THREE.Quaternion>();
++  private readonly model: THREE.Object3D;
+   private readonly pelvis: THREE.Object3D;
+-  private pelvisY: number | null = null;
++  private readonly pelvisWas = new THREE.Vector3();
++  private pelvisMoved = false;
++  /** Where the hips are when he stands. */
++  private readonly stand: THREE.Vector3;
+   /** Hip to ankle. */
+   private readonly leg: number;
+   private readonly tints: THREE.MeshToonMaterial[] = [];
+@@ -58,19 +78,23 @@ export class Alive {
+   private flash = 0;
+   /** Can't be hurt just now: a soft glow that comes and goes. */
+   guarded = false;
+-  /** On a rope: how much of him hangs on it, and which hand is up. */
+-  climb = { hold: 0, reach: 0 };
++  /** On a rope or a ladder, or stepping over something (climb.ts): how much it has of him (0 … 1), how far up (m) or along (0 … 1) he is, and how high the thing is. */
++  climb: { hold: number; at: number; on: ClimbKind; high: number } = { hold: 0, at: 0, on: 'rope', high: 0 };
++  private climbed = 0;
++  private looks = 0;
+   private glow = 0;
+   private glance = 0;
+   private glanceAt = 0;
+   private nextGlance = 2;
+ 
+   constructor(model: THREE.Object3D) {
+-    for (const n of ['pelvis', 'spine', 'chest', 'neck', 'head', 'cape', 'shL', 'shR', 'elL', 'elR', 'hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR']) {
++    this.model = model;
++    for (const n of ['pelvis', 'spine', 'chest', 'neck', 'head', 'cape', 'shL', 'shR', 'elL', 'elR', 'wrL', 'wrR', 'hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR']) {
+       const o = model.getObjectByName(n);
+       if (o) this.joints.set(n, o);
+     }
+     this.pelvis = this.joints.get('pelvis')!;
++    this.stand = this.pelvis.position.clone();
+     this.leg = Math.abs(this.joints.get('kneeL')!.position.y) + Math.abs(this.joints.get('ankleL')!.position.y);
+     model.traverse((o) => {
+       const m = (o as THREE.Mesh).material as THREE.MeshToonMaterial;
+@@ -82,8 +106,8 @@ export class Alive {
+   restore(): void {
+     for (const [o, q] of this.was) o.quaternion.copy(q);
+     this.was.clear();
+-    if (this.pelvisY !== null) this.pelvis.position.y = this.pelvisY;
+-    this.pelvisY = null;
++    if (this.pelvisMoved) this.pelvis.position.copy(this.pelvisWas);
++    this.pelvisMoved = false;
+   }
+ 
+   /** Everything settles at once (a fall, a win, a new start). */
+@@ -138,11 +162,79 @@ export class Alive {
+     o.quaternion.slerp(turn.setFromEuler(euler.set(x * RAD, y * RAD, z * RAD, 'YXZ')), k);
+   }
+ 
++  /** Remembers where the clips left the hips (once), before they're moved. */
++  private keepHips(): void {
++    if (!this.pelvisMoved) this.pelvisWas.copy(this.pelvis.position);
++    this.pelvisMoved = true;
++  }
++
++  /** Turns a joint to `q` (its own turn, in its parent's space), `k` of the way. */
++  private set(o: THREE.Object3D, q: THREE.Quaternion, k: number): void {
++    if (!this.was.has(o)) this.was.set(o, o.quaternion.clone());
++    o.quaternion.slerp(q, k);
++  }
++
++  /**
++   * Bends an arm or a leg (`joints`: shoulder, elbow, wrist, or the leg's three) so that its end comes to `to`, the
++   * joint in the middle going toward `pole`, and the hand or foot turned to `end`; `k` of the way. All in the space
++   * of the hero standing at the origin. `fold`: which way the middle joint bends (1: elbows, -1: knees).
++   */
++  private limb(joints: readonly [string, string, string], to: THREE.Vector3, pole: THREE.Vector3, end: THREE.Quaternion, fold: 1 | -1, k: number): void {
++    const [a, b, c] = joints.map((n) => this.joints.get(n)!);
++    a.parent!.updateWorldMatrix(true, false);
++    frame.copy(this.model.parent!.matrixWorld).invert().multiply(a.parent!.matrixWorld).decompose(from, held, size);
++    const [upper, lower] = [b.position.length() * size.x, c.position.length() * size.x];
++    from.add(way.copy(a.position).multiply(size).applyQuaternion(held));
++    way.copy(to).sub(from);
++    const far = clamp(way.length(), Math.abs(upper - lower) + 0.01, (upper + lower) * 0.995);
++    way.normalize();
++    // The hinge, square to the limb and to where the middle joint goes.
++    hinge.crossVectors(way, pole).multiplyScalar(fold).normalize();
++    const lift = Math.acos(clamp((upper * upper + far * far - lower * lower) / (2 * upper * far), -1, 1));
++    const thigh = new THREE.Vector3().copy(way).applyAxisAngle(hinge, fold * lift);
++    const shin = way.multiplyScalar(far).addScaledVector(thigh, -upper).normalize();
++    const first = along(thigh, hinge).multiply(along(b.position, ACROSS).invert());
++    const second = along(shin, hinge).multiply(along(c.position, ACROSS).invert());
++    this.set(a, held.invert().multiply(first), k);
++    this.set(b, first.clone().invert().multiply(second), k);
++    this.set(c, second.invert().multiply(end), k);
++  }
++
++  /** Holds on: the body where `h` has it, and the hands and feet where they have hold. */
++  private grip(h: Hold, k: number, on: ClimbKind): void {
++    this.keepHips();
++    this.pelvis.parent!.updateWorldMatrix(true, false);
++    const s = this.pelvis.parent!.getWorldScale(size).y / this.model.parent!.getWorldScale(from).y;
++    const stand = this.stand;
++    to.set(stand.x + h.hips[0] / s, stand.y + h.hips[1] / s, stand.z + h.hips[2] / s);
++    this.pelvis.position.lerp(to, k);
++    this.bring('pelvis', k, (h.bend / RAD) * 0.4, 0, (-h.sway / RAD) * 0.5);
++    this.bring('spine', k, (h.bend / RAD) * 0.6, 0, (h.sway / RAD) * 0.9);
++    this.bring('chest', k, 0, 0, (h.sway / RAD) * 0.4);
++    for (const [i, side, e] of [[0, 'L', 1], [1, 'R', -1]] as const) {
++      const toes = turn2.setFromAxisAngle(ACROSS, h.toes[i]);
++      const sole = spot(h.feet[i]).add(way.set(0, ANKLE[1], -ANKLE[0]).applyQuaternion(toes));
++      this.limb([`hip${side}`, `knee${side}`, `ankle${side}`], sole, pole.set(e * (on === 'over' ? 0.12 : on === 'rope' ? 0.75 : 0.5), 0.15, 1), toes, -1, k);
++      if (!h.hands) continue;
++      // A fist round a rung lies on its side, thumbs toward each other; round a rope it's upright.
++      const fist = turn2.setFromEuler(euler.set(-0.35, 0, (h.flat[i] * e * Math.PI) / 2, 'XYZ'));
++      const wrist = spot(h.hands[i]).sub(way.set(0, 0.02, 0.045).applyQuaternion(fist));
++      this.limb([`sh${side}`, `el${side}`, `wr${side}`], wrist, pole.set(e * 0.7, -1, -0.15), fist, 1, k);
++    }
++    if (h.hands) return;
++    // On foot: the arms out for balance.
++    const out = k * Math.sin(Math.min(1, this.climb.at) * Math.PI);
++    this.bring('shL', out, -16, 0, 58);
++    this.bring('elL', out, -34);
++    this.bring('shR', out, -10, 0, -46);
++    this.bring('elR', out, -30);
++  }
++
+   /** Sinks by `down` (a share of the legs' length), the feet staying where they are. */
+   private crouch(down: number): void {
+     if (down < 0.002) return;
+     const a = Math.acos(1 - Math.min(0.5, down));
+-    this.pelvisY = this.pelvis.position.y;
++    this.keepHips();
+     this.pelvis.position.y -= down * this.leg;
+     for (const s of ['L', 'R']) {
+       this.turn('hip' + s, -a);
+@@ -225,18 +317,15 @@ export class Alive {
+ 
+     this.crouch(clamp(this.dip.update(0, dt) * 0.3, 0, 0.16) * legs + (brace * 0.45 + low * 0.045 + ill * 0.02 + mud * 0.03) * legs);
+ 
+-    // On a rope: one hand above the other, the knees drawn up in turn.
+-    const { hold: rope, reach } = this.climb;
+-    if (rope > 0.01) {
+-      for (const [s, e] of [['L', 1], ['R', -1]] as const) {
+-        const up = 0.5 + 0.5 * Math.sin(reach) * e;
+-        this.bring('sh' + s, rope, -118 - 48 * up, 0, -e * 14);
+-        this.bring('el' + s, rope, -72 + 55 * up);
+-        this.bring('hip' + s, rope, -34 - 34 * (1 - up), 0, e * 7);
+-        this.bring('knee' + s, rope, 48 + 40 * (1 - up));
+-      }
+-      this.bring('head', rope, -16);
+-    }
++    const { hold: grasp, at, on, high } = this.climb;
++    if (grasp > 0.01) {
++      this.grip(on === 'over' ? overIt(at, high) : on === 'ladder' ? onLadder(at, high) : onRope(at), grasp, on);
++      // He looks where he's going: up, down past his arm, or at his feet.
++      const going = dt > 0 && on !== 'over' ? clamp(((at - this.climbed) / dt) * 3, -1, 1) : -0.5;
++      this.looks = damp(this.looks, going, 6, dt);
++      this.bring('head', grasp, this.looks > 0 ? -20 * this.looks : -30 * this.looks, this.looks < 0 && on !== 'over' ? -24 * this.looks : 0);
++    } else this.looks = 0;
++    this.climbed = at;
+ 
+     // Hair: left behind by a run, swung out by a turn, thrown by a blow.
+     const step = Math.sin(t * 13) * run;
+diff --git a/src/player/animatedHero.ts b/src/player/animatedHero.ts
+index 42f00d9..965156d 100644
+--- a/src/player/animatedHero.ts
++++ b/src/player/animatedHero.ts
+@@ -12,6 +12,7 @@ import type { ElfMotion } from './elf';
+ import { Smoke } from './smoke';
+ import { ELF_CHEER, ELF_FALL, FIDGETS, MOVES, MOVE_DEFS, keyClip, moveClip, type Move } from './moves';
+ import { AIL, Alive } from './alive';
++import type { ClimbKind } from './climb';
+ import type { WeaponType } from '../game/items';
+ import type { Worn } from './wornGear';
+ 
+@@ -44,6 +45,8 @@ const ATTACK_IN = 0.05;
+ const ATTACK_OUT = 0.14;
+ /** After a bow shot, quicker: until the bow is nearly down, the drawing arm is turned so far round that a blend would flip it over. */
+ const BOW_OUT = 0.09;
++/** Where a weapon hangs on his back, from the middle of his chest (m). */
++const SLUNG = new THREE.Vector3(0, 0.02, -0.27);
+ /** The middle of the Elf's right fist, from the wrist (m): the bow is made for it, other weapons are moved there (their guards clear of the thumb). */
+ const FIST = new THREE.Vector3(0.004, 0.03, 0.042);
+ 
+@@ -272,6 +275,7 @@ export class AnimatedHero {
+   setWeapon(weapon: THREE.Object3D | null, unit: number, turn = 0): void {
+     this.weapon?.removeFromParent();
+     this.weapon = weapon;
++    this.slung = false;
+     this.pull?.(null); // let go of the string
+     this.pull = null;
+     if (!weapon || !this.wrist) return;
+@@ -458,9 +462,35 @@ export class AnimatedHero {
+     if (!this.one('Hit', 0.35, 0.04)) this.flinchT = 1;
+   }
+ 
+-  /** Climbing a rope (rope.ts). */
+-  setClimb(hold: number, reach: number): void {
+-    if (this.alive) this.alive.climb = { hold, reach };
++  /** Climbing a rope or a ladder, or stepping over something (climb.ts). */
++  setClimb(hold: number, at: number, on: ClimbKind = 'rope', high = 0): void {
++    if (!this.alive) return;
++    this.alive.climb = { hold, at, on, high };
++    this.sling(hold > 0.35 && on !== 'over');
++  }
++
++  /** The weapon goes on his back while he needs both hands. */
++  private slung = false;
++  private readonly inHand = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3() };
++  private sling(on: boolean): void {
++    if (on === this.slung || !this.weapon || !this.wrist) return;
++    const w = this.weapon;
++    this.slung = on;
++    if (on) {
++      this.stopFidget();
++      for (const [n, a] of this.actions) if (n.startsWith('Attack')) a.stop();
++      this.inHand.position.copy(w.position);
++      this.inHand.quaternion.copy(w.quaternion);
++      this.inHand.scale.copy(w.scale);
++      this.model.getObjectByName('chest')!.add(w);
++      w.position.copy(SLUNG);
++      w.quaternion.setFromEuler(new THREE.Euler(0.08, Math.PI / 2, 0.5, 'ZXY'));
++    } else {
++      this.wrist.add(w);
++      w.position.copy(this.inHand.position);
++      w.quaternion.copy(this.inHand.quaternion);
++      w.scale.copy(this.inHand.scale);
++    }
+   }
+ 
+   /** Just hurt, and can't be again for a moment: a soft glow. */
+diff --git a/src/player/climb.test.ts b/src/player/climb.test.ts
+new file mode 100644
+index 0000000..79f75fb
+--- /dev/null
++++ b/src/player/climb.test.ts
+@@ -0,0 +1,66 @@
++import { describe, expect, it } from 'vitest';
++import { downLadder, LADDER, onLadder, onRope, OVER, overAt, overIt, upLadder, type Hold, type Spot } from './climb';
++
++/** What each hand and foot does as he goes from 0 to `to`: how long each keeps hold, and how high above his feet they get. */
++function follow(to: number, at: (u: number) => Hold, path: (u: number) => { up: number; ahead: number }) {
++  const world = (u: number) => {
++    const [h, p] = [at(u), path(u)];
++    return [...h.feet, ...(h.hands ?? [])].map(([x, y, z]: Spot) => [x, y + p.up, z + p.ahead]);
++  };
++  const N = 2000;
++  let was = world(0);
++  let [least, jump] = [9, 0];
++  for (let i = 1; i <= N; i++) {
++    const now = world((i / N) * to);
++    const moved = now.map((s, j) => Math.hypot(s[0] - was[j][0], s[1] - was[j][1], s[2] - was[j][2]));
++    least = Math.min(least, moved.filter((m) => m < 1e-6).length);
++    jump = Math.max(jump, ...moved);
++    was = now;
++  }
++  return { least, jump };
++}
++
++describe('climbing', () => {
++  it('always has a hand and a foot on the ladder, and moves none of them with a jolt', () => {
++    const { least, jump } = follow(4, (u) => onLadder(u), (u) => ({ up: u, ahead: 0 }));
++    expect(least).toBeGreaterThanOrEqual(2);
++    expect(jump).toBeLessThan(0.03);
++  });
++
++  it('takes hold of rungs, not of the air between them', () => {
++    for (let up = 0; up < 3; up += 0.01) {
++      const h = onLadder(up);
++      for (const [, y, z] of [...h.hands!, ...h.feet]) if (z === LADDER.out) expect(Math.abs(((y + up) / LADDER.rung) - Math.round((y + up) / LADDER.rung))).toBeLessThan(1e-6);
++    }
++  });
++
++  it('holds the rails at the top, never above their ends', () => {
++    const high = 12 * LADDER.rung;
++    for (let up = 0; up <= high; up += 0.02) for (const [, y] of onLadder(up, high).hands!) expect(y + up).toBeLessThan(high + LADDER.rails);
++    expect(onLadder(high, high).flat).toEqual([0, 0]);
++  });
++
++  it('keeps a hand on the rope, up and down', () => {
++    expect(follow(5, (u) => onRope(u), (u) => ({ up: u, ahead: 0 })).least).toBeGreaterThanOrEqual(1);
++    expect(follow(-9, (u) => onRope(u), (u) => ({ up: u, ahead: 0 })).least).toBeGreaterThanOrEqual(1);
++  });
++
++  it('goes up a ladder and steps off it, and comes down the same way', () => {
++    const { time } = upLadder(3, 0);
++    expect(upLadder(3, 0)).toMatchObject({ up: 0, ahead: 0, hold: 0 });
++    expect(upLadder(3, time)).toMatchObject({ up: 3, hold: 0 });
++    expect(upLadder(3, time).ahead).toBeGreaterThan(LADDER.out);
++    expect(downLadder(3, time)).toMatchObject({ up: 0, ahead: 0, hold: 0 });
++  });
++
++  it('steps over things with a foot down all the time, one of them on top', () => {
++    for (const high of [0.3, 0.5, OVER.high]) {
++      const { least, jump } = follow(1, (k) => overIt(k, high), (k) => overAt(k, high));
++      expect(least).toBeGreaterThanOrEqual(1);
++      expect(jump).toBeLessThan(0.03);
++      const mid = overAt(0.5, high);
++      expect(overIt(0.5, high).feet[1][1] + mid.up).toBeCloseTo(high);
++      expect(overAt(0, high).up + overAt(1, high).up).toBeCloseTo(0);
++    }
++  });
++});
+diff --git a/src/player/climb.ts b/src/player/climb.ts
+new file mode 100644
+index 0000000..e6c0f39
+--- /dev/null
++++ b/src/player/climb.ts
+@@ -0,0 +1,144 @@
++/**
++ * How a hero holds on: hand over hand up a rope, rung by rung up a ladder, and over a log or a low
++ * wall on foot. Where the hands and feet are comes from how far along he is and nothing else, so they
++ * stay where they took hold while the body goes by, up or down, fast or slow, and however long he
++ * stops. (No three.js: unit tested. alive.ts bends the arms and legs to fit.)
++ */
++export const CLIMBS = ['rope', 'ladder', 'over'] as const; // index = wire code: append only
++export type ClimbKind = (typeof CLIMBS)[number];
++
++/** A ladder he can climb: this far between rungs, this wide between the rails, and this far ahead of him (m); the rails go on `rails` above its top. The first rung is one gap off the ground. */
++export const LADDER = { rung: 0.28, wide: 0.6, out: 0.44, rails: 1.3 };
++/** The rope hangs this far ahead of him (m). */
++export const ROPE_AHEAD = 0.38;
++/** Every hand goes up this much at a time on a rope (m). */
++export const ROPE_PULL = 1;
++
++/** Metres, from between his feet: [to his left, up, ahead]. */
++export type Spot = [x: number, y: number, z: number];
++export interface Hold {
++  /** Where the fists close (left, right); null: the arms are free. */
++  hands: [Spot, Spot] | null;
++  /** How far each fist is turned to lie round a rung (1), not upright round a rope or a rail (0). */
++  flat: [number, number];
++  /** The soles, under the ball of the foot (left, right), and how far each foot points down (radians). */
++  feet: [Spot, Spot];
++  toes: [number, number];
++  /** The hips: to the left, up and ahead of where they are when he stands. */
++  hips: Spot;
++  /** How far he bends forward and to his left (radians). */
++  bend: number;
++  sway: number;
++}
++
++const smooth = (k: number) => {
++  const c = Math.min(1, Math.max(0, k));
++  return c * c * (3 - 2 * c);
++};
++const mix = (a: number, b: number, k: number) => a + (b - a) * k;
++
++/** Steps up by 1 for every 1 of `u`: still at first, then up in the last `quick` of it. `air`: how far through that it is (0: holding). */
++function step(u: number, quick: number): { at: number; air: number } {
++  const n = Math.floor(u);
++  const k = Math.max(0, (u - n - (1 - quick)) / quick);
++  return { at: n + smooth(k), air: k };
++}
++const arc = (air: number) => Math.sin(air * Math.PI);
++
++/** `up` m up a ladder `high` m high. One hand and the other foot go together, two rungs at a time; near the top the hands take the rails. */
++export function onLadder(up: number, high = Infinity): Hold {
++  const { rung, wide, out, rails } = LADDER;
++  const gap = 2 * rung;
++  const [a, b] = [step(up / gap, 0.4), step(up / gap + 0.5, 0.4)];
++  const hand = (side: number, s: typeof a, start: number): [Spot, number] => {
++    const y = s.at * gap + start;
++    const rail = smooth((y - high) / rung);
++    return [[side * (wide / 2 - 0.09 * (1 - rail)), Math.min(y, high + rails - 0.12) - up + arc(s.air) * 0.05, out - arc(s.air) * 0.1], 1 - rail];
++  };
++  const foot = (side: number, s: typeof a, start: number): Spot => [side * 0.13, s.at * gap + start - up + arc(s.air) * 0.05, out - arc(s.air) * 0.15];
++  const side = Math.sin((up / gap) * Math.PI * 2);
++  const [[left, flatL], [right, flatR]] = [hand(1, b, 6 * rung), hand(-1, a, 7 * rung)];
++  return {
++    hands: [left, right],
++    flat: [flatL, flatR],
++    feet: [foot(1, a, rung), foot(-1, b, 0)],
++    toes: [arc(a.air) * 0.35 - 0.12, arc(b.air) * 0.35 - 0.12],
++    hips: [side * 0.035, -0.12, 0.09],
++    bend: 0.1,
++    sway: -side * 0.05,
++  };
++}
++
++/** `up` m up the rope: hand over hand, the feet gripping it between them and drawn up as the arms pull. */
++export function onRope(up: number): Hold {
++  const [a, b] = [step(up / ROPE_PULL, 0.42), step(up / ROPE_PULL + 0.5, 0.42)];
++  const f = step((up / ROPE_PULL) * 2 + 0.3, 0.5);
++  const hand = (side: number, s: typeof a, start: number): Spot => [side * arc(s.air) * 0.13, (s.at - start) * ROPE_PULL - up + 2.06, ROPE_AHEAD - arc(s.air) * 0.05];
++  const knees = (f.at - 0.3) * ROPE_PULL * 0.5 - up + 0.36;
++  const side = Math.sin((up / ROPE_PULL) * Math.PI * 2);
++  return {
++    hands: [hand(1, b, 0.5), hand(-1, a, 0)],
++    flat: [0, 0],
++    feet: [[0.055, knees + 0.07, ROPE_AHEAD + 0.03], [-0.055, knees - 0.03, ROPE_AHEAD - 0.01]],
++    toes: [0.5, 0.35],
++    hips: [side * 0.03, -0.05, -0.02],
++    bend: 0.06,
++    sway: side * 0.09,
++  };
++}
++
++/** Over an obstacle on foot: how long it takes (s), how far (m), and how high and deep the obstacle may be (m). */
++export const OVER = { time: 1.15, far: 1.9, high: 0.65, deep: 0.7 };
++
++/** Where he is, `k` (0 … 1) of the way over something `high` m high: this far ahead of its middle, and this high up. */
++export function overAt(k: number, high: number): { ahead: number; up: number } {
++  // (A little slower on top, where he finds his balance.)
++  const c = Math.min(1, Math.max(0, k));
++  return { ahead: (c - 0.5 + Math.sin(c * Math.PI * 2) * 0.035) * OVER.far, up: high * 0.92 * smooth((c - 0.22) / 0.27) * (1 - smooth((c - 0.55) / 0.25)) };
++}
++
++/** One foot up on top, the other swung over and down on the far side. */
++export function overIt(k: number, high: number): Hold {
++  const at = overAt(k, high);
++  const half = OVER.far / 2;
++  /** A foot from one spot to the next, lifted by `lift` over the straight way, between `from` and `to`. */
++  const go = (from: Spot, to: Spot, start: number, end: number, lift: number): [Spot, number] => {
++    const t = Math.min(1, Math.max(0, (k - start) / (end - start)));
++    const s = smooth(t);
++    // (Up first, then across; down last.)
++    const rise = to[1] > from[1] ? smooth(t * 1.5) : to[1] < from[1] ? smooth(t * 1.5 - 0.5) : s;
++    return [[mix(from[0], to[0], s), mix(from[1], to[1], rise) + arc(t) * lift, mix(from[2], to[2], s)], t > 0 && t < 1 ? arc(t) : 0];
++  };
++  const X = 0.12;
++  const [left, leftAir] = go([X, 0, -half * 0.62], [X, 0, half * 0.62], 0.25, 0.75, high + 0.12);
++  const [right, rightAir] = k < 0.5 ? go([-X, 0, -half - 0.1], [-X * 0.7, high, 0.05], 0.01, 0.25, 0.14) : go([-X * 0.7, high, 0.05], [-X, 0, half + 0.12], 0.75, 1, 0.08);
++  const here = ([x, y, z]: Spot): Spot => [x, y - at.up, z - at.ahead];
++  const up = high > 0 ? at.up / (high * 0.92) : 0;
++  return {
++    hands: null,
++    flat: [0, 0],
++    feet: [here(left), here(right)],
++    toes: [leftAir * 0.5, rightAir * 0.35],
++    hips: [-0.05 * up, -0.05, 0.02],
++    bend: 0.1 + 0.16 * smooth(k / 0.25) * (1 - smooth((k - 0.35) / 0.3)),
++    sway: -0.07 * up,
++  };
++}
++
++/** How long it takes to climb onto a ladder, off its top, and each metre between (s). */
++export const LADDER_PACE = { on: 0.35, off: 0.55, metre: 0.62 };
++
++/** Going up a ladder `high` m high, `t` s after taking hold: how far up, how far ahead of where he took hold, and how much he holds on. `t` past `time`: he's up. */
++export function upLadder(high: number, t: number): { up: number; ahead: number; hold: number; time: number } {
++  const { on, off, metre } = LADDER_PACE;
++  const time = on + high * metre + off;
++  const top = time - off;
++  const k = Math.min(1, Math.max(0, (t - on) / (top - on)));
++  const over = smooth((t - top) / off);
++  return { up: high * k, ahead: over * (LADDER.out + 0.45), hold: smooth(t / on) * (1 - smooth((t - top) / (off * 0.7))), time };
++}
++/** The same way down, backwards: he takes hold from the top, facing the ladder. */
++export function downLadder(high: number, t: number): ReturnType<typeof upLadder> {
++  const { time } = upLadder(high, 0);
++  return upLadder(high, time - t);
++}
+diff --git a/src/player/controls.ts b/src/player/controls.ts
+index 88d59c3..fb161fc 100644
+--- a/src/player/controls.ts
++++ b/src/player/controls.ts
+@@ -170,7 +170,8 @@ export class Player {
+     return this.thrust?.drop ? this.hop : 0;
+   }
+ 
+-  /** Set when the hero lands from a jump down; whoever shows it clears it. */
++  /** Set when the hero jumps down, and when he lands; whoever shows it clears it. */
++  jumped = false;
+   landed = false;
+ 
+   /** A dash the way you're steering, or straight ahead if you aren't. `lean`: a lean instead of a roll. */
+@@ -326,7 +327,7 @@ export class Player {
+     this.facing += angleDelta(this.facing, r.yaw) * (1 - Math.exp(-9 * dt));
+     this.elf.group.position.set(r.x, r.y, r.z);
+     this.elf.group.rotation.set(0, this.facing, 0);
+-    this.elf.setClimb(r.hold, r.reach);
++    this.elf.setClimb(r.hold, r.reach, r.on, r.high);
+     Object.assign(this.motion, { speed: r.over ? 0 : 2, moveYaw: this.facing, facing: this.facing, aiming: false, dashing: false });
+     this.elf.update(dt, this.motion);
+     this.tiltWas ??= this.pitch;
+@@ -403,6 +404,7 @@ export class Player {
+     if (off) {
+       this.launch(off.x, off.z, JUMP.far, JUMP.time, JUMP.arc);
+       this.thrust!.drop = raised(storey, pos.x, pos.z);
++      this.jumped = true;
+       this.knock.set(0, 0, 0);
+     }
+ 
+diff --git a/src/player/elf.ts b/src/player/elf.ts
+index 06ff864..484af63 100644
+--- a/src/player/elf.ts
++++ b/src/player/elf.ts
+@@ -15,6 +15,7 @@ import { SteamRobot } from './steamRobot';
+ import { SKILL_VALUES } from '../game/skills';
+ import { WeaponGlow } from './weaponGlow';
+ import type { Move } from './moves';
++import type { ClimbKind } from './climb';
+ import { gearCode, lookOf } from '../game/gearModels';
+ import { heldWeapon, type Worn } from './wornGear';
+ import { SKELETON, forge, weaponShape } from './heroLooks';
+@@ -273,9 +274,9 @@ export class Elf {
+     this.active?.setGuarded(on);
+   }
+ 
+-  /** On a rope: how much of him hangs on it (0 … 1), and which hand is up (radians). */
+-  setClimb(hold: number, reach: number): void {
+-    this.active?.setClimb(hold, reach);
++  /** On a rope or a ladder, or stepping over something (climb.ts): how much it has of him (0 … 1), how far up (m) or along (0 … 1) he is, and how high the thing is (m). */
++  setClimb(hold: number, at: number, on: ClimbKind = 'rope', high = 0): void {
++    this.active?.setClimb(hold, at, on, high);
+   }
+ 
+   /** A heavy blow: the pose is held for a beat. */
+diff --git a/src/player/moves.ts b/src/player/moves.ts
+index d2c7f3f..fd6cd2e 100644
+--- a/src/player/moves.ts
++++ b/src/player/moves.ts
+@@ -30,7 +30,7 @@ interface MoveDef {
+   keys: Key[];
+ }
+ 
+-export const MOVES = ['Roll', 'Nock', 'Volley', 'Sweep', 'Spin', 'Bash', 'Block', 'Charge', 'Slam', 'Leap', 'Roar', 'Quake', 'Build', 'Vent', 'Gather', 'Cast', 'Falter'] as const; // index = wire code: append only
++export const MOVES = ['Roll', 'Nock', 'Volley', 'Sweep', 'Spin', 'Bash', 'Block', 'Charge', 'Slam', 'Leap', 'Roar', 'Quake', 'Build', 'Vent', 'Gather', 'Cast', 'Falter', 'Hurdle', 'Drop'] as const; // index = wire code: append only
+ export type Move = (typeof MOVES)[number];
+ 
+ const LUNGE = { hipL: [-42], kneeL: [48], ankleL: [-6], hipR: [24], kneeR: [22], ankleR: [-40] } satisfies Record<string, Turn>;
+@@ -220,6 +220,31 @@ export const MOVE_DEFS: Record<Move, MoveDef> = {
+       { at: 0.45, pose: { spine: [2], chest: [0, 0], head: [0, 0], shL: [-8, 0, 10], elL: [-24], shR: [-8, 0, -10], elR: [-26], wrR: [80] } },
+     ],
+   },
++  // Over a log on the run: off one foot, the other leg thrown out ahead, the back one folded and pulled through.
++  Hurdle: {
++    time: 0.72, body: 'all', free: 0.56,
++    keys: [
++      { at: 0, hips: -0.1, pose: { pelvis: [8], spine: [12, 8], chest: [6, 8], head: [-12, -12], shL: [-46, 0, 14], elL: [-70], shR: [34, 0, -22], elR: [-46], wrR: [70], hipL: [-44], kneeL: [72], ankleL: [4], hipR: [8], kneeR: [34], ankleR: [-34], cape: [14] } },
++      { at: 0.09, hips: 0.02, pose: { pelvis: [2], spine: [4, 14], chest: [0, 10], head: [-6, -20], shL: [40, 0, 26], elL: [-50], shR: [-88, 0, -14], elR: [-44], wrR: [80], hipL: [-92], kneeL: [84], ankleL: [-6], hipR: [30], kneeR: [6], ankleR: [40], cape: [8] } },
++      { at: 0.26, hips: 0.03, pose: { pelvis: [14], spine: [20, 12], chest: [10, 8], head: [-26, -16], shL: [24, 0, 58], elL: [-34], shR: [-98, 0, -26], elR: [-22], hipL: [-104], kneeL: [16], ankleL: [-14], hipR: [6, 0, -52], kneeR: [108], ankleR: [20], cape: [38] } },
++      { at: 0.4, hips: 0, pose: { pelvis: [10], spine: [12, -2], chest: [6, -2], head: [-16, 4], shL: [-26, 0, 50], elL: [-50], shR: [-30, 0, -40], elR: [-40], hipL: [-58], kneeL: [8], ankleL: [14], hipR: [-62, 0, -30], kneeR: [112], ankleR: [6], cape: [56] } },
++      { at: 0.5, hips: -0.13, pose: { pelvis: [8], spine: [14, -8], chest: [8, -6], head: [-14, 12], shL: [-50, 0, 26], elL: [-70], shR: [26, 0, -30], elR: [-50], hipL: [-28], kneeL: [40], ankleL: [-18], hipR: [-74], kneeR: [88], ankleR: [-4], cape: [40] } },
++      { at: 0.72, hips: -0.03, pose: { pelvis: [2], spine: [6, 0], chest: [2, 0], head: [-6, 0], shL: [-6, 0, 12], elL: [-36], shR: [-10, 0, -12], elR: [-34], wrR: [76], hipL: [22], kneeL: [16], ankleL: [-20], hipR: [-26], kneeR: [24], ankleR: [-2], cape: [12] } },
++    ],
++  },
++  // Off a ledge: out into the air with the arms flung up, down on both feet, and deep into the knees.
++  Drop: {
++    time: 0.95, body: 'all', free: 0.64,
++    keys: [
++      { at: 0, hips: -0.12, pose: { pelvis: [8], spine: [18], chest: [8], head: [-10], shL: [30, 0, 22], elL: [-40], shR: [26, 0, -22], elR: [-40], wrR: [72], hipL: [-60], kneeL: [80], ankleL: [-16], hipR: [6], kneeR: [30], ankleR: [-30], cape: [10] } },
++      { at: 0.12, hips: 0.02, pose: { pelvis: [0], spine: [-8], chest: [-8], head: [4], shL: [-46, 0, 96], elL: [-30], shR: [-40, 0, -96], elR: [-30], wrR: [80], hipL: [-66], kneeL: [74], ankleL: [20], hipR: [26], kneeR: [28], ankleR: [40], cape: [-4] } },
++      { at: 0.34, hips: 0, pose: { spine: [4], chest: [0], head: [18], shL: [-26, 0, 122], elL: [-26], shR: [-20, 0, -122], elR: [-26], hipL: [-54, 0, 8], kneeL: [62], ankleL: [12], hipR: [-34, 0, -8], kneeR: [72], ankleR: [26], cape: [70] } },
++      { at: 0.53, hips: 0, pose: { pelvis: [2], spine: [8], chest: [4], head: [14], shL: [-34, 0, 88], elL: [-30], shR: [-28, 0, -88], elR: [-30], hipL: [-26, 0, 8], kneeL: [24], ankleL: [2], hipR: [-20, 0, -8], kneeR: [22], ankleR: [2], cape: [84] } },
++      { at: 0.64, hips: -0.42, pose: { pelvis: [14], spine: [30], chest: [14], head: [-28], shL: [-44, 0, 34], elL: [-40], shR: [-10, 0, -56], elR: [-30], hipL: [-94, 0, 12], kneeL: [112], ankleL: [-32], hipR: [-88, 0, -12], kneeR: [112], ankleR: [-38], cape: [52] } },
++      { at: 0.72, hips: -0.4, pose: { cape: [20] } },
++      { at: 0.95, hips: 0, pose: { pelvis: [0], spine: [4], chest: [2], head: [0], shL: [-6, 0, 12], elL: [-28], shR: [-8, 0, -12], elR: [-28], wrR: [76], ...STAND, cape: [4] } },
++    ],
++  },
+   // Battle Roar: a breath in, arms flung wide, chest and voice out.
+   Roar: {
+     time: 1.05, body: 'stand', free: 0.5,
+diff --git a/src/world/rope.ts b/src/world/rope.ts
+index e0f4e91..c80b7bc 100644
+--- a/src/world/rope.ts
++++ b/src/world/rope.ts
+@@ -1,4 +1,5 @@
+ import { HALF, type Bridge } from './bridge';
++import { ROPE_AHEAD, ROPE_PULL, type ClimbKind } from '../player/climb';
+ 
+ /** The way down from the broken Great Bridge: over the edge, hand under hand into the mist, and a jump from the rope's end. */
+ 
+@@ -8,13 +9,13 @@ export const ROPE_REACH = 2.6;
+ export const ROPE_DOWN = 9;
+ export const ROPE_OUT = HALF + 0.75;
+ /** He hangs this far outside it, and stands this far in before he goes over. */
+-const [BODY, BRINK] = [0.38, HALF - 0.75];
++const [BODY, BRINK] = [ROPE_AHEAD, HALF - 0.75];
+ /** When each part is over (s): at the edge, over it, down at the rope's end, off it. */
+ const [EDGE, OVER, END, OFF] = [0.6, 1.4, 5, 5.3];
+ /** From the rope's end until the mist has them. */
+ export const ROPE_TIME = 6.4;
+ /** Down this much with each hand (m). */
+-const HAND = 0.62;
++const HAND = ROPE_PULL / 2;
+ /** They come down into the fort's yard from this high (m), in this long (s). */
+ export const DROP_IN = { high: 9, time: 0.9 };
+ 
+@@ -26,8 +27,11 @@ export interface Climb {
+   yaw: number;
+   /** How much of him hangs on the rope (0 … 1). */
+   hold: number;
+-  /** Which hand is up: hand under hand, one after the other (radians). */
++  /** How far up the rope he is (m; negative: down), which says where each hand has hold. */
+   reach: number;
++  /** What he holds on to, if not a rope, and how high it is (climb.ts). */
++  on?: ClimbKind;
++  high?: number;
+   /** Over the edge: the camera goes round to look at him from outside. */
+   over: boolean;
+ }
+@@ -59,7 +63,7 @@ export function climbing(b: Bridge, from: { x: number; z: number }, t: number):
+     y: -start * over * over - steps + off * 2 - 11 * off * off,
+     yaw: -side * (Math.PI / 2),
+     hold: over * (1 - part(t, OFF - 0.1, OFF + 0.2)),
+-    reach: n * Math.PI,
++    reach: -start * over * over - steps,
+     over: t > EDGE,
+   };
+ }

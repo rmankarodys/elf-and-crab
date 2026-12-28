@@ -35,9 +35,12 @@ export async function toggleFullscreen(): Promise<void> {
     else {
       const el = document.documentElement as WebkitElement;
       await (el.requestFullscreen?.({ navigationUI: 'hide' }) ?? el.webkitRequestFullscreen?.());
+      // Esc stays the game's (it pauses, and closes the bag); held down, it still leaves full screen. Only
+      // Chrome and Edge can do that: elsewhere Esc leaves at once.
+      await (navigator as Navigator & { keyboard?: { lock?: (keys: string[]) => Promise<void> } }).keyboard?.lock?.(['Escape']);
     }
   } catch {
-    // Refused (e.g. not from a tap): nothing to do, the button stays as it was.
+    // Refused (e.g. not from a tap): nothing to do, the button shows how it is.
   }
 }
 

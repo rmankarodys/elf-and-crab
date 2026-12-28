@@ -19,6 +19,7 @@ playing his crab familiar on a tablet.
 | Scroll | Zoom |
 | M | The big map: everything explored so far, over the game (touch: tap the small map) |
 | U | Silence everything, and back |
+| Esc (held) | Leave full screen, in Chrome and Edge |
 | Esc | Pause |
 
 On phones and tablets (touch-first devices) the game shows on-screen controls instead:
@@ -35,7 +36,7 @@ Aim assist is wider on touch.
   `<level>-<zone>.mp3` (`1-normal.mp3`, `1-fight.mp3`…); silence at the ends is skipped, they loop, and all play equally
   loud. Without a fight or quest song the normal one plays on; without a boss song, or any, the level keeps its theme
   composed in code. **U** silences everything.
-- **Settings:** music and sound on or off, and the volume of each, on both screens, and camera shake on the hero's (`src/game/settings.ts`, `src/ui/settings.ts`);
+- **Settings:** music and sound on or off, and the volume of each, on both screens, and camera shake and full screen on the hero's (`src/game/settings.ts`, `src/ui/settings.ts`, `src/ui/fullscreen.ts`);
   kept in the browser, for the device rather than the profile.
 - **Feedback:** damage numbers over every hit, camera shake on heavy hits and slams, a brief freeze on big blows.
 - **Performance:** models are compressed at build time and level art loads one level ahead (first load ~5 MB). If a

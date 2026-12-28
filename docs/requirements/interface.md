@@ -37,7 +37,7 @@ The menus move over one step at a time. Shared parts: `src/ui/frame.ts` and `src
 - Low on health with a potion in the bag: the potion's button pulses.
 - **Main menu:** the title over the painting with Play, Play Together, Players, How to Play and Settings. Play opens the setup: the hero by the fire, name, difficulty, level to start in.
 - Players: Rename and Remove are under Manage; removing names the player and what is lost, and keeping them is the main button.
-- **Settings** holds every setting (user, 2026-12-27): for now music and sound, each with a switch and a volume, and camera shake (hero's screen only: the tablet's camera never shakes). Opened from the title, the pause card, or the gear on the tablet; the tablet has its own.
+- **Settings** holds every setting (user, 2026-12-27): for now music and sound, each with a switch and a volume, camera shake (hero's screen only: the tablet's camera never shakes) and full screen (user, 2026-12-28; hero's screen, with a button on the title too: the tablet's is in its top bar). Opened from the title, the pause card, or the gear on the tablet; the tablet has its own.
 - Back (and Esc) puts the focus on the button that opened the screen.
 - Learning a skill or picking a spell takes two steps: choose the card, then Learn.
 - Buying shows the price and what's left after it; when it can't be done, the reason ("Need 35 more gold", or a full bag).

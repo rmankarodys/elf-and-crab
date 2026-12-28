@@ -12,6 +12,7 @@ import { loadProgress, type Progress } from '../game/progress';
 import { KITS, SKILLS } from '../game/skills';
 import { normalizeCode } from '../net/protocol';
 import { ROOMS } from '../world/rooms';
+import { fullscreenSupported, isFullscreen, onFullscreenChange, toggleFullscreen } from './fullscreen';
 import { settingsRows, showSettings, workSettings } from './settings';
 
 /**
@@ -140,6 +141,7 @@ export class StartMenu {
           <p class="home-who"><span data-me></span><span data-best hidden></span><span data-trophies hidden></span></p>
         </div>
         <button type="button" class="home-sound" data-mute></button>
+        ${fullscreenSupported() ? '<button type="button" class="home-sound home-full" data-full></button>' : ''}
       </section>
 
       <section class="screen setup ec" data-screen="setup" hidden>
@@ -238,6 +240,9 @@ export class StartMenu {
     addEventListener('keydown', (e) => this.key(e));
     this.setMuted(false);
     workSettings(this.q('[data-settings]'), (c) => this.on.setting(c));
+    this.el.querySelector('[data-full]')?.addEventListener('click', () => void toggleFullscreen());
+    onFullscreenChange(() => this.showFull());
+    this.showFull();
     this.draw();
   }
 
@@ -500,6 +505,15 @@ export class StartMenu {
   private closeSettings(): void {
     this.show(this.fromCard ? 'pause' : 'home');
     if (this.screen === 'pause') this.q('[data-card] [data-go="settings"]').focus({ preventScroll: true });
+  }
+
+  /** The page fills the screen, or not. */
+  private showFull(): void {
+    showSettings(this.q('[data-settings]'));
+    const b = this.el.querySelector<HTMLElement>('[data-full]');
+    if (!b) return;
+    b.innerHTML = glyph(isFullscreen() ? 'unfull' : 'full');
+    b.ariaLabel = b.title = isFullscreen() ? 'Leave full screen' : 'Full screen';
   }
 
   /** Everything is silent, or not (called after every change of the settings). */

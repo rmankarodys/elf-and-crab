@@ -497,6 +497,7 @@ export class Game {
       else if (e.code === 'Escape' && this.questPanel.isOpen) this.closeQuests();
       else if (e.code === 'Escape' && this.phase === 'shop') this.gear.leaveShop();
       else if (e.code === 'Escape' && this.bagPanel.isOpen) this.gear.closeBag();
+      else if (e.code === 'Escape' && document.pointerLockElement && !this.hud.actionBar.rebinding) this.player.deactivate(); // (in full screen the browser leaves Esc, and so the pause, to the game)
       else if ((e.code === 'KeyQ' || e.code === 'KeyE') && !e.repeat && this.state === 'playing') this.gear.quickPotion(e.code === 'KeyQ' ? 'health' : 'mana');
       else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && this.phase === 'ready') this.pressStart();
       else {
