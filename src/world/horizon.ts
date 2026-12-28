@@ -57,7 +57,7 @@ interface Look {
   /** The light on the land. */
   tint: number;
   /** The Ash King's peak: how far north and east (m), how high, and how hazy. */
-  peak: { away: number; east: number; high: number; haze: number };
+  peak: { away: number; east: number; high: number; haze: number; /** You stand at its foot: its slopes spread this much wider, rough and close. */ foot?: number };
   /** The ranges, far ones first. */
   ranges: Range[];
   clouds?: { color: number; haze: number };
@@ -107,13 +107,13 @@ const LOOKS: Record<View, Look> = {
       { away: 300, high: [40, 48, 13], parts: 80, color: 0x586a64, haze: 0.34, rough: 0.5 },
     ],
   },
-  // Under the peak: black slopes, and all the land that was crossed far below.
+  // At the peak's very foot: its black slopes fill the north, and all the land that was crossed lies far below.
   watch: {
     air: 0x4a2a24, high: 0x170d12, tint: 0x5e4040, clouds: { color: 0x6a4640, haze: 0.4 },
-    peak: { away: 850, east: 60, high: 325, haze: 0.12 },
+    peak: { away: 400, east: 45, high: 172, haze: 0.04, foot: 2.25 },
     ranges: [
-      { away: 600, high: [62, 100, 36], parts: 76, color: 0x5a4444, haze: 0.4, rough: 0.7 },
-      { away: 260, high: [24, 46, 12], parts: 84, color: 0x3a2a2c, haze: 0.3, rough: 0.7 },
+      { away: 600, high: [40, 110, 36], parts: 76, color: 0x5a4444, haze: 0.4, rough: 0.7 },
+      { away: 260, high: [6, 58, 12], parts: 84, color: 0x3a2a2c, haze: 0.3, rough: 0.7 },
     ],
   },
 };
@@ -209,19 +209,23 @@ function range(c: Canvas, b: Bounds, rng: () => number, r: Range): void {
 }
 
 /** The Ash King's peak: a broken crater with fire in it, lava down its flanks, and its smoke drifting east. */
-function ashPeak(c: Canvas, x: number, z: number, high: number, haze: number, rng: () => number): void {
+function ashPeak(c: Canvas, x: number, z: number, high: number, haze: number, rng: () => number, foot = 0): void {
   // The smoke, behind it and over it.
   const smoke = new Kit();
-  for (let i = 11; i >= 0; i--) smoke.add(new THREE.IcosahedronGeometry(high * (0.085 + i * 0.012) * (0.8 + rng() * 0.5), 1), i % 2 ? 0x77727c : 0x8b8690, x + high * (0.03 + i * 0.013 * i * 0.55 + i * 0.05), high * (1.03 + i * 0.062 - i * i * 0.0016), z - high * 0.1, rng() * 3, rng() * 3);
+  for (let i = 11; i >= 0; i--) smoke.add(new THREE.IcosahedronGeometry(high * (0.085 + i * 0.012) * (0.8 + rng() * 0.5), 1), foot && i < 4 ? [0xff9a50, 0xf0743a, 0xc8583a, 0xa05a4c][i] : i % 2 ? 0x77727c : 0x8b8690, x + high * (0.03 + i * 0.013 * i * 0.55 + i * 0.05), high * (1.03 + i * 0.062 - i * i * 0.0016), z - high * 0.1, rng() * 3, rng() * 3);
   c.put(smoke.build(), haze, 1);
-  const n = 18;
+  const wide = high * (foot || 1);
+  const n = foot ? 34 : 18;
   const ring = (r: number, y: number, rough: number): Point[] => Array.from({ length: n }, (_, i) => {
-    const a = (i / n) * Math.PI * 2;
+    const a = ((i + (foot ? (rng() - 0.5) * 0.8 : 0)) / n) * Math.PI * 2;
     const k = 1 + (rng() - 0.5) * rough;
     return [x + Math.sin(a) * r * k, y * (1 + (rng() - 0.5) * rough * 0.45), z + Math.cos(a) * r * k];
   });
-  const rings = [ring(high * 0.13, high, 0.3), ring(high * 0.27, high * 0.68, 0.24), ring(high * 0.5, high * 0.34, 0.2), ring(high * 0.95, -40, 0.1)];
-  const [ash, dark, fire] = [new THREE.Color(ASH), new THREE.Color(0x4a4450), new THREE.Color(LAVA)];
+  const rings = [ring(wide * 0.13, high, 0.3), ring(wide * 0.27, high * 0.68, 0.24), ring(wide * 0.5, high * 0.34, 0.2), ring(wide * 0.95, -40, 0.1)];
+  // (From close by, two more steps in its slopes.)
+  if (foot) rings.splice(1, 3, ring(wide * 0.2, high * 0.8, 0.16), ring(wide * 0.31, high * 0.58, 0.2), ring(wide * 0.47, high * 0.36, 0.2), ring(wide * 0.7, high * 0.15, 0.16), ring(wide * 0.98, -40, 0.08));
+  const clear = high * (foot ? 0.1 : 0.45);
+  const [ash, dark, ember, fire] = [ASH, 0x4a4450, 0xa8685c, LAVA].map((q) => new THREE.Color(q));
   // (The far lip of the crater, glowing.)
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
@@ -231,21 +235,22 @@ function ashPeak(c: Canvas, x: number, z: number, high: number, haze: number, rn
   const order = Array.from({ length: n }, (_, i) => i).sort((p, q) => Math.cos(((p + 0.5) / n) * Math.PI * 2) - Math.cos(((q + 0.5) / n) * Math.PI * 2));
   for (const i of order) {
     const j = (i + 1) % n;
-    for (let k = 2; k >= 0; k--) {
+    for (let k = rings.length - 2; k >= 0; k--) {
       const [a, b] = [rings[k], rings[k + 1]];
-      const col = (i + k) % 3 ? ash : dark;
-      c.tri([a[i], b[i], a[j]], [col, col, col], haze, high * 0.45);
-      c.tri([a[j], b[i], b[j]], [col, col, col], haze, high * 0.45);
+      const col = foot ? [ember, ash, dark, ash, ember, dark, ash][(i * 3 + k * 2) % 7] : (i + k) % 3 ? ash : dark;
+      c.tri([a[i], b[i], a[j]], [col, col, col], haze, clear);
+      c.tri([a[j], b[i], b[j]], [col, col, col], haze, clear);
     }
   }
   // The lava: thin streams from the lip, forking.
-  for (const [i, reach] of [[17, 1], [1, 2], [3, 1]] as const) {
+  for (const [i, reach] of foot ? [[32, 3], [0, 5], [3, 4], [6, 2], [29, 1]] : [[17, 1], [1, 2], [3, 1]]) {
     for (let k = 0; k < reach; k++) {
       const [p, q] = [rings[k][i], rings[k + 1][i]];
-      const [w0, w1] = [high * (0.016 - k * 0.006), high * (0.01 - k * 0.006)];
+      const thin = foot ? 0.0022 : 0.006;
+      const [w0, w1] = [high * (0.016 - k * thin), high * ((foot ? 0.0138 : 0.01) - k * thin)];
       const lift = 3; // (toward the south, clear of the slope)
-      c.tri([[p[0] - w0, p[1], p[2] + lift], [q[0] - w1, q[1], q[2] + lift], [p[0] + w0, p[1], p[2] + lift]], [fire, fire, fire], 0.1 + k * 0.15, 1, true);
-      c.tri([[p[0] + w0, p[1], p[2] + lift], [q[0] - w1, q[1], q[2] + lift], [q[0] + w1, q[1], q[2] + lift]], [fire, fire, fire], 0.1 + k * 0.15, 1, true);
+      c.tri([[p[0] - w0, p[1], p[2] + lift], [q[0] - w1, q[1], q[2] + lift], [p[0] + w0, p[1], p[2] + lift]], [fire, fire, fire], 0.1 + k * (foot ? 0.06 : 0.15), 1, true);
+      c.tri([[p[0] + w0, p[1], p[2] + lift], [q[0] - w1, q[1], q[2] + lift], [q[0] + w1, q[1], q[2] + lift]], [fire, fire, fire], 0.1 + k * (foot ? 0.06 : 0.15), 1, true);
     }
   }
 }
@@ -395,7 +400,7 @@ export class Horizon {
     const look = LOOKS[view];
     const land = new Canvas(look, this.show);
     const [x, z] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
-    ashPeak(land, x + look.peak.east, b.z0 - look.peak.away, look.peak.high, look.peak.haze, rng);
+    ashPeak(land, x + look.peak.east, b.z0 - look.peak.away, look.peak.high, look.peak.haze, rng, look.peak.foot);
     look.ranges.forEach((r, i) => {
       // (The nearest one stands before the village and the bridge.)
       if (i === look.ranges.length - 1) {

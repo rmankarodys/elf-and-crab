@@ -285,7 +285,7 @@ outer slope widen into open lava pits inside the mountain.
 **The way on: 🏰 The Last Watch.** A battered tower in falling ash, its beacon still burning, among burnt trees. A captain and the last
 soldiers hold it, with great crossbows aimed north. The way on is a gate shaped like a dragon's jaws.
 
-**The horizon.** The Ash King's peak right ahead, black with lava running down it; behind you the land falls away.
+**The horizon.** You stand at the foot of the Ash King's peak: its black slopes rise right behind the dragon gate, lit red from the crater, with lava running down them. Behind you the land falls away.
 
 **Map.** The tower stands on a narrow ridge above the scorched slopes. Its beacon and the red light of the
 crater are both visible from the final pass.
