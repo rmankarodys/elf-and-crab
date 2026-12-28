@@ -36,7 +36,8 @@ goes one way. From the first glade to the Ash King it is roughly 3.5 km on foot 
       ⚒️ The Dwarf Forge       a dry dwarf hall
    5  THE FLOODED HALL        caverns under shallow water
       ▲  the old sluice
-      ⚓ The River Dock        a quay on the river
+      ⚓ The River Dock        a quay on the mountain, across the broken bridge
+      ▲  a secret passage from the throne room, up through the rock
    4  THE ORC FORT            palisades, watchtowers and a great keep
       ▲  a rope from the broken Great Bridge, down through the mist
       ⛪ The Old Chapel        graves under a night sky
@@ -181,14 +182,15 @@ the winding road to the Flooded Hall at its eastern end.
 On the regional map, let the watchtowers overlap the bases of the arches. Place the Orc Fort label
 above the bridge and leave the rope out of the illustration.
 
-**In the game today.** The bridge runs north from the chapel, over a wide ravine full of mist, towards the stockade gate on the
-fort's south side. Red banners show through the night haze from halfway across. The old dwarves built it. Halfway over, two of
-their stone kings keep watch from a wider court; one has lost his head. The chapel folk's lanterns light the southern half, the
-orcs' torches and red banners the northern half. It's a quiet walk without foes. Here and there the low walls have fallen.
+**In the game today.** The bridge runs north from the chapel, over a wide ravine full of mist, towards the River Dock on
+the far side: its lit windows, its gate and its red-and-white river light show through the night haze, and the river falls over
+the edge into the mist. The orcs' fort can't be seen from here: it lies down below. The old dwarves built the bridge. Halfway over, two of
+their stone kings keep watch from a wider court; one has lost his head. The chapel folk's lanterns light the southern half,
+old torches the northern half. It's a quiet walk without foes. Here and there the low walls have fallen.
 Whoever steps off starts again by the fire at the Old Chapel, unhurt.
 
-**The bridge is broken near its north end.** A whole bay has fallen in, far too wide to jump. The stump, the stockade and its
-shut gate stand on the far side, and nobody gets to them this way.
+**The bridge is broken near its north end.** A whole bay has fallen in, far too wide to jump. The stump and
+the River Dock stand on the far side, in plain sight, and nobody gets to them this way.
 
 **Entry into Orc Fort.** About 20 m back from the break, a lantern burns by a hole in the wall: somebody has gone down here
 before. A rope is tied to a post and hangs over the side into the mist. The familiar jumps on the hero's back and they climb down
@@ -198,7 +200,7 @@ together. At the rope's end he lets go, and they land in the first yard, at the 
 
 **Level layout.** The fort is crossed from south to north. The first yard, where the party lands, lies before the great main gate.
 The route leads to the War Banner, then the Chieftain's Standard and the Blood Banner. The party must defeat the Orc Chieftain to
-leave through the exit beside the keep.
+find the way out: a secret passage in the throne room.
 
 **Visual direction.** Give the camp a jagged silhouette against the bridge's regular stone arches.
 Brace uneven sharpened logs with crooked beams. Frame the gate with two oversized tusks, a tall
@@ -206,23 +208,29 @@ lookout on one side and a lower timber platform on the other. Torn red banners f
 campfires and weapon racks in muddy courtyards.
 
 At the northern end, rough timber and iron spikes reinforce the chieftain's squat stone keep.
-The throne room is inside the keep. The exit stands beside it.
+The throne room is inside the keep. The way out is hidden in it.
 
 **In the game today.** The orcs' stronghold, also called the orc camp: both names are fine in text and dialogue. From the first yard you go in through a great main gate hung with tusks and skulls. Beyond it lie muddy courtyards behind
 palisades, with tents, campfires and weapon racks, joined by gatehouses and watched from towers at their corners. The chieftain's
 stone keep stands at the northern end, and its horned great tower shows over the walls from most of the fort. The throne is in
-the keep, and the exit is beside it. In one courtyard a wooden ledge, 3 m high, looks out over the tents: a ramp leads up, and a gap
+the keep. In one courtyard a wooden ledge, 3 m high, looks out over the tents: a ramp leads up, and a gap
 in its fence, between two banners, is for jumping down.
 
 **Map.** The stockade follows the rim of a red-rock plateau between the western mountains and the
 eastern gorge. Keep the Great Bridge visible above the rear palisade so players can orient themselves
-from the courtyards. Beyond the keep, the path descends toward the sound of falling water.
+from the courtyards. Behind the keep, the passage climbs toward the sound of falling water.
 
 - **Lives here:** orcs, under the Orc Chieftain. They hold captives in cages near the Chieftain's Standard.
 - **Landmarks:** the War Banner, the Chieftain's Standard, the Blood Banner.
 - **Place to go into:** 🍲 **The Orc Kitchen**, a log house with a smoking chimney that feeds the fort.
 
-**The way on: ⚓ The River Dock.** Boathouses, a quay with a barge, and a red-and-white river light. The river runs along the east
+**The secret passage.** When the chieftain falls, no gate opens. To the right of the throne a crooked banner hangs on a piece of
+wall that doesn't quite fit: light shows round its edges and comes and goes with a draught. Push the stones there and they grind
+down into the floor. (Hints come after 25 and 55 seconds.) Steps cut in the rock climb 7 m through the mountain to its top, on the other side of
+the Great Bridge.
+
+**The way on: ⚓ The River Dock.** It lies on the mountain, on the far side of the ravine: the place seen from the broken bridge.
+On its west side stand the bridge's old gateposts, barred off now. Boathouses, a quay with a barge, and a red-and-white river light. The river runs along the east
 side, with a dim, pine-covered bank beyond it, and drains into an old sluice to the north. The boatmen still work here.
 
 **Map.** The quay sits on a quieter reach between cascades. South of the dock, a colossal weathered stone

@@ -4,10 +4,10 @@ import { fallenKing, kingsHammer, kingsWake } from './fallenKing';
 import { boardwalk, stores } from './minersPost';
 import { sluiceGate } from './outpostGates';
 import {
-  BARK, BARK_DARK, BONE, IRON, PLANK, PLANK_DARK, RED, ROCK, ROCK_DARK, barrel, beam, boulder, cyl, greatFire, guards, lanterns, log, lump, pine, plot, solidBox,
-  yard, type OutpostWorks,
+  BARK, BARK_DARK, IRON, PLANK, PLANK_DARK, RED, ROCK, ROCK_DARK, barrel, beam, boulder, cyl, greatFire, guards, lanterns, log, lump, pine, plot, solidBox,
+  yard, type OutpostWorks, type Yard,
 } from './outpostKit';
-import { SHORE, type Outpost } from './outposts';
+import { CLIMB, SHORE, type Outpost } from './outposts';
 import { Kit } from './works';
 
 const [SAIL, SAIL_DARK, ROPE] = [0xe4d6b4, 0xc2ae86, 0xcbb890];
@@ -147,6 +147,76 @@ function riverLight(): { body: THREE.BufferGeometry; lamp: THREE.BufferGeometry 
   return { body: k.build(), lamp: new Kit().add(cyl(0.5, 0.5, 1.2, 8), 0xffffff, 0, 9.1, 0).build() };
 }
 
+/** The dock's gate: two masts, a beam, an anchor hanging from it. */
+function mastGate(): THREE.BufferGeometry {
+  const way = new Kit();
+  for (const e of [-1, 1]) {
+    way.add(cyl(0.34, 0.26, 5.6, 8), BARK, e * 3.2, 2.8, 0).add(new THREE.TorusGeometry(0.34, 0.08, 5, 10).rotateX(Math.PI / 2), ROPE, e * 3.2, 1.4, 0).add(lump(0.34), 0xa8412f, e * 3.2, 5.7, 0);
+    for (let i = 0; i < 5; i++) way.box(0.6, 0.4, 0.03, [RED, SAIL, PAINT][i % 3], e * (3.0 - i * 0.6), 4.45 - Math.sin((i / 5) * 3) * 0.3, 0.3, 0, 0, Math.PI / 4);
+  }
+  beam(way, [-3.7, 5, 0], [3.7, 5, 0], 0.2, BARK_DARK);
+  way.add(cyl(0.08, 0.08, 1.7, 6), IRON, 0, 5.9, 0.1).add(new THREE.TorusGeometry(0.62, 0.1, 5, 12, Math.PI), IRON, 0, 5.75, 0.1, 0, 0, Math.PI).box(0.9, 0.12, 0.12, IRON, 0, 6.5, 0.1).add(new THREE.TorusGeometry(0.17, 0.05, 5, 10), IRON, 0, 6.85, 0.1);
+  return way.build();
+}
+
+/** The end of the Great Bridge on this side: two old gateposts, a few metres of roadway, then nothing. It leads off to the north of itself. */
+function bridgehead(rng: () => number): THREE.BufferGeometry {
+  const k = new Kit();
+  const stone = [0x8f8f92, 0x828389, 0x9a9a9b, 0x777a82];
+  for (const e of [-1, 1]) {
+    for (let i = 0; i < 6; i++) k.box(1.3 - i * 0.05, 0.86, 1.3 - i * 0.05, stone[i % 4], e * 3.4, 0.43 + i * 0.86, 0, 0, (rng() - 0.5) * 0.05);
+    k.box(1.6, 0.3, 1.6, 0xaaa9a6, e * 3.4, 5.3, 0).add(new THREE.ConeGeometry(0.9, 1.1, 4), stone[1], e * 3.4, 6, 0, 0, Math.PI / 4).box(0.1, 0.1, 0.8, IRON, e * 3.4, 4.6, 0.7);
+  }
+  for (let z = 2.4; z > -2.2; z -= 0.95) for (let x = -2.6; x < 2.6; x += 1.32) if (z > -0.8 || rng() < 0.55) k.box(1.24, 0.12, 0.88, pick(rng, stone), x + 0.6, 0.06, z, 0, (rng() - 0.5) * 0.06);
+  // Barred off, and what fell stacked beside it.
+  for (const y of [0.7, 1.3]) k.box(5.6, 0.18, 0.1, y > 1 ? RED : SAIL, 0, y, -1.1, 0, 0, 0.03);
+  for (const x of [-2.2, 2.2]) k.box(0.16, 1.7, 0.16, BARK_DARK, x, 0.85, -1.1);
+  for (let i = 0; i < 6; i++) boulder(k, rng, pick(rng, stone), (rng() - 0.5) * 5, 0.3, -2.4 - rng() * 0.8, 0.5 + rng() * 0.5);
+  return k.build();
+}
+
+/**
+ * The dock as it's seen from the broken bridge, on the ravine's far rim `rim` m from the fire: its gate, the
+ * boathouses with their windows lit, the river light, and the river falling over the edge into the mist.
+ */
+export function dockAfar({ put, light, fire }: Yard, rng: () => number, rim: number): void {
+  put(mastGate(), 0, rim - 4.4);
+  put(boardwalk(rng, 9, -9), 0, rim - 10);
+  for (const [x, z, w, d, turn] of [[-13, -9.5, 6.4, 4.8, 0.3], [-25, -12, 5.2, 4, 0.55]] as const) {
+    const house = boathouse(rng, w, d);
+    put(house.body, x, rim + z, turn);
+    light(house.lit, x, rim + z, turn, 0xffb24a);
+  }
+  fire(-12, 2.2, rim - 5.4, 0, 16, 14, 0);
+  const tower = riverLight();
+  put(tower.body, 9.6, rim - 8.4, -0.2);
+  light(tower.lamp, 9.6, rim - 8.4, 0, 0xffe08a);
+  fire(9.6, 9.2, rim - 8.4, 4.2, 34, 28, 0);
+  // The river comes down past it, and over.
+  const [river, foam] = [new Kit(), new Kit()];
+  river.box(11, 0.1, 21, 0x3f7f92, 0, 0.06, -7);
+  // (It leans out, clear of the rock.)
+  for (let i = 0; i < 22; i++) {
+    const [x, wide, out] = [-5.2 + i * 0.495, 0.5 + rng() * 0.12, Math.sin(i * 0.9) * 0.16];
+    river.box(wide, 20, 0.3, pick(rng, [0x5fa3b4, 0x559aac, 0x6bb0c0]), x, -9.7, 5.4 + out, -0.2);
+    if (i % 3 === 1) foam.box(0.12 + rng() * 0.14, 7 + rng() * 8, 0.1, 0xffffff, x, -7 - rng() * 3, 5.1 + out, -0.2);
+    foam.box(0.4 + rng() * 0.4, 0.12, 0.4, 0xffffff, x, 0.12, 3.2 + rng() * 0.3);
+  }
+  put(river.build(), 24, rim);
+  light(foam.build(), 24, rim, 0, 0xa8d4dc);
+  for (const e of [-1, 1]) {
+    const bank = new Kit();
+    for (let i = 0; i < 5; i++) boulder(bank, rng, pick(rng, [ROCK, ROCK_DARK, 0x59625a]), (rng() - 0.5) * 1.6, 0.4, 0.2 - i * 3.2, 0.9 + rng() * 0.8);
+    put(bank.build(), 24 + e * 6.6, rim);
+  }
+  for (const [x, z, h] of [[-33, -6, 9], [-19, -16, 8], [-6.6, -15, 9.5], [15.4, -14, 8.5], [34, -6, 9], [40, -12, 10], [-42, -10, 10], [-52, -6, 8.5], [52, -8, 9]]) put(pine(rng, h), x, rim + z);
+  for (const x of [-4.4, 4.4]) {
+    put(new Kit().add(cyl(0.12, 0.1, 2.6, 6), BARK, 0, 1.3, 0).box(0.44, 0.08, 0.44, IRON, 0, 2.98, 0).build(), x, rim - 2.4);
+    light(new Kit().box(0.3, 0.4, 0.3, 0xffffff, 0, 2.76, 0).build(), x, rim - 2.4, 0, 0xffc460);
+  }
+  fire(0, 2.8, rim - 2.4, 0, 18, 16, 0);
+}
+
 /** The River Dock, between the Orc Fort and the Flooded Hall: boatmen, a barge at the quay, and the old sluice the river runs into. */
 export function riverDock(o: Outpost, seed: number): OutpostWorks {
   const rng = mulberry32(seed ^ 0xd0c4);
@@ -158,15 +228,18 @@ export function riverDock(o: Outpost, seed: number): OutpostWorks {
   put(boardwalk(rng, o.r + 1, 6.4), 0, 0);
   put(boardwalk(rng, -6.4, gz + 6), 0, 0);
 
-  // The gate in: two masts, a beam, an anchor hanging from it.
-  const way = new Kit();
-  for (const e of [-1, 1]) {
-    way.add(cyl(0.34, 0.26, 5.6, 8), BARK, e * 3.2, 2.8, 0).add(new THREE.TorusGeometry(0.34, 0.08, 5, 10).rotateX(Math.PI / 2), ROPE, e * 3.2, 1.4, 0).add(lump(0.34), 0xa8412f, e * 3.2, 5.7, 0);
-    for (let i = 0; i < 5; i++) way.box(0.6, 0.4, 0.03, [RED, SAIL, PAINT][i % 3], e * (3.0 - i * 0.6), 4.45 - Math.sin((i / 5) * 3) * 0.3, 0.3, 0, 0, Math.PI / 4);
+  put(mastGate(), 0, o.r - 3.6, 0, 0, [-3.2, 0, 0.5], [3.2, 0, 0.5]);
+
+  // The secret passage: steps cut in the rock, up from the fort. (The land lifts them; each is tipped to lie level.)
+  const [steps, slope] = [new Kit(), CLIMB.high / 20];
+  for (let i = 0; i < 26; i++) steps.box(5.8 + rng() * 0.3, 0.3, 0.84, pick(rng, [ROCK, 0x756f66, 0x8d877c]), 0, 0.06, (i - 12.5) * 0.86, -Math.atan(slope), (rng() - 0.5) * 0.03);
+  put(steps.build(), 0, o.r + 15);
+  for (const [x, z] of [[-2.5, 8], [2.5, 17]]) {
+    const torch = new Kit();
+    beam(torch, [0, 0, 0], [0, 2.1, 0], 0.08, BARK_DARK);
+    put(torch.add(cyl(0.12, 0.24, 0.3, 7), IRON, 0, 2.2, 0).build(), x, o.r + z);
+    fire(x, 2.5, o.r + z, 1.1, 15, 13, 0, 0xff9040);
   }
-  beam(way, [-3.7, 5, 0], [3.7, 5, 0], 0.2, BARK_DARK);
-  way.add(cyl(0.08, 0.08, 1.7, 6), IRON, 0, 5.9, 0.1).add(new THREE.TorusGeometry(0.62, 0.1, 5, 12, Math.PI), IRON, 0, 5.75, 0.1, 0, 0, Math.PI).box(0.9, 0.12, 0.12, IRON, 0, 6.5, 0.1).add(new THREE.TorusGeometry(0.17, 0.05, 5, 10), IRON, 0, 6.85, 0.1);
-  put(way.build(), 0, o.r - 3.6, 0, 0, [-3.2, 0, 0.5], [3.2, 0, 0.5]);
 
   // The river, the quay along it, and what's moored there.
   w.water = { x0: o.x + SHORE.x + 0.1, x1: o.x + SHORE.x + 46, z0: o.z - SHORE.z, z1: o.z + SHORE.z };
@@ -221,10 +294,9 @@ export function riverDock(o: Outpost, seed: number): OutpostWorks {
     for (let i = 0; i < 6; i++) catch_.add(new THREE.OctahedronGeometry(0.24, 0).scale(1.2, 0.4, 0.5), pick(rng, FISH), x + (rng() - 0.5) * 0.5, 0.54 + rng() * 0.1, z + (rng() - 0.5) * 0.5, 0, rng() * 3, 0.2);
   }
   put(catch_.build(), 14.4, -10.2, 0.2, 0, [0.5, 0.1, 1.0]);
-  // An old bone hook from something big.
-  const jaw = new Kit();
-  for (const e of [-1, 1]) for (let i = 0; i < 4; i++) beam(jaw, [e * [1.3, 1.5, 1.35, 0.9][i], [0, 1.0, 2.0, 2.9][i], 0], [e * [1.5, 1.35, 0.9, 0.15][i], [1.0, 2.0, 2.9, 3.4][i], 0], 0.17, BONE);
-  put(jaw.build(), -22.6, 5, 1.4, 0, [-1.4, 0, 0.4], [1.4, 0, 0.4]);
+  // Where the Great Bridge came in, before it broke.
+  put(bridgehead(rng), -22.4, 5, Math.PI / 2, 0, [-3.4, 0, 0.9], [3.4, 0, 0.9], [0, -2.4, 1.5]);
+  light(new Kit().box(0.3, 0.46, 0.3, 0xffffff, -3.4, 4.2, 0.7).box(0.3, 0.46, 0.3, 0xffffff, 3.4, 4.2, 0.7).build(), -22.4, 5, Math.PI / 2, 0xffc460);
   put(plot(rng, 4.4, 3.2), -13.6, 18, 0.7, 0, [0, -0.7, 1.0]);
 
   for (const [x, z, h] of [[-22.8, -7.4, 9], [-23.6, 14.6, 8], [-5.6, 23.2, 7.5], [6.6, 23, 8.5], [-7.4, -23.4, 8]]) put(pine(rng, h), x, z, 0, 0, [0, 0, 0.7]);

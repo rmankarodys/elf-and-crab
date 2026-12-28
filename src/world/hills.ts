@@ -3,6 +3,7 @@ import { TILE } from '../game/walkmap';
 import { footprint, raised, RIM, type Ledge } from './ledge';
 import { mulberry32 } from '../util/rng';
 import type { Level, LevelTheme } from './levelgen';
+import { CLIMB } from './outposts';
 import { pastBank, RIVER_WIDTH } from './river';
 
 /**
@@ -176,6 +177,11 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
   // (An outpost lies as high as the gate that leads to it.)
   if (level.outpost && level.exit) level_(level.outpost.x, level.outpost.z, level.outpost.r + (level.outpost.kind === 'dock' ? 34 : 6), 10, land.islands ? 0.6 : heightIn(h, level.exit.x, level.exit.z)); // (out of the water, where the level lies under it)
   if (level.outpost) level_(level.outpost.gate.x, level.outpost.gate.z - 8, 15, 8, heightIn(h, level.outpost.x, level.outpost.z)); // (and what's seen of the next level through its way on)
+  // (Up the secret passage, to the top of the mountain.)
+  if (level.outpost?.kind === 'dock' && level.exit) {
+    const [foot, top] = [level.exit.z - 4, level.outpost.z + level.outpost.r + 3];
+    each((_x, z, i) => (h.at[i] += CLIMB.high * THREE.MathUtils.clamp((foot - z) / (foot - top), 0, 1)));
+  }
   // (Both rims of the ravine lie as high as the bridge; what's down in it is drawn below them.)
   const over = level.outpost?.bridge;
   if (over) {

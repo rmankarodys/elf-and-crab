@@ -1,16 +1,21 @@
 import type * as THREE from 'three';
 
+/** Fewer frames a second than this is felt: the picture gets a little softer until it's smooth again. */
+const SMOOTH = 54;
+/** How much softer at each step, and never below this many pixels to a point on the screen. */
+const SOFTER = 0.8;
+const SOFTEST = 1;
+
 /**
- * Automatic quality: watches the frame rate and, if the device keeps struggling (under ~40 fps, 50 on the tablet, for
- * a few seconds), steps quality down — first a lower render resolution, then no shadows. Helps
- * older tablets keep playable frame rates; fast devices never notice it.
+ * Automatic quality: watches the frame rate and, when the device can't keep it smooth for a few seconds,
+ * lowers the render resolution a step at a time. If that isn't enough and it's really struggling (under
+ * ~40 fps, 50 on the tablet), shadows go too. Fast devices never notice it.
  */
 export class AutoQuality {
   private readonly renderer: THREE.WebGLRenderer;
   private frames = 0;
   private elapsed = 0;
   private slowFor = 0;
-  private level = 0;
   /** Seconds to ignore at the start (loading, shader compiling). */
   private warmup = 4;
 
@@ -24,7 +29,9 @@ export class AutoQuality {
 
   /** Call once per rendered frame with the real frame time (seconds). */
   frame(dt: number): void {
-    if (this.level >= 2 || dt <= 0 || dt > 0.5) return; // done, or a pause / tab switch
+    const sharp = this.renderer.getPixelRatio();
+    const soft = sharp <= SOFTEST;
+    if ((soft && !this.renderer.shadowMap.enabled) || dt <= 0 || dt > 0.5) return; // done, or a pause / tab switch
     if (this.warmup > 0) {
       this.warmup -= dt;
       return;
@@ -35,12 +42,12 @@ export class AutoQuality {
     const fps = this.frames / this.elapsed;
     this.frames = 0;
     this.elapsed = 0;
-    this.slowFor = fps < this.enough ? this.slowFor + 1 : 0;
+    // (One good second among bad ones doesn't make it smooth.)
+    this.slowFor = Math.max(0, this.slowFor + (fps < (soft ? this.enough : SMOOTH) ? 1 : -0.5));
     if (this.slowFor < 3) return;
     this.slowFor = 0;
-    this.level++;
-    if (this.level === 1) {
-      this.renderer.setPixelRatio(Math.max(1, this.renderer.getPixelRatio() * 0.7));
+    if (!soft) {
+      this.renderer.setPixelRatio(Math.max(SOFTEST, sharp * SOFTER));
       console.info(`[quality] running at ${fps.toFixed(0)} fps — lowering resolution`);
     } else {
       this.renderer.shadowMap.enabled = false;

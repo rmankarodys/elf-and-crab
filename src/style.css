@@ -460,6 +460,8 @@ h2 > .menu-icon { display: inline-block; width: 1.35em; height: 1.35em; vertical
 
 /* Painted item pictures. */
 .item-art { width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+/* (The older pictures, "…-0", have a wider empty border than the rest.) */
+.item-art[src$="-0.webp"] { scale: 1.14; }
 
 /* Party level and experience (under the health bar; on the tablet too). */
 .xp { display: flex; align-items: center; gap: 6px; margin-top: 4px; }

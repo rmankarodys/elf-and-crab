@@ -39,7 +39,8 @@ Aim assist is wider on touch.
   kept in the browser, for the device rather than the profile.
 - **Feedback:** damage numbers over every hit, camera shake on heavy hits and slams, a brief freeze on big blows.
 - **Performance:** models are compressed at build time and level art loads one level ahead (first load ~5 MB). If a
-  device keeps dropping below ~40 fps the game lowers its resolution, then turns shadows off.
+  device can't keep it smooth (under ~54 fps for a few seconds) the game lowers its resolution a step at a time; if it still
+  stays below ~40 fps, it turns shadows off.
 
 ## The familiar: two ways to play
 
@@ -120,10 +121,11 @@ loads it, `archerPortrait.ts` draws his expressions, and `archer.ts` cuts the re
 ## Skills and spells
 
 A hero has **stamina** (4 charges, 5 for humans; one back every 4 s) for skills and **mana** (a 100-point pool, refilling 1
-per second; gear can add to both) for spells. Health is the heart in the bottom left corner, mana the blue gem in the bottom right; one bar between them holds the weapon, the skills, the spells that are ready, and the potions (**Q** health, **E** mana) with how many are left. Skills sit on keys
+per second; gear can add to both) for spells. Health is the heart in the bottom left corner, mana the blue gem in the bottom right; one bar between them holds the skills, the spells that are ready, and the potions (**Q** health, **E** mana) with how many are left. Skills sit on keys
 **1–4** (rebind them under **Controls** in How to play or on the pause screen; saved in your browser), or tap them. **Space** always
 uses slot 1. Next to them are the active spells with their letters: they have to be typed.
-Those in artifacts have a gold key (**5**, **6**, …): the key or a tap casts them, without letters.
+Those in the artifacts you wear have icons of their own beside them, each with a small picture of the thing it's in and a gold key (**5**, **6**, …):
+the key or a tap casts them, without letters. A grey one marked *zz* is asleep: there's no place left for it.
 The skills (**T**), magic (**R**) and bag (**I**) buttons are beside the gem.
 
 ### Levels and skills

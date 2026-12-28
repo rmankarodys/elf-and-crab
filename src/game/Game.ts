@@ -1,3 +1,4 @@
+import { sendAgain } from '../util/redraw';
 import { ico } from '../icons';
 import { HeroPortrait } from '../ui/heroPortrait';
 import { QuestPanel } from '../ui/questpanel';
@@ -120,6 +121,8 @@ function shotDamage(kind: GlobImpact['kind']): number {
 /** A foe the familiar hit goes for it this long (s), and then not again for a while. */
 const FAM_GRUDGE = { seconds: 1.5, rest: 4 };
 
+/** How near the false wall in the throne room the hero can push it (m). */
+const FALSE_WALL_REACH = 2.6;
 /** A riddle as the tablet gets it. */
 function riddleWire(r: Riddle): { a: number; op: string; b: number; c: number[]; lk?: string[]; fc?: string[] } {
   return { a: r.a, op: r.op, b: r.b, c: r.choices, ...(r.look ? { lk: r.look } : {}), ...(r.faces ? { fc: r.faces } : {}) };
@@ -654,6 +657,7 @@ export class Game {
     const e = this.level.exit;
     if (!e) return;
     this.enemies.clear();
+    this.dungeon.showPassage();
     this.player.spawn(e.x, e.z + 9, 0);
     this.pack.arrive(this.player.position);
     this.doorT = DOOR_TOTAL;
@@ -681,6 +685,7 @@ export class Game {
       this.dungeon = new Dungeon(this.scene, ROOMS[index], this.level, this.shadowSize);
     }
     this.ahead = null;
+    if (!this.headless) sendAgain(this.renderer);
     this.arena.wallHeight = this.dungeon.cameraWall;
     this.camera.far = this.dungeon.viewFar;
     this.camera.updateProjectionMatrix();
@@ -1926,6 +1931,7 @@ export class Game {
       ...this.gear.invForSnapshot(),
       ch: this.chestsOpened,
       ...(this.sealPending ? { seal: 1 } : {}),
+      ...(this.dungeon.hidden ? { hid: 1 as const } : {}),
       ...(this.pack.wolves.length || this.pack.bear ? { pack: this.pack.tuples() } : {}),
       ...(this.turrets.all.length ? { tu: this.turrets.tuples() } : {}),
       lv: this.leveling.encode(),
@@ -1987,8 +1993,8 @@ export class Game {
       chests: this.level.chests,
       boss: bossHall && this.enemies.guardianAlive ? bossHall : null,
       landmarks: [...this.level.landmarks, ...this.quests.places.filter((pl) => inSight(pl.annex.kind)).flatMap((pl) => pl.annex.doors.map((d) => d.out)), ...this.quests.sides.map((s) => s.plot)],
-      tent: this.dungeon.tentAt,
-      shrine: this.dungeon.shrineAt,
+      tent: this.dungeon.hidden ? null : this.dungeon.tentAt,
+      shrine: this.dungeon.hidden ? null : this.dungeon.shrineAt,
       quests: this.questMarks,
       goal: race?.goal ?? (this.phase === 'cleared' && e ? e : bossHall ?? null),
       pings: this.pings.list(),
@@ -2708,7 +2714,7 @@ export class Game {
     this.dungeon.beaconToExit();
     this.banner('The way is open!');
     if (this.level.outpost) this.minimap.forget(this.level.outpost.floor);
-    this.hud.toast(this.level.outpost ? `↑ The gate is open: ${OUTPOST_CALLS[this.level.outpost.kind]}` : '↑ The exit door is open, north of the guardian’s hall', 0xffe0a0);
+    this.hud.toast(this.level.outpost ? `↑ ${this.level.outpost.kind === 'dock' ? 'A secret passage' : 'The gate is open'}: ${OUTPOST_CALLS[this.level.outpost.kind]}` : '↑ The exit door is open, north of the guardian’s hall', 0xffe0a0);
     this.sfx.door();
     this.events.push({ e: 'door' });
   }
@@ -2783,7 +2789,7 @@ export class Game {
 
   /** The level: hunt down its guardian; then the exit opens (or, in the lair, you win). */
   private updateWaves(dt: number): void {
-    this.hud.setWave(this.sealPending ? '🔮 The exit door is sealed — your familiar must go to it' : this.riddle && !this.practice ? `🔮 Rune seal — your familiar is solving it (${this.sealSolved}/${SEAL_RIDDLES})` : runLabel(this.room, this.enemies.remaining, this.phase, this.enemies.boss?.bossName ?? null, this.dungeon.inOutpost, this.dungeon.ropeShown));
+    this.hud.setWave(this.sealPending ? '🔮 The exit door is sealed — your familiar must go to it' : this.riddle && !this.practice ? `🔮 Rune seal — your familiar is solving it (${this.sealSolved}/${SEAL_RIDDLES})` : runLabel(this.room, this.enemies.remaining, this.phase, this.enemies.boss?.bossName ?? null, this.dungeon.inOutpost, this.dungeon.ropeShown, this.dungeon.hidden));
     this.hud.setStartPrompt(this.phase === 'ready');
     if (this.phase === 'ready') {
       return; // nothing stirs until the hero starts
@@ -2810,6 +2816,7 @@ export class Game {
         this.sealPending = false;
         this.startSeal();
       }
+      this.updateSearch(dt);
       this.gear.updateMerchant();
       if (this.phase === 'cleared' && this.dungeon.inExit(p.x, p.z)) {
         this.hud.actionBar.setPrompt(null);
@@ -2840,6 +2847,54 @@ export class Game {
     }
     this.phase = 'cleared';
     this.gear.callMerchant();
+    if (this.dungeon.hidden) {
+      // The throne room: no gate opens. The way on is behind a false wall (updateSearch).
+      this.searched = 0;
+      this.banner('👑 The chieftain has fallen!');
+      this.tellBoth('No gate opens… but the banners stir: there’s a draught in here somewhere');
+      this.sfx.calm();
+    } else this.unlock();
+  }
+
+  private tellBoth(t: string, c = 0xffd9a0): void {
+    this.hud.toast(t, c);
+    this.events.push({ e: 'toast', t, c });
+  }
+
+  /** How long the party has looked for the way out of the throne room (s). */
+  private searched = 0;
+
+  /** Standing at the loose stones, free to push them? */
+  get atFalseWall(): boolean {
+    const e = this.level.exit;
+    const p = this.player.position;
+    return this.phase === 'cleared' && this.dungeon.hidden && !!e && Math.hypot(p.x - e.x, p.z - e.z - 2.4) < FALSE_WALL_REACH;
+  }
+
+  /** The hero pushes the loose stones: they grind down, and there are steps behind them. */
+  pushFalseWall(): void {
+    const e = this.level.exit;
+    if (!e || !this.dungeon.hidden) return;
+    this.dungeon.showPassage();
+    this.effects.burst(e.x, 1.6, e.z + 1.8, new THREE.Color(0xb8aa98), 46, 5, 0.2);
+    this.effects.ring(e.x, e.z + 2.4, 0xffe0a0, 3);
+    this.shake = Math.max(this.shake, 0.35);
+    this.sfx.land();
+    this.unlock();
+  }
+
+  /** Nobody should be stuck: hints, plainer as time goes by. */
+  private updateSearch(dt: number): void {
+    if (!this.dungeon.hidden) return;
+    const was = this.searched;
+    this.searched += dt;
+    const past = (t: number) => was < t && this.searched >= t;
+    if (past(25)) this.tellBoth('The draught comes from the wall beside the throne');
+    if (past(55)) this.tellBoth('Light shows round a crooked banner, on the right of the throne: push the stones behind it');
+  }
+
+  /** The way on: sealed with runes if the familiar is there to break them, else open. */
+  private unlock(): void {
     // With a familiar along, runes seal the door: the familiar breaks the seal once it reaches it.
     if (this.companion.present && this.net?.familiarConnected) {
       this.sealPending = true;

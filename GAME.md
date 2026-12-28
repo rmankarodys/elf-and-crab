@@ -248,7 +248,7 @@ read what it does now, at the next level and at the last one. At the god of magi
 
 - One object of one material holds one spell. Gloves and boots come in pairs, so they hold two. That's 13 on a fully dressed hero.
 - It's for good: a filled slot can't be changed or emptied. The spell keeps the level it had when it was copied, and you keep it in your spellbook too.
-- You have to touch it, so only what you wear counts. One key (5, 6, …) or a tap casts it, with no letters. Mana, aiming and charging stay the same.
+- You have to touch it, so only what you wear counts. It gets its own icon on the bar, with a small picture of the thing; one key (5, 6, …) or a tap casts it, with no letters. Mana, aiming and charging stay the same.
 - A spell from a scroll or book always needs its letters.
 - A hero has only so many spells ready, wherever they come from: 5 for the Mage, 1 for the Barbarian. Artifact spells use the places your active ones leave, and you choose which are awake.
 
@@ -553,7 +553,7 @@ through the way out. The gate closes behind you, so there's no going back.
   Near its far end the bridge is **broken**, too wide to jump. A little way back, by a lantern, a **rope** hangs over the side:
   press F beside it (or tap the prompt). Your familiar jumps on your back, you climb down into the mist together, let go at the
   rope's end, and land in the Orc Fort's first yard.
-- ⚓ **The River Dock**, between the Orc Fort and the Flooded Hall: boathouses, a barge at the quay, a river light, and the old
+- ⚓ **The River Dock**, between the Orc Fort and the Flooded Hall (you see it across the gap from the broken bridge; the way up is a secret passage: when the chieftain falls no gate opens, so search the throne room for loose stones and push them. With a familiar along, runes seal the passage then): boathouses, a barge at the quay, a river light, and the old
   sluice the water runs into. South of the quay the **Fallen King**, a dwarf king's great stone head, lies in the river.
 - ⚒️ **The Dwarf Forge**, between the Flooded Hall and the Lava Chamber: a dry hall of the old dwarves, with a great furnace, a
   trip hammer, and two stone kings before the deep door.

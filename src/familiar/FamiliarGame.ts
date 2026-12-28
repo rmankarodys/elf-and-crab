@@ -1,3 +1,4 @@
+import { sendAgain } from '../util/redraw';
 import { CLINGS } from '../world/rope';
 import { ico } from '../icons';
 import { hillAt, ledgeAt, standAt } from '../world/hills';
@@ -667,6 +668,7 @@ export class FamiliarGame {
       this.dungeon = new Dungeon(this.scene, room, level, 1024);
     }
     this.ahead = null;
+    sendAgain(this.renderer);
     this.camera.far = Math.max(400, this.dungeon.viewFar);
     this.camera.updateProjectionMatrix();
     this.gateSeen = false;
@@ -856,6 +858,7 @@ export class FamiliarGame {
     if (s.mt) this.dungeon.pitchTent(s.mt[0], s.mt[1]);
     if (s.sh) this.dungeon.raiseShrine(s.sh[0], s.sh[1]);
     const beaten = s.phase === 'cleared' || s.phase === 'shop';
+    if (beaten && !s.hid && s.lvl === this.dungeon.level.seed) this.dungeon.showPassage();
     const e = this.dungeon.way; // (in the lair: the gate home, once the Ash King falls)
     const bossHall = this.dungeon.level.halls.find((hh) => hh.kind === 'boss');
     this.minimap.setVisible(!s.practice && (s.state === 'playing' || s.state === 'paused'));
@@ -869,8 +872,8 @@ export class FamiliarGame {
       chests: this.dungeon.level.chests,
       boss: bossHall && s.phase === 'fight' ? bossHall : null,
       landmarks: [...this.dungeon.level.landmarks, ...(this.dungeon.level.annexes ?? []).filter((a) => inSight(a.kind)).flatMap((a) => a.doors.map((d) => d.out)), ...this.sides.map((q) => q.plot)],
-      tent: this.dungeon.tentAt,
-      shrine: this.dungeon.shrineAt,
+      tent: this.dungeon.hidden ? null : this.dungeon.tentAt,
+      shrine: this.dungeon.hidden ? null : this.dungeon.shrineAt,
       goal: beaten && e ? e : bossHall ?? null,
       pings: this.pings.list(),
     });
@@ -938,7 +941,7 @@ export class FamiliarGame {
     this.pickups.sync(s.pickups, dt, this.time);
     this.pools.sync(s.zones, dt, this.time);
     this.telegraph.sync(s.tels ?? [], this.time);
-    this.dungeon.setExitOpen((beaten && !s.seal && !s.rid) || s.phase === 'transition' || !!s.op);
+    this.dungeon.setExitOpen((beaten && !s.seal && !s.rid && !s.hid) || s.phase === 'transition' || !!s.op);
     this.syncOutpost(s, dt);
   }
 

@@ -5,7 +5,8 @@ import { lastWatch } from './lastWatch';
 import { generateLevel } from './levelgen';
 import { minersPost } from './minersPost';
 import { oldChapel } from './oldChapel';
-import { setFloor } from './outposts';
+import { makeHills, STEEPEST } from './hills';
+import { CLIMB, setFloor } from './outposts';
 import { riverDock } from './riverDock';
 import { ropeSpot } from './rope';
 import { ROOMS, runLabel } from './rooms';
@@ -54,6 +55,17 @@ describe('the outpost beyond the exit gate', () => {
     }
   });
 
+  it('has the River Dock up on the mountain, a climb from the throne room that nobody finds too steep', () => {
+    for (const seed of SEEDS) {
+      const l = generateLevel(ROOMS[3], seed);
+      const [o, e] = [l.outpost!, l.exit!];
+      const h = makeHills(l, ROOMS[3].layout)!;
+      const at = (z: number) => h.at[Math.round((z - h.originZ) / 2) * h.cols + Math.round((o.x - h.originX) / 2)];
+      expect(at(o.z) - at(e.z)).toBeGreaterThan(CLIMB.high - 1);
+      for (let z = e.z; z > o.z; z -= 2) expect(at(z - 2) - at(z)).toBeLessThan(STEEPEST * 2 + 0.01);
+    }
+  });
+
   it('lies on every road to a next level', () => {
     for (const r of ROOMS) expect(!!r.outpost).toBe(r.hasExit);
   });
@@ -65,5 +77,6 @@ describe('the outpost beyond the exit gate', () => {
     expect(runLabel(5, 0, 'cleared', null, true)).toContain('Last Watch');
     expect(runLabel(2, 0, 'cleared', null, true)).toContain('Great Bridge');
     expect(runLabel(2, 0, 'cleared', null, true, true)).toContain('rope');
+    expect(runLabel(3, 0, 'cleared', null, false, false, true)).toContain('Search the throne room');
   });
 });

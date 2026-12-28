@@ -13,6 +13,7 @@ import { grown } from './natural';
 import { Forest, fernGeometry, fernMaterial, someTree, type Tree } from './forest';
 import type { Hall, Level, Prop } from './levelgen';
 import { MerchantTent, TENT_RADIUS } from './merchant';
+import { Kit } from './works';
 import { LOOKS } from './merchantLooks';
 import { huntersCamp } from './huntersCamp';
 import { minersPost } from './minersPost';
@@ -444,6 +445,7 @@ export class Dungeon {
     top(this.waterSheet);
     top(this.exitBars);
     top(this.exitPortal);
+    top(this.cover);
     top(this.gateHome);
     top(this.tent?.group ?? null);
     top(this.shrine?.group ?? null);
@@ -479,6 +481,7 @@ export class Dungeon {
     const o = this.inOutpost ? this.level.outpost : null;
     if (o?.bridge) return this.ropeShown ? ropeSpot(o.bridge) : { x: o.bridge.x, z: o.bridge.broken.z1 + 2 };
     if (o) return o.gate;
+    if (this.hidden) return null;
     return this.level.exit ?? this.gateHome?.position ?? null;
   }
 
@@ -492,6 +495,18 @@ export class Dungeon {
       this.gatePosts = [-1, 1].map((k) => ({ x: x + k * (GATE_HALF_WIDTH + 0.7), z, radius: 0.8 }));
       this.obstacles.push(...this.gatePosts);
     }
+  }
+
+  /** The Orc Fort's way on is a secret passage: false masonry stands before its gate until somebody pushes it in. */
+  private cover: THREE.Group | null = null;
+  private coverDown = 0;
+  hidden = false;
+
+  /** The loose stones give way. */
+  showPassage(): void {
+    if (!this.hidden) return;
+    this.hidden = false;
+    this.beaconToExit();
   }
 
   /** The Great Bridge is broken, and the party has seen it: the way on is the rope. */
@@ -513,6 +528,7 @@ export class Dungeon {
   enterOutpost(): void {
     const o = this.level.outpost;
     if (!o || this.inOutpost) return;
+    this.showPassage();
     this.setExitOpen(true);
     this.inOutpost = true;
     this.map.tiles.fill(0);
@@ -724,6 +740,12 @@ export class Dungeon {
       c.lid.rotation.x = -c.open * 1.9;
       c.glow.material.opacity = c.target ? Math.max(0, 0.9 - c.open * 0.9) : 0.35 + Math.sin(time * 3) * 0.15;
     }
+    if (this.cover && !this.hidden && this.coverDown < 1) {
+      // It grinds down into the floor.
+      this.coverDown = Math.min(1, this.coverDown + dt / 2.2);
+      this.cover.position.y = -(GATE_HEIGHT + 3.4) * this.coverDown * this.coverDown;
+      this.cover.visible = this.coverDown < 1;
+    }
     this.exitOpen += (this.exitTarget - this.exitOpen) * (1 - Math.exp(-3 * dt));
     this.barsUp += ((this.inOutpost ? 0 : this.exitTarget) - this.barsUp) * (1 - Math.exp(-(this.inOutpost ? 7 : 3) * dt));
     for (const f of this.folk) if (f.group.visible) f.update(time, dt, focus);
@@ -737,7 +759,8 @@ export class Dungeon {
     if (this.exitVeil) this.exitVeil.material.opacity = this.exitOpen * 0.75;
     if (this.exitPortal) (this.exitPortal.material as THREE.MeshBasicMaterial).opacity = this.exitOpen * (0.75 + Math.sin(time * 4) * 0.1);
     if (this.exitLight) {
-      this.exitLight.intensity = this.exitOpen * (this.gateHome ? 70 : 26);
+      // (A draught from behind the false wall: a light that comes and goes.)
+      this.exitLight.intensity = this.hidden ? 5 + Math.sin(time * 2.1) * 2.5 : this.exitOpen * (this.gateHome ? 70 : 26);
     }
   }
 
@@ -913,13 +936,11 @@ export class Dungeon {
     const own = o && OUTPOST_LAND[o.kind]?.ground;
     if (!own) return;
     const mat = groundMaterial(own.of, hsl(own.h, own.s, own.l), new THREE.Color(own.beyond), this.surface);
-    // (The orcs' rim is bare red earth.)
-    const red = bridge && groundMaterial('earth', hsl(0.045, 0.34, 0.24), new THREE.Color(own.beyond), this.surface);
     const south = o.z + 30; // (where the level begins)
     const lands = bridge ? [[o.x - 100, o.x + 100, bridge.from, south], [o.x - 100, o.x + 100, o.gate.z - 8, bridge.to]] : [[o.x - 48, o.x + 48, o.gate.z - 8, south]];
     for (const [x0, x1, z0, z1] of [...lands, [o.x - 3, o.x + 3, south, this.level.exit!.z - 0.4]]) {
       if (z1 <= z0) continue;
-      const own = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.round((x1 - x0) / TILE), Math.max(1, Math.round((z1 - z0) / TILE))).rotateX(-Math.PI / 2), red && z1 <= bridge.to ? red : mat);
+      const own = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.round((x1 - x0) / TILE), Math.max(1, Math.round((z1 - z0) / TILE))).rotateX(-Math.PI / 2), mat);
       own.position.set((x0 + x1) / 2, 0.025, (z0 + z1) / 2);
       own.receiveShadow = true;
       this.group.add(own);
@@ -988,7 +1009,8 @@ export class Dungeon {
             // (The way on, at an outpost's far end, brings its own rock.)
             const o = outpost;
             if (inWater(o, p.x, p.z) || inRavine(o?.bridge, p.z)) continue;
-            const own = land && o && p.z < o.z + o.r + 1 && Math.abs(p.x - o.x) < o.r + 12 ? land : null;
+            // (The secret passage is cut through the mountain, all the way from behind the throne room.)
+            const own = land && o && p.z < (o.kind === 'dock' ? this.level.exit!.z - 4 : o.z + o.r + 1) && Math.abs(p.x - o.x) < o.r + 12 ? land : null;
             const [wall, style, H] = own ? [own, own.style, own.high] : [levelWall, levelStyle, this.wallHeight];
             if (o && ((Math.abs(p.x - o.gate.x) < 13 && p.z < o.gate.z + 5) || (Math.abs(p.x - o.gate.x) < 7 && p.z < o.gate.z + 11))) continue;
             if (style === 'forest') {
@@ -1297,6 +1319,40 @@ export class Dungeon {
       gate.add(lintel, postL, postR, bars, light);
     } else gate.add(voidPlane, veil, lintel, postL, postR, bars, portal, light);
     this.group.add(gate);
+    if (this.room.feature === 'throne' && this.level.outpost) this.hideExit(e);
+  }
+
+  /** False masonry before the exit at `e`, the chieftain's banner over it. It doesn't quite fit: light shows at its edges. */
+  private hideExit(e: { x: number; z: number }): void {
+    this.hidden = true;
+    const [w, h] = [GATE_HALF_WIDTH * 2 + 1.7, GATE_HEIGHT + 1];
+    const k = new Kit();
+    const dice = mulberry32(this.level.seed ^ 0x5ec2e7);
+    const rows = 6;
+    for (let y = 0; y < rows; y++) for (let i = -1; i < 4; i++) {
+      const long = w / 4;
+      const [x0, x1] = [Math.max(-w / 2, -w / 2 + (i + (y % 2) / 2) * long), Math.min(w / 2, -w / 2 + (i + 1 + (y % 2) / 2) * long)];
+      if (x1 - x0 < 0.2) continue;
+      k.box(x1 - x0 - 0.05, h / rows - 0.05, 0.4 + dice() * 0.14, [0x6f6a66, 0x625d5a, 0x7a746e, 0x5a5552][Math.floor(dice() * 4)], (x0 + x1) / 2, (y + 0.5) * (h / rows), 0);
+    }
+    // The banner hangs crooked, and a few stones have scraped the floor.
+    k.box(2.5, 0.14, 0.14, 0x4a3222, 0, h - 0.5, 0.42, 0, 0, 0.05);
+    for (let i = 0; i < 4; i++) k.box(0.5, 2.7 - [0.1, 0.5, 0.2, 0.7][i], 0.05, i % 2 ? 0xa31c22 : 0xc8282c, -0.78 + i * 0.52, h - 0.55 - (2.7 - [0.1, 0.5, 0.2, 0.7][i]) / 2, 0.44, 0, 0, 0.05);
+    for (let i = 0; i < 5; i++) k.box(0.07, 0.03, 1.1 + dice() * 0.6, 0xb0a898, -1.4 + i * 0.7, 0.05, 1.2, 0, 0.5 + dice() * 0.2);
+    const wall = new THREE.Mesh(k.build(), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }));
+    wall.castShadow = wall.receiveShadow = true;
+    const slit = new Kit();
+    for (const s of [-1, 1]) slit.box(0.07, h - 0.3, 0.05, 0xffffff, s * (w / 2 + 0.01), h / 2, 0.1);
+    slit.box(w, 0.06, 0.05, 0xffffff, 0, h + 0.01, 0.1);
+    // The mountain over the passage: nobody sees the steps from above before they're found.
+    const rock = new Kit();
+    for (let z = -2.4; z > -21; z -= 2.1) for (const x of [-2.6, 0, 2.6])
+      rock.add(new THREE.IcosahedronGeometry(2.3 + dice() * 0.6, 0), [0x5c5348, 0x4f473e, 0x675d50][Math.floor(dice() * 3)], x + dice() * 0.6 - 0.3, 3 + dice() * 0.8, z, dice() * 3, dice() * 3, 0);
+    const over = new THREE.Mesh(rock.build(), wall.material);
+    const g = (this.cover = new THREE.Group());
+    g.add(over, wall, new THREE.Mesh(slit.build(), this.glow(0xffd890, 0xffd890, 1.2)));
+    g.position.set(e.x, 0, e.z + 1.15);
+    this.group.add(g);
   }
 
   /**

@@ -5,10 +5,10 @@ import { ROOMS } from '../../world/rooms';
 import { FAMILIARS } from '../familiars';
 import { ELEMENT_COLOR, SPELLBOOK, bookLevel, type SpellKey } from '../spells';
 import { isMagic, makeStock, type InvOp, type Magic, type StockEntry } from '../inventory';
+import { artifactKeys, keyLabel } from '../abilities';
 import { HEROES } from '../heroes';
 import { CAMP } from '../quests';
-import { POTIONS, RARITY_INFO, countOf, makeItem, makePotion, type PotionKind } from '../items';
-import { iconOf } from '../../ui/inventory';
+import { POTIONS, countOf, makeItem, makePotion, type PotionKind } from '../items';
 import { q, type Snapshot } from '../../net/snapshot';
 import type { Game } from '../Game';
 
@@ -43,8 +43,6 @@ export class Gear {
     this.wearSpells();
     this.g.elf.setGear(this.g.inv.gear);
     this.g.elf.setWeapon(this.g.weaponType());
-    const held = this.g.inv.gear.weapon;
-    this.g.hud.actionBar.setWeapon(held ? iconOf(held) : '✊', held?.name ?? 'Bare hands', held ? RARITY_INFO[held.rarity].color : '#8a8290');
     if (this.g.bagPanel) this.g.bagPanel.hero = this.g.heroClass;
     this.g.resources.manaBonus = this.g.heroGear.manaRegen + HEROES[this.g.heroClass].mana;
     this.g.resources.poolBonus = this.g.heroGear.maxMana;
@@ -87,10 +85,20 @@ export class Gear {
     const p = this.g.player.position;
     const d = SPELLBOOK[k];
     this.g.magic.spellFx(p.x, p.z, ELEMENT_COLOR[d.element], 2, 30);
-    this.g.hud.toast(`${d.icon} ${d.name} is in the ${name}`, ELEMENT_COLOR[d.element]);
     this.g.sfx.book();
     this.refreshGear();
+    this.g.hud.toast(`${d.icon} ${d.name} is in the ${name}. ${this.howToCast(k)}`, ELEMENT_COLOR[d.element]);
     this.g.spellPanel.update(this.g.magic.spellView());
+  }
+
+  /** How the spell just put into something is cast from it. */
+  private howToCast(k: SpellKey): string {
+    const { spellbook, hud, touch } = this.g;
+    if (!this.g.inv.wornSpells.some((s) => s.k === k)) return 'Wear it to cast it';
+    const at = spellbook.touchable.indexOf(k);
+    if (at < 0) return 'It’s asleep: put away a ready spell to make room for it';
+    const key = artifactKeys(hud.actionBar.keys)[at];
+    return touch || !key ? 'Tap it on the bar to cast it' : `Press ${keyLabel(key)} to cast it`;
   }
 
   /** A line of what the elf's gear adds up to (for the bag). */
@@ -242,6 +250,17 @@ export class Gear {
 
   /** At the counter: F (or the prompt) opens the trade. */
   updateMerchant(): void {
+    if (this.g.dungeon.hidden) {
+      const wall = this.g.atFalseWall;
+      if (!this.g.quests.sidePrompt) this.g.hud.actionBar.setPrompt(wall ? 'Push the loose stones' : null);
+      if (!this.g.interactHeld) this.tradeReady = true;
+      else if (wall && this.tradeReady && !this.g.panelOpen) {
+        this.tradeReady = false;
+        this.g.hud.actionBar.setPrompt(null);
+        this.g.pushFalseWall();
+      }
+      return;
+    }
     const at = this.g.dungeon.tentAt;
     if (!at) return;
     const p = this.g.player.position;

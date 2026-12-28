@@ -213,6 +213,8 @@ export interface Snapshot {
   lvl?: number;
   /** The party is in the outpost beyond the exit gate. */
   op?: 1;
+  /** The secret passage out of the throne room hasn't been found yet. */
+  hid?: 1;
   /** The party has seen that the Great Bridge is broken: the way on is the rope. */
   wo?: 1;
   /** The next level and its seed, to build ahead of time. */

@@ -25,10 +25,12 @@ export interface SlotDef {
 
 /** An active spell as the bar shows it. */
 export interface SpellTile {
-  /** Only in an artifact that's worn: no letters. */
-  worn?: boolean;
+  /** In an artifact that's worn: that thing's picture. (It's cast with no letters.) */
+  item?: string;
   /** In an artifact: the key that touches it. */
   touch?: string;
+  /** In an artifact, but there's no place for it now. */
+  asleep?: boolean;
   key: SpellKey;
   level: number;
   /** Not enough mana for it. */
@@ -94,7 +96,7 @@ export class ActionBar {
 
     const slotHtml = this.defs.map((_, i) => `<button type="button" class="slot" data-slot="${i}"></button>`).join('');
     const potion = (kind: PotionKind, key: string) => `<button type="button" class="slot potion none" data-potion="${kind}" title="${POTIONS[kind].name} (${key})" aria-label="${POTIONS[kind].name}"><span class="slot-icon">${pics(POTIONS[kind].icon)}</span><span class="slot-n">0</span><span class="slot-key">${key}</span></button>`;
-    this.low.querySelector('.low-mid')!.insertAdjacentHTML('beforeend', `<div class="action-bar${touch ? ' touch-bar' : ''}" hidden><button type="button" class="slot weapon-slot" data-weapon></button>${slotHtml}<div class="spell-tiles"></div><div class="potions">${potion('health', 'Q')}${potion('mana', 'E')}</div></div>`);
+    this.low.querySelector('.low-mid')!.insertAdjacentHTML('beforeend', `<div class="action-bar${touch ? ' touch-bar' : ''}" hidden>${slotHtml}<div class="spell-tiles typed-spells"></div><div class="spell-tiles artifact-spells"></div><div class="potions">${potion('health', 'Q')}${potion('mana', 'E')}</div></div>`);
     const button = (name: MenuIcon, title: string, key: string, attr: string) => `<button type="button" class="menu-btn ${name}" ${attr} title="${title} (${key})">${menuIcon(name)}<span class="menu-key">${key}</span><span class="tree-badge" hidden></span></button>`;
     this.right.insertAdjacentHTML('beforeend', `<div class="menu-bar${touch ? ' touch-menu' : ''}" hidden>${button('quests', 'Quests', 'J', 'data-quests-open')}${button('skills', 'Skills', 'T', 'data-tree-open')}${button('magic', 'Magic', 'R', 'data-spells-open')}${button('bag', 'Bag', 'I', 'data-bag-open')}</div>`);
     this.menu = this.low.querySelector('.menu-bar')!;
@@ -135,12 +137,6 @@ export class ActionBar {
         e.preventDefault();
         e.stopPropagation();
         this.onPotion?.(drink.dataset.potion as PotionKind);
-        return;
-      }
-      if ((e.target as HTMLElement).closest('[data-weapon]')) {
-        e.preventDefault();
-        e.stopPropagation();
-        this.onBag?.();
         return;
       }
       const slot = (e.target as HTMLElement).closest<HTMLElement>('[data-slot]');
@@ -228,14 +224,6 @@ export class ActionBar {
     });
   }
 
-  /** The weapon in hand (its picture, name and rarity colour); a tap opens the bag. */
-  setWeapon(icon: string, name: string, color: string): void {
-    const b = this.bar.querySelector<HTMLElement>('[data-weapon]')!;
-    b.innerHTML = icon;
-    b.title = `${name}: change it in the bag (I)`;
-    b.style.setProperty('--rc', color);
-  }
-
   /** Which slots can take a skill point now. */
   setLearnable(slots: readonly boolean[]): void {
     this.slots.forEach((s, i) => s.classList.toggle('can-learn', !!slots[i]));
@@ -275,19 +263,26 @@ export class ActionBar {
 
   /** The spells ready to cast, after the skills. `letters`: what's typed (the spells it can't become dim). */
   setSpells(spells: readonly SpellTile[], letters: string): void {
-    const key = `${spells.map((s) => `${s.key}${s.level}${s.poor ? 'p' : ''}${s.on ? 'o' : ''}${s.worn ? 'w' : ''}${s.touch ?? ''}`).join()}:${letters}`;
+    const key = `${spells.map((s) => `${s.key}${s.level}${s.poor ? 'p' : ''}${s.on ? 'o' : ''}${s.asleep ? 'z' : ''}${s.touch ?? ''}${s.item ?? ''}`).join()}:${letters}`;
     if (key === this.spellKey) return;
     this.spellKey = key;
-    const el = this.bar.querySelector<HTMLElement>('.spell-tiles')!;
-    el.classList.toggle('many', spells.length > 6); // (trying things out)
-    el.innerHTML = spells
-      .map(({ key: k, level, poor, on, worn, touch }) => {
-        const d = SPELLBOOK[k];
-        const state = `${poor ? ' poor' : ''}${on ? ' on' : ''}${worn ? ' worn' : ''}${touch ? ' touch' : ''}${!letters ? '' : worn ? ' off' : d.letters === letters ? ' typed' : d.letters.startsWith(letters) ? '' : ' off'}`;
-        const color = `#${LETTER_COLOR[d.letters[0] as Letter].toString(16).padStart(6, '0')}`;
-        return `<button type="button" class="spell-tile${state}" data-spell="${k}" style="--c:${color}" title="${d.name}${worn ? ' (in an artifact: no letters)' : ''} — ${d.describe(level)}"><span class="st-icon">${pics(d.icon)}</span>${touch ? `<span class="st-key">${touch}</span>` : ''}${worn ? '' : `<span class="st-letters">${d.letters}</span>`}</button>`;
-      })
-      .join('');
+    const show = (group: string, tiles: readonly SpellTile[]) => {
+      const el = this.bar.querySelector<HTMLElement>(group)!;
+      el.classList.toggle('many', tiles.length > 6); // (trying things out)
+      el.innerHTML = tiles.map((t) => this.spellTile(t, letters)).join('');
+    };
+    show('.typed-spells', spells.filter((s) => !s.item));
+    show('.artifact-spells', spells.filter((s) => s.item));
+  }
+
+  private spellTile({ key: k, level, poor, on, item, touch, asleep }: SpellTile, letters: string): string {
+    const d = SPELLBOOK[k];
+    const typing = !letters ? '' : item ? ' off' : d.letters === letters ? ' typed' : d.letters.startsWith(letters) ? '' : ' off';
+    const state = `${poor ? ' poor' : ''}${on ? ' on' : ''}${asleep ? ' asleep' : ''}${typing}`;
+    const color = `#${LETTER_COLOR[d.letters[0] as Letter].toString(16).padStart(6, '0')}`;
+    const how = !item ? '' : asleep ? ' (in an artifact, asleep: no place for it)' : ' (in an artifact: no letters)';
+    const label = !item ? `<span class="st-letters">${d.letters}</span>` : `<span class="st-item">${item}</span>${asleep ? '<span class="st-key">zz</span>' : touch ? `<span class="st-key">${touch}</span>` : ''}`;
+    return `<button type="button" class="spell-tile${state}" data-spell="${k}" style="--c:${color}" title="${d.name}${how} — ${d.describe(level)}"><span class="st-icon">${pics(d.icon)}</span>${label}</button>`;
   }
 
   /** The skills button's badge: points waiting to be spent (0 hides it). */

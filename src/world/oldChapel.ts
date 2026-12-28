@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../util/rng';
-import { gateBars, greatBridge } from './greatBridge';
-import { warCampGate } from './outpostGates';
+import { greatBridge } from './greatBridge';
 import {
   BARK, BARK_DARK, HIDE, HIDE_DARK, HIDE_LIGHT, IRON, MOSS, PLANK, PLANK_DARK, bareTree, beam, boulder, cyl, fieldTent, greatFire, guards, lanterns, lump,
   pavedRing, paving, plot, solidBox, yard, type OutpostWorks,
 } from './outpostKit';
 import type { Outpost } from './outposts';
+import { dockAfar } from './riverDock';
 import { Kit } from './works';
 
 const STONE = [0x9a9484, 0x8b8677, 0xa8a292, 0x7e7a6e];
@@ -143,7 +143,6 @@ export function oldChapel(o: Outpost, seed: number): OutpostWorks {
   const rng = mulberry32(seed ^ 0xc4a9);
   const y = yard(o);
   const { put, light, fire, person } = y;
-  const gz = o.gate.z - o.z;
   const bridge = o.bridge!;
   const rim = bridge.from - o.z;
 
@@ -200,13 +199,8 @@ export function oldChapel(o: Outpost, seed: number): OutpostWorks {
 
   lanterns(y, [[-3, 15], [3, 10], [-3, -10.4], [3, -14.6], [-3, -21.4]]);
 
-  const gate = warCampGate(rng);
-  put(gate.rock, 0, gz - 0.2, 0, 0, [-5.3, 2, 0.6], [5.3, 2, 0.6]);
-  light(gate.glow, 0, gz - 0.2, 0, 0xff8a30);
-  fire(0, 2.4, gz + 2, 0, 28, 17, 0, 0xff9040);
-  put(gateBars(), 0, gz + 0.2);
   greatBridge(bridge, o, y, mulberry32(seed ^ 0xb21d));
-  y.works.dark = { geo: gate.dark, x: o.x, z: o.gate.z - 0.2 };
+  dockAfar(y, mulberry32(seed ^ 0xfa4), bridge.to - o.z);
 
   guards(y, [2.3, o.r - 1.9, 0.12], [3.7, rim + 3.6, 0.3]);
   person('monk', 'stand', -7.4, -8.6, 0.5);

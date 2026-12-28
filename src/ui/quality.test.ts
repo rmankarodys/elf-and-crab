@@ -20,7 +20,23 @@ describe('automatic quality', () => {
     const q = new AutoQuality(r as never);
     for (let i = 0; i < 25 * 10; i++) q.frame(1 / 25);
     expect(r.getPixelRatio()).toBeLessThan(2);
-    for (let i = 0; i < 25 * 10; i++) q.frame(1 / 25);
+    for (let i = 0; i < 25 * 30; i++) q.frame(1 / 25);
+    expect(r.getPixelRatio()).toBe(1);
     expect(r.shadowMap.enabled).toBe(false);
+  });
+
+  it('only softens the picture where it’s nearly smooth, and keeps the shadows', () => {
+    const r = fakeRenderer();
+    const q = new AutoQuality(r as never);
+    for (let i = 0; i < 48 * 60; i++) q.frame(1 / 48);
+    expect(r.getPixelRatio()).toBe(1);
+    expect(r.shadowMap.enabled).toBe(true);
+  });
+
+  it('stops as soon as it’s smooth again', () => {
+    const r = fakeRenderer();
+    const q = new AutoQuality(r as never);
+    for (let i = 0; i < 60 * 60; i++) q.frame(r.getPixelRatio() > 1.7 ? 1 / 45 : 1 / 60);
+    expect(r.getPixelRatio()).toBeCloseTo(1.6);
   });
 });

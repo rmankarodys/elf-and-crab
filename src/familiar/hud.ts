@@ -561,7 +561,7 @@ export class FamiliarHud {
       this.powersKey = key;
       this.powers.innerHTML = powerChipsHtml(list);
     }
-    const w = s.seal ? '🔮 Go to the exit door (follow the light) to break the rune seal' : s.rid?.k ? `🔵 Break Sir Aldric’s rune stones (${s.rid.n}/3)` : s.rid && !s.practice ? `🔮 Break the rune seal to open the door (${s.rid.n}/${s.rid.t})` : s.practice ? '🧪 Practice room' : s.phase === 'ready' ? 'Waiting for the hero to start…' : runLabel(s.room, s.remaining, s.phase, s.boss?.name ?? null, !!s.op, !!s.wo);
+    const w = s.seal ? '🔮 Go to the exit door (follow the light) to break the rune seal' : s.rid?.k ? `🔵 Break Sir Aldric’s rune stones (${s.rid.n}/3)` : s.rid && !s.practice ? `🔮 Break the rune seal to open the door (${s.rid.n}/${s.rid.t})` : s.practice ? '🧪 Practice room' : s.phase === 'ready' ? 'Waiting for the hero to start…' : runLabel(s.room, s.remaining, s.phase, s.boss?.name ?? null, !!s.op, !!s.wo, !!s.hid);
     if (this.wave.textContent !== w) this.wave.textContent = w;
     this.score.textContent = String(s.score);
     write(this.gold, `${ico('items/gold')} ${s.gold ?? 0}`);

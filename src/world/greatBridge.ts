@@ -5,11 +5,11 @@ import { IRON, bareTree, beam, boulder, cyl, lump, type Yard } from './outpostKi
 import { ROPE_DOWN, ROPE_OUT } from './rope';
 import { Kit } from './works';
 
-/** The Great Bridge, as it's built: the old dwarves' viaduct, the ravine under it and the stockade gate that shuts its far end. */
+/** The Great Bridge, as it's built: the old dwarves' viaduct, the ravine under it and both its rims. (What stands on the far one: riverDock.ts, `dockAfar`.) */
 
 const STONE = [0x8f8f92, 0x828389, 0x9a9a9b, 0x777a82];
 const [TRIM, DARK, DEEP_ROCK] = [0xaaa9a6, 0x5b5e66, 0x50525a];
-const [BANNER, BANNER_DARK, STAKE] = [0xc8282c, 0xa31c22, 0x5a3d28];
+const STAKE = 0x5a3d28;
 /** What the ravine is full of: the colour of the chapel's night air. */
 export const MIST = 0x33435a;
 /** How far down (m) it hides everything. */
@@ -192,45 +192,6 @@ function cliff(rng: () => number, long: number): THREE.BufferGeometry {
   return sunk(k.build());
 }
 
-/** The orcs' stakes along their rim, a banner here and there. */
-function stockade(rng: () => number, from: number, to: number): THREE.BufferGeometry {
-  const k = new Kit();
-  for (let x = from; x < to; x += 0.95) {
-    const h = 4.4 + rng() * 1.2;
-    k.add(cyl(0.46, 0.4, h, 6), pick(rng, [STAKE, 0x6b4a30, 0x4f3524]), x, h / 2 - 0.1, (rng() - 0.5) * 0.3, 0, rng() * 3).add(new THREE.ConeGeometry(0.4, 1.1, 6), 0x8a6440, x, h + 0.4, 0);
-  }
-  for (let x = from + 4; x < to - 2; x += 9) {
-    k.box(1.9, 0.14, 0.14, 0x4a3222, x, 4.5, 0.6);
-    for (let i = 0; i < 4; i++) {
-      const long = 2.9 - [0.1, 0.5, 0.2, 0.7][i];
-      k.box(0.42, long, 0.06, i % 2 ? BANNER_DARK : BANNER, x - 0.63 + i * 0.42, 4.45 - long / 2, 0.62);
-    }
-  }
-  return k.build();
-}
-
-/** An orc banner on a pole lashed to the bridge's wall. */
-function banner(rng: () => number): THREE.BufferGeometry {
-  const k = new Kit();
-  beam(k, [0, 0, 0], [0.1, 5.6, 0], 0.09, 0x4a3222);
-  k.box(0.1, 0.1, 1.5, 0x4a3222, 0.1, 5.2, 0).add(new THREE.ConeGeometry(0.12, 0.5, 5), IRON, 0.1, 5.8, 0);
-  for (let i = 0; i < 4; i++) {
-    const long = 1.9 + rng() * 0.8;
-    k.box(0.05, long, 0.34, i % 2 ? BANNER_DARK : BANNER, 0.12, 5.15 - long / 2, -0.51 + i * 0.34);
-  }
-  return k.build();
-}
-
-/** What shuts the gate: sharpened logs on iron bands, a skull in the middle. Nobody has come over the bridge since it fell in. */
-export function gateBars(): THREE.BufferGeometry {
-  const k = new Kit();
-  for (let i = -4; i <= 4; i++) k.add(cyl(0.38, 0.34, 4.6, 7), i % 2 ? STAKE : 0x6b4a30, i * 0.78, 2.3, 0, 0, i).add(new THREE.ConeGeometry(0.34, 1, 7), 0x9a7048, i * 0.78, 5.1, 0);
-  for (const y of [1.1, 3.5]) k.box(7.2, 0.3, 0.2, IRON, 0, y, 0.36);
-  k.add(new THREE.IcosahedronGeometry(0.62, 1), 0xe6dcc2, 0, 2.5, 0.5).box(0.64, 0.4, 0.5, 0xcfc4a6, 0, 1.95, 0.6);
-  for (const e of [-1, 1]) k.add(lump(0.16), 0x1a0f12, e * 0.24, 2.5, 1.02).add(new THREE.ConeGeometry(0.15, 0.9, 5), 0xb89a6a, e * 0.8, 2.85, 0.5, 0, 0, -e * 0.9);
-  return k.build();
-}
-
 /** Puts the bridge, the ravine and both rims into the yard of the outpost at (o.x, o.z). */
 export function greatBridge(b: Bridge, o: { x: number; z: number }, { put, fire, light, works }: Yard, rng: () => number): void {
   const at = (z: number) => z - o.z;
@@ -250,7 +211,7 @@ export function greatBridge(b: Bridge, o: { x: number; z: number }, { put, fire,
 
   const { side } = b.rope;
   put(rope(side), 0, at(b.rope.z), 0, 0, [side * (HALF - 0.6), -1.15, 0.3]);
-  // The chapel folk's lanterns as far as the court, and one by the rope: somebody has gone down it. Between them the orcs' torches and banners.
+  // The chapel folk's lanterns as far as the court, and one by the rope: somebody has gone down it. Further on, old torches somebody still lights.
   for (const [e, z] of [[1, -4], [-1, -26], [1, -48], [side, b.rope.z - b.from + 1.7]] as const) {
     const post = new Kit().box(0.7, 1.2, 0.7, STONE[0], 0, 0.6, 0).box(0.86, 0.18, 0.86, TRIM, 0, 1.26, 0).box(0.5, 0.08, 0.5, IRON, 0, 1.98, 0);
     for (const x of [-0.2, 0.2]) for (const y of [-0.2, 0.2]) post.box(0.05, 0.6, 0.05, IRON, x, 1.65, y);
@@ -259,7 +220,6 @@ export function greatBridge(b: Bridge, o: { x: number; z: number }, { put, fire,
     fire(e * (HALF - 0.4), 1.9, at(b.from) + z, 0.9, 12, 13, 0);
   }
   for (const [e, z] of [[-1, -72], [-side, -84], [side, -98], [-side, -118.6]] as const) {
-    put(banner(rng), e * (HALF + 0.05), at(b.from) + z, e > 0 ? Math.PI : 0);
     const torch = new Kit();
     beam(torch, [0, 0, 0], [0, 2.1, 0], 0.08, STAKE);
     torch.add(cyl(0.12, 0.24, 0.3, 7), IRON, 0, 2.2, 0);
@@ -272,7 +232,6 @@ export function greatBridge(b: Bridge, o: { x: number; z: number }, { put, fire,
     put(cliff(rng, 60), x, at(b.from) + 0.2, Math.PI);
     put(cliff(rng, 60), x, at(b.to) - 0.2, 0);
   }
-  for (const [x0, x1] of [[-72, -42], [-42, -12.5], [12.5, 42], [42, 72]]) put(stockade(rng, x0 - (x0 + x1) / 2, x1 - (x0 + x1) / 2), (x0 + x1) / 2, at(b.to) - 5);
   for (const [x, h] of [[-9, 6], [10.5, 7.5], [-19, 8], [24, 7], [-46, 8], [50, 7.5]]) put(bareTree(rng, h, 0x4c4038), x, at(b.from) + 2.2, rng() * 6);
   works.mist = { x0: o.x - 130, x1: o.x + 130, z0: b.to - 1, z1: b.from + 1 };
 }

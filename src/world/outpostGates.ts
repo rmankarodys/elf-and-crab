@@ -56,54 +56,6 @@ const flames = (glow: Kit, x: number, y: number, z: number, s = 1) => {
   for (const [dx, dz, h] of [[0, 0, 1.1], [0.2, 0.1, 0.7], [-0.2, -0.05, 0.75]]) glow.add(new THREE.ConeGeometry(0.2 * s, h * s, 5), 0xffffff, x + dx * s, y + (h * s) / 2, z + dz * s);
 };
 
-/** The orcs' stockade: great stakes, a beam with skulls and torn red banners. Beyond it, their war camp at night. */
-export function warCampGate(rng: () => number): WayOn {
-  const [k, dark, glow] = [new Kit(), new Kit(), new Kit()];
-  const wood = [0x6b4a30, 0x5a3d28, 0x7a5638];
-  for (const e of [-1, 1]) {
-    for (let i = 0; i < 9; i++) {
-      const [x, h] = [e * (4.5 + i * 0.95), 5.6 + rng() * 1.1 - i * 0.12];
-      k.add(cyl(0.5, 0.44, h, 7), pick(rng, wood), x, h / 2 - 0.1, (rng() - 0.5) * 0.3 + i * 0.1, 0, rng() * 3, (rng() - 0.5) * 0.05).add(new THREE.ConeGeometry(0.44, 1.2, 7), 0x9a7048, x, h + 0.45, i * 0.1);
-    }
-    for (const y of [1.5, 3.9]) beam(k, [e * 4.2, y, 0.55], [e * 12.4, y, 1.35], 0.14, 0x4a3222);
-    k.add(cyl(0.72, 0.6, 7.4, 8), 0x5a3d28, e * 3.95, 3.7, 0.2).add(new THREE.ConeGeometry(0.62, 1.7, 8), 0x9a7048, e * 3.95, 8.2, 0.2);
-    for (const y of [1.6, 4.6]) k.add(new THREE.TorusGeometry(0.72, 0.11, 5, 12).rotateX(Math.PI / 2), IRON, e * 3.95, y, 0.2);
-    // Tusks curving in from the posts.
-    for (let i = 0; i < 4; i++) beam(k, [e * (3.4 - i * 0.42), 5.0 + [0, 0.5, 0.8, 0.9][i], 0.7 + i * 0.1], [e * (2.98 - i * 0.42), 5.0 + [0.5, 0.8, 0.9, 0.75][i], 0.8 + i * 0.1], 0.24 - i * 0.055, BONE, 0.185 - i * 0.055);
-    for (let i = 0; i < 4; i++) k.box(0.4, 3.0 - [0.1, 0.6, 0.25, 0.8][i], 0.06, i % 2 ? 0xa31c22 : 0xc8282c, e * 6.4 - 0.6 + i * 0.4, 5.3 - (3.0 - [0.1, 0.6, 0.25, 0.8][i]) / 2, 1.2);
-    k.box(1.8, 0.14, 0.14, 0x4a3222, e * 6.4, 5.35, 1.2);
-    k.add(cyl(0.3, 0.2, 1.5, 6), 0x4a3222, e * 5.3, 0.75, 2).add(cyl(0.3, 0.6, 0.4, 8), IRON, e * 5.3, 1.6, 2);
-    flames(glow, e * 5.3, 1.75, 2);
-  }
-  beam(k, [-4.9, 6.7, 0.2], [4.9, 6.7, 0.2], 0.42, 0x4a3222);
-  for (const [x, s] of [[0, 1.5], [-2.1, 0.8], [2.1, 0.8]]) {
-    k.add(new THREE.IcosahedronGeometry(0.5 * s, 1), BONE, x, 6.8, 0.75).box(0.5 * s, 0.34 * s, 0.4 * s, 0xcfc4a6, x, 6.35 - s * 0.1, 0.85);
-    for (const e of [-1, 1]) k.add(lump(0.13 * s), 0x1a0f12, x + e * 0.2 * s, 6.78, 0.75 + 0.42 * s).add(new THREE.ConeGeometry(0.13 * s, 0.8 * s, 5), 0xb89a6a, x + e * 0.62 * s, 7.1, 0.75, 0, 0, -e * 0.7);
-  }
-  crags(k, rng, [0x4d4640, 0x5a5048, 0x443d3a], false);
-
-  const dim = haze(0x4a2018, 0.12, 0.85);
-  dark.box(16, 0.06, DEEP + 2, 0x4a3022, 0, 0.02, -DEEP / 2 - 0.4);
-  for (let i = 0; i < 26; i++) dark.box(0.5 + rng(), 0.05, 0.4 + rng() * 0.6, dim(pick(rng, [0x6b4a30, 0x5a3a26]), -8), (rng() - 0.5) * 9, 0.06, -1 - rng() * 14, 0, rng() * 3);
-  dark.box(24, 13, 0.1, 0x5a1f1c, 0, 6.4, -DEEP - 2.4).box(24, 5, 0.1, 0x8a3420, 0, 2.4, -DEEP - 2.3).box(24, 2.6, 0.1, 0xc85a24, 0, 1.2, -DEEP - 2.2);
-  for (let i = 0; i < 24; i++) dark.add(cyl(0.42, 0.38, 3.8, 6), dim(0x5a3d28, -10), -10 + i * 0.86, 1.9 + rng() * 0.4, -DEEP + 1).add(new THREE.ConeGeometry(0.38, 1, 6), dim(0x7a5638, -10), -10 + i * 0.86, 4.5, -DEEP + 1);
-  // The chieftain's hall over the stakes, its windows alight.
-  dark.box(6, 7.5, 0.6, 0x2a1418, 1.2, 3.8, -DEEP - 0.6).add(new THREE.ConeGeometry(4.8, 3.2, 4), 0x35181c, 1.2, 9, -DEEP - 1, 0, Math.PI / 4);
-  for (const x of [-0.4, 1.2, 2.8]) dark.box(0.6, 1.3, 0.1, 0xffb040, x, 6, -DEEP - 0.2);
-  for (const e of [-1, 1]) for (const z of [-3.6, -9.4]) {
-    // Hide tents, a fire between them, a banner over each.
-    dark.add(new THREE.ConeGeometry(2.3, 3.8, 7), dim(z < -5 ? 0x9a5a34 : 0xa86a3c, z), e * 5.2, 1.9, z).box(1.0, 1.8, 0.1, 0x1a0c0a, e * 4.0, 0.9, z + 1.55, 0, -e * 0.6);
-    for (let i = 0; i < 3; i++) beam(dark, [e * 5.2, 3.5, z], [e * 5.2 + Math.sin(i * 2.1) * 0.6, 4.7, z + Math.cos(i * 2.1) * 0.6], 0.06, dim(0x4a3222, z));
-    beam(dark, [e * 3.1, 0, z + 2.2], [e * 3.1, 4.2, z + 2.2], 0.08, dim(0x4a3222, z));
-    dark.box(1.1, 1.7, 0.06, dim(0xb02428, z), e * 3.1, 3.2, z + 2.3);
-  }
-  for (const [x, z] of [[-1.9, -6.3], [2.2, -11.8]]) {
-    for (let i = 0; i < 6; i++) dark.add(lump(0.24), dim(0x6a5a50, z), x + Math.sin(i) * 0.8, 0.1, z + Math.cos(i) * 0.8);
-    for (const [h, r, c] of [[1.7, 0.45, 0xff6a1c], [1.2, 0.26, 0xffd050]]) dark.add(new THREE.ConeGeometry(r, h, 6), c, x, h / 2, z + (c === 0xff6a1c ? 0 : 0.24));
-  }
-  return { rock: k.build(), dark: shadeInside(dark.build()), glow: glow.build() };
-}
-
 /** The Flooded Hall's old sluice: mossy stone, a raised grate, water trickling out over the sill. */
 export function sluiceGate(rng: () => number): WayOn {
   const [k, dark, glow] = [new Kit(), new Kit(), new Kit()];

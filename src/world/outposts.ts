@@ -17,7 +17,7 @@ export const OUTPOST_CALLS: Record<OutpostKind, string> = {
   hunters: 'there’s a camp up the road',
   miners: 'there are lanterns further down the tunnel',
   chapel: 'stairs lead up to the open air, and a bell is ringing',
-  dock: 'you can smell the river',
+  dock: 'steps climb up through the mountain',
   forge: 'you can hear hammers ahead',
   watch: 'a beacon burns through the ash',
 };
@@ -53,6 +53,8 @@ export function inWater(o: Outpost | undefined, x: number, z: number): boolean {
 }
 
 const RADIUS = 27;
+/** The River Dock lies on the mountain: the secret passage up to it is that much longer (rows of tiles) than the other ways in, and climbs so high (m). */
+export const CLIMB = { rows: 8, high: 7 };
 /** Rows of tiles added north of the level to hold it. */
 const SQUARE_ROWS = 42;
 /** How close to the fire it heals, and how much of your health a second. */
@@ -63,14 +65,15 @@ export const FIRE_HEAL = 0.2;
 export function withOutpost(level: Level, kind: OutpostKind): Level {
   const { exit, map: old } = level;
   if (!exit) return level;
-  const ROWS = kind === 'chapel' ? SQUARE_ROWS + SPAN + APRON : SQUARE_ROWS;
+  const climb = kind === 'dock' ? CLIMB.rows : 0;
+  const ROWS = SQUARE_ROWS + climb + (kind === 'chapel' ? SPAN + APRON : 0);
   const rng = mulberry32(level.seed ^ 0x0077);
   const map = new WalkMap(old.cols, old.rows + ROWS, old.originX, old.originZ - ROWS * TILE, new Uint8Array(old.cols * (old.rows + ROWS)));
   map.tiles.set(old.tiles, ROWS * old.cols);
   const c0 = map.col(exit.x);
   // (The fire stands where four tiles meet, in line with both gates.)
   const x = exit.x;
-  const z = old.originZ - 4 - RADIUS;
+  const z = old.originZ - 4 - RADIUS - climb * TILE;
   const [a, b] = [rng() * 6.3, rng() * 6.3];
   const floor = new Set<number>();
   const add = (c: number, r: number, to: Set<number>) => {

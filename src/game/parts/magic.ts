@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { type Enemy } from '../enemies';
 import { ZONE_LIGHT } from '../zones';
 import { artifactKeys, keyLabel } from '../abilities';
+import { iconOf } from '../../ui/inventory';
 import { pickAimTarget, walkMap, segmentCircleHit, type Circle } from '../combat';
 import { resist } from '../resists';
 import type { HeldMana } from '../../ui/vitals';
@@ -154,6 +155,7 @@ export class Magic {
   tapSpell(k: SpellKey): void {
     const { icon, name, letters, element } = SPELLBOOK[k];
     if (this.g.spellbook.touchable.includes(k)) this.touchArtifact(k);
+    else if (this.g.spellbook.wornSpells.some((s) => s.key === k)) this.g.spellPanel.onWake?.(k); // (asleep)
     else if (this.castHint <= 0) {
       this.g.hud.toast(`${icon} ${name}: type ${letters}`, ELEMENT_COLOR[element]);
       this.castHint = 1.5;
@@ -180,13 +182,23 @@ export class Magic {
     return false;
   }
 
-  /** The active spells on the action bar. */
+  /** The active spells on the action bar, and beside them those in the artifacts worn. */
   showSpells(): void {
     const b = this.g.spellbook;
     const keys = artifactKeys(this.g.hud.actionBar.keys);
-    const touch = b.touchable;
-    const tiles = b.castable.map((key) => ({ touch: touch.includes(key) ? keyLabel(keys[touch.indexOf(key)] ?? 'Unbound') : undefined, key, level: b.power(key), poor: !isEnchant(key) && this.g.resources.mana < manaCost(key, b.power(key)), on: isEnchant(key) && this.enchants.has(key), worn: !b.isActive(key) }));
-    this.g.hud.actionBar.setSpells(tiles, this.letters);
+    const tile = (key: SpellKey) => ({ key, level: b.power(key), poor: !isEnchant(key) && this.g.resources.mana < manaCost(key, b.power(key)), on: isEnchant(key) && this.enchants.has(key) });
+    const typed = b.active.map(tile);
+    const touched = b.touchable.map((key, i) => ({ ...tile(key), item: this.holder(key), touch: keys[i] && keyLabel(keys[i]) }));
+    // (A few of those asleep, so it's clear where they went.)
+    const free = Math.max(0, Math.min(4 - touched.length, 6 - typed.length - touched.length));
+    const asleep = b.wornSpells.filter((s) => !s.awake && !s.active).slice(0, free).map(({ key }) => ({ ...tile(key), item: this.holder(key), asleep: true }));
+    this.g.hud.actionBar.setSpells([...typed, ...touched, ...asleep], this.letters);
+  }
+
+  /** The picture of the thing worn that holds spell `k`. */
+  private holder(k: SpellKey): string {
+    const it = Object.values(this.g.inv.gear).find((e) => e?.spells?.some((s) => s.k === k));
+    return it ? iconOf(it) : '✨';
   }
 
   /** A spell letter (Z X C V B N, or its button). */
