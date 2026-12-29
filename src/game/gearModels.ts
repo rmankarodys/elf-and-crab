@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ITEM_ART, SLOT_INFO, WEAPON_INFO, artKey, type Item, type ItemSlot, type PotionKind, type Rarity, type WeaponType } from './items';
+import { ITEM_ART, SLOT_INFO, UNIQUE_NOUNS, WEAPON_INFO, artKey, type Item, type ItemSlot, type PotionKind, type Rarity, type WeaponType } from './items';
 import { Sculpt, ball, block, drum, hoop, limb, spike, type LimbPoint, type Paint, type V } from './sculpt';
 import { CUIRASSES, capSleeve, cutter, slab, type Cuirass, type Cutter } from './cuirasses';
 import { LEGGINGS, hemOf, kneeOf, thighOf, waistOf, type Leggings } from './leggings';
@@ -23,7 +23,7 @@ export interface GearLook {
 /** The names of a kind's models, in order. */
 function namesOf(key: GearKey): string[] {
   if (key === 'charm') return [...SLOT_INFO.charm.nouns, 'Lantern Charm']; // (the fox's present)
-  return ITEM_ART[key]?.names ?? (key in WEAPON_INFO ? WEAPON_INFO[key as WeaponType].nouns : SLOT_INFO[key as ItemSlot].nouns);
+  return ITEM_ART[key]?.names ?? [...(key in WEAPON_INFO ? WEAPON_INFO[key as WeaponType].nouns : SLOT_INFO[key as ItemSlot].nouns), ...(UNIQUE_NOUNS[key] ?? [])];
 }
 export const gearCount = (key: GearKey) => namesOf(key).length;
 export const gearName = (look: GearLook) => namesOf(look.key)[look.n - 1] ?? '';
@@ -42,15 +42,17 @@ export function lookOf(it: Pick<Item, 'slot' | 'weapon' | 'art' | 'name'>): Gear
  * another model. All but the painted ones are photographs (scripts/weapon-pictures.mjs).
  */
 export function pictureOf(it: Pick<Item, 'slot' | 'weapon' | 'art' | 'name' | 'rarity'>): string {
-  const { key, n } = lookOf(it);
+  const look = lookOf(it);
+  const { key, n } = look;
+  if (byTier(key) && !tiered(look)) return `${key}-${n}`;
   return byTier(key) ? `${key}-${n}-${it.rarity}` : `${key}-${it.art ?? ITEM_ART[key]!.byRarity[it.rarity][0]}`;
 }
 
-/** A look as one number for the wire (0: none). */
-export const gearCode = (l: GearLook) => GEAR_KEYS.indexOf(l.key) * 16 + l.n;
+/** A look as one number for the wire (0: none): up to 31 of a kind. */
+export const gearCode = (l: GearLook) => GEAR_KEYS.indexOf(l.key) * 32 + l.n;
 export function gearFromCode(code: number): GearLook | null {
-  const key = GEAR_KEYS[code >> 4];
-  const n = code & 15;
+  const key = GEAR_KEYS[code >> 5];
+  const n = code & 31;
   return key && n >= 1 && n <= gearCount(key) ? { key, n } : null;
 }
 
@@ -58,6 +60,7 @@ export function gearFromCode(code: number): GearLook | null {
 
 const BROWN = 0x7c4527, DARK_BROWN = 0x4d2b1a, TAN = 0xc39152, CREAM = 0xe8dcc0, CRIMSON = 0x8f1f30, GREEN = 0x2f6a3c, NAVY = 0x27438f, SKY = 0x9db4e2, PLUM = 0x68274a, COPPER = 0xcc642d, BRONZE = 0xbf7f30;
 const STEEL = 0xb0bbcd, IRON = 0x6b758a, BLUE = 0x2459c4, BLACK = 0x322f3a, GOLD = 0xe8a92f, ORANGE = 0xc9531f, INSIDE = 0x1d151a, WOOD = 0x8d5a33, WHITE = 0xffffff;
+const HUNT_HIDE = 0x7a4526, HUNT_DARK = 0x3f2618, HUNT_LEAF = 0x3f8a55; // the Hunter's set
 const BLUE_GEM = 0x3f8cff, GREEN_GEM = 0x27c274, AMBER = 0xffa628, VIOLET = 0xb06bff;
 
 const mix = new THREE.Color();
@@ -322,6 +325,15 @@ const hood = (cloth: number, edge: number, clasp: number, scarf = 0): Build => (
   if (!k.worn) k.put(plate([[-0.12, -0.24], [0.06, -0.26], [0.02, -0.66], [-0.2, -0.5]], 0.03, 0.44), scarf);
   for (const y of [-0.28, -0.37]) k.put(block([0.13, y, 0.42], [0.15, 0.055, 0.05], [0, 0.3, -0.12]), clasp);
 };
+/** A feather of length 1, upright. */
+const FEATHER = [[0, 0], [0.05, 0.18], [0.075, 0.6], [0.045, 0.85], [0, 1], [-0.05, 0.72], [-0.055, 0.2]] as const;
+/** A war helm's body: skull, neck guard, brow and cheeks. */
+const helm = (k: Kit, metal: number, rim: number) => {
+  k.put(dome(0.4, 1.2, 0.0, 10), metal).arc([[-0.32, 1.15, 5.13, 0.05], [-0.14, 1.15, 5.13, 0.02], [0.03, 1.15, 5.13]], 0.4, 0.42, metal, { cols: 9 });
+  k.put(ball([0, -0.1, 0.12], [0.3, 0.24, 0.26], [0, 0, 0], 10), INSIDE, { ink: false, flat: false });
+  k.arc([[0.0, -1.25, 1.25, 0.045, -0.03], [0.13, -1.25, 1.25, 0.035, -0.08]], 0.4, 0.42, metal, { cols: 6, rim });
+  for (const x of [-1, 1]) k.arc([[-0.42, 0.62, 0.8, 0.02], [-0.2, 0.7, 1.15, 0.035], [0.05, 0.82, 1.25, 0.04]], 0.4, 0.42, metal, { side: x, rim, edge: 0.024 });
+};
 const HELMETS: Build[] = [
   (k) => {
     // Slouching to one side.
@@ -408,42 +420,50 @@ const HELMETS: Build[] = [
   },
   // One of a kind: no set goes with these.
   (k) => {
-    // A toadstool.
-    k.put(limb([[0, -0.05, 0, 0.34, 0.35], [0, -0.02, 0, 0.6, 0.6], [0, 0.03, 0, 0.64, 0.64]], { radial: 12, steps: 1, round: 0.1 }), CREAM);
-    k.put(limb([[0, 0.02, 0, 0.66, 0.66], [0, 0.2, 0, 0.6, 0.6], [0, 0.38, 0, 0.4, 0.4], [0, 0.49, 0, 0.14, 0.14]], { radial: 12, steps: 1, round: 0.25 }), 0xc22b2b);
-    for (const [a, y, r, size] of [[0.15, 0.2, 0.6, 0.11], [1.2, 0.14, 0.62, 0.085], [-0.95, 0.24, 0.57, 0.1], [2.3, 0.22, 0.58, 0.11], [-2.2, 0.15, 0.62, 0.09], [0.75, 0.38, 0.41, 0.075], [-0.4, 0.42, 0.33, 0.065], [3.1, 0.38, 0.41, 0.08]]) k.put(ball([Math.sin(a) * r, y, Math.cos(a) * r], [size, size * 0.8, size], [0, 0, 0], 7), 0xf6efdd, { ink: false });
+    // A raven of black steel: its beak over the brow, its feathers laid back.
+    const [black, edge] = [0x3a3844, 0x7b8598];
+    helm(k, black, edge);
+    k.put(limb([[0, 0.3, 0.3, 0.17, 0.11], [0, 0.27, 0.5, 0.1, 0.085], [0, 0.17, 0.66, 0.045, 0.045], [0, 0.05, 0.71, 0.006]], { radial: 6, steps: 1, round: 0.2 }), 0x565f74);
+    for (const x of [-1, 1]) for (const [i, [y, long, tilt]] of ([[0.0, 0.42, 1.5], [0.11, 0.54, 1.2], [0.22, 0.56, 0.95], [0.32, 0.46, 0.7]] as const).entries()) k.place([x * (0.43 - i * 0.03), y, 0.1], [-tilt, Math.PI / 2, 0]).put(plate(FEATHER.map(([a, h]) => [a, h * long] as const), 0.03), i % 2 ? 0x4b4959 : 0x2b2933);
+    k.place();
   },
   (k) => {
-    // Twisted twigs, two antlers and a few leaves.
-    for (const t of [0, 1]) k.put(limb(Array.from({ length: 17 }, (_, i) => { const a = (i / 16) * TURN; return [Math.sin(a) * 0.45, Math.sin(a * 4 + t * Math.PI) * 0.035, Math.cos(a) * 0.4, 0.038] as LimbPoint; }), { radial: 5, steps: 1 }), t ? WOOD : 0x65401f);
+    // Old iron and bronze, and a stag's antlers.
+    helm(k, 0x656f85, BRONZE);
+    k.crest(BRONZE, 0.45, 0.43, 0, 0.09, 0.035, 0.25, 2.9);
     for (const x of [-1, 1]) {
-      k.put(limb([[x * 0.36, 0, 0.16, 0.055], [x * 0.52, 0.26, 0.1, 0.05], [x * 0.56, 0.5, 0.04, 0.042], [x * 0.44, 0.8, 0, 0.012]], { radial: 6 }), 0xd8c19a);
-      k.put(limb([[x * 0.51, 0.24, 0.1, 0.04], [x * 0.72, 0.4, 0.14, 0.032], [x * 0.76, 0.56, 0.14, 0.01]], { radial: 5 }), 0xd8c19a).put(limb([[x * 0.55, 0.46, 0.05, 0.034], [x * 0.7, 0.62, 0.0, 0.026], [x * 0.7, 0.74, -0.02, 0.01]], { radial: 5 }), 0xd8c19a);
-      for (const [a, turn] of [[0.3, 0.9], [0.95, 0.4], [1.9, 0.7]]) k.place([Math.sin(a) * 0.48 * x, 0.02, Math.cos(a) * 0.43], [-0.2, a * x, -x * turn]).put(plate([[0, -0.02], [0.065, 0.08], [0, 0.23], [-0.065, 0.08]], 0.025), a > 0.9 && a < 1 ? 0x5c9a3c : 0x3f7a35).place();
+      k.put(drum([x * 0.28, 0.24, 0.04], [x * 0.35, 0.36, 0.03], 0.09, 0.07, 8), BRONZE);
+      k.put(limb([[x * 0.32, 0.3, 0.04, 0.058], [x * 0.52, 0.5, 0.0, 0.052], [x * 0.6, 0.74, -0.04, 0.042], [x * 0.5, 1.02, -0.06, 0.01]], { radial: 6 }), 0xb99a6c);
+      for (const [x0, y0, x1, y1, r] of [[0.46, 0.44, 0.66, 0.5, 0.036], [0.57, 0.62, 0.8, 0.74, 0.036], [0.6, 0.76, 0.74, 0.96, 0.03]]) k.put(limb([[x * x0, y0, 0, r], [x * (x0 + x1) * 0.52, (y0 + y1) / 2 - 0.02, 0.03, r * 0.85], [x * x1, y1 + 0.06, 0.03, 0.008]], { radial: 5 }), 0xb99a6c);
     }
-    k.put(ball([-0.06, 0.02, 0.43], 0.045, [0, 0, 0], 6), 0xc22b2b).put(ball([0.05, 0.0, 0.44], 0.04, [0, 0, 0], 6), 0xc22b2b);
   },
   (k) => {
-    // A pumpkin with the front cut away: ribs all round, short ones over the brow.
-    k.put(dome(0.37, 1.2, 0.0, 10), 0x9c4710).put(ball([0, -0.08, 0.1], [0.3, 0.26, 0.26], [0, 0, 0], 10), INSIDE, { ink: false, flat: false });
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * TURN + TURN / 24;
-      const front = Math.cos(a) > 0.5;
-      const color = i % 2 ? 0xe27a1c : 0xd2690f;
-      k.put(ball([0, 0, 0], [0.145, front ? 0.21 : 0.42, 0.13], [0, 0, 0], 8).rotateX(front ? -0.25 : 0).translate(0, front ? 0.25 : 0.03, front ? 0.31 : 0.335).rotateY(a), color);
-    }
-    k.put(limb([[0, 0.4, 0, 0.11], [0.01, 0.52, 0, 0.06], [0.07, 0.66, 0.02, 0.05], [0.16, 0.7, 0.03, 0.045]], { radial: 6, steps: 1, round: 0.2 }), 0x5b6b2a);
-    k.place([-0.1, 0.45, 0.13], [-1.0, 0, 0.7]).put(plate([[0, 0], [0.12, 0.08], [0.09, 0.22], [0, 0.3], [-0.09, 0.2], [-0.12, 0.08]], 0.025), 0x4c8a38).place();
-  },
-  (k) => {
-    // A frog, sitting on the head: its eyes well above his own.
-    k.put(dome(0.4, 1.0, -0.02), 0x5fa03a).put(ball([0, -0.04, 0], [0.35, 0.05, 0.36]), INSIDE, { ink: false });
-    k.put(strap(0.4, -0.08, 0.04, 0.045, 1.06, 0.4, 14), 0xb9d873);
+    // A ram's horns, curled back round the ears.
+    helm(k, 0x565f74, IRON);
+    k.arc([[0.13, -1.3, 1.3, 0.05], [0.2, -1.3, 1.3, 0.045]], 0.4, 0.42, 0x4a2f22, { cols: 7 });
+    k.studs([-1, -0.5, 0, 0.5, 1].map((a) => [Math.sin(a) * 0.455, 0.165, Math.cos(a) * 0.475] as V), 0.028, BRONZE);
     for (const x of [-1, 1]) {
-      k.put(ball([x * 0.21, 0.4, 0.14], 0.145, [0, 0, 0], 9), 0x5fa03a).put(ball([x * 0.22, 0.42, 0.225], [0.095, 0.1, 0.07], [0, 0, 0], 9), 0xf8f4e0, { ink: false }).put(ball([x * 0.22, 0.42, 0.285], [0.05, 0.07, 0.025], [0, 0, 0], 8), 0x211a20, { ink: false });
-      k.put(ball([x * 0.3, 0.12, 0.31], [0.05, 0.035, 0.03], [0, x * 0.7, 0], 7), 0xe88a8a, { ink: false });
-      k.put(limb([[x * 0.4, -0.02, -0.02, 0.07, 0.13], [x * 0.43, -0.2, 0.02, 0.06, 0.12], [x * 0.41, -0.32, 0.05, 0.03, 0.06]], { radial: 7, steps: 1 }), 0x4c8630);
+      const at = (t: number): V => { const [a, r] = [1.35 + t * 5.0, 0.25 * (1 - t * 0.5)]; return [x * (0.4 + t * 0.2), 0.12 + Math.sin(a) * r, -0.03 + Math.cos(a) * r * 1.05]; };
+      k.put(limb([[x * 0.24, 0.27, 0.05, 0.1], ...Array.from({ length: 13 }, (_, i) => [...at(i / 12), 0.105 * (1 - i / 12) + 0.012] as LimbPoint)], { radial: 7, steps: 1 }), 0xc9b283);
+      for (let i = 1; i < 9; i++) { const [p, q] = [at(i / 12 - 0.012), at(i / 12 + 0.012)]; k.put(drum(p, q, 0.105 * (1 - i / 12) + 0.026, 0.105 * (1 - i / 12) + 0.026, 7), 0x8f7a52, { ink: false }); }
     }
+  },
+  (k) => {
+    // Steel edged with gold, a wing at each temple.
+    helm(k, STEEL, GOLD);
+    k.crest(GOLD, 0.45, 0.43, 0, 0.07, 0.04, 0.2, 2.9);
+    for (const x of [-1, 1]) {
+      for (const [i, [long, tilt]] of ([[0.44, 1.25], [0.6, 0.95], [0.72, 0.66], [0.78, 0.38]] as const).entries()) k.place([x * (0.45 + i * 0.012), 0.06 + i * 0.03, -0.02 + i * 0.03], [-tilt, Math.PI / 2, 0]).put(plate(FEATHER.map(([a, h]) => [a * 1.15, h * long] as const), 0.03), i % 2 ? 0xdfe4ee : 0xf4f2ec);
+      k.place().put(drum([x * 0.4, 0.08, 0.02], [x * 0.5, 0.08, 0.02], 0.11, 0.09, 8), GOLD);
+    }
+  },
+  // The Hunter’s set.
+  (k) => {
+    k.put(strap(0.42, -0.035, 0.035, 0.035, 0.95, 0.42, 18), SILVER);
+    for (const y of [-0.05, 0.035]) k.put(strap(0.422, y, y + 0.015, 0.042, 0.95, 0.422, 18), IRON, { ink: false });
+    k.put(plate([[0, -0.17], [0.1, 0.0], [0.045, 0.08], [0, 0.3], [-0.045, 0.08], [-0.1, 0.0]], 0.055, 0.44, 0.01), SILVER).gem([0, 0.02, 0.48], [0.048, 0.095, 0.035], GREEN_GEM);
+    for (const x of [-1, 1]) for (const [a, size, turn] of [[0.42, 0.24, 1.15], [0.78, 0.22, 1.0], [1.15, 0.18, 0.85]]) k.place([Math.sin(a) * 0.45 * x, 0.02, Math.cos(a) * 0.43], [0, a * x, -x * turn]).put(plate([[0, 0], [0.055, 0.35], [0.04, 0.7], [0, 1], [-0.04, 0.7], [-0.055, 0.35]].map(([p, q]) => [p, q * size] as const), 0.028), a === 0.78 ? 0x9aa6b8 : SILVER);
+    k.place();
   },
 ];
 
@@ -574,8 +594,14 @@ export const CAPE_CUTS: Cape[] = [
   { cloth: 0x3b3344, lining: 0x8a3fb0, jag: 0.2, length: 0.95, wide: 0.62, cut: points(4, 1.12, 0.72), clasp: SILVER, open: [0.16, 0.5], fastening: 'chain' },
   { cloth: 0xd46a8c, lining: 0x9c3557, mantle: [0xf0a9bc, 0.32, 0.06], jag: 0.07, clasp: 0x4c8a38, tier: 0.62, length: 0.85, cut: points(6, 0.92, 0.8), open: [0.06, 0.36], fastening: 'bow' },
   { cloth: 0x3d4a5c, lining: 0x252d3a, mantle: [0x9a958f, 0.4, 0.1], jag: 0.03, clasp: CREAM, wide: 0.48, cut: [1.06, 1.02, 1.06, 1.02, 1.06], open: [0.05, 0.3], fastening: 'strap' },
+  { cloth: 0x255a3b, lining: 0x17382a, mantle: [0x2b6644, 0.32, 0.08], trim: GOLD, clasp: GOLD, cut: points(6, 1.16, 0.96), open: [0.08, 0.42], jag: 0.16 },
 ];
+/** A piece with something more on it, as it lies on the ground. */
+const adorned = (build: Build, more: Build): Build => (k, t) => (build(k, t), more(k, t));
 const CAPES: Build[] = CAPE_CUTS.map(cape);
+CAPES[14] = adorned(CAPES[14], (k) => {
+    k.place([0, 0.42, 0.21], [-0.2, 0, 0]).put(plate([[0, -0.09], [0.035, -0.03], [0.095, 0.0], [0.07, 0.07], [0.02, 0.06], [0, 0.1], [-0.02, 0.06], [-0.07, 0.07], [-0.095, 0.0], [-0.035, -0.03]], 0.03, 0.02, 0.005), GOLD).gem([0, 0.0, 0.045], [0.026, 0.042, 0.02], GREEN_GEM).place();
+  });
 
 // ── Belts ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -692,6 +718,15 @@ const BELTS: Build[] = [
     }
     k.place();
   },
+  // The Hunter’s set.
+  (k) => {
+    band(k, HUNT_HIDE, -0.095, 0.095).buckle([0, 0, 0.345], 0.2, 0.2, SILVER, 0.042).put(block([0.02, 0, 0.365], [0.19, 0.028, 0.022]), SILVER, { ink: false });
+    for (const y of [-0.095, 0.075]) k.put(strap(0.421, y, y + 0.02, 0.042, 0.75, 0.421, 20), HUNT_DARK, { ink: false });
+    pouch(k, 0.82, 0x8a5428);
+    // Two vials, and the knife in its sheath.
+    for (const [a, color] of [[-0.45, 0x49b6e8], [-0.72, 0xe0564a]]) k.place([Math.sin(a) * 0.5, -0.06, Math.cos(a) * 0.39], [0, a, 0]).put(limb([[0, -0.15, 0, 0.03], [0, -0.1, 0, 0.055], [0, 0.03, 0, 0.05], [0, 0.07, 0, 0.028]], { radial: 7, steps: 1, round: 0.2 }), cut(color, 0.6), { glow: true }).put(drum([0, 0.06, 0], [0, 0.12, 0], 0.03, 0.035, 7), 0xc79a5a).put(strap(0.055, -0.04, 0.0, 0.014, 1, 0.055, 8), HUNT_DARK);
+    k.place([-0.5, -0.05, 0.12], [0.12, -1.25, 0.08]).put(limb([[0, -0.46, 0, 0.012], [0, -0.34, 0, 0.045, 0.025], [0, 0.04, 0, 0.062, 0.034]], { radial: 6, steps: 1, round: 0.1 }), HUNT_DARK).put(block([0, 0.03, 0], [0.14, 0.04, 0.085]), GOLD).put(block([0, 0.08, 0], [0.19, 0.03, 0.06]), GOLD).put(drum([0, 0.09, 0], [0, 0.25, 0], 0.03, 0.036, 7), HUNT_HIDE).put(ball([0, 0.27, 0], 0.045, [0, 0, 0], 7), GOLD).place();
+  },
 ];
 
 // ── Gloves and boots: a pair ────────────────────────────────────────────────────────────────────
@@ -767,8 +802,13 @@ export const GLOVE_CUTS: Glove[] = [
   { main: 0x1a5f66, cuff: 0x1a5f66, flare: 0.07, long: 0.32, plates: 0x4fc0b4, edge: 0xc4f0e4, bands: 4 },
   { main: 0xe8b526, cuff: 0x2c2620, flare: 0.05, long: 0.3, wraps: 0x2c2620 },
   { main: 0x7a1f12, cuff: 0xf0642a, flare: 0.07, long: 0.34, plates: 0x3a2d30, edge: 0xf0642a, bands: 2 },
+  { main: HUNT_HIDE, cuff: HUNT_DARK, flare: 0.05, long: 0.34, pads: 0x9b6737, straps: [HUNT_DARK, GOLD] },
 ];
 const GLOVES: Build[] = GLOVE_CUTS.map(gloves);
+GLOVES[14] = adorned(GLOVES[14], (k) => {
+    for (const x of [-1, 1]) k.place([x * 0.27, 0, 0], [0, -x * 0.25, -x * 0.1]).put(strap(0.112, -0.2, -0.165, 0.03, 0.85, 0.108, 10), GOLD).put(plate([[0, 0.02], [0.045, -0.035], [0, -0.12], [-0.045, -0.035]], 0.03, 0.105), 0x2b6644);
+    k.place();
+  });
 
 export interface Boot {
   main: number;
@@ -844,6 +884,7 @@ export const BOOT_CUTS: Boot[] = [
   { main: 0x7a3aa0, sole: 0x4a2266, tall: 0.34, cuff: GOLD, points: true, curl: true },
   { main: 0x7f9fc0, sole: 0x3a4658, tall: 0.5, cuff: 0xf4efe6, laces: 0xc2303a, tread: true },
   { main: 0x3f5426, sole: 0x2c2a1c, tall: 0.62, plates: [0x6b8a3a, 0xa9b860], bands: true },
+  { main: HUNT_HIDE, sole: HUNT_DARK, tall: 0.6, cuff: 0x9b5a30, points: true, straps: [2, HUNT_DARK, GOLD] },
 ];
 const BOOTS: Build[] = BOOT_CUTS.map(boots);
 
@@ -986,6 +1027,13 @@ const AMULETS: Build[] = [
     k.put(drum([0, -0.5, 0], [0, -0.9, 0], 0.03, 0.03, 8), GOLD).put(drum([0, -0.51, 0], [0, -0.55, 0], 0.05, 0.05, 8), GOLD);
     k.put(block([0.065, -0.86, 0], [0.11, 0.045, 0.04]), GOLD).put(block([0.055, -0.77, 0], [0.09, 0.045, 0.04]), GOLD);
   },
+  // The Hunter’s set.
+  (k) => {
+    cord(k, HUNT_HIDE, 0.017);
+    for (const x of [-1, 1]) k.place([x * 0.03, -0.43, 0], [0, 0, -x * 2.0]).put(plate([[0, 0], [0.075, 0.09], [0.05, 0.19], [0, 0.3], [-0.05, 0.19], [-0.06, 0.09]], 0.035, 0, 0.005), GOLD);
+    k.place().put(plate([[0, 0.13], [0.09, 0.0], [0, -0.22], [-0.09, 0.0]], 0.05, 0.01, 0.006).translate(0, -0.5, 0), GOLD).gem([0, -0.53, 0.045], [0.06, 0.12, 0.04], GREEN_GEM).put(hoop([0, -0.375, 0], 0.03, 0.012, { turn: [Math.PI / 2, 0, 0] }), GOLD);
+    for (const s of [-1, 1]) k.put(ball(neck((s * 0.075 + 1) % 1), 0.036, [0, 0, 0], 7), GOLD);
+  },
 ];
 
 /** A finger ring facing +z: `w` wide along the finger. */
@@ -1059,6 +1107,12 @@ const RINGS: Build[] = [
     k.put(finger(0.36, 0.06, 0.16, 20), 0x2f2c5c);
     const star = (r: number) => Array.from({ length: 10 }, (_, i) => [Math.sin((i * Math.PI) / 5) * r * (i % 2 ? 0.48 : 1), Math.cos((i * Math.PI) / 5) * r * (i % 2 ? 0.48 : 1)] as const);
     k.put(drum([0, 0.38, 0], [0, 0.47, 0], 0.1, 0.14, 8), SILVER).put(plate(star(0.3), 0.07).rotateX(-Math.PI / 2).translate(0, 0.49, 0), SILVER).put(plate(star(0.22), 0.05).rotateX(-Math.PI / 2).translate(0, 0.53, 0), cut(0xffe27a, 0.7), { glow: true });
+  },
+  // The Hunter’s set.
+  (k) => {
+    k.put(finger(0.36, 0.055, 0.2, 20), SILVER).put(finger(0.36, 0.068, 0.06, 20), GOLD, { ink: false });
+    for (const x of [-1, 1]) k.place([x * 0.09, 0.41, 0], [0, 0, -x * 1.75]).put(plate([[0, 0], [0.07, 0.08], [0, 0.27], [-0.07, 0.08]], 0.13), HUNT_LEAF);
+    k.place().put(drum([0, 0.38, 0], [0, 0.49, 0], 0.11, 0.16, 8), GOLD).gem([0, 0.51, 0], [0.12, 0.085, 0.14], GREEN_GEM, true);
   },
 ];
 
@@ -1187,6 +1241,39 @@ const ONEHAND: Build[] = [
       for (const z of [-1, 1]) for (const [x, y] of [[0.0, 0.2], [0.035, 0.37], [0.09, 0.54]]) k.gem([x, y, z * 0.03], [0.02, 0.05, 0.012], METAL[t].gem);
     },
   ),
+  // One of a kind, the same whatever its rarity.
+  (k) => {
+    // Sharktooth Club: a paddle of dark wood, teeth all along its edges.
+    k.put(drum([0, -0.24, 0], [0, 0.02, 0], 0.034, 0.038, 7), (p) => (Math.floor(p.y * 24 + 50) % 2 ? TAN : 0x8d6a3c)).put(ball([0, -0.27, 0], 0.055, [0, 0, 0], 7), 0x5a3420);
+    for (const s of [-1, 1]) for (const [x, y, a] of [[0.1, 0.16, 0.15], [0.125, 0.27, 0.1], [0.14, 0.38, 0.05], [0.145, 0.49, 0], [0.13, 0.6, -0.25], [0.085, 0.69, -0.8]]) k.place([s * x, y, 0], [0, 0, -s * a]).put(plate([[0, -0.05], [s * 0.095, 0.02], [0, 0.05]], 0.028), 0xf2ead6);
+    k.place().put(plate([[-0.04, 0], [0.04, 0], [0.115, 0.16], [0.155, 0.45], [0.12, 0.66], [0.04, 0.73], [-0.04, 0.73], [-0.12, 0.66], [-0.155, 0.45], [-0.115, 0.16]], 0.05, 0, 0.008), 0x6b3f24);
+    for (const z of [-1, 1]) for (const y of [0.24, 0.36, 0.48]) k.put(plate([[-0.085, 0], [0, 0.05], [0.085, 0], [0, -0.05]], 0.012, z * 0.036).translate(0, y, 0), 0xb98a55, { ink: false });
+  },
+  (k) => {
+    // Khopesh: straight, then swept round like a sickle.
+    k.put(drum([0, -0.24, 0], [0, 0.0, 0], 0.036, 0.036, 7), (p) => (Math.floor(p.y * 24 + 50) % 2 ? 0x1f4f58 : GOLD)).put(ball([0, -0.27, 0], [0.065, 0.045, 0.05], [0, 0, 0], 8), GOLD).put(drum([0, -0.01, 0], [0, 0.05, 0], 0.06, 0.05, 8), GOLD);
+    k.put(blade([[0.04, -0.035, 0.035], [0.3, -0.035, 0.035], [0.38, -0.05, 0.05], [0.5, 0.03, 0.17], [0.64, 0.1, 0.27], [0.78, 0.09, 0.27], [0.9, 0.0, 0.18], [0.98, -0.1, -0.06]], 0.03), ground(BRONZE));
+    for (const y of [0.14, 0.24]) k.put(block([0, y, 0], [0.09, 0.025, 0.07]), GOLD);
+  },
+  (k) => {
+    // Duelist's Rapier: a needle behind a basket of steel.
+    k.put(drum([0, -0.22, 0], [0, 0, 0], 0.03, 0.033, 7), (p) => (Math.floor(p.y * 30 + 50) % 2 ? 0x7a1f2a : 0x3b1218)).put(ball([0, -0.26, 0], 0.05, [0, 0, 0], 8), SILVER);
+    k.put(blade([[0.03, -0.028, 0.028], [0.85, -0.018, 0.018], [1.02, 0, 0]], 0.02), ground(0xc6cedb));
+    k.put(new THREE.LatheGeometry([[0.03, 0.05], [0.09, 0.045], [0.14, 0.0], [0.155, -0.04], [0.14, -0.035], [0.09, 0.02], [0.03, 0.03]].reverse().map(([a, b]) => new THREE.Vector2(a, b)), 12), STEEL);
+    k.put(drum([-0.2, 0.06, 0], [0.2, 0.06, 0], 0.018, 0.018, 6), SILVER);
+    for (const x of [-1, 1]) k.put(ball([x * 0.2, 0.06, 0], 0.032, [0, 0, 0], 7), GOLD);
+    k.put(limb([[0.14, -0.02, 0, 0.018], [0.15, -0.12, 0, 0.018], [0.09, -0.22, 0, 0.018], [0.02, -0.255, 0, 0.018]], { radial: 5 }), STEEL);
+  },
+  (k) => {
+    // Morning Star.
+    pole(k, 'common', -0.42, 0.32);
+    k.put(drum([0, 0.2, 0], [0, 0.32, 0], 0.045, 0.07, 8), 0x565f74).put(ball([0, 0.45, 0], 0.15, [0, 0, 0], 9), 0x565f74);
+    for (const [e, n, off] of [[0, 6, 0], [0.8, 4, 0.5], [-0.75, 4, 0.5], [1.57, 1, 0]]) for (let i = 0; i < n; i++) {
+      const a = off + (i / n) * TURN;
+      const d: V = [Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)];
+      k.put(spike([d[0] * 0.12, 0.45 + d[1] * 0.12, d[2] * 0.12], [d[0] * 0.275, 0.45 + d[1] * 0.275, d[2] * 0.275], 0.045), SILVER);
+    }
+  },
 ];
 const TWOHAND: Build[] = [
   // Greataxe: one blade; two; two moons round a stone.
@@ -1274,6 +1361,43 @@ const TWOHAND: Build[] = [
       k.put(ball([0, 0.76, 0], [0.08, 0.08, 0.07], [0, 0, 0], 8), METAL[t].fit).put(shard(0, 0.7, 0.96, 0.065), cut(METAL[t].gem, 0.5), { glow: true }).put(limb([[-0.09, 0.44, 0, 0.012], [0, 0.64, 0, 0.055], [0.09, 0.44, 0, 0.012]], { radial: 6 }), 0x7a3fb8);
     },
   ),
+  // One of a kind, the same whatever its rarity.
+  (k) => {
+    // Reaper's Scythe.
+    k.put(limb([[0.02, -0.85, 0, 0.034], [-0.05, -0.35, 0, 0.036], [-0.03, 0.2, 0, 0.038], [0.02, 0.78, 0, 0.042]], { radial: 7 }), 0x4a3426);
+    for (const y of [-0.3, 0.02]) k.put(limb([[-0.05, y, 0, 0.026], [-0.16, y + 0.03, 0, 0.026], [-0.2, y + 0.1, 0, 0.03]], { radial: 5 }), 0x2f221a);
+    k.put(plate([[-0.05, 0.86], [0.17, 0.89], [0.41, 0.82], [0.62, 0.63], [0.74, 0.34], [0.55, 0.56], [0.36, 0.68], [0.17, 0.72], [-0.05, 0.7]], 0.036, 0, 0.005), 0x565f74);
+    k.put(plate([[0.09, 0.725], [0.17, 0.735], [0.36, 0.7], [0.57, 0.58], [0.74, 0.34], [0.55, 0.525], [0.36, 0.65], [0.17, 0.69], [0.09, 0.69]], 0.022, 0, 0.003), 0xe2e8f2);
+    k.put(block([0.01, 0.78, 0], [0.13, 0.2, 0.1]), IRON).put(spike([-0.03, 0.8, 0], [-0.2, 0.84, 0], 0.05), IRON).put(drum([0.02, -0.92, 0], [0.02, -0.82, 0], 0.045, 0.045, 7), IRON);
+  },
+  (k) => {
+    // Trident: bronze gone green, bound in cord.
+    const sea = 0x4f9484;
+    k.put(drum([0, -0.95, 0], [0, 0.5, 0], 0.034, 0.034, 8), 0x3f5a58);
+    for (const y of [-0.3, -0.22, -0.14, 0.12, 0.2]) k.put(drum([0, y, 0], [0, y + 0.05, 0], 0.044, 0.044, 7), 0xd9bd86);
+    k.put(drum([0, 0.42, 0], [0, 0.56, 0], 0.05, 0.07, 8), BRONZE).put(spike([0, -0.93, 0], [0, -1.05, 0], 0.045), BRONZE);
+    for (const x of [-1, 1]) k.put(limb([[0, 0.54, 0, 0.045], [x * 0.17, 0.58, 0, 0.042], [x * 0.21, 0.74, 0, 0.038], [x * 0.19, 0.92, 0, 0.032]], { radial: 6 }), sea);
+    k.put(drum([0, 0.54, 0], [0, 0.98, 0], 0.042, 0.034, 6), sea);
+    for (const [x, y] of [[-0.19, 0.9], [0, 0.96], [0.19, 0.9]]) k.put(plate([[0, 0.24], [0.075, -0.02], [0.025, 0.02], [-0.025, 0.02], [-0.075, -0.02]], 0.035, 0, 0.006).translate(x, y, 0), BRONZE);
+  },
+  (k) => {
+    // Giant's Jawbone, teeth and all.
+    k.put(drum([0, -0.42, 0], [0, 0.06, 0], 0.045, 0.05, 7), (p) => (Math.floor(p.y * 18 + 50) % 2 ? 0x5a3420 : 0x7c4a2c)).put(ball([0, -0.46, 0], [0.09, 0.07, 0.07], [0, 0, 0], 7), 0xd9cba8);
+    for (const [i, [x, y]] of [[0.17, 0.28], [0.21, 0.43], [0.23, 0.58], [0.225, 0.73], [0.19, 0.88]].entries()) k.place([x, y, 0], [0, 0, -1.35 + i * 0.16]).put(spike([0, 0, 0], [0, 0.17 - (i % 2) * 0.03, 0], 0.062, [0.015, 0, 0]), 0xf6f0df);
+    k.place().put(plate([[-0.05, 0], [0.06, 0], [0.13, 0.12], [0.2, 0.3], [0.255, 0.58], [0.22, 0.86], [0.1, 1.08], [-0.06, 1.16], [0.0, 0.92], [0.02, 0.7], [-0.04, 0.42], [-0.13, 0.26], [-0.16, 0.12]], 0.085, 0, 0.014), 0xd9cba8);
+    for (const [y0, y1, x] of [[0.42, 0.62, 0.11], [0.7, 0.86, 0.11]]) k.put(block([x, (y0 + y1) / 2, 0], [0.016, y1 - y0, 0.12], [0, 0, -0.08]), 0x8f7d58, { ink: false });
+    for (let i = 0; i < 3; i++) k.put(block([-0.01, 0.06 + i * 0.05, 0], [0.24 - i * 0.02, 0.035, 0.13], [0, 0, i % 2 ? 0.14 : -0.1]), 0x7c4a2c);
+  },
+  (k) => {
+    // Anvil Hammer: somebody was short of a hammer.
+    const iron = 0x565f74;
+    k.put(drum([0, -0.85, 0], [0, 0.4, 0], 0.045, 0.045, 7), 0x6b4428);
+    for (let i = 0; i < 5; i++) k.put(drum([0, -0.62 + i * 0.07, 0], [0, -0.57 + i * 0.07, 0], 0.055, 0.055, 7), i % 2 ? 0x3b2a20 : 0x5a3f2c);
+    k.put(drum([0, -0.9, 0], [0, -0.8, 0], 0.06, 0.06, 7), iron).put(drum([0, 0.32, 0], [0, 0.42, 0], 0.075, 0.075, 8), BRONZE);
+    k.put(plate([[-0.2, 0.4], [0.2, 0.4], [0.17, 0.48], [0.1, 0.53], [0.12, 0.6], [0.24, 0.64], [0.24, 0.8], [-0.24, 0.8], [-0.24, 0.64], [-0.12, 0.6], [-0.1, 0.53], [-0.17, 0.48]], 0.2, 0, 0.01), iron);
+    k.put(limb([[0.22, 0.72, 0, 0.078, 0.1], [0.38, 0.735, 0, 0.055, 0.07], [0.52, 0.77, 0, 0.012]], { radial: 7, steps: 1 }), iron).put(block([-0.02, 0.808, 0], [0.42, 0.02, 0.17]), 0xc6cedb, { ink: false });
+    for (const z of [-1, 1]) k.put(block([0, 0.6, z * 0.112], [0.05, 0.34, 0.02], [0, 0, 0.6]), BRONZE).put(block([0, 0.6, z * 0.112], [0.05, 0.34, 0.02], [0, 0, -0.6]), BRONZE);
+  },
 ];
 const leaf = (k: Kit, x: number, y: number, turn: number, color = 0x5cae4a, size = 1) => k.put(ball([x, y, 0], [0.09 * size, 0.05 * size, 0.03], [0, 0, turn], 6), color);
 const star = (n: number, long: number, short: number, y: number) => Array.from({ length: n * 2 }, (_, i) => [Math.sin((i * Math.PI) / n) * (i % 2 ? short : long), y + Math.cos((i * Math.PI) / n) * (i % 2 ? short : long)] as [number, number]);
@@ -1395,6 +1519,41 @@ const STAVES: Build[] = [
       for (const z of [-1, 1]) k.gem([0, 0.44, z * 0.09], [0.04, 0.055, 0.03], METAL[t].gem);
     },
   ),
+  // One of a kind, the same whatever its rarity.
+  (k) => {
+    // Raven-Skull Staff.
+    k.put(limb([[0, -1, 0, 0.032], [0.02, -0.3, 0, 0.038], [-0.02, 0.35, 0, 0.042], [0, 0.72, 0, 0.05]], { radial: 7 }), 0x40302a);
+    for (const y of [0.46, 0.52, 0.58]) k.put(hoop([0, y, 0], 0.052, 0.02), 0x7a1f2a);
+    for (const [x, long, a] of [[-0.05, 0.36, -0.35], [0.0, 0.42, -0.1], [0.06, 0.34, 0.25]]) k.place([x, 0.55, 0.05], [0, 0, Math.PI + a]).put(plate(FEATHER.map(([p, q]) => [p * 0.9, q * long] as const), 0.02), 0x2b2933);
+    k.place().put(ball([-0.02, 0.85, 0], [0.16, 0.135, 0.12], [0, 0, -0.15], 9), 0xe6dabd);
+    k.put(limb([[0.09, 0.86, 0, 0.09, 0.075], [0.26, 0.82, 0, 0.06, 0.05], [0.4, 0.74, 0, 0.03, 0.028], [0.45, 0.65, 0, 0.005]], { radial: 6, steps: 1 }), 0xd0c096);
+    for (const z of [-1, 1]) k.put(ball([0.06, 0.88, z * 0.095], [0.045, 0.045, 0.035], [0, 0, 0], 8), 0x211a20, { ink: false });
+  },
+  (k) => {
+    // Lantern Crook.
+    k.put(limb([[0, -1, 0, 0.034], [0.01, -0.2, 0, 0.038], [-0.02, 0.45, 0, 0.042], [0.0, 0.78, 0, 0.042], [0.11, 0.96, 0, 0.04], [0.27, 0.95, 0, 0.036], [0.35, 0.82, 0, 0.03], [0.31, 0.74, 0, 0.022]], { radial: 7 }), 0x6b4428);
+    for (const y of [-0.12, -0.05, 0.02]) k.put(drum([0, y, 0], [0, y + 0.05, 0], 0.052, 0.052, 7), 0x3f5a3a);
+    k.put(hoop([0.31, 0.7, 0], 0.035, 0.012, { turn: [Math.PI / 2, 0, 0] }), IRON).put(drum([0.31, 0.6, 0], [0.31, 0.67, 0], 0.1, 0.03, 6), IRON).put(drum([0.31, 0.38, 0], [0.31, 0.42, 0], 0.1, 0.1, 6), IRON);
+    k.put(drum([0.31, 0.42, 0], [0.31, 0.6, 0], 0.068, 0.068, 6), cut(AMBER, 0.7), { glow: true });
+    for (let i = 0; i < 6; i++) k.put(drum([0.31 + Math.sin(i * 1.047) * 0.082, 0.4, Math.cos(i * 1.047) * 0.082], [0.31 + Math.sin(i * 1.047) * 0.082, 0.62, Math.cos(i * 1.047) * 0.082], 0.01, 0.01, 4), IRON, { ink: false });
+  },
+  (k) => {
+    // Coral Staff, with a pearl.
+    const coral = 0xb8402f;
+    k.put(limb([[0, -1, 0, 0.032], [-0.02, -0.4, 0, 0.038], [0.02, 0.1, 0, 0.044], [0, 0.6, 0, 0.058]], { radial: 7 }), 0x8a2c22);
+    for (const [x1, y1, x2, y2, z] of [[-0.17, 0.74, -0.24, 1.04, 0.02], [0.18, 0.72, 0.22, 0.98, -0.02], [-0.06, 0.72, -0.1, 0.8, -0.13], [0.07, 0.7, 0.1, 0.8, 0.13]]) k.put(limb([[0, 0.54, 0, 0.05], [x1, y1, z, 0.042], [x2, y2, z * 1.6, 0.022]], { radial: 6 }), coral);
+    for (const [x0, y0, x1, y1] of [[-0.2, 0.86, -0.36, 0.96], [0.2, 0.84, 0.34, 0.9], [-0.22, 0.94, -0.13, 1.08], [0.21, 0.88, 0.12, 1.06], [0.01, 0.2, 0.14, 0.34], [-0.01, -0.05, -0.12, 0.08]]) k.put(limb([[x0, y0, 0, 0.034], [x1, y1, 0, 0.018]], { radial: 5, steps: 1 }), coral);
+    k.put(ball([0, 0.86, 0], 0.105, [0, 0, 0], 11), 0xf1ebe4, { flat: false });
+    for (const y of [0.4, 0.48]) k.put(hoop([0, y, 0], 0.058, 0.018), GOLD);
+  },
+  (k) => {
+    // Sun-Disc Staff.
+    k.put(drum([0, -1, 0], [0, 0.62, 0], 0.034, 0.036, 8), 0x5a2f20);
+    for (const y of [-0.98, -0.2, 0.05, 0.52]) k.put(drum([0, y, 0], [0, y + 0.07, 0], 0.052, 0.052, 8), BRONZE);
+    for (let i = 0; i < 12; i++) k.place([0, 0.84, 0], [0, 0, (i / 12) * TURN]).put(plate(i % 2 ? [[-0.035, 0.18], [0.035, 0.18], [0, 0.29]] : [[-0.045, 0.18], [0.045, 0.18], [0, 0.37]], 0.035), i % 2 ? BRONZE : GOLD);
+    k.place().put(drum([0, 0.84, -0.035], [0, 0.84, 0.035], 0.21, 0.21, 16), BRONZE).put(drum([0, 0.84, -0.05], [0, 0.84, 0.05], 0.155, 0.155, 16), GOLD);
+    for (const z of [-1, 1]) k.put(ball([0, 0.84, z * 0.05], [0.075, 0.075, 0.035], [0, 0, 0], 9), 0x9c2f1f);
+  },
 ];
 const arrows = (k: Kit, at: Flat, color: number, tall = 0.6) => {
   for (const [i, [x, z]] of at.entries()) {
@@ -1481,6 +1640,48 @@ const OFFHAND: Build[] = [
       grip(k);
     },
   ),
+  // One of a kind, the same whatever its rarity.
+  (k) => {
+    // Trident Dagger: two side blades to catch a sword.
+    hilt(k, 'common', 0.08, 0.2);
+    k.put(blade([[0.03, -0.035, 0.035], [0.45, -0.022, 0.022], [0.58, 0, 0]], 0.025), ground(STEEL));
+    for (const x of [-1, 1]) k.put(limb([[x * 0.02, 0.04, 0, 0.026], [x * 0.13, 0.08, 0, 0.026], [x * 0.17, 0.2, 0, 0.022], [x * 0.2, 0.36, 0, 0.005]], { radial: 5 }), 0x7b8598);
+    k.put(ball([0, 0.035, 0.03], [0.05, 0.045, 0.03], [0, 0, 0], 7), BRONZE).put(ball([0, 0.035, -0.03], [0.05, 0.045, 0.03], [0, 0, 0], 7), BRONZE);
+  },
+  (k) => {
+    // Obsidian Knife: chipped black glass bound to a bone.
+    k.put(limb([[0, -0.26, 0, 0.05], [0, -0.2, 0, 0.032], [0, -0.05, 0, 0.034], [0, 0.03, 0, 0.045]], { radial: 7 }), 0xe0d3b2);
+    for (const x of [-1, 1]) k.put(ball([x * 0.03, -0.27, 0], 0.036, [0, 0, 0], 7), 0xe0d3b2);
+    k.put(blade([[0.0, -0.045, 0.045], [0.09, -0.085, 0.075], [0.17, -0.07, 0.09], [0.25, -0.085, 0.072], [0.34, -0.055, 0.07], [0.42, -0.045, 0.04], [0.52, 0, 0]], 0.035), (_, n) => (n.x * 0.5 + n.y * 0.3 + n.z * 0.6 > 0.5 ? 0x6a6680 : n.x > 0 ? 0x34313f : 0x211e29));
+    for (const [y, a] of [[-0.03, 0.12], [0.0, -0.12], [0.03, 0.1]]) k.put(block([0, y, 0], [0.12, 0.024, 0.09], [0, 0, a]), 0x9c2f1f);
+  },
+  (k) => {
+    // Lion Shield: a gold lion on dark red.
+    const heater = [[-0.34, 0.36], [0, 0.42], [0.34, 0.36], [0.33, 0.02], [0.2, -0.28], [0, -0.46], [-0.2, -0.28], [-0.33, 0.02]] as const;
+    k.put(plate(heater, 0.05, 0, 0.012), GOLD).put(plate(heater.map(([x, y]) => [x * 0.87, y * 0.87] as const), 0.04, 0.028), 0x7a1f2a, { ink: false });
+    // A mane in two layers, a long face, a heavy brow.
+    k.put(plate(star(13, 0.27, 0.18, 0), 0.03, 0.055), 0x9a5c1e).put(plate(star(11, 0.22, 0.15, 0.01), 0.035, 0.08), BRONZE);
+    k.put(limb([[0, -0.15, 0.09, 0.045, 0.03], [0, -0.07, 0.1, 0.075, 0.055], [0, 0.03, 0.1, 0.095, 0.05], [0, 0.13, 0.09, 0.08, 0.035]], { radial: 7, steps: 1, round: 0.3 }), GOLD);
+    k.put(limb([[0, -0.05, 0.16, 0.036, 0.02], [0, 0.04, 0.155, 0.024, 0.018], [0, 0.12, 0.13, 0.03, 0.014]], { radial: 5, steps: 1, round: 0.2 }), 0xf3c65a).put(plate([[-0.036, -0.03], [0.036, -0.03], [0, -0.075]], 0.02, 0.178), 0x3b2418, { ink: false }).put(block([0, -0.105, 0.15], [0.075, 0.012, 0.02]), 0x3b2418, { ink: false });
+    for (const x of [-1, 1]) k.put(block([x * 0.053, 0.048, 0.15], [0.045, 0.017, 0.014], [0, x * 0.3, x * 0.42]), 0x3b2418, { ink: false }).put(block([x * 0.055, 0.074, 0.15], [0.07, 0.022, 0.024], [0, x * 0.3, x * 0.42]), 0xf3c65a, { ink: false });
+    k.studs([[-0.27, 0.29, 0.055], [0.27, 0.29, 0.055], [0, -0.35, 0.055]], 0.026, GOLD);
+    grip(k);
+  },
+  (k) => {
+    // Snakeskin Quiver.
+    quiver(k, 0x55703a, 0x3b2a20);
+    arrows(k, [[0, 0.06], [-0.08, -0.02], [0.08, -0.03], [0.02, -0.09]], 0xc8a24a);
+    for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) { const a = (i + (r % 2) / 2) * 1.047; const [y, rad] = [-0.27 + r * 0.14, 0.131 + r * 0.0095]; k.put(plate([[0, 0.065], [0.045, 0], [0, -0.065], [-0.045, 0]], 0.016).translate(0, y, rad).rotateY(a), r % 2 ? 0xb9b468 : 0x2f4424, { ink: false }); }
+    k.place();
+  },
+  // The Hunter’s set.
+  (k) => {
+    quiver(k, HUNT_HIDE, HUNT_DARK);
+    arrows(k, [[-0.08, -0.02], [0.08, -0.03], [0.02, -0.09]], CREAM);
+    arrows(k, [[0, 0.06]], 0xb23a34, 0.66);
+    for (const y of [-0.36, 0.23]) k.put(drum([0, y, 0], [0, y + 0.035, 0], y < 0 ? 0.142 : 0.18, y < 0 ? 0.144 : 0.182, 9), GOLD);
+    k.put(plate([[0, 0.16], [0.075, 0.02], [0, -0.17], [-0.075, 0.02]], 0.03).rotateX(0.07).translate(0, -0.04, 0.155), 0x2b6644).place();
+  },
 ];
 const ringOf = (k: Kit, color: number, edge = 0) => {
   k.put(strap(0.34, -0.06, 0.06, 0.04, 0.95), color).buckle([0, 0, -0.365], 0.1, 0.12, edge || STEEL);
@@ -1648,9 +1849,34 @@ const BOWS: Build[] = [
   bow(PLUM, CREAM, 0x4c1836, 'angular'),
   bow(0xd9b184, NAVY, 0x2f5fc0, 'recurve', { gem: BLUE_GEM }),
   bow(BLACK, 0x55505f, GOLD, 'recurve', { blades: GOLD, gem: AMBER }),
+  // One of a kind, the same whatever its rarity.
+  (k, t) => {
+    // Antler Bow.
+    bow(0xcdb68a, 0x5a3420, 0xefe4c8, 'recurve')(k, t);
+    for (const s of [1, -1]) for (const [x, y, x1, y1, r] of [[0.06, 0.3, 0.24, 0.42, 0.045], [0.0, 0.52, 0.2, 0.68, 0.04], [-0.2, 0.76, -0.02, 0.92, 0.03]]) k.put(limb([[x, y * s, 0, r], [(x + x1) / 2 + 0.03, ((y + y1) / 2 - 0.02) * s, 0, r * 0.75], [x1, y1 * s, 0, 0.006]], { radial: 5 }), 0xcdb68a);
+  },
+  (k, t) => {
+    // Dragonwing Bow: skin stretched between long fingers.
+    bow(0x3a2d30, 0x7a1f1a, 0xc9b283, 'angular')(k, t);
+    for (const s of [1, -1]) {
+      const skin = [[0.08, 0.16], [0.36, 0.3], [0.24, 0.42], [0.33, 0.62], [0.12, 0.66], [0.06, 0.88], [-0.2, 0.84], [0.0, 0.58], [0.07, 0.27]] as const;
+      k.put(plate(skin.map(([x, y]) => [x, y * s] as const), 0.022), 0x8f2a20);
+      for (const [x, y] of [[0.38, 0.29], [0.35, 0.64], [0.07, 0.92]]) k.put(limb([[0.07, 0.24 * s, 0, 0.026], [(0.07 + x) / 2 + 0.02, ((0.24 + y) / 2) * s, 0, 0.022], [x, y * s, 0, 0.008]], { radial: 5 }), 0x3a2d30);
+    }
+  },
+  (k, t) => {
+    // Bamboo Bow: tall and plain, a joint every hand's breadth.
+    bow(0xb5a552, 0x7a1f2a, 0x3b2a20, 'long')(k, t);
+    for (const s of [1, -1]) for (const [x, y, r] of [[-0.012, 0.22, 0.07], [-0.03, 0.36, 0.072], [-0.075, 0.51, 0.066], [-0.135, 0.65, 0.058], [-0.23, 0.79, 0.047]]) k.put(drum([x, (y - 0.016) * s, 0], [x - 0.005, (y + 0.016) * s, 0], r, r, 8).scale(1, 1, 0.72), 0x7f7a34);
+  },
+  (k, t) => {
+    // Thornwood Bow.
+    bow(0x4a3a40, 0x5f7a3a, 0x2b2226, 'recurve', { wrapped: true })(k, t);
+    for (const s of [1, -1]) for (const [i, [x, y]] of [[0.03, 0.17], [0.06, 0.28], [0.045, 0.39], [0.01, 0.49], [-0.04, 0.6], [-0.15, 0.7]].entries()) k.put(spike([x, y * s, 0], [x + 0.17 - i * 0.012, (y + 0.06) * s, i % 2 ? 0.05 : -0.05], 0.034, [0, -0.02 * s, 0]), i % 2 ? 0x9c2f3a : 0x6e5058);
+  },
 ];
 
-const BOW_SHAPES: BowShape[] = ['long', 'recurve', 'angular', 'recurve', 'recurve', 'angular', 'recurve', 'angular', 'recurve', 'recurve'];
+const BOW_SHAPES: BowShape[] = ['long', 'recurve', 'angular', 'recurve', 'recurve', 'angular', 'recurve', 'angular', 'recurve', 'recurve', 'recurve', 'angular', 'long', 'recurve'];
 /** Where bow `n`'s string is tied (its upper end). */
 export function bowTip(n: number): { x: number; y: number } {
   const [x, y] = nock(BOW_SHAPES[n - 1] ?? 'long');
@@ -1670,6 +1896,8 @@ const made = new Map<string, THREE.Group>();
 
 /** Do these looks differ with the rarity? (The painted ones don't: their picture is the same.) */
 export const byTier = (key: GearKey) => !ITEM_ART[key];
+/** Does this very look? (What is one of a kind doesn't.) */
+export const tiered = (look: GearLook) => byTier(look.key) && !UNIQUE_NOUNS[look.key]?.includes(gearName(look));
 
 function materials(): { fill: THREE.Material; shine: THREE.Material; ink: THREE.Material } {
   return { fill: (fill ??= paintMaterial()), shine: (shine ??= new THREE.MeshBasicMaterial({ vertexColors: true })), ink: (ink ??= heroOutline()) };
@@ -1718,7 +1946,7 @@ export function potionModel(potion: PotionKind): THREE.Group {
 
 /** A model of a piece of gear, centred on the origin. The shapes and materials are everyone's: never dispose of them. */
 export function gearModel(look: GearLook, rarity: Rarity): THREE.Group {
-  const id = `${look.key}-${look.n}${byTier(look.key) ? rarity : ''}`;
+  const id = `${look.key}-${look.n}${tiered(look) ? rarity : ''}`;
   let model = made.get(id);
   if (!model) {
     const k = new Kit();

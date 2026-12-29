@@ -5,7 +5,7 @@ import { outlineOf, type ElfLook, type Piece } from './elfLook';
 import { BOOT_CUTS, CAPE_CUTS, GLOVE_CUTS } from '../game/gearModels';
 import { CUIRASSES } from '../game/cuirasses';
 import { LEGGINGS, kneeOf, thighOf } from '../game/leggings';
-import { cuffs, footwear, hangGear, lookFor, plateBody, plateShoulder, shoulderCape, cloakLayers, materials, type Mats, type Worn } from './wornGear';
+import { QUIVERS, cuffs, footwear, hangGear, lookFor, plateBody, plateShoulder, shoulderCape, cloakLayers, materials, type Mats, type Worn } from './wornGear';
 
 /**
  * The Elf Archer's look, hung on the delivered model's joints (public/models/heroes/elf.glb supplies the
@@ -548,7 +548,7 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
   }
   skirt.finish('Doublet tails');
   const cloaks = (cape ? cloakLayers(cape) : [FOREST]).map((look) => makeCloak(bone('cape'), fill, ink, look));
-  if (gear.offhand?.n !== 3) {
+  if (!gear.offhand || !QUIVERS.has(gear.offhand.n)) {
   const quiver = tailor(bone('chest'), fill, ink);
   quiver.shape(
     dark,

@@ -4,7 +4,7 @@ import { ELEMENT_COLOR } from '../spells';
 
 /** What the game's parts share. */
 export const DOOR_FADE = 0.5; // seconds of black before the next room appears (with its intro card)
-export const DOOR_TOTAL = 4; // the card stays up this long, unless skipped
+export const DOOR_TOTAL = 6; // the card stays up this long, unless skipped
 export const PLAYER_RADIUS = 0.5;
 /** What one shot looses: how many arrows, how strong each is, and how far (radians) they fan out. */
 export interface Volley {

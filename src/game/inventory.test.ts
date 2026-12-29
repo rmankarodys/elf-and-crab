@@ -1,3 +1,4 @@
+import { UNIQUE_STATS } from './uniques';
 import { describe, expect, it } from 'vitest';
 import { BAG_SIZE, BUYBACK, Inventory, isMagic, makeStock } from './inventory';
 import { SPELL_KEYS, bookLevel, type SpellKey } from './spells';
@@ -13,10 +14,11 @@ describe('items', () => {
       const rarity = (['common', 'rare', 'epic'] as const)[i % 3];
       const it = makeItem(rng, rarity, 1 + (i % 7), slot);
       const keys = Object.keys(it.stats) as StatKey[];
+      const unique = Object.keys(UNIQUE_STATS).some((n) => it.name.startsWith(n)); // (has its own: uniques.test.ts)
       expect(it.slot).toBe(slot);
       expect(keys.length).toBe(Math.min(statCount(rarity, 1 + (i % 7)), SLOT_INFO[slot].stats.length));
       for (const k of keys) {
-        expect(SLOT_INFO[slot].stats).toContain(k);
+        if (!unique) expect(SLOT_INFO[slot].stats).toContain(k);
         expect(it.stats[k]).toBeGreaterThan(0);
       }
       expect(it.name.length).toBeGreaterThan(3);

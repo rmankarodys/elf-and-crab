@@ -39,7 +39,7 @@ Aim assist is wider on touch.
 - **Start in:** the furthest level you've reached is remembered; the title screen then lets you **start in** any level up
   to it. Beating the Ash King on a difficulty earns a trophy shown on the title screen.
 - **Music:** every level can have four songs: normal, fight, boss and quest. Drop them into `src/music/` as
-  `<level>-<zone>.mp3` (`1-normal.mp3`, `1-fight.mp3`…; the Woodland has all four), and `menu.mp3` for the title screen; silence at the ends is skipped, they loop, and all play equally
+  `<level>-<zone>.mp3` (`1-normal.mp3`, `1-fight.mp3`…; the Woodland has all four, the Crystal Cave all but the quest song), and `menu.mp3` for the title screen; silence at the ends is skipped, they loop, and all play equally
   loud. Without a fight or quest song the normal one plays on; without a boss song, or any, the level keeps its theme
   composed in code. **U** silences everything.
 - **Settings:** music and sound on or off, and the volume of each, on both screens, and camera shake and full screen on the hero's (`src/game/settings.ts`, `src/ui/settings.ts`, `src/ui/fullscreen.ts`);
@@ -274,7 +274,7 @@ bag, onto the merchant to sell, onto the bin to drop. **Q** / **E** drink a heal
 | 🎀 Collar · 🍀 Charm (the familiar) | familiar damage, shorter familiar cooldowns, familiar speed |
 
 Bows, armor, helmets, capes, belts, gloves, boots, rings and amulets have painted icons (`public/art/items/`, cut from the art sheets by
-`python3 scripts/make-item-icons.py`); from the plainest to the gilded, a kind's ten pictures are the ten levels of gear (`GEAR_LEVELS`, `src/game/items.ts`). The Copper Helm is an eleventh, photographed one; the Golden Circlet is now only a quest's crown. Each kind of worn gear also has four `unique` looks, part of no set and photographed too: 15 % of finds (`UNIQUE_ODDS`) look like one, with the stats of their own level and rarity.
+`python3 scripts/make-item-icons.py`); from the plainest to the gilded, a kind's ten pictures are the ten levels of gear (`GEAR_LEVELS`, `src/game/items.ts`). The Copper Helm is an eleventh, photographed one; the Golden Circlet is now only a quest's crown. Each kind of worn gear also has five `unique` pieces, photographed too, and the bows four; the other weapons have four and the off-hand five in `UNIQUE_NOUNS`, one look for all rarities. 15 % of finds (`UNIQUE_ODDS`) are one of these. Each has three stats of its own (`src/game/uniques.ts`), used in that order and always at the top of the roll; how many and how strong goes by rarity and level.
 The other weapons, off-hand things, collars and charms have a model of their own for each rarity (`byRarity` in `src/game/gearModels.ts`), and the pants one for each armour (`src/game/leggings.ts`). Their icons are photographs of those models: with the game running, `node scripts/weapon-pictures.mjs` takes them again (do so when a model changes).
 Skills, spells, familiar abilities, power-ups, quests, places, signals and counters have painted icons too (`art/icons/`, packed into one
 picture by `python3 scripts/icons.py`; the list is in `docs/requirements/icons.md`).

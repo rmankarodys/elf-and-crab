@@ -5,6 +5,7 @@
 
 import { ico } from '../icons';
 import type { Inscribed } from './spells';
+import { UNIQUE_STATS } from './uniques';
 
 /** What a piece of gear is (where it can be worn). */
 export type ItemSlot = 'weapon' | 'offhand' | 'helmet' | 'armor' | 'cape' | 'belt' | 'gloves' | 'pants' | 'boots' | 'amulet' | 'ring' | 'collar' | 'charm';
@@ -131,59 +132,60 @@ export const SLOT_INFO: Record<ItemSlot | 'ring2', { label: string; icon: string
 /**
  * Gear with one picture for each model (painted, or for the pants photographed): each one's name, and the pictures from plain to gilded (common, rare,
  * epic): one after the other, they are the ten levels of gear. `unique`: one of a kind, no part of a set; now and then
- * (`UNIQUE_ODDS`) a find of any level looks like one of these instead. Only its look and name: its stats are its level's.
+ * (`UNIQUE_ODDS`) a find of any level is one of these instead, with stats of its own (uniques.ts).
  */
 export const ITEM_ART: Partial<Record<ItemSlot | WeaponType, { names: string[]; byRarity: Record<Rarity, number[]>; unique?: number[] }>> = {
   bow: {
-    names: ['Elmwood Bow', 'Hunter’s Recurve', 'Oaken Warbow', 'Ivory Bow', 'Moonsteel Bow', 'Short Hunting Bow', 'Sylvan Bow', 'Plumwood Bow', 'Crystal-Grip Bow', 'Nightgold Bow'],
+    names: ['Elmwood Bow', 'Hunter’s Recurve', 'Oaken Warbow', 'Ivory Bow', 'Moonsteel Bow', 'Short Hunting Bow', 'Sylvan Bow', 'Plumwood Bow', 'Crystal-Grip Bow', 'Nightgold Bow', 'Antler Bow', 'Dragonwing Bow', 'Bamboo Bow', 'Thornwood Bow'],
     byRarity: { common: [1, 2, 3, 6], rare: [4, 7, 8, 9], epic: [5, 9, 10] },
+    unique: [11, 12, 13, 14],
   },
   armor: {
-    names: ['Steel Breastplate', 'Bronze Cuirass', 'Ironclad Vest', 'Gilded White Plate', 'Banded Bluemail', 'Copper Lamellar', 'Riveted Ranger Coat', 'Plum Knight Plate', 'Sky Knight Armor', 'Black-and-Gold Armor', 'Dragonscale Vest', 'Living-Bark Cuirass', 'Rib-Bone Armor', 'Harlequin Jerkin'],
+    names: ['Steel Breastplate', 'Bronze Cuirass', 'Ironclad Vest', 'Gilded White Plate', 'Banded Bluemail', 'Copper Lamellar', 'Riveted Ranger Coat', 'Plum Knight Plate', 'Sky Knight Armor', 'Black-and-Gold Armor', 'Dragonscale Vest', 'Living-Bark Cuirass', 'Rib-Bone Armor', 'Harlequin Jerkin', 'Hunter’s Vest'],
     byRarity: { common: [1, 2, 6, 7], rare: [3, 4, 5, 8], epic: [9, 10] },
-    unique: [11, 12, 13, 14],
+    unique: [11, 12, 13, 14, 15],
   },
   // (A pair for each armour, in the same order and of the same level.)
   pants: {
-    names: ['Steel-Knee Breeches', 'Bronze-Laced Trousers', 'Crimson Breeches', 'Gilded White Leggings', 'Banded Blue Hose', 'Copper Lamellar Leggings', 'Riveted Ranger Trousers', 'Plum Quilted Leggings', 'Sky Knight Cuisses', 'Black-and-Gold Legplates', 'Starry Pantaloons', 'Patched Work Trousers', 'Tiger-Stripe Leggings', 'Shaggy Faun Breeches'],
+    names: ['Steel-Knee Breeches', 'Bronze-Laced Trousers', 'Crimson Breeches', 'Gilded White Leggings', 'Banded Blue Hose', 'Copper Lamellar Leggings', 'Riveted Ranger Trousers', 'Plum Quilted Leggings', 'Sky Knight Cuisses', 'Black-and-Gold Legplates', 'Starry Pantaloons', 'Patched Work Trousers', 'Tiger-Stripe Leggings', 'Shaggy Faun Breeches', 'Hunter’s Trousers'],
     byRarity: { common: [1, 2, 6, 7], rare: [3, 4, 5, 8], epic: [9, 10] },
-    unique: [11, 12, 13, 14],
+    unique: [11, 12, 13, 14, 15],
   },
   helmet: {
-    names: ['Wool Cap', 'Ranger’s Hood', 'Kettle Helm', 'Adventurer’s Hat', 'Wizard’s Hat', 'Aviator Cap', 'Plum Hood', 'Knight’s Helm', 'Golden Circlet', 'Black-and-Gold Helm', 'Copper Helm', 'Toadstool Cap', 'Antler Crown', 'Pumpkin Helm', 'Frog Hat'],
+    names: ['Wool Cap', 'Ranger’s Hood', 'Kettle Helm', 'Adventurer’s Hat', 'Wizard’s Hat', 'Aviator Cap', 'Plum Hood', 'Knight’s Helm', 'Golden Circlet', 'Black-and-Gold Helm', 'Copper Helm', 'Raven Helm', 'Stag Helm', 'Ram-Horn Helm', 'Winged Helm', 'Hunter’s Circlet'],
     // (The circlet is only a quest's now: lair.ts.)
     byRarity: { common: [1, 2, 3, 4], rare: [5, 6, 7, 11], epic: [8, 10] },
-    unique: [12, 13, 14, 15],
+    unique: [12, 13, 14, 15, 16],
   },
   boots: {
-    names: ['Soft Boots', 'Cuffed Boots', 'Riding Boots', 'Laced Boots', 'Elven Boots', 'Buckled Bluesteel Boots', 'Wrapped Boots', 'Copper Greaves', 'Knight’s Sabatons', 'Black-and-Gold Boots', 'Yellow Rain Boots', 'Genie Slippers', 'Snow Boots', 'Crocodile Boots'],
+    names: ['Soft Boots', 'Cuffed Boots', 'Riding Boots', 'Laced Boots', 'Elven Boots', 'Buckled Bluesteel Boots', 'Wrapped Boots', 'Copper Greaves', 'Knight’s Sabatons', 'Black-and-Gold Boots', 'Yellow Rain Boots', 'Genie Slippers', 'Snow Boots', 'Crocodile Boots', 'Hunter’s Boots'],
     byRarity: { common: [1, 2, 4, 7], rare: [3, 5, 6, 8], epic: [9, 10] },
-    unique: [11, 12, 13, 14],
+    unique: [11, 12, 13, 14, 15],
   },
   gloves: {
-    names: ['Leather Gloves', 'Silk Gloves', 'Fingerless Grips', 'Padded Gloves', 'Forest Gauntlets', 'Studded Bluesteel Gloves', 'Wrapped Gloves', 'Copper Gauntlets', 'Knight’s Gauntlets', 'Black-and-Gold Gauntlets', 'Candy-Stripe Gloves', 'Sea-Glass Gauntlets', 'Bumblebee Gloves', 'Magma Gauntlets'],
+    names: ['Leather Gloves', 'Silk Gloves', 'Fingerless Grips', 'Padded Gloves', 'Forest Gauntlets', 'Studded Bluesteel Gloves', 'Wrapped Gloves', 'Copper Gauntlets', 'Knight’s Gauntlets', 'Black-and-Gold Gauntlets', 'Candy-Stripe Gloves', 'Sea-Glass Gauntlets', 'Bumblebee Gloves', 'Magma Gauntlets', 'Hunter’s Gloves'],
     byRarity: { common: [1, 2, 3, 4], rare: [5, 6, 7, 8], epic: [9, 10] },
-    unique: [11, 12, 13, 14],
+    unique: [11, 12, 13, 14, 15],
   },
   cape: {
-    names: ['Hooded Capelet', 'Traveler’s Cloak', 'Crimson Wrap', 'Gilded White Mantle', 'Ranger’s Hooded Cloak', 'Midnight Capelet', 'Plum Shawl Cloak', 'Ember Mantle', 'Frost Cloak', 'Black-and-Gold Cloak', 'Peacock Cloak', 'Batwing Cape', 'Rose-Petal Cape', 'Wolf-Fur Mantle'],
+    names: ['Hooded Capelet', 'Traveler’s Cloak', 'Crimson Wrap', 'Gilded White Mantle', 'Ranger’s Hooded Cloak', 'Midnight Capelet', 'Plum Shawl Cloak', 'Ember Mantle', 'Frost Cloak', 'Black-and-Gold Cloak', 'Peacock Cloak', 'Batwing Cape', 'Rose-Petal Cape', 'Wolf-Fur Mantle', 'Hunter’s Cloak'],
     byRarity: { common: [1, 2, 3, 6], rare: [4, 5, 7, 8], epic: [9, 10] },
-    unique: [11, 12, 13, 14],
+    unique: [11, 12, 13, 14, 15],
   },
   amulet: {
-    names: ['Pebble Pendant', 'Copper Medallion', 'Silver Bar Charm', 'Sky Pendant', 'Jade Bead Necklace', 'Emerald Chain', 'Moonstone Choker', 'Amber Collar Necklace', 'Starsapphire Necklace', 'Black-and-Gold Necklace', 'Acorn Pendant', 'Seashell Necklace', 'Dragon-Tooth Necklace', 'Little Gold Key'],
+    names: ['Pebble Pendant', 'Copper Medallion', 'Silver Bar Charm', 'Sky Pendant', 'Jade Bead Necklace', 'Emerald Chain', 'Moonstone Choker', 'Amber Collar Necklace', 'Starsapphire Necklace', 'Black-and-Gold Necklace', 'Acorn Pendant', 'Seashell Necklace', 'Dragon-Tooth Necklace', 'Little Gold Key', 'Hunter’s Amulet'],
     byRarity: { common: [1, 2, 3, 4], rare: [5, 6, 7, 8], epic: [9, 10] },
-    unique: [11, 12, 13, 14],
+    unique: [11, 12, 13, 14, 15],
   },
   ring: {
-    names: ['Silver Band', 'Copper Band', 'Ruby Signet', 'Sapphire Ring', 'Twin Bands', 'Emerald Ring', 'Moonstone Ring', 'Amber Ring', 'Starsapphire Ring', 'Black-and-Gold Ring', 'Twig Ring', 'Serpent Ring', 'Daisy Ring', 'Fallen-Star Ring'],
+    names: ['Silver Band', 'Copper Band', 'Ruby Signet', 'Sapphire Ring', 'Twin Bands', 'Emerald Ring', 'Moonstone Ring', 'Amber Ring', 'Starsapphire Ring', 'Black-and-Gold Ring', 'Twig Ring', 'Serpent Ring', 'Daisy Ring', 'Fallen-Star Ring', 'Hunter’s Ring'],
     byRarity: { common: [1, 2, 4, 5], rare: [3, 6, 7, 8], epic: [9, 10] },
-    unique: [11, 12, 13, 14],
+    unique: [11, 12, 13, 14, 15],
   },
   belt: {
-    names: ['Leather Belt', 'Sand Sash', 'Ring-Buckle Belt', 'Ivory Gem Belt', 'Ranger’s Double Belt', 'Adventurer’s Pouch Belt', 'Laced Corset Belt', 'Bronze Plate Belt', 'Knight’s Girdle', 'Black-and-Gold Girdle', 'Flowering Vine Belt', 'Sailor’s Rope Belt', 'Champion’s Belt', 'Potion Belt'],
+    names: ['Leather Belt', 'Sand Sash', 'Ring-Buckle Belt', 'Ivory Gem Belt', 'Ranger’s Double Belt', 'Adventurer’s Pouch Belt', 'Laced Corset Belt', 'Bronze Plate Belt', 'Knight’s Girdle', 'Black-and-Gold Girdle', 'Flowering Vine Belt', 'Sailor’s Rope Belt', 'Champion’s Belt', 'Potion Belt', 'Hunter’s Belt'],
     byRarity: { common: [1, 2, 3, 6], rare: [4, 5, 7, 8], epic: [9, 10] },
-    unique: [11, 12, 13, 14],
+    unique: [11, 12, 13, 14, 15],
   },
 };
 
@@ -301,8 +303,18 @@ export function artifact(it: Omit<Item, 'kind' | 'id' | 'value' | 'level'>, leve
 /** A kind's ten pictures from the plainest to the finest: one for each level of gear. */
 const ladder = (byRarity: Record<Rarity, number[]>): number[] => [...new Set([...byRarity.common, ...byRarity.rare, ...byRarity.epic])];
 
+/** What is one of a kind among the things without `ITEM_ART`: they come after the kind's nouns, and look the same in every rarity. */
+export const UNIQUE_NOUNS: Partial<Record<ItemSlot | WeaponType, readonly string[]>> = {
+  onehand: ['Sharktooth Club', 'Bronze Khopesh', 'Duelist’s Rapier', 'Morning Star'],
+  twohand: ['Reaper’s Scythe', 'Sea-Green Trident', 'Giant’s Jawbone', 'Anvil Hammer'],
+  staff: ['Raven-Skull Staff', 'Lantern Crook', 'Coral Staff', 'Sun-Disc Staff'],
+  offhand: ['Trident Dagger', 'Obsidian Knife', 'Lion Shield', 'Snakeskin Quiver', 'Hunter’s Quiver'],
+};
+
 /** How often a find is one of a kind. */
 const UNIQUE_ODDS = 0.15;
+/** A bonus is 0.9 to this many times what its rarity and level say. */
+const BEST_ROLL = 1.1;
 
 /** Rolls a piece of gear of `rarity` and `level` (1 … 10) for `slot` (random if not given). */
 export function makeItem(rng: () => number, rarity: Rarity, level: number, slot?: ItemSlot, weaponType?: WeaponType): Item {
@@ -310,21 +322,24 @@ export function makeItem(rng: () => number, rarity: Rarity, level: number, slot?
   const weapon = s === 'weapon' ? (weaponType ?? WEAPON_TYPES[Math.floor(rng() * WEAPON_TYPES.length)]) : undefined;
   const info = weapon ? { ...SLOT_INFO.weapon, nouns: WEAPON_INFO[weapon].nouns } : SLOT_INFO[s];
   const r = RARITY_INFO[rarity];
-  const pool = [...info.stats];
-  const stats: Stats = {};
-  const scale = r.power * levelPower(level);
-  const count = Math.min(statCount(rarity, level), pool.length);
-  for (let i = 0; i < count; i++) {
-    const key = pool.splice(Math.floor(rng() * pool.length), 1)[0];
-    const v = STAT_INFO[key].base * scale * (0.9 + rng() * 0.2);
-    stats[key] = rounded(key, v);
-  }
-  const top = (Object.keys(stats) as StatKey[])[0];
   // A painted picture (and the name that goes with it), where this kind has them.
   const artSet = ITEM_ART[weapon ?? s];
   const odd = artSet?.unique && rng() < UNIQUE_ODDS ? artSet.unique : null;
   const art = odd ? odd[Math.floor(rng() * odd.length)] : artSet ? ladder(artSet.byRarity)[level - 1] : undefined;
-  const noun = art && artSet ? artSet.names[art - 1] : info.nouns[Math.floor(rng() * info.nouns.length)];
+  const own = UNIQUE_NOUNS[weapon ?? s];
+  const nouns = own && rng() < UNIQUE_ODDS ? own : info.nouns;
+  const noun = art && artSet ? artSet.names[art - 1] : nouns[Math.floor(rng() * nouns.length)];
+  // What's one of a kind has bonuses of its own, always at their best; the others roll theirs.
+  const set: readonly StatKey[] | undefined = UNIQUE_STATS[noun];
+  const pool = [...(set ?? info.stats)];
+  const stats: Stats = {};
+  const scale = r.power * levelPower(level);
+  const count = Math.min(statCount(rarity, level), pool.length);
+  for (let i = 0; i < count; i++) {
+    const key = pool.splice(set ? 0 : Math.floor(rng() * pool.length), 1)[0];
+    stats[key] = rounded(key, STAT_INFO[key].base * scale * (set ? BEST_ROLL : 0.9 + rng() * (BEST_ROLL - 0.9)));
+  }
+  const top = (Object.keys(stats) as StatKey[])[0];
   const name = rarity === 'common' ? noun : `${noun} ${SUFFIX[top]}`;
   return { kind: 'item', id: newId(), slot: s, ...(weapon ? { weapon } : {}), rarity, level, name, stats, value: gearValue(rarity, level), ...(art ? { art } : {}) };
 }

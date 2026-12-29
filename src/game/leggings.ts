@@ -83,6 +83,19 @@ const CHARCOAL = 0x4e525c, CRIMSON = 0x8a1f2d, IVORY = 0xeadfc8, NAVY = 0x2a4a94
 const GREEN = 0x2f6340, PLUM = 0x672748, BLUE = 0x2459c0, BLACK = 0x34323b;
 
 /** In the armours' order. */
+/** The Hunter's set (cuirasses.ts). */
+const HUNTER: Leggings = {
+  cloth: 0x4a5230, band: LEATHER, metal: SILVER, loose: [2, 6, 2],
+  thigh: (t, s) => {
+    // Gold down the seam, and a hunter's strap with a small buckle.
+    lay(t, THIGH, s, 0x353c22, [[-430, 1.0, 1.75], [-200, 1.0, 1.75], [20, 1.0, 1.75]], 9, 0);
+    for (const a of [1.0, 1.7]) lay(t, THIGH, s, GOLD, [[-430, a, a + 0.07], [-200, a, a + 0.07], [20, a, a + 0.07]], 11, 0);
+    ring(t, THIGH, s, LEATHER, -250, -214, 14);
+    buckle(t, THIGH, s, GOLD, -232, 0.2);
+  },
+  knee: (t, s) => cop(t, s, 0x7a8456, 0x353c22, 30, 14),
+};
+
 export const LEGGINGS: Leggings[] = [
   // Steel Breastplate: plain cloth, a steel cop on each knee.
   { cloth: 0x4f5a38, band: LEATHER, metal: STEEL, loose: [2, 10, 4], thigh: (t, s) => ring(t, THIGH, s, LEATHER, -372, -340, 12), knee: (t, s) => cop(t, s, STEEL, 0x6d778a) },
@@ -210,6 +223,7 @@ export const LEGGINGS: Leggings[] = [
     },
     knee: (t, s) => { for (const [i, a] of [-0.75, -0.25, 0.25].entries()) lay(t, KNEE, s, i % 2 ? 0xb58a5e : 0x8a6240, [[-84, a + 0.22, a + 0.27], [-30, a, a + 0.5], [36, a, a + 0.5]], 12, 2); },
   },
+  HUNTER,
 ];
 
 /** The leg down to the knee, and what's on it. */

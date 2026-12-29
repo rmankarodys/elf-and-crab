@@ -119,6 +119,9 @@ function restartAnimation(el: HTMLElement, cls: string): void {
   el.classList.add(cls);
 }
 
+/** How long (s) a big message stays: time to notice it and to read it, but never in the way for long. */
+export const bannerTime = (text: string): number => Math.min(6, Math.max(3, 1.6 + text.trim().length * 0.07));
+
 /** Big wave banner, small toast, and the red hurt vignette. */
 export class Popups {
   private readonly bannerEl: HTMLElement;
@@ -136,9 +139,11 @@ export class Popups {
 
   banner(text: string): void {
     write(this.bannerEl, text);
+    const time = bannerTime(this.bannerEl.textContent ?? '');
+    this.bannerEl.style.setProperty('--time', `${time}s`);
     restartAnimation(this.bannerEl, 'show');
     clearTimeout(this.bannerTimer);
-    this.bannerTimer = window.setTimeout(() => this.bannerEl.classList.remove('show'), 1800);
+    this.bannerTimer = window.setTimeout(() => this.bannerEl.classList.remove('show'), time * 1000);
   }
 
   toast(text: string, color: number): void {

@@ -10,6 +10,18 @@ export interface Version {
 
 export const CHANGELOG: Version[] = [
   {
+    version: '1.3.0',
+    date: '2026-12-29',
+    news: [
+      'Twenty one-of-a-kind weapons and off-hand things, like a Reaper’s Scythe, a Dragonwing Bow and a Lion Shield',
+      'One-of-a-kind gear now has bonuses of its own, always as good as they get',
+      'The Hunter’s set: ten pieces for an archer, from circlet to quiver',
+      'Four war helms (raven, stag, ram and winged) in place of the four funny hats',
+      'Big messages and the card before a level stay long enough to read',
+      'The Crystal Cave has its own music: for walking about, for a fight, and for the Giant Cave Worm',
+    ],
+  },
+  {
     version: '1.2.0',
     date: '2026-12-29',
     news: [

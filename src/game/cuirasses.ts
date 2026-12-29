@@ -190,6 +190,51 @@ const STEEL = 0xaeb9ca, IRON = 0x6d778a, SILVER = 0xd6dde8, LEATHER = 0x6e3f22, 
 const BRONZE = 0xc9832f, DARK_BRONZE = 0x8d541b, CHARCOAL = 0x4e525c, CRIMSON = 0x8a1f2d, IVORY = 0xeadfc8, NAVY = 0x2a4a94;
 const COPPER = 0xc9622b, DARK_COPPER = 0x8a3d18, GREEN = 0x2f6340, DARK_GREEN = 0x1f4630, PLUM = 0x672748, BLUE = 0x2459c0, BLACK = 0x34323b;
 
+// The Hunter's set: the Elf's own clothes, as fine ones.
+const FOREST = 0x1f4d33, PINE = 0x2b6644, SAGE = 0x4a8462, CREAM = 0xe6dabd;
+const breast = (x: number, y: number, up: number): P => {
+  const [w, d, z] = ringAt(CHEST, y);
+  const a = Math.asin(Math.max(-1, Math.min(1, x / (w + up))));
+  return [x, y, z + Math.cos(a) * (d + up) + 20 * Math.max(0, 1 - Math.abs(a) / 0.8)];
+};
+const HUNTER: Cuirass = {
+  cloth: CREAM, hose: 0x474d29, sleeves: CREAM,
+  body: (c, w) => {
+    shell(c, CHEST, [FOREST]);
+    shell(w, WAIST, [FOREST]);
+    plate(w, WAIST, PINE, BELLY_W);
+    plate(c, CHEST, PINE, BELLY_C, { line: 0 });
+    plate(c, CHEST, PINE, BREAST, { lift: 12 });
+    // The shirt in the opening, laced; the lapels piped with gold.
+    const ys = [28, 70, 112, 154, 196], half = (y: number) => 6 + ((y - 28) / 168) * 74;
+    c.sheet(CREAM, ys.map((y) => [-1, -0.5, 0, 0.5, 1].map((u) => breast(u * half(y), y, 17))), [0, 0, 1], 10, 0);
+    for (const y of [70, 104, 138]) for (const t of [-1, 1]) { const h = half(y) * 0.72; c.panel(LEATHER, [breast(-h * t, y - 4, 26), breast(h * t, y + 20, 26), breast(h * t, y + 28, 26), breast(-h * t, y + 4, 26)], 6, 0); }
+    for (const s of [-1, 1]) {
+      const lapel = (a: number, b: number, up: number, color: number, line: number) => c.sheet(color, ys.map((y, i) => [a, (a + b) / 2, b].map((d) => breast(s * (half(y) + d * (0.5 + i * 0.16)), y, up))), [0, 0, 1], 10, line);
+      lapel(-8, 56, 25, GOLD, 3);
+      lapel(2, 46, 31, SAGE, 0);
+      // A leaf stitched under each.
+      rimmed(c, SAGE, GOLD, [breast(s * 116, 78, 24), breast(s * 146, 26, 24), breast(s * 122, -40, 24), breast(s * 94, 22, 24)], 0.7, 2);
+    }
+    // The strap of the quiver, and its buckle.
+    const along = [0, 0.16, 0.32, 0.48, 0.64, 0.8, 1].map((t) => [-150 + t * 316, 196 - t * 392] as const);
+    c.sheet(LEATHER, along.map(([x, y]) => [breast(x - 20, y - 17, 40), breast(x + 20, y + 17, 40)]).reverse(), [0, 0, 1], 12, 3);
+    const [bx, by, bz] = breast(-14, 28, 50);
+    const turned = (r: number, z: number) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]): P => [bx + (p * 0.63 + q * 0.77) * r, by + (q * 0.63 - p * 0.77) * r, bz + z]);
+    c.panel(SILVER, turned(34, 4), 14, 3);
+    c.panel(0x3b2418, turned(19, 8), 8, 0);
+    neck(c, FOREST, GOLD, true);
+    belt(w, LEATHER, SILVER);
+  },
+  shoulder: (t, s) => pauldron(t, s, [PINE, FOREST, PINE], GOLD, -4),
+  hips: (f, side, s) => {
+    if (s < 0) f.panel(CREAM, [[-150, 34, 62], [150, 34, 62], [196, -150, 92], [0, -215, 118], [-196, -150, 92]], 12, 4);
+    rimmed(f, s < 0 ? SAGE : 0x3d7354, GOLD, [[s * 12, 38, 96], [s * 166, 38, 66], [s * 206, -128, 112], [s * 84, -262, 142]], 0.84);
+    side.shape(PINE, [[-150, 32, 102, -5, 60 * s, 8], [36, 36, 98, 0, 0]], 5, 8);
+    side.shape(GOLD, [[-162, 34, 105, -5, 64 * s, 8], [-146, 34, 104, -5, 59 * s, 8]], 3, 8);
+  },
+};
+
 export const CUIRASSES: Cuirass[] = [
   { cloth: 0x26593b, hose: 0x474d29, body: (c, w) => (plain(c, w, STEEL, SILVER, IRON), neck(c, STEEL, IRON, false), braces(c, LEATHER, GOLD, 26)) },
   {
@@ -415,6 +460,7 @@ export const CUIRASSES: Cuirass[] = [
       belt(w, 0x3b2418, GOLD);
     },
   },
+  HUNTER,
 ];
 
 export { capSleeve };

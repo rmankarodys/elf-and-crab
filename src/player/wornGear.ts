@@ -212,11 +212,14 @@ const matrix = (to: readonly [number, number, number], size: number | readonly [
   new T.Matrix4().compose(new T.Vector3(...to), new T.Quaternion().setFromEuler(new T.Euler(...turn)), typeof size === 'number' ? new T.Vector3(size, size, size) : new T.Vector3(...size));
 
 /** How each picture's helmet sits (height of its rim above the neck, and size). */
-const HELMETS: readonly (readonly [y: number, size: number])[] = [[0.232, 0.45], [0.118, 0.575], [0.272, 0.47], [0.246, 0.54], [0.276, 0.56], [0.222, 0.46], [0.118, 0.575], [0.2, 0.5], [0.236, 0.4], [0.2, 0.5], [0.2, 0.5], [0.262, 0.5], [0.25, 0.42], [0.2, 0.5], [0.23, 0.46]];
+const HELMETS: readonly (readonly [y: number, size: number])[] = [[0.232, 0.45], [0.118, 0.575], [0.272, 0.47], [0.246, 0.54], [0.276, 0.56], [0.222, 0.46], [0.118, 0.575], [0.2, 0.5], [0.236, 0.4], [0.2, 0.5], [0.2, 0.5], [0.2, 0.5], [0.2, 0.5], [0.2, 0.5], [0.2, 0.5], [0.236, 0.42]];
+
+/** Off-hand things that are quivers: worn on the back, in place of his own. */
+export const QUIVERS = new Set([3, 8, 9]);
 
 /** Under a hood all his hair is tucked away; out of a closed helmet the ponytail comes below the neck guard. */
 const HOODS = new Set([2, 7]);
-const CLOSED = new Set([8, 10, 11, 14]);
+const CLOSED = new Set([8, 10, 11, 12, 13, 14, 15]);
 /** How far (mm) his head reaches under either: the hair's band and the tips of his ears are pressed in. */
 const UNDER = { side: 148, back: -165 };
 const pressed = new WeakMap<T.BufferGeometry, T.BufferGeometry>();
@@ -274,8 +277,8 @@ export function hangGear(bone: Bones, mats: Mats, gear: Worn): void {
   if (ring) put('wrR', ring, matrix([0.0, -0.022, 0.044], 0.1, [0.5, 0, Math.PI / 2]), 'Worn ring');
   if (ring2) put('wrL', ring2, matrix([0.008, -0.06, 0.012], 0.1, [-Math.PI / 2, 0, 0]), 'Worn ring');
   if (!offhand) return;
-  if (offhand.n === 3) put('chest', offhand, matrix([-0.02, 0.05, -0.27], 0.55, [0, Math.PI, 0]), 'Worn quiver');
-  else if (offhand.n === 4) put('elL', offhand, matrix([0.1, -0.13, 0.02], 0.44, [0, Math.PI / 2, 0]), 'Worn buckler');
+  if (QUIVERS.has(offhand.n)) put('chest', offhand, matrix([-0.02, 0.05, -0.27], 0.55, [0, Math.PI, 0]), 'Worn quiver');
+  else if (offhand.n === 4 || offhand.n === 7) put('elL', offhand, matrix([0.1, -0.13, 0.02], 0.44, [0, Math.PI / 2, 0]), 'Worn buckler');
   // A knife hangs at the hip, point down.
   else put('pelvis', offhand, matrix([0.212, 0.03, 0.03], 0.6, [0.35, Math.PI / 2, Math.PI]), 'Worn knife');
 }
