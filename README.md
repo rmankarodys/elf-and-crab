@@ -270,6 +270,7 @@ bag, onto the merchant to sell, onto the bin to drop. **Q** / **E** drink a heal
 
 Bows, armor, helmets, capes, belts, gloves, boots, rings and amulets have painted icons (`public/art/items/`, cut from the art sheets by
 `python3 scripts/make-item-icons.py`); from the plainest to the gilded, a kind's ten pictures are the ten levels of gear (`GEAR_LEVELS`, `src/game/items.ts`).
+The other weapons' icons are photographs of their 3D models, one for each model and rarity: with the game running, `node scripts/weapon-pictures.mjs` takes them again (do so when a model changes).
 Skills, spells, familiar abilities, power-ups, quests, places, signals and counters have painted icons too (`art/icons/`, packed into one
 picture by `python3 scripts/icons.py`; the list is in `docs/requirements/icons.md`).
 

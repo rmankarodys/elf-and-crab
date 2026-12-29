@@ -1,6 +1,7 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { GEAR_KEYS, gearCode, gearCount, gearFromCode, gearModel, gearName, lookOf } from './gearModels';
+import { GEAR_KEYS, gearCode, gearCount, gearFromCode, gearModel, gearName, lookOf, weaponPicture } from './gearModels';
 import { ITEM_SLOTS, RARITIES, WEAPON_TYPES, makeItem } from './items';
 import { mulberry32 } from '../util/rng';
 
@@ -13,6 +14,17 @@ describe('gear models', () => {
         expect(Math.max(size.x, size.y, size.z), `${key} ${n}`).toBeGreaterThan(0.6);
         expect(Math.max(size.x, size.y, size.z), `${key} ${n}`).toBeLessThan(2.4);
       }
+  });
+
+  it('every weapon has a picture of its own model in the bag', () => {
+    for (const weapon of WEAPON_TYPES)
+      for (const rarity of RARITIES)
+        for (let n = 1; n <= gearCount(weapon); n++) {
+          const picture = weaponPicture({ slot: 'weapon', weapon, rarity, name: `${gearName({ key: weapon, n })} of Haste` });
+          expect(picture, weapon).toBe(weapon === 'bow' ? null : `${weapon}-${n}-${rarity}`);
+          expect(existsSync(`public/art/items/${picture ?? `bow-${n}`}.webp`), picture ?? weapon).toBe(true);
+        }
+    expect(weaponPicture({ slot: 'helmet', name: 'Wool Cap', rarity: 'common' })).toBeNull();
   });
 
   it('what drops is what the tablet shows', () => {

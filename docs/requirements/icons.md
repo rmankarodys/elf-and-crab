@@ -168,7 +168,7 @@ Picked up from the ground, and shown while they last. Bright, one colour each.
 
 Gear pictures sit beside the painted ones already in the game (`public/art/items/`, bows, helmets, rings and so on, 10 of each): match their style.
 
-One of each gear kind is enough. More are welcome, numbered `onehand-1` to `onehand-10`: plain ones first, the grandest last (9 and 10 are the black-and-gold ones in the other sets).
+One of each gear kind is enough. One-handed and two-handed weapons and staffs show a photograph of their own 3D model in the bag (`scripts/weapon-pictures.mjs`); the painted `onehand` marks the empty weapon slot.
 
 | Done | File | Name | Picture idea |
 | --- | --- | --- | --- |

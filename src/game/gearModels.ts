@@ -36,6 +36,12 @@ export function lookOf(it: Pick<Item, 'slot' | 'weapon' | 'art' | 'name'>): Gear
   return { key, n: best + 1 || 1 };
 }
 
+/** Its picture in the bag (public/art/items/<this>.webp), for the weapons that are photographed (scripts/weapon-pictures.mjs): one for each model and rarity. */
+export function weaponPicture(it: Pick<Item, 'slot' | 'weapon' | 'art' | 'name' | 'rarity'>): string | null {
+  const { key, n } = lookOf(it);
+  return key in WEAPON_INFO && !ITEM_ART[key] ? `${key}-${n}-${it.rarity}` : null;
+}
+
 /** A look as one number for the wire (0: none). */
 export const gearCode = (l: GearLook) => GEAR_KEYS.indexOf(l.key) * 16 + l.n;
 export function gearFromCode(code: number): GearLook | null {
