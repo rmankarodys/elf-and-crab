@@ -7,8 +7,10 @@ import { clampToArena, keepSide, outOfReach, pushOutOfCircles, walkMap, type Cir
 import { BEASTS, Beast } from './beasts';
 import { ELEMENTALS, Elemental } from './elementals';
 import { CAPTAIN, MONSTERS, Monster } from './monsters';
+import { climbAt, CLIMB_COST, CLIMB_GAP, CLIMB_REST, CLIMBERS, climbSides, type Climbing } from './climbers';
 import type { ProjectileKind } from './globs';
 import type { DamageType } from './spells';
+import type { WalkMap } from './walkmap';
 
 /** This wide (m), it breaks fallen trees: boars, and the guardians. */
 const BREAKS = 1;
@@ -91,7 +93,7 @@ export interface Summon {
 
 /**
  * Network form of any enemy: [id, kind, x, z, yaw, y, speed, act, mode, flash, stun, death, calm].
- * mode: 0 moving, 1 winding up, 2 attacking, 3 dazed or retreating. A 14th, `trait`, and a 15th, `move`: see BeastPose. A 16th, 1: a bigger one (CAPTAIN).
+ * mode: 0 moving, 1 winding up, 2 attacking, 3 dazed or retreating, 4 climbing. A 14th, `trait`, and a 15th, `move`: see BeastPose. A 16th, 1: a bigger one (CAPTAIN).
  */
 export type EnemyTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?, number?];
 
@@ -167,6 +169,8 @@ export interface Enemy {
   scare(seconds: number): void;
   /** Pushed about `metres` along (dirX, dirZ) — less for heavy foes; returns how far it goes. */
   shove(dirX: number, dirZ: number, metres: number): number;
+  /** On its way up a cliff (climbers.ts): there it is, and does nothing else. Set before `update`. */
+  climbing?: Climbing | null;
   /** Held `y` metres off the ground (0: back on it). */
   raise(y: number): void;
   /** Slowed to `factor` of its speed for `seconds` (drenched). */
@@ -262,6 +266,10 @@ interface Brain {
   /** Seconds until it may jump aside from a shot again, and left of the jump it's in. */
   dodge: number;
   jump: number;
+  /** Up a cliff: since when (s), where from, the middle of the tile at its foot, the way up, and how high it is now (m). */
+  climb: { t: number; from: { x: number; z: number }; foot: { x: number; z: number }; dx: number; dz: number; y: number } | null;
+  /** Knocked off it: how high it still is (m), how fast it falls (m/s), and how long until it tries again (s). */
+  drop: { y: number; v: number; rest: number } | null;
   away: number;
   fought: boolean;
 }
@@ -361,7 +369,7 @@ export class Enemies {
     this.weakened.clear();
     this.blinded.clear();
     this.hunts.clear();
-    this.field = null;
+    this.field = this.climbs = null;
     this.fieldTile = -1;
     this.heroAt = null;
   }
@@ -618,7 +626,7 @@ export class Enemies {
     this.all.push(e);
     this.group.add(e.group);
     sleepHidden(e.group);
-    this.brains.set(e, { pack, asleep, deep, home: { x: e.x, z: e.z }, stroll: null, rest: Math.random() * 3, sees: false, waypoint: null, settled: asleep, calmHp: e.hp, mates: 1, slot: null, slotTime: 0, flee: 0, fled: false, hp: e.hp, hurtAt: -99, at: { x: e.x, z: e.z }, look: 0.5, round: 0, side: 1, tries: 0, area: null, away: 0, fought: false, dodge: 0, jump: 0 });
+    this.brains.set(e, { pack, asleep, deep, home: { x: e.x, z: e.z }, stroll: null, rest: Math.random() * 3, sees: false, waypoint: null, settled: asleep, calmHp: e.hp, mates: 1, slot: null, slotTime: 0, flee: 0, fled: false, hp: e.hp, hurtAt: -99, at: { x: e.x, z: e.z }, look: 0.5, round: 0, side: 1, tries: 0, area: null, away: 0, fought: false, dodge: 0, jump: 0, climb: null, drop: null });
     return e;
   }
 
@@ -702,6 +710,71 @@ export class Enemies {
   /** Who a monster goes for instead of the hero (null: the hero). Not bosses. */
   lure: ((s: Enemy) => { x: number; z: number } | null) | null = null;
 
+  /** The way to the hero for those who climb cliffs, and where they can (worked out again on another level, or when something stands there that didn't). */
+  private climbs: Int32Array | null = null;
+  private climbTile = -1;
+  private sides: { map: WalkMap; count: number; at: Uint8Array } | null = null;
+
+  /** `climbs`, once it's needed. */
+  private climbWay(target: { x: number; z: number }, obstacles: readonly Circle[]): Int32Array {
+    const map = walkMap();
+    if (this.sides?.map !== map || this.sides.count !== obstacles.length) {
+      this.sides = { map, count: obstacles.length, at: climbSides(map, obstacles) };
+      this.climbs = null;
+    }
+    if (!this.climbs || this.climbTile !== this.fieldTile) this.climbs = map.climbField(target.x, target.z, this.sides.at, CLIMB_COST);
+    this.climbTile = this.fieldTile;
+    return this.climbs;
+  }
+
+  /** At the foot of a cliff that's its way to the hero: up it, once there's room on the wall. */
+  private startClimb(s: Enemy, b: Brain): void {
+    if (b.drop || s.harmless || s.busy || s.stunned || !this.climbs || !this.sides) return;
+    const map = walkMap();
+    const up = map.climbFrom(this.climbs, s.x, s.z, this.sides.at, CLIMB_COST);
+    if (!up) return;
+    const foot = map.centre(map.col(s.x), map.row(s.z));
+    for (const [o, ob] of this.brains) if (o !== s && ob.climb && Math.hypot(ob.climb.foot.x - foot.x, ob.climb.foot.z - foot.z) < CLIMB_GAP) {
+      s.slow = Math.min(s.slow, 0.05); // (it waits its turn)
+      return;
+    }
+    b.climb = { t: 0, from: { x: s.x, z: s.z }, foot, dx: up.x, dz: up.z, y: 0 };
+  }
+
+  /** On up the cliff, or off it: stunned, pushed or scared, it falls to the foot. */
+  private climbOn(s: Enemy, b: Brain, dt: number): void {
+    const storey = walkMap().storey;
+    if (b.climb && storey) {
+      const c = b.climb;
+      const { time, floats } = CLIMBERS[s.kind]!;
+      if (!s.alive || s.harmless || s.stunned || (c.t > 0 && !s.climbing)) {
+        s.climbing = b.climb = null;
+        // (The dead fall by themselves.)
+        if (s.alive) b.drop = { y: c.y, v: 0, rest: CLIMB_REST };
+      } else {
+        c.t += dt;
+        s.climbing = climbAt(storey, Math.min(1, c.t / time), c.from, c.foot, c.dx, c.dz, floats);
+        c.y = s.climbing.y;
+        if (c.t >= time) {
+          s.setPosition(s.climbing.x, s.climbing.z);
+          s.raise(0);
+          s.climbing = b.climb = null;
+          b.at = { x: s.x, z: s.z };
+          b.waypoint = null;
+        }
+      }
+    }
+    if (b.drop) {
+      const d = b.drop;
+      if (d.y > 0) {
+        d.v += 20 * dt;
+        d.y = Math.max(0, d.y - d.v * dt);
+        s.raise(d.y);
+      }
+      if ((d.rest -= dt) <= 0 || !s.alive) b.drop = null;
+    }
+  }
+
   /** The next step round the walls to the hero, from (x, z). */
   wayToHero(x: number, z: number, radius: number): { x: number; z: number } | null {
     return this.field && walkMap().nextWaypoint(this.field, x, z, radius);
@@ -761,11 +834,13 @@ export class Enemies {
           continue;
         }
       }
+      const climbs = map.storey && s.alive && CLIMBERS[s.kind] ? this.climbWay(target, obstacles) : null;
       if (s.alive && ((this.step + s.id) % THINK_EVERY === 0 || dt === 0)) {
         b.sees = map.raycast(s.x, s.z, target.x, target.z, Math.min(0.6, s.radius * 0.7)) === null;
-        // (To or from high ground, archers shoot; the rest go round by the ramp.)
-        if (!b.sees && s instanceof Monster && outOfReach(s, target)) b.sees = Math.hypot(s.x - target.x, s.z - target.z) < s.shoots && map.lineOfSight(s, target);
-        b.waypoint = b.sees ? null : map.nextWaypoint(this.field, s.x, s.z, s.radius);
+        // (To or from high ground, archers shoot; some climb; the rest go round by the ramp.)
+        if (!b.sees && !climbs && s instanceof Monster && outOfReach(s, target)) b.sees = Math.hypot(s.x - target.x, s.z - target.z) < s.shoots && map.lineOfSight(s, target);
+        if (climbs) b.waypoint = null;
+        if (!b.sees) b.waypoint = map.nextWaypoint(climbs ?? this.field, s.x, s.z, s.radius);
       }
       if (s.hp < b.hp) b.hurtAt = this.time;
       b.hp = s.hp;
@@ -813,7 +888,7 @@ export class Enemies {
         const len = Math.hypot(dx, dz) || 1;
         goal = this.far.set(s.x + (dx / len) * 300, 0, s.z + (dz / len) * 300);
       }
-      if (s.alive && this.wedged(s, b, goal, dt, obstacles)) {
+      if (s.alive && !b.climb && this.wedged(s, b, goal, dt, obstacles)) {
         // Back off to one side; the far goal keeps it from attacking thin air meanwhile.
         const a = Math.atan2(goal.x - s.x, goal.z - s.z) + b.side * 1.9;
         goal = this.far.set(s.x + Math.sin(a) * 300, 0, s.z + Math.cos(a) * 300);
@@ -831,7 +906,9 @@ export class Enemies {
       }
       s.prey = prey;
       if (!s.harmless) s.slow *= foeSpeed();
-      this.sidestep(s, b, dt);
+      if (climbs && !b.climb && !b.sees && !lure && !homeward) this.startClimb(s, b);
+      if (b.climb || b.drop) this.climbOn(s, b, dt);
+      if (!b.climb && !b.drop?.y) this.sidestep(s, b, dt);
       const power = this.power(s);
       const was = { x: s.x, z: s.z };
       // The big go through fallen trees; the rest go round.
@@ -842,7 +919,7 @@ export class Enemies {
       }
       for (const spit of s.update(dt, goal, this.all, heavy ? obstacles.filter((o) => !o.log) : obstacles)) spits.push(power !== 1 || s.blind ? { ...spit, power, wild: s.blind } : spit);
       const now = { x: s.x, z: s.z };
-      if (map.storey && Math.hypot(now.x - was.x, now.z - was.z) < 2 && keepSide(now, was)) s.setPosition(now.x, now.z);
+      if (map.storey && !b.climb && Math.hypot(now.x - was.x, now.z - was.z) < 2 && keepSide(now, was)) s.setPosition(now.x, now.z);
       if (area && s.alive && !within(area, s)) {
         const { x, z, r } = area;
         const most = r - 0.05;

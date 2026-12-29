@@ -381,10 +381,12 @@ from outside. Its guards may still follow you out.
 Levels 1–6 each lie on two floors, 3 m apart. The upper floor is part of the place: whole halls, stretches of forest and corridors lie up there, cliffs run between, and
 stairs or ramps lead up. Between about an eighth and a third of a level is upstairs. It's different every run: sometimes a few wide terraces, sometimes many small ones.
 
-- **From above** your arrows fly 30% further. Monsters that fight hand to hand can't reach you until they've come round by a stair; those that shoot still can.
+- **From above** your arrows fly 30% further. Monsters that fight hand to hand can't reach you until they've come round by a stair (beetles and spiders climb); those that shoot still can.
 - **To get up fast,** climb: walk straight at a cliff and he jumps, grabs its edge and pulls himself up, for a charge of stamina. He can be hit on the way, but isn't knocked off. Pull back to let go and jump down again, for free.
-  Where there are fences, go up through their gaps. He won't climb while shooting, or as a giant, a bear or a robot. Your familiar and the monsters still need the stairs.
-- **To get down fast,** jump: it costs 1 stamina, and nothing can hurt you until you land. Without stamina you stop at the edge; the stairs are always free. In the Woodland, the Cave and the Lava Chamber you can run off any cliff with room to land below, and off the sides of the ramps on your way up. The Crypt has stairs only. Elsewhere there are
+  Where there are fences, go up through their gaps. He won't climb while shooting, or as a giant, a bear or a robot. Your familiar and most monsters still need the stairs.
+- **Beetles and spiders climb after you.** They crawl straight up a cliff, unless a ramp is near: slowly, 2 to 2.6 seconds, one at a time on each bit of wall. Shoot them on the way; a push or a stun
+  knocks them off, and they need 2 seconds before they try again. They don't climb down. Ghosts float up the Crypt's ledges in 1.8 seconds.
+- **To get down fast,** jump: it costs 1 stamina, and nothing can hurt you until you land. Without stamina you stop at the edge; the stairs are always free. In the Woodland, the Cave and the Lava Chamber you can run off any cliff with room to land below, and off the sides of the ramps on your way up. Elsewhere there are
   fences, and you jump through the gaps between two tall posts with banners. Your familiar can do the same.
 - **Up there** some of the level's monsters keep watch, and there are up to two more chests than there would be otherwise.
 
@@ -392,7 +394,7 @@ stairs or ramps lead up. Between about an eighth and a third of a level is upsta
 | --- | --- |
 | The Woodland | Grassy rises with steep banks of earth, roots and ferns |
 | The Crystal Cave | Rock terraces and shelves, joined by passages through the rock |
-| The Crypt | Whole rooms a floor up; stone stairs fill the corridors between, from wall to wall |
+| The Crypt | Whole rooms a floor up; stone stairs fill the corridors between, from wall to wall. A few fenced ledges along the walls, with ghosts near them |
 | The Orc Fort | Log-walled ramparts in the courtyards, with boarded ramps |
 | The Flooded Hall | Dry stone galleries over the water |
 | The Lava Chamber | Terraces on basalt columns |

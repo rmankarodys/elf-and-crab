@@ -52,7 +52,7 @@ export interface BeastPose {
   speed: number;
   /** Attack progress 0..1 (wind-up, lunge, pound). */
   act: number;
-  /** 0 moving, 1 winding up, 2 attacking (lunge / charge / slam), 3 dazed or retreating. */
+  /** 0 moving, 1 winding up, 2 attacking (lunge / charge / slam), 3 dazed or retreating, 4 climbing. */
   mode: number;
   flash: number;
   stun: number;
@@ -69,6 +69,9 @@ export interface BeastPose {
 
 /** BeastPose.move: attacks that must be told apart before they land. The numbers go to the tablet: only add at the end. */
 export const MOVE = { usual: 0, charge: 1, shoot: 2, slam: 3, vanish: 4 } as const;
+
+/** BeastPose.mode: up a cliff (climbers.ts); `act` is how far it's turned up against the wall. */
+export const CLIMBING = 4;
 
 /** Sculpts every beast's shapes ahead of time, so the first one met doesn't cause a hitch. */
 export function prepareBeasts(): void {
@@ -393,6 +396,7 @@ export class BeastVisual {
       tail!.rotation.set(-0.35 * gallop * move, Math.sin(time * (2.5 + pace) * (1 - limp) + this.seed) * (0.14 + 0.16 * move), 0);
     }
 
+    if (p.mode === CLIMBING) body.rotation.x -= (p.act * Math.PI) / 2; // (nose up, its feet to the wall)
     moodTint(this.material, stunned, calm, this.ours ? 0 : p.flash, null, stone); // (the hero's own animals only flinch: red is for foes)
     crumble(this.material, p.death);
     this.stars.visible = (stunned || (p.calm > 1.5 && p.calm < 2.5)) && !stone && p.death === 0;

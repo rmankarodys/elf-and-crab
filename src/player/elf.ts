@@ -217,6 +217,7 @@ export class Elf {
   }
 
   private constructor(parts: Map<string, THREE.Mesh>) {
+    this.group.rotation.order = 'YXZ'; // (falling off a bridge he tips the way he faces)
     this.body.scale.setScalar(MODEL_SCALE);
     this.group.add(this.body);
 

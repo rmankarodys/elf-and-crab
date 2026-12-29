@@ -25,14 +25,14 @@ interface Style {
   dig: boolean;
   /** Ragged outlines, and cliffs to jump down from anywhere (else: straight, fenced, with gaps). */
   natural: boolean;
-  /** Whole rooms lie up or down instead, joined by stairs from wall to wall: no cliffs at all. */
+  /** Whole rooms lie up or down instead, joined by stairs from wall to wall: the only cliffs are those of the shelves. */
   rooms?: boolean;
 }
 
 const STYLES: Partial<Record<LevelTheme['layout'], Style>> = {
   forest: { share: [0.16, 0.26], wide: 52, shelves: [0, 0], bluffs: [0, 0], apart: 40, deep: [4, 6], dig: false, natural: true },
   cavern: { share: [0.26, 0.38], wide: 38, shelves: [2, 5], bluffs: [0, 0], apart: 30, deep: [4, 6], dig: true, natural: true },
-  crypt: { share: [0.3, 0.42], wide: 44, shelves: [0, 0], bluffs: [0, 0], apart: 30, deep: [4, 5], dig: false, natural: false, rooms: true },
+  crypt: { share: [0.3, 0.42], wide: 44, shelves: [2, 4], bluffs: [0, 0], apart: 30, deep: [3, 4], dig: true, natural: false, rooms: true },
   fortress: { share: [0.24, 0.34], wide: 34, shelves: [2, 5], bluffs: [0, 0], apart: 34, deep: [3, 4], dig: false, natural: false },
   open: { share: [0.2, 0.32], wide: 36, shelves: [1, 4], bluffs: [0, 2], apart: 36, deep: [4, 5], dig: true, natural: false },
   halls: { share: [0.28, 0.4], wide: 40, shelves: [2, 5], bluffs: [0, 0], apart: 32, deep: [4, 6], dig: true, natural: true },
@@ -40,6 +40,8 @@ const STYLES: Partial<Record<LevelTheme['layout'], Style>> = {
 
 /** In tiles: how long a stair is, and the clear ground before its foot. */
 export const [RUN, FOOT] = [5, 2];
+/** Ghosts are never further than this (m) from a ledge that has anybody near it. */
+const HAUNT = 26;
 /** How far a passage may run (tiles). */
 const PASSAGE = 34;
 /** How much room each kind of thing needs from a cliff, so nothing hangs over it (m, on top of its radius). */
@@ -804,16 +806,12 @@ export function withStorey(level: Level, layout: LevelTheme['layout']): Level {
   if (!style) return level;
   const plan = new Planner(level, style, layout === 'fortress');
   if (style.rooms) plan.rooms();
-  else {
-    plan.terraces();
-    plan.shelves();
-    plan.bluffs();
-  }
+  else plan.terraces();
+  plan.shelves();
+  plan.bluffs();
   if (!plan.hearts.length) return level;
-  if (!style.rooms) {
-    plan.passages();
-    if (!style.natural) plan.openGaps();
-  }
+  if (!style.rooms) plan.passages();
+  if (!style.natural) plan.openGaps();
   const { m: map } = plan;
   const storey = (map.storey = makeStorey(map, plan.at, plan.stairs, { gaps: plan.gaps, pads: plan.pads, lamps: plan.lamps, fenced: !style.natural }));
   // Nothing stands on a stair, hangs over a cliff, or is in the way of a jump.
@@ -845,6 +843,22 @@ export function withStorey(level: Level, layout: LevelTheme['layout']): Level {
     const kinds = layout === 'fortress' ? pack.kinds.slice(0, 4).map((_, k): EnemyKind => (k % 2 ? 'orcarcher' : 'orcwarrior')) : pack.kinds;
     packs[packs.indexOf(pack)] = { ...pack, ...post, kinds };
   });
+  // The ghosts haunt the ledges they can float up to: they trade places with whoever is by one (no more foes than before).
+  if (layout === 'crypt') {
+    const caves = (level.annexes ?? []).map((a) => a.box);
+    const plain = packs.map((p, i) => ({ p, i })).filter(({ p }) => !p.boss && !p.deep && !p.captain && !raised(storey, p.x, p.z) && !caves.some((b) => p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1));
+    const far = (p: Spot, g: Spot) => Math.hypot(p.x - g.x, p.z - g.z);
+    const ghostly = (i: number) => packs[i].kinds.every((k) => k === 'ghost');
+    for (const g of plan.gaps) {
+      const [here] = plain.filter(({ p }) => far(p, g) < HAUNT).sort((a, b) => far(a.p, g) - far(b.p, g));
+      if (!here || plain.some(({ p, i }) => far(p, g) < HAUNT && ghostly(i))) continue;
+      const other = plain.find(({ p, i }) => ghostly(i) && plan.gaps.every((q) => far(p, q) >= HAUNT));
+      if (!other) break;
+      const kinds = packs[here.i].kinds;
+      packs[here.i] = { ...packs[here.i], kinds: packs[other.i].kinds };
+      packs[other.i] = { ...packs[other.i], kinds };
+    }
+  }
   return {
     ...level, map, props, packs, storey,
     ambushes: level.ambushes.flatMap((i) => (moved.has(i) ? [moved.get(i)!] : [])),

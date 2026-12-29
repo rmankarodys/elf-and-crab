@@ -303,6 +303,40 @@ export class WalkMap {
     return dist;
   }
 
+  /** Like `distanceField`, for those who can also go up a cliff, over the borders in `sides` (climbers.ts), each as long as `cost` tiles. */
+  climbField(x: number, z: number, sides: Uint8Array, cost: number): Int32Array {
+    const dist = new Int32Array(this.cols * this.rows).fill(-1);
+    const start = this.nearestFloorTile(this.col(x), this.row(z));
+    if (start < 0) return dist;
+    /** The tiles reached at each distance. */
+    const rings: number[][] = [[start]];
+    for (let d = 0; d < rings.length; d++)
+      for (const i of rings[d] ?? []) {
+        if (dist[i] >= 0) continue;
+        dist[i] = d;
+        const c = i % this.cols;
+        const r = (i - c) / this.cols;
+        for (let dr = -1; dr <= 1; dr++)
+          for (let dc = -1; dc <= 1; dc++) {
+            if (!dr && !dc) continue;
+            const j = i + dr * this.cols + dc;
+            if (this.open(c, r, dc, dr)) {
+              if (dist[j] < 0) (rings[d + 1] ??= []).push(j);
+            } else if ((!dr || !dc) && this.isFloor(c + dc, r + dr) && dist[j] < 0 && sides[j] & (dr > 0 ? 1 : dc < 0 ? 2 : dr < 0 ? 4 : 8)) (rings[d + cost] ??= []).push(j);
+          }
+      }
+    return dist;
+  }
+
+  /** The way up from (x, z), if along `field` (a `climbField`) it goes up the cliff right there: a unit step. */
+  climbFrom(field: Int32Array, x: number, z: number, sides: Uint8Array, cost: number): Pt | null {
+    const [c, r] = [this.col(x), this.row(z)];
+    const i = r * this.cols + c;
+    if (!this.isFloor(c, r) || !sides[i] || field[i] < cost) return null;
+    for (const [dc, dr, bit] of [[0, -1, 1], [1, 0, 2], [0, 1, 4], [-1, 0, 8]]) if (sides[i] & bit && field[i + dc + dr * this.cols] === field[i] - cost) return { x: dc, z: dr };
+    return null;
+  }
+
   /** Index of the floor tile at or nearest (c, r), or -1. */
   private nearestFloorTile(c: number, r: number): number {
     if (this.isFloor(c, r)) return r * this.cols + c;

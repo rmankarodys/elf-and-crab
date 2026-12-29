@@ -6,6 +6,8 @@ import type { InvState, StockEntry } from '../game/inventory';
  */
 
 import { PART_KINDS } from '../game/spoils';
+import { walkMap } from '../game/combat';
+import { raised } from '../world/storey';
 import type { ZoneTuple } from '../game/zones';
 import type { TelegraphTuple } from '../game/telegraph';
 import type { RunPhase } from '../world/rooms';
@@ -321,7 +323,12 @@ export function interpolate(a: Snapshot, b: Snapshot, t: number): Snapshot {
   const slimes = b.slimes.map((s) => {
     const p = prevSlimes.get(s[0]);
     if (!p) return s;
-    return [s[0], s[1], lerp(p[2], s[2], k), lerp(p[3], s[3], k), lerpAngle(p[4], s[4], k), lerp(p[5], s[5], k), lerp(p[6], s[6], k), lerp(p[7], s[7], k), lerp(p[8], s[8], k), lerp(p[9], s[9], k), s[10], lerp(p[11], s[11], k), s[12], s[13] ?? 0, s[14] ?? 0, s[15] ?? 0] as SlimeTuple;
+    const [x, z] = [lerp(p[2], s[2], k), lerp(p[3], s[3], k)];
+    // (Over a cliff's edge the ground jumps up under it: its height is blended as seen from below.)
+    const { storey } = walkMap();
+    const [was, is] = [raised(storey, p[2], p[3]), raised(storey, s[2], s[3])];
+    const y = p[5] || s[5] ? lerp(p[5] + was, s[5] + is, k) - (was === is ? was : raised(storey, x, z)) : 0;
+    return [s[0], s[1], x, z, lerpAngle(p[4], s[4], k), y, lerp(p[6], s[6], k), lerp(p[7], s[7], k), lerp(p[8], s[8], k), lerp(p[9], s[9], k), s[10], lerp(p[11], s[11], k), s[12], s[13] ?? 0, s[14] ?? 0, s[15] ?? 0] as SlimeTuple;
   });
 
   const prevArrows = byId(a.arrows);

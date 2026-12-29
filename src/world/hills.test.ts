@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { hillAt, landAt, makeHills, setHills, standAt, STEEPEST } from './hills';
+import { hillAt, landAt, makeHills, RAMP, setHills, standAt, STEEPEST } from './hills';
 import { generateLevel } from './levelgen';
 import { ROOMS } from './rooms';
 import { TILE } from '../game/walkmap';
@@ -26,6 +26,8 @@ describe('hills', () => {
         if (room.layout === 'crypt') expect(steep).toBe(0);
         else expect(hi - lo, 'how much it rises').toBeGreaterThan(1.5);
         expect(steep).toBeLessThan(STEEPEST + 0.06);
+        // (Steeper, and the shader would take a ramp for a ledge: feet wouldn't follow it.)
+        for (const s of level.storey?.stairs ?? []) expect(level.storey!.high / (s.up.x ? s.x1 - s.x0 : s.z1 - s.z0)).toBeLessThan(RAMP);
         setHills(h);
         for (const p of [level.start, ...(level.exit ? [level.exit] : [])]) expect(Math.abs(landAt(p.x + 3, p.z) - landAt(p.x - 3, p.z))).toBeLessThan(1);
         standAt(level.start.x, level.start.z);

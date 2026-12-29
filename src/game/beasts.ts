@@ -3,12 +3,13 @@ import { deathShare } from './reactions';
 import { foeHaste, scaledHp } from './difficulty';
 import { clampToArena, pushOutOfCircles, walkMap, type Circle } from './combat';
 import { steerMove } from './steer';
-import { BeastVisual, MOVE, type BeastPose } from './beastVisual';
+import { BeastVisual, CLIMBING, MOVE, type BeastPose } from './beastVisual';
 import type { BeastKind, Enemy, EnemyTuple, Spit, Strike, Summon, Telegraph } from './enemies';
 import { ENEMY_KIND_LIST } from './enemyKinds';
 import { q } from '../net/snapshot';
 import { RESISTS } from './resists';
 import type { DamageType } from './spells';
+import type { Climbing } from './climbers';
 
 /**
  * The forest beasts (all melee), by strength tier. HP and damage are on the hero's 100 HP scale.
@@ -282,6 +283,7 @@ export class Beast implements Enemy {
   /** Shoved about `metres` along (dirX, dirZ) (heavier foes go less far). */
   shove(dirX: number, dirZ: number, metres: number): number {
     if (this.dying) return 0;
+    this.climbing = null; // (it loses its hold)
     if (this.kind === 'beetle' && metres >= BEETLE.push) {
       this.flipped = BEETLE.seconds;
       this.nip = this.closing = 0;
@@ -291,6 +293,7 @@ export class Beast implements Enemy {
     return v / 8;
   }
 
+  climbing: Climbing | null = null;
   raise(y: number): void {
     if (!this.dying) this.pose.y = y;
   }
@@ -342,6 +345,16 @@ export class Beast implements Enemy {
       p.y = Math.max(0, p.y - dt * 14); // (killed in the air, it falls)
       if (p.death === 1) this.removed = true;
       this.visual.apply(p, dt, this.time);
+      return [];
+    }
+
+    if (this.climbing) {
+      // Up a cliff: it does nothing else, and blows don't slide it.
+      const { x, z, y, yaw, tilt } = this.climbing;
+      Object.assign(p, { x, z, y, yaw, speed: 1.6, mode: CLIMBING, act: tilt, stun: 0, calm: 0 });
+      this.knock.set(0, 0);
+      this.visual.apply(p, dt, this.time);
+      this.slow = 1;
       return [];
     }
 

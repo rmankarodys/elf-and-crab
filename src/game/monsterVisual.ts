@@ -7,7 +7,7 @@ import * as orcs from './orcs';
 import * as undead from './undead';
 import * as underworld from './underworld';
 import { glowTexture } from '../util/glow';
-import { MOVE, type BeastPose } from './beastVisual';
+import { CLIMBING, MOVE, type BeastPose } from './beastVisual';
 import type { MonsterKind } from './enemies';
 
 type Rig = 'biped' | 'crawler' | 'worm' | 'ghost' | 'blob';
@@ -231,6 +231,7 @@ export class MonsterVisual {
       for (const k of [-1, 1]) this.turn(`arm_${k}`, -0.55 * move + Math.sin(time * 2.8 + k + seed) * 0.16, 0, Math.sin(time * 2.2 + k) * 0.16 * k);
     }
     this.trick(trait, p.death, idle, time);
+    if (p.mode === CLIMBING) b.rotation.x -= (p.act * Math.PI) / 2; // (nose up, its feet to the wall)
     if (stunned || p.mode === 3) b.rotation.z += Math.sin(time * 9) * (stunned ? 0.1 : 0.03);
 
     const spin = this.joints.get('spin');

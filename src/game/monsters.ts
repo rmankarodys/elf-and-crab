@@ -4,7 +4,7 @@ import { foeHaste, foeWits, scaledHp } from './difficulty';
 import { clampToArena, insideArena, pushOutOfCircles, rangeIntent, type Circle } from './combat';
 import { steerMove } from './steer';
 import { resist } from './resists';
-import { MOVE, type BeastPose } from './beastVisual';
+import { CLIMBING, MOVE, type BeastPose } from './beastVisual';
 import { MonsterVisual } from './monsterVisual';
 import { ElementalVisual } from './elementalVisual';
 import { DragonVisual } from './dragonVisual';
@@ -14,6 +14,7 @@ import { PROJECTILES, type ProjectileKind } from './globs';
 import { ENEMY_KIND_LIST } from './enemyKinds';
 import { q } from '../net/snapshot';
 import type { DamageType } from './spells';
+import type { Climbing } from './climbers';
 
 /**
  * The dungeon's monsters (goblins, undead, orcs, underworld dwellers) and the final boss, as data:
@@ -680,12 +681,14 @@ export class Monster implements Enemy {
   /** Shoved about `metres` along (dirX, dirZ) (heavier foes go less far). */
   shove(dirX: number, dirZ: number, metres: number): number {
     if (this.dying || this.hidden) return 0;
+    this.climbing = null; // (it loses its hold)
     if (this.def.opens && metres >= this.def.opens.push) this.open = this.def.opens.seconds;
     const v = metres * 8 * Math.min(1, this.def.push / 6); // knockback decays at 8/s: it travels ≈ v / 8
     this.knock.set(dirX * v, dirZ * v);
     return v / 8;
   }
 
+  climbing: Climbing | null = null;
   raise(y: number): void {
     if (!this.dying) this.pose.y = y;
   }
@@ -769,6 +772,16 @@ export class Monster implements Enemy {
       p.y = p.y > 0 ? Math.max(0, p.y - dt * 14) : Math.min(0, p.y + dt * 8); // (killed in the air, it falls)
       if (p.death === 1) this.removed = true;
       this.visual.apply(p, dt, this.time);
+      return [];
+    }
+
+    if (this.climbing) {
+      // Up a cliff: it does nothing else, and blows don't slide it.
+      const { x, z, y, yaw, tilt } = this.climbing;
+      Object.assign(p, { x, z, y, yaw, speed: 1.6, mode: CLIMBING, act: tilt, stun: 0, calm: 0 });
+      this.knock.set(0, 0);
+      this.visual.apply(p, dt, this.time);
+      this.slow = 1;
       return [];
     }
 

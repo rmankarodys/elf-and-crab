@@ -838,6 +838,7 @@ export class Game {
       } else if (this.fall >= FALL_TIME - DOOR_FADE) this.hud.fade.set(true);
     } else if (!this.player.dashing && offEdge(bridge, p)) {
       this.fall = 0;
+      this.skills.act('Plunge');
       this.sfx.whoosh();
     } else if (!this.onBridge && inRavine(bridge, p.z)) {
       this.onBridge = true;

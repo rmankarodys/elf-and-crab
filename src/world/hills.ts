@@ -30,6 +30,8 @@ const LAND: Record<LevelTheme['layout'], { rise: number; wide: number; terraces?
 };
 /** No slope is steeper than this (m up per m). */
 export const STEEPEST = 0.42;
+/** Nor is any ramp up to the upper storey (they rise 3 m over 10): a sharper step than this is a ledge. */
+export const RAMP = 0.35;
 /** What needs level ground round it. */
 const LEVEL_PROPS = new Set(['pool', 'lavapit', 'throne', 'sarcophagus', 'tent', 'campfire', 'boiler', 'landmark']);
 
@@ -321,9 +323,14 @@ vec3 hillSlope(vec2 p) {
 }
 /* How far to lift the point \`at\` (in the world) of what \`model\` places. Something solid goes up with the land under its middle, but its feet (near the ground) with what's under them. One of many alike (\`root\`: its own middle) stands on one floor or the other, never torn between them. */
 float hillLift(mat4 model, vec4 at, vec4 root) {
-  float here = softHill(at.xz) + storeyAt(root.w > 0.5 ? root.xz : at.xz);
-  if (model[2].w > 1.5) return hillAt(vec2(model[0].w, model[1].w));
-  return model[2].w < 0.5 ? here : mix(here, hillAt(vec2(model[0].w, model[1].w)), smoothstep(0.05, 0.6, at.y));
+  float up = storeyAt(root.w > 0.5 ? root.xz : at.xz);
+  if (model[2].w < 0.5) return softHill(at.xz) + up;
+  vec2 middle = vec2(model[0].w, model[1].w);
+  if (model[2].w > 1.5) return hillAt(middle);
+  /* (Feet follow a ramp; one that sticks out over a ledge, or in under it, stays on the body's own floor.) */
+  float floorOf = storeyAt(middle);
+  if (abs(up - floorOf) > ${RAMP} * distance(at.xz, middle) + 0.02) up = floorOf;
+  return mix(softHill(at.xz) + up, softHill(middle) + floorOf, smoothstep(0.05, 0.6, at.y));
 }
 float hillLift(mat4 model, vec4 at) { return hillLift(model, at, vec4(0.0)); }
 `;

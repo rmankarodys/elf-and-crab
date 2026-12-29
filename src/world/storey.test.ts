@@ -47,8 +47,8 @@ for (const room of ROOMS.filter((r) => r.hasExit)) describe(`the upper storey of
           expect(climbsUp(s, below, dc, dr, 1.5)).toBeNull();
           expect(climbsUp(s, below, -dc, -dr, 0.5)).toBeNull();
         }
-      // (The Crypt has walls all round its upper floor.)
-      if (room.feature !== 'brazier') expect(ways, `seed ${seeds[i]}`).toBeGreaterThan(20);
+      // (The Crypt's rooms have walls all round their upper floor: only its few ledges can be climbed.)
+      expect(ways, `seed ${seeds[i]}`).toBeGreaterThan(room.layout === 'crypt' ? 1 : 20);
     }
   });
 
@@ -128,9 +128,8 @@ for (const room of ROOMS.filter((r) => r.hasExit)) describe(`the upper storey of
         expect(aloft(s, 0, HIGH, 0, 0.7, near.x, near.z)).toBeCloseTo(0);
         expect(aloft(s, 1, HIGH, 0, 0.7, land.x, land.z)).toBeCloseTo(0);
       }
-      // (The crypt has stairs only: no cliffs.)
-      if (room.layout === 'crypt') expect(s!.edge.every((e) => !e)).toBe(true);
-      else expect(jumps).toBeGreaterThan(5);
+      // (The crypt has only a few ledges.)
+      expect(jumps).toBeGreaterThan(room.layout === 'crypt' ? 1 : 5);
     }
   });
 
@@ -170,6 +169,18 @@ for (const room of ROOMS.filter((r) => r.hasExit)) describe(`the upper storey of
       expect(m.raycast(mx - t.up.x * (half + 1), mz - t.up.z * (half + 1), mx + t.up.x * (half + 1), mz + t.up.z * (half + 1), 0.5)).toBeNull();
     }
   });
+});
+
+it('ghosts wait by the Crypt\u2019s ledges, and nobody is added for it', () => {
+  const crypt = ROOMS.find((r) => r.layout === 'crypt')!;
+  let by = 0;
+  for (const seed of seeds) {
+    const [l, plain] = [generateLevel(crypt, seed), generateLevel({ ...crypt, flat: true }, seed)];
+    const count = (x: Level) => x.packs.flatMap((p) => p.kinds).sort().join();
+    expect(count(l), `seed ${seed}`).toBe(count(plain));
+    by += Number(l.storey!.gaps.some((g) => l.packs.some((p) => p.kinds.includes('ghost') && Math.hypot(p.x - g.x, p.z - g.z) < 26)));
+  }
+  expect(by).toBeGreaterThan(seeds.length * 0.7);
 });
 
 it('the lair has one floor', () => {
