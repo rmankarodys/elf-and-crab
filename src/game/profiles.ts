@@ -1,6 +1,6 @@
 /**
  * Who's playing: names kept in this browser, each with its own hero, difficulty, levels reached and
- * best score. The first profile takes over whatever was saved before there were profiles.
+ * best score and last saves (saves.ts). The first profile takes over whatever was saved before there were profiles.
  */
 export interface Profile {
   id: number;
@@ -11,7 +11,7 @@ const KEY = 'elf-and-crab:profiles';
 export const MAX_PROFILES = 6;
 export const MAX_NAME = 14;
 /** What's kept per profile (see `profileKey`). */
-const OWN = ['hero', 'difficulty', 'progress', 'best'];
+const OWN = ['hero', 'difficulty', 'progress', 'best', 'saves'];
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 interface Saved {

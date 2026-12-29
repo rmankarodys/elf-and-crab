@@ -1,6 +1,7 @@
 /** The parts every framed menu shares (looks in frame.css; rules in docs/requirements/interface.md). */
 
 const GLYPHS = {
+  clock: 'M12 1a11 11 0 100 22 11 11 0 000-22zm-1.500 5h3v5.200l4 2.300-1.500 2.600-5.500-3.200z',
   play: 'M6 3l15 9-15 9z',
   key: 'M4 4h16l3 16H1zm4 3l-1 9h10l-1-9z',
   home: 'M12 2l11 10h-3v9h-6v-6h-4v6H4v-9H1z',

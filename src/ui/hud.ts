@@ -195,6 +195,12 @@ export class Hud {
     this.powers.innerHTML = powerChipsHtml(list);
   }
 
+  /** The run has just been saved. */
+  saved(): void {
+    this.menu.savesChanged();
+    this.toast('Saved', 0xbfe6c8);
+  }
+
   toast(text: string, color: number): void {
     this.popups.toast(text, color);
   }

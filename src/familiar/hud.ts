@@ -1,3 +1,4 @@
+import { VERSION } from '../changelog';
 import { ico } from '../icons';
 import { Sheet, glyph, ribbon } from '../ui/frame';
 import { settingsRows, showSettings, workSettings } from '../ui/settings';
@@ -159,7 +160,7 @@ export class FamiliarHud {
              <form class="lobby-code" data-f-retry hidden><input maxlength="9" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="The code on the hero’s screen" /><button type="submit" class="ec-btn primary">Join</button></form>
              <p class="refused" data-f-bad role="status" hidden>A code has four letters or numbers.</p>
              <div class="ec-acts"><button type="button" class="ec-btn primary" data-f-action hidden>Try again</button></div>
-             <p class="fam-solo"><a href="./">Play alone as the hero</a></p></div>
+             <p class="fam-solo"><a href="./">Play alone as the hero</a> · Version ${VERSION}</p></div>
          </div></div>
          <div class="ec-wrap" data-f-picker hidden><div class="ec-panel" role="dialog" aria-label="Who are you?">${ribbon('Who are you?')}
            <div class="ec-body">

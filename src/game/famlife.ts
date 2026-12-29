@@ -180,6 +180,16 @@ export class Growth {
     return true;
   }
 
+  /** For a save: the cards taken, and how often. */
+  encode(): [CardId, number][] {
+    return [...this.ranks];
+  }
+
+  decode(cards: readonly (readonly [string, number])[]): void {
+    this.reset();
+    for (const [id, n] of cards) if ((CARD_IDS as string[]).includes(id)) this.ranks.set(id as CardId, n);
+  }
+
   reset(): void {
     this.ranks.clear();
     this.offer = null;

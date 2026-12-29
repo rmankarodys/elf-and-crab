@@ -362,6 +362,16 @@ export class Enemies {
     return this.add(createEnemy(kind, x, z), 0, false);
   }
 
+  /** These are long dead (a saved run is taken up again): gone at once, nothing falls from them. */
+  bury(dead: readonly Enemy[]): void {
+    for (const e of dead) {
+      e.dying = e.removed = true;
+      this.group.remove(e.group);
+      this.brains.delete(e);
+    }
+    this.all.splice(0, Infinity, ...this.all.filter((e) => !dead.includes(e)));
+  }
+
   clear(): void {
     for (const s of this.all) this.group.remove(s.group);
     this.all.length = 0;

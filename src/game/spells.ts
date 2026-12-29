@@ -434,6 +434,23 @@ export class Spellbook {
     for (const k of HERO_MAGIC[hero].start) this.learn(k);
   }
 
+  /** For a save. */
+  encode(): { levels: [SpellKey, number][]; active: SpellKey[]; awake: SpellKey[]; asleep: SpellKey[] } {
+    return { levels: [...this.levels], active: [...this.actives], awake: [...this.woken], asleep: [...this.asleep] };
+  }
+
+  /** From a save (what's worn is told by `setWorn`, after this). */
+  decode(s: ReturnType<Spellbook['encode']>): void {
+    this.reset(this.hero);
+    const real = ([k]: readonly [SpellKey, number]) => SPELL_KEYS.includes(k);
+    this.levels.clear();
+    for (const [k, l] of s.levels.filter(real)) this.levels.set(k, l);
+    this.actives = s.active.filter((k) => this.level(k)).slice(0, this.limit);
+    for (const k of [...s.awake, ...s.asleep]) this.worn.set(k, 1); // (or they'd be forgotten before the gear is on)
+    this.woken = [...s.awake];
+    for (const k of s.asleep) this.asleep.add(k);
+  }
+
   /** 0: not known. */
   level(k: SpellKey): number {
     return this.levels.get(k) ?? 0;

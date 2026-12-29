@@ -38,7 +38,9 @@ Every level is generated afresh each run, so no two runs have the same map.
    runes seal the exit first: the familiar breaks the seal by solving 3 riddles.
 6. Walk on to the next level. After the last guardian, the Ash King, step through the golden gate to win.
 
-If the hero's health runs out, the run is over. Hero level, skills, spells and gear start fresh each run.
+If the hero's health runs out, the run is over, but you can go on from one of your last three saves. In a new run, hero level, skills, spells and gear start fresh.
+
+**Saves:** the game saves by itself at the start of every level after the run's first, and whenever the hero goes into a building or cave or comes out of one. The last three are kept for each player; **Continue** on the main screen lists them. A save has everything: the hero, his gear, skills and spells, the familiar's cards, and the same level with its beaten monsters, opened chests, finished quests, loot on the ground and explored map. Quests you hadn't finished start over. Saves stay in that browser: another computer or tablet has its own.
 
 ## Controls
 
@@ -677,5 +679,5 @@ They also get cleverer with every level, sooner on Hard, and not at all on Easy:
 - **Skeletons and orc warriors** (Crypt and later) send the two at the ends of their line round your sides.
 - **A group under attack** wakes the next one nearby (Orc Fort and later).
 
-Up to 6 players can have their own profile in one browser. Each remembers its hero, difficulty, best score and the furthest level
+Up to 6 players can have their own profile in one browser. Each remembers its hero, difficulty, best score, last three saves and the furthest level
 reached, and a new run can start from any level up to that one.

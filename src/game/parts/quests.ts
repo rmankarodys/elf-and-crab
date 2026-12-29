@@ -534,6 +534,7 @@ export class Quests {
         if (this.g.companion.kind && this.g.companion.present) this.g.companion.appear(this.g.companion.kind, hero.x + 1.4, hero.z + (c.yaw ? -0.8 : 0.8));
         this.g.dungeon.update(this.g.time, 0, hero);
         this.showWhere();
+        if (!c.into) this.g.saving.save('out', c.of);
         if (c.into) this.g.banner(`${ANNEX_ICONS[c.into]} ${ANNEX_NAMES[c.into]}`);
       }
       if (c.t >= DOOR_FADE + 0.12) {
@@ -551,7 +552,8 @@ export class Quests {
         const [from, to] = here ? [d.in, d.outTo] : [d.out, d.inTo];
         if (Math.hypot(hero.x - from.x, hero.z - from.z) > DOOR_REACH) continue;
         // (Looking the way you're going, except out of a door in a south wall: then back at it.)
-        this.g.crossing = { t: 0, to, yaw: !here && to.z > d.in.z ? Math.PI : 0, into: here ? null : annex.kind, moved: false };
+        this.g.crossing = { t: 0, to, yaw: !here && to.z > d.in.z ? Math.PI : 0, into: here ? null : annex.kind, of: annex.kind, moved: false };
+        if (!here) this.g.saving.save('in', annex.kind, d.outTo);
         this.g.hud.fade.set(true);
         this.g.sfx.whoosh();
         return;

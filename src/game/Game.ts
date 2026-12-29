@@ -46,6 +46,7 @@ import { DIFFICULTIES, difficulty, scaledDamage, setFoeLevel, toughened } from '
 import { DamageNumbers, NUMBER_CODES, RESISTED } from './numbers';
 import { AutoQuality } from '../ui/quality';
 import { reachRoom, recordWin } from './progress';
+import { Saving } from './parts/saving';
 import { SEAL_RIDDLES, riddleFor, type Riddle } from './riddles';
 import { ENEMY_KIND_LIST } from './enemyKinds';
 import type { FamiliarCommand } from '../net/protocol';
@@ -136,6 +137,7 @@ export class Game {
   readonly skills = new Skills(this);
   readonly gear = new Gear(this);
   readonly magic = new Magic(this);
+  readonly saving = new Saving(this);
   private readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 300);
@@ -159,12 +161,12 @@ export class Game {
   /** The next level, built while the party rests in the outpost. */
   private ahead: Ahead | null = null;
   private warmed = false;
-  private playTime = 0;
+  playTime = 0;
   readonly player: Player;
   readonly elf: Elf;
   readonly companion: Companion;
   private readonly famBadge = new FamiliarBadge();
-  private readonly growth = new Growth();
+  readonly growth = new Growth();
   /** Foes the familiar has just hit: they go for it a moment (s), then not again for a while. */
   private readonly famGrudges = new Map<Enemy, number>();
   readonly enemies: Enemies;
@@ -194,7 +196,7 @@ export class Game {
   /** Seconds until the "bag is full" note may show again. */
   private bagFullNote = 0;
   /** Landmarks named so far in this level. */
-  private readonly landmarksSeen = new Set<string>();
+  readonly landmarksSeen = new Set<string>();
   /** The hero being played, and its timed skills: Shield Wall, Rage (seconds left). */
   heroClass: HeroClass = loadHero();
   /** The beast master's wolf. */
@@ -202,7 +204,7 @@ export class Game {
   readonly pack = new Pack();
   bearLeft = 0;
   /** Sarcophagi burst open in this level (prop indices), and alarms already announced. */
-  private ambushed: number[] = [];
+  ambushed: number[] = [];
   private alarmsShown = 0;
   private retreatsShown = 0;
   readonly touch: TouchControls | null = null;
@@ -223,7 +225,7 @@ export class Game {
   /** The hero picker's 3D stage (made when the menu is first shown). */
   private stage: HeroStage | null = null;
   health: number = HERO.maxHp;
-  private score = 0;
+  score = 0;
   wave = 0;
   fireCooldown = 0;
   invulnerable = 0;
@@ -277,7 +279,7 @@ export class Game {
   /** Extra health for the rest of the run, and speed for the rest of the level, that quests gave. */
   hardy = 0;
   /** Going through a doorway: `t` s so far, and where it leads. */
-  crossing: { t: number; to: { x: number; z: number }; yaw: number; into: AnnexKind | null; moved: boolean } | null = null;
+  crossing: { t: number; to: { x: number; z: number }; yaw: number; into: AnnexKind | null; of: AnnexKind; moved: boolean } | null = null;
   /** Q02 The Knight Who Would Not Rest: places, state, the tomb, the rune stones (enemies), the familiar's
    * riddle at a stone, a stone broken this step, and the Necromancer fight's payoff (begun, Aldric raised). */
   knight: {
@@ -296,14 +298,14 @@ export class Game {
   /** Interact (F, or holding the prompt) is held down. */
   interactHeld = false;
   /** Team play (teamplay.ts): the familiar's power meter, combos, pings, and what it did (this level, this run). */
-  private readonly meter = new PowerMeter();
+  readonly meter = new PowerMeter();
   /** The familiar whose tablet lost the connection. */
   private away: { kind: FamiliarKind; mode: FamiliarMode } | null = null;
   private readonly combos = new ComboTracker();
   private readonly pingLimit = new PingLimiter();
   private readonly pings = new PingMarkers();
   famStats: FamiliarStats = emptyStats();
-  private runStats: FamiliarStats = emptyStats();
+  runStats: FamiliarStats = emptyStats();
   /** The shield up now came from the familiar (a block counts as its save). */
   private shieldByFam = false;
   /** This Jade Ward has already counted as a save. */
@@ -317,7 +319,7 @@ export class Game {
   /** The hero the skill points were spent for. */
   private skilledHero: HeroClass | null = null;
   /** The first skill is offered once, as the run's first level opens. */
-  private offerSkill = false;
+  offerSkill = false;
   /** Spells learned this run from scrolls and books. */
   readonly spellbook = new Spellbook();
   /** The big spell being charged. */
@@ -403,6 +405,11 @@ export class Game {
           this.sfx.unlock();
           if (this.state !== 'playing') this.newGame(this.hud.startRoom);
           this.banner(`${ROOMS[this.room].name}`);
+          this.player.activate();
+        },
+        load: (save) => {
+          this.sfx.unlock();
+          this.saving.load(save);
           this.player.activate();
         },
         hero: (h) => this.setHero(h),
@@ -612,8 +619,8 @@ export class Game {
     this.events = [];
   }
 
-  /** Starts a run in room `start` (0: the Woodland; later rooms once reached — "continue"). */
-  private newGame(start = 0): void {
+  /** Starts a run in room `start` (0: the Woodland; later rooms once reached), laid out as `seed` has it (a save's). */
+  newGame(start = 0, seed: number | null = null): void {
     const trial = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('camp')) : 0; // (/?camp=2: the one after level 2)
     const room = Math.max(0, Math.min(ROOMS.length - 1, trial ? trial - 1 : start));
     this.campHooked = false; // the merchant hasn't told this run's party anything yet
@@ -621,7 +628,9 @@ export class Game {
     this.famStats = emptyStats();
     this.runStats = emptyStats();
     this.shieldByFam = false;
+    this.wanted = seed;
     this.loadRoom(room); // a freshly generated level every run
+    this.wanted = null;
     this.resetWorld();
     this.state = 'playing';
     this.health = this.maxHealth;
@@ -700,10 +709,17 @@ export class Game {
   /** The test run (tour.ts, development only): which layout, and how much faster the hero walks. */
   private readonly trying: { seed: number; pace: number } | null = null;
 
+  /** The next level made has this seed (null: any). */
+  private wanted: number | null = null;
+  /** The test run: nothing is saved. */
+  get testing(): boolean {
+    return !!this.trying;
+  }
+
   /** A new level `index` with a fresh seed (the practice room: one plain hall). */
   private makeLevel(index: number): Level {
     const theme = this.practice ? { ...ROOMS[index], layout: 'practice' as const } : ROOMS[index];
-    return generateLevel(theme, this.trying?.seed ?? (Math.random() * 2 ** 32) >>> 0);
+    return generateLevel(theme, this.trying?.seed ?? this.wanted ?? (Math.random() * 2 ** 32) >>> 0);
   }
 
   /** Swaps in level `index`: generates and builds it, points everything at its walls and obstacles, places its packs. */
@@ -711,7 +727,7 @@ export class Game {
     this.dungeon.dispose(this.scene);
     this.skills.endSkillEffects();
     this.room = index;
-    if (this.ahead && index === this.aheadRoom) {
+    if (this.ahead && index === this.aheadRoom && this.wanted === null) {
       this.level = this.ahead.level;
       this.dungeon = this.ahead.take(this.scene);
     } else {
@@ -753,12 +769,13 @@ export class Game {
     this.quests.showWhere();
     this.warmed = false;
     this.quests.setupQuests();
+    this.saving.begin();
     this.nextLevelStats();
   }
 
   private aheadRoom = -1;
   /** The fallen trees something big has broken (bit i: the level's i-th). */
-  private logsBroken = 0;
+  logsBroken = 0;
   /** Seconds until he may say again that he's too tired to jump. */
   private tiredHint = 0;
 
@@ -2585,7 +2602,7 @@ export class Game {
   }
 
   /** The hero's skills on the action bar, at the levels they're at. */
-  private showSkills(): void {
+  showSkills(): void {
     const bar = this.hud.actionBar;
     const kit = KITS[this.heroClass];
     for (let i = 0; i < SLOT_COUNT; i++) {
@@ -3040,6 +3057,7 @@ export class Game {
       this.nextPickup = 8;
       this.cardSkip = false;
       if (!this.onward) this.hud.fade.set(true, this.room);
+      this.saving.save('start');
     }
     if (this.doorT >= (this.onward ? DOOR_FADE + 0.1 : DOOR_TOTAL) || (this.cardSkip && this.doorT >= CARD_SKIP_AFTER)) {
       // A new run waits in the first room until the hero presses Start; later rooms go straight in.

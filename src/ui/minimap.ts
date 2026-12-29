@@ -113,6 +113,18 @@ export class Minimap {
     this.timer = 0;
   }
 
+  /** What's been explored, for a save. */
+  encode(): number[] {
+    return pack(this.seen);
+  }
+
+  decode(runs: readonly number[]): void {
+    const m = this.map;
+    if (!m) return;
+    const g = this.base.getContext('2d')!;
+    unpack(runs, m.cols * m.rows).forEach((s, i) => s && this.paint(g, m, i % m.cols, Math.floor(i / m.cols), s as 1 | 2));
+  }
+
   /** Everything from row `from` to row `to` is known from now on (seen from a high window). */
   showAll(from: number, to: number): void {
     const m = this.map;
@@ -342,3 +354,4 @@ export class Minimap {
     return false;
   }
 }
+import { pack, unpack } from '../game/saves';

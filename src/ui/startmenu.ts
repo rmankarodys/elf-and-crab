@@ -9,6 +9,10 @@ import { DIFFICULTIES, DIFFICULTY_LIST, difficulty, reloadDifficulty, setDifficu
 import { HEROES, loadHero, PLAYED, RACES, saveHero, type HeroClass } from '../game/heroes';
 import { activeProfile, addProfile, MAX_NAME, MAX_PROFILES, profiles, removeProfile, renameProfile, savedBy, useProfile, type Profile } from '../game/profiles';
 import { loadProgress, type Progress } from '../game/progress';
+import { loadSaves, whenWords, type Save } from '../game/saves';
+import { levelFor } from '../game/progression';
+import { ANNEX_ICONS, ANNEX_NAMES } from '../world/annexes';
+import { CHANGELOG, VERSION } from '../changelog';
 import { KITS, SKILLS } from '../game/skills';
 import { normalizeCode } from '../net/protocol';
 import { ROOMS } from '../world/rooms';
@@ -20,7 +24,7 @@ import { settingsRows, showSettings, workSettings } from './settings';
  * (heroStage.ts), and a card with the player's name, the difficulty, the level to start in and Play. Besides
  * them: how to play, playing together, the players kept, the settings (from the title or a paused run), and the card of a paused or finished run.
  */
-export type Screen = 'home' | 'setup' | 'who' | 'help' | 'together' | 'settings' | 'pause';
+export type Screen = 'home' | 'setup' | 'who' | 'help' | 'together' | 'settings' | 'saves' | 'news' | 'pause';
 const HELP = ['basics', 'hero', 'familiar', 'controls'] as const;
 type HelpTab = (typeof HELP)[number];
 
@@ -30,6 +34,8 @@ export interface MenuEvents {
   /** Start a run, or go on with the paused one. */
   play(): void;
   hero(h: HeroClass): void;
+  /** Go on from a save. */
+  load(save: Save): void;
   /** Give the run up and go back to the title. */
   leave(): void;
   keys(): void;
@@ -42,6 +48,7 @@ export interface MenuEvents {
 }
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const dayWords = (d: string) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 /** A small shield with the player's initial. */
 const crest = (p: Profile) =>
   `<svg class="crest" viewBox="0 0 40 46" aria-hidden="true"><path d="M20 2 37 7v16c0 11-8 17-17 21C11 40 3 34 3 23V7Z" fill="${CRESTS[(p.id - 1) % CRESTS.length]}" stroke="#f3cf7a" stroke-width="3" stroke-linejoin="round"/><path d="M20 4 35 8.500v14.500c0 9.500-7 15-15 18.500Z" fill="#000" opacity=".16"/><text x="20" y="29" text-anchor="middle" font-size="20" font-weight="800" fill="#fff">${esc([...p.name][0].toUpperCase())}</text></svg>`;
@@ -79,7 +86,7 @@ function helpPage(tab: HelpTab, touch: boolean): string {
       touch ? 'Your left thumb moves, your right thumb looks around. Hold the weapon button to shoot.' : `Move with ${key('W', 'A', 'S', 'D')}. Hold click to shoot.`,
       row(ico('quests/fox'), 'Go north', 'There are seven levels. In each, find the guardian in the north and beat it, and the gate to the next one opens.'),
       row(ico('signals/loot'), 'Look around', 'Monsters leave parts of themselves, like fangs and horns: sell them to the merchant. Orcs, goblins and chests have gold. You also find gear and potions. The first chest and the guardian of a level hold spells. Blue diamonds on the map are places worth a visit.'),
-      row(ico('powerups/heart'), 'No health left?', 'The run is over, but you can start again from any level you have reached.'),
+      row(ico('powerups/heart'), 'No health left?', 'Go on from one of your last three saves. The game saves by itself at the start of a level, and when you go into a building or come out.'),
     );
   if (tab === 'hero') {
     const keys = loadKeys().map((k) => key(keyLabel(k))).join(' ');
@@ -120,6 +127,9 @@ export class StartMenu {
   private cardTitle = '';
   /** The settings were opened from the pause card. */
   private fromCard = false;
+  /** The saves were opened from a finished run's card. */
+  private savesOnCard = false;
+  private saves: Save[] = loadSaves();
   /** The familiar is the crab (or nobody plays one): it naps on the pause card. */
   crab = true;
   private readonly el: HTMLElement;
@@ -133,6 +143,7 @@ export class StartMenu {
     overlay.innerHTML = `
       <section class="screen home ec" data-screen="home">
         <div class="home-col"><h1><img class="logo" src="${import.meta.env.BASE_URL}art/logo.webp" width="562" height="331" alt="Elf &amp; Crab" /></h1>
+          ${btn('data-go="saves"', `${glyph('clock')}<span>Continue</span>`, 'primary')}
           ${btn('data-go="setup"', `${glyph('play')}<span>Play</span>`, 'primary')}
           ${btn('data-go="together"', `${glyph('people')}<span>Play Together</span>`, 'coop')}
           ${btn('data-go="who"', `${glyph('shield')}<span>Players</span>`)}
@@ -140,6 +151,7 @@ export class StartMenu {
           ${btn('data-go="settings"', `${glyph('gear')}<span>Settings</span>`)}
           <p class="home-who"><span data-me></span><span data-best hidden></span><span data-trophies hidden></span></p>
         </div>
+        <button type="button" class="home-version" data-go="news">Version ${VERSION}</button>
         <button type="button" class="home-sound" data-mute></button>
         ${fullscreenSupported() ? '<button type="button" class="home-sound home-full" data-full></button>' : ''}
       </section>
@@ -191,6 +203,20 @@ export class StartMenu {
         </div></div>
       </section>
 
+      <section class="screen framed saves" data-screen="saves" hidden>
+        <div class="ec ec-wrap"><div class="ec-panel" role="dialog" aria-modal="true" aria-label="Continue">${ribbon('Continue')}
+          <div class="ec-body" data-saves></div>
+          <div class="ec-acts">${btn('data-saves-back', 'Back')}</div>
+        </div></div>
+      </section>
+
+      <section class="screen framed news" data-screen="news" hidden>
+        <div class="ec ec-wrap"><div class="ec-panel" role="dialog" aria-modal="true" aria-label="What’s New">${ribbon('What’s New')}
+          <div class="ec-body">${CHANGELOG.map((v) => `<h3>Version ${v.version} <span>${dayWords(v.date)}</span></h3><ul>${v.news.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>`).join('')}</div>
+          <div class="ec-acts">${btn('data-go="home"', 'Back')}</div>
+        </div></div>
+      </section>
+
       <section class="screen framed settings" data-screen="settings" hidden>
         <div class="ec ec-wrap"><div class="ec-panel compact" role="dialog" aria-modal="true" aria-label="Settings">${ribbon('Settings')}
           <div class="ec-body" data-settings>${settingsRows(true)}</div>
@@ -202,11 +228,12 @@ export class StartMenu {
         <div class="ec ec-wrap"><div class="ec-panel compact" role="dialog" aria-modal="true" aria-labelledby="card-title" tabindex="-1" data-frame>${ribbon('', 'id="card-title" data-title')}
           <div class="sleeper" data-sleeper aria-hidden="true"><img src="${import.meta.env.BASE_URL}art/sleep.webp" alt="" /><b>zZZ</b></div>
           <div class="ec-body" data-card><p class="ec-lede" data-message></p>
-            <div class="ec-rows"><button type="button" class="ec-btn primary" data-resume>${glyph('play')}<span></span></button>
+            <div class="ec-rows"><button type="button" class="ec-btn primary" data-last>${glyph('clock')}<span>Continue from a save</span></button>
+              <button type="button" class="ec-btn primary" data-resume>${glyph('play')}<span></span></button>
               <div class="ec-two"><button type="button" class="ec-btn" data-keys>${glyph('key')}Controls</button><button type="button" class="ec-btn" data-leave>${glyph('home')}Main Menu</button></div>
               <button type="button" class="ec-btn" data-go="settings">${glyph('gear')}Settings</button></div>
           </div>
-          <div class="ec-body" data-sure hidden><p class="ec-lede">This run will be over. Its score still counts.</p>
+          <div class="ec-body" data-sure hidden><p class="ec-lede" data-sure-text></p>
             <div class="ec-rows"><button type="button" class="ec-btn primary" data-stay>Keep playing</button><button type="button" class="ec-btn danger" data-leave>Leave the run</button></div>
           </div>
         </div></div>
@@ -276,13 +303,14 @@ export class StartMenu {
     if (!activeProfile()) this.fresh = true;
     const from = this.screen;
     if (screen === 'settings') this.fromCard = from === 'pause';
+    if (screen === 'saves') this.savesOnCard = from === 'pause';
     this.screen = screen;
     this.draw();
     if (!this.open || screen === 'pause') return;
     // The focus: back on what opened the screen just left, or on what comes first in the new one.
     const back = screen === 'home' ? this.q(`.home-col [data-go="${from}"]`) : null;
     if (screen === 'setup') this.q(this.fresh && !this.touch ? '[data-name]' : '[data-play]').focus({ preventScroll: true });
-    else if (screen === 'home') (back?.offsetParent ? back : this.q('.home-col [data-go="setup"]')).focus({ preventScroll: true });
+    else if (screen === 'home') (back?.offsetParent ? back : this.q(`.home-col [data-go="${this.saves.length ? 'saves' : 'setup'}"]`)).focus({ preventScroll: true });
     else (this.q(`[data-screen="${screen}"] .ec-panel button`) as HTMLElement | null)?.focus({ preventScroll: true });
   }
 
@@ -334,6 +362,9 @@ export class StartMenu {
     let v: string | null;
     if ((v = has('go')) !== null) this.show(v as Screen);
     else if (has('settings-back') !== null) this.closeSettings();
+    else if (has('saves-back') !== null) this.show(this.savesOnCard ? 'pause' : 'home');
+    else if (has('last') !== null) this.show('saves');
+    else if ((v = has('save')) !== null) this.on.load(this.saves[Number(v)]);
     else if (has('keys') !== null) this.on.keys();
     else if (has('mute') !== null) this.on.mute();
     else if ((v = has('help-tab')) !== null) {
@@ -400,8 +431,8 @@ export class StartMenu {
     if (this.screen === 'home') {
       // (On a button, Enter presses that button.)
       if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
-        e.preventDefault(); // (or it would press Play, which is about to have the focus)
-        this.show('setup');
+        e.preventDefault(); // (or it would press the button that is about to have the focus)
+        this.show(this.saves.length ? 'saves' : 'setup');
       }
     } else if (this.screen === 'setup') {
       const step = e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0;
@@ -410,6 +441,7 @@ export class StartMenu {
       if (e.code === 'Escape') this.show('home');
     } else if (e.code === 'Escape') {
       if (this.screen === 'settings') this.closeSettings();
+      else if (this.screen === 'saves' && this.savesOnCard) this.show('pause');
       else if (this.removing) this.keep();
       else if (this.screen !== 'pause') this.show('home');
       else if (this.leaving) this.stay();
@@ -525,8 +557,15 @@ export class StartMenu {
     b.ariaLabel = b.title = `Sound ${muted ? 'off' : 'on'} (U)`;
   }
 
+  /** The run was saved, or somebody else plays. */
+  savesChanged(): void {
+    this.saves = activeProfile() ? loadSaves() : [];
+    this.draw();
+  }
+
   /** Someone else plays: their hero, difficulty and levels. */
   private changedProfile(): void {
+    this.saves = activeProfile() ? loadSaves() : [];
     this.fresh = !activeProfile();
     this.complain('');
     reloadDifficulty();
@@ -548,6 +587,10 @@ export class StartMenu {
     if (this.screen === 'home') this.drawHome(me);
     if (this.screen === 'setup') this.drawSetup(me);
     if (this.screen === 'help') this.drawHelp();
+    if (this.screen === 'saves') this.drawSaves();
+    this.q('[data-last]').hidden = this.going || !this.saves.length;
+    this.q('[data-resume]').classList.toggle('primary', this.going || !this.saves.length);
+    this.q('[data-sure-text]').textContent = this.saves.length ? 'You can go on from your last save. What you did since then is lost.' : 'This run will be over. Its score still counts.';
     this.q('[data-title]').textContent = this.leaving ? 'Leave this run?' : this.cardTitle;
     this.q('[data-card]').hidden = this.leaving;
     this.q('[data-sure]').hidden = !this.leaving;
@@ -572,7 +615,7 @@ export class StartMenu {
     this.q('[data-who-title]').textContent = gone ? `Remove ${gone.name}?` : 'Players';
     if (gone) {
       const { level, best } = this.reached(gone.id);
-      const has = [level ? `the levels up to ${ROOMS[level].name}` : '', best ? `the best score, ${best} points` : ''].filter(Boolean).join(', and ');
+      const has = [level ? `the levels up to ${ROOMS[level].name}` : '', best ? `the best score, ${best} points` : '', (JSON.parse(savedBy(gone.id, 'saves') ?? '[]') as unknown[]).length ? 'the saved games' : ''].filter(Boolean).join(', and ');
       this.q('[data-who-list]').innerHTML = `<p class="ec-lede">${has ? `This deletes ${has}.` : `${esc(gone.name)} has nothing saved yet.`} It can’t be undone.</p>`;
       this.q('[data-who-acts]').innerHTML = btn('data-keep', `Keep ${esc(gone.name)}`, 'primary') + btn('data-forget', `Remove ${esc(gone.name)}`, 'danger');
       return;
@@ -593,6 +636,18 @@ export class StartMenu {
       btn('data-go="home"', 'Back') + btn('data-manage', this.managing ? 'Done' : 'Manage', '') + (all.length < MAX_PROFILES ? btn('data-new', 'New player') : '');
   }
 
+  /** The last three saves, the newest first. */
+  private drawSaves(): void {
+    this.q('[data-saves]').innerHTML = `<div class="ec-rows">${this.saves
+      .map((s, i) => {
+        const spot = s.where === 'start' || !s.place ? 'The start of the level' : `${s.where === 'in' ? 'Going into' : 'Coming out of'} ${ANNEX_NAMES[s.place].replace(/^The /, 'the ')}`;
+        const who = `${PLAYED.length > 1 ? `${HEROES[s.hero].name} · ` : ''}Hero level ${levelFor(s.run.skills[0])} · ${s.run.inv.g} gold · ${DIFFICULTIES[s.difficulty].label}`;
+        const pic = s.where !== 'start' && s.place ? pics(ANNEX_ICONS[s.place]) : `<span class="num">${s.room + 1}</span>`;
+        return `<div class="ec-row"><span class="ic">${pic}</span><div><b>Level ${s.room + 1} · ${ROOMS[s.room].name}</b><p>${spot}</p><p>${who}</p><p class="when">${whenWords(s.at)}</p></div><span class="end">${btn(`data-save="${i}" aria-label="Play from ${ROOMS[s.room].name}, ${spot}"`, `${glyph('play')}<span>Play</span>`, i ? 'small' : 'small primary')}</span></div>`;
+      })
+      .join('')}</div>`;
+  }
+
   private drawHelp(): void {
     this.q('[data-help-tabs]').innerHTML = HELP.map((t) => btn(`data-help-tab="${t}"`, t[0].toUpperCase() + t.slice(1), `small${t === this.helpTab ? ' on' : ''}`).replace('<button', `<button aria-pressed="${t === this.helpTab}"`)).join('');
     this.q('[data-help-page]').innerHTML = helpPage(this.helpTab, this.touch);
@@ -601,6 +656,10 @@ export class StartMenu {
   private drawHome(me: Profile | null): void {
     this.q('[data-me]').innerHTML = me ? `Playing as <b>${esc(me.name)}</b>` : '';
     this.q('.home-col [data-go="who"]').hidden = !profiles().length;
+    this.q('.home-col [data-go="saves"]').hidden = !this.saves.length;
+    const play = this.q('.home-col [data-go="setup"]');
+    play.classList.toggle('primary', !this.saves.length);
+    play.querySelector('span')!.textContent = this.saves.length ? 'New Game' : 'Play';
   }
 
   private drawSetup(me: Profile | null): void {

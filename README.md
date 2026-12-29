@@ -31,7 +31,12 @@ Aim assist is wider on touch.
 - **Difficulty:** 🌱 Easy, ⚔️ Normal, 🔥 Hard: monsters' health and damage, how much they gain with every level (`GROWTH`:
   health, damage, armour, resistance, haste, speed) and how clever they get (`wits`; what they do with it: `CLEVER` in `habits.ts`),
   all in `src/game/difficulty.ts` — picked on the title screen and remembered.
-- **Continue:** the furthest level you've reached is remembered; the title screen then lets you **start in** any level up
+- **Saves:** the run is saved at the start of each level (but the run's first) and at the door of every place to go into, both ways; the last three are kept per
+  profile (`src/game/saves.ts`: their shape and the store; `src/game/parts/saving.ts`: writing a run down and taking it up again). The level is built again from its seed, and only what
+  changed in it is saved. If an update lays a level out differently (`levelMark`), the run goes on at that level's start. **Continue** on the main screen and on a finished run's card lists them.
+  Changed the shape of a save? Raise `SAVE_SHAPE`: older ones are then ignored.
+- **Version:** in the corner of the main screen, with What's New behind it (`src/changelog.ts`, the same number as in `package.json`); the tablet shows it on its joining card.
+- **Start in:** the furthest level you've reached is remembered; the title screen then lets you **start in** any level up
   to it. Beating the Ash King on a difficulty earns a trophy shown on the title screen.
 - **Music:** every level can have four songs: normal, fight, boss and quest. Drop them into `src/music/` as
   `<level>-<zone>.mp3` (`1-normal.mp3`, `1-fight.mp3`…; the Woodland has all four), and `menu.mp3` for the title screen; silence at the ends is skipped, they loop, and all play equally

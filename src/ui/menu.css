@@ -2,7 +2,7 @@
 .start-menu:not([data-at='pause']) { padding: 0; cursor: default; background: var(--landing-art) 50% 45% / cover no-repeat, #10141f; }
 .start-menu[data-at='pause'] { cursor: default; }
 .start-menu.staged[data-at='setup'] { background: linear-gradient(90deg, transparent 55%, rgba(7, 14, 20, 0.45)); }
-.start-menu:is([data-at='who'], [data-at='help'], [data-at='together'], [data-at='settings']) { background: linear-gradient(rgba(7, 14, 20, 0.5), rgba(7, 14, 20, 0.5)), var(--landing-art) 50% 45% / cover no-repeat, #10141f; }
+.start-menu:is([data-at='who'], [data-at='help'], [data-at='together'], [data-at='settings'], [data-at='saves'], [data-at='news']) { background: linear-gradient(rgba(7, 14, 20, 0.5), rgba(7, 14, 20, 0.5)), var(--landing-art) 50% 45% / cover no-repeat, #10141f; }
 .start-menu .screen { position: relative; width: 100%; height: 100%; }
 .start-menu .framed .ec-wrap { height: 100%; }
 .crest { width: 36px; height: 42px; flex: none; }
@@ -29,6 +29,12 @@
 .home-who:not(:has(:not([hidden]):not(:empty))) { display: none; }
 .home-who span:empty { display: none; }
 .ec .home-sound { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border-radius: 50%; border: 3px solid var(--gold); background: var(--panel); box-shadow: 0 0 0 3px var(--ink); font-size: 24px; }
+/* The version, small in the corner; and the list behind it. */
+.home-version { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); min-height: 44px; padding: 4px 14px; border: 0; border-radius: 22px; background: #08161ecc; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
+.home-version:is(:hover, :focus-visible) { text-decoration: underline; }
+.news h3 { font: 400 20px/1.2 var(--title); margin: 18px 0 6px; } .news h3:first-child { margin-top: 0; } .news h3 span { font-size: 14px; opacity: 0.75; margin-left: 8px; }
+.news ul { margin: 0; padding-left: 20px; } .news li { font-size: 16px; line-height: 1.4; margin: 4px 0; }
+.saves .when { opacity: 0.75; } .saves .num { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--gold); box-sizing: border-box; font: 400 22px/1 var(--title); }
 .ec .home-full { right: calc(max(18px, env(safe-area-inset-right)) + 68px); }
 
 /* The hero by the fire, and what to settle before going. */
@@ -85,9 +91,9 @@
 /* (A phone on its side: the title beside the buttons.) */
 @media (max-height: 520px) {
   .start-menu .ec-ribbon::before, .start-menu .ec-ribbon::after { display: none; }
-  .home-col { display: grid; grid-template-columns: auto auto; align-content: center; column-gap: 34px; }
-  .home h1 { grid-row: 1 / 5; align-self: center; } .home .logo { width: min(40vw, 80vh); }
-  .ec.home .home-col .ec-btn { width: min(280px, 38vw); min-height: 48px; font-size: 19px; padding-left: 28px; }
+  .home-col { display: grid; grid-template-columns: auto auto; align-content: center; column-gap: 34px; row-gap: 6px; }
+  .home h1 { grid-row: 1 / 7; align-self: center; } .home .logo { width: min(40vw, 80vh); }
+  .ec.home .home-col .ec-btn { width: min(250px, 38vw); min-height: 44px; font-size: 19px; padding-left: 28px; }
   .home-who { grid-column: 1 / -1; justify-self: center; }
   .ec .home-sound { width: 46px; height: 46px; right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); } .ec .home-full { right: calc(max(10px, env(safe-area-inset-right)) + 58px); }
   .ec-panel.setup-card { max-height: calc(100% - 44px); width: 380px; padding: 34px 22px 14px; } .setup-card .pick-about p { display: none; }

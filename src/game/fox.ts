@@ -50,6 +50,11 @@ export class FoxKit {
     return this.pose.z;
   }
 
+  /** Home already (a saved run). */
+  settle(den: { x: number; z: number }): void {
+    [this.pose.x, this.pose.z] = [den.x, den.z];
+  }
+
   /** Moves for this step: toward `leader` (following), still and cowering (hiding), or into the den (home). */
   update(dt: number, state: FoxState, leader: { x: number; z: number } | null, den: { x: number; z: number }, map: WalkMap, obstacles: readonly Circle[], time: number): void {
     const p = this.pose;

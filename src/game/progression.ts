@@ -61,6 +61,13 @@ export class Leveling {
     return this.ranks.get(id) ?? 0;
   }
 
+  get lastRaised(): SkillId | null {
+    return this.last;
+  }
+  set lastRaised(id: SkillId | null) {
+    this.last = id;
+  }
+
   /** Adds experience; returns how many levels that gained. */
   addXp(amount: number): number {
     const before = this.level;

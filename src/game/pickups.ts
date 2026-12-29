@@ -290,6 +290,11 @@ export class Pickups {
     return this.items.some((it) => (it.type.startsWith('item_') || it.type.startsWith('potion_')) && Math.hypot(it.group.position.x - p.x, it.group.position.z - p.z) < r);
   }
 
+  /** What lies about, for a save (not what vanishes by itself). */
+  encode(): { type: PickupKind; x: number; z: number; amount: number; what?: BagEntry }[] {
+    return this.items.filter((p) => p.life === Infinity).map((p) => ({ type: p.type, x: p.group.position.x, z: p.group.position.z, amount: p.amount, ...(p.payload ? { what: p.payload } : {}) }));
+  }
+
   /** Power-ups on the floor (loot doesn't count). */
   get count(): number {
     return this.items.filter((p) => !isLoot(p.type)).length;

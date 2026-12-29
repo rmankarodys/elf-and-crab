@@ -230,6 +230,11 @@ function pct(v: number): string {
 
 let nextId = 1;
 /** A fresh id for anything put in the bag. */
+/** Things from a saved run have numbers already: new ones come after them. */
+export function idsAfter(list: readonly ({ id: number } | null | undefined)[]): void {
+  for (const it of list) if (it && it.id >= nextId) nextId = it.id + 1;
+}
+
 export function newId(): number {
   return nextId++;
 }
