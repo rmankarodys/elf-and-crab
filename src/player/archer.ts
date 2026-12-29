@@ -4,6 +4,7 @@ import { creatureMaterial, paintMaterial } from './toon';
 import { outlineOf, type ElfLook, type Piece } from './elfLook';
 import { BOOT_CUTS, CAPE_CUTS, GLOVE_CUTS } from '../game/gearModels';
 import { CUIRASSES } from '../game/cuirasses';
+import { LEGGINGS, kneeOf, thighOf } from '../game/leggings';
 import { cuffs, footwear, hangGear, lookFor, plateBody, plateShoulder, shoulderCape, cloakLayers, materials, type Mats, type Worn } from './wornGear';
 
 /**
@@ -321,7 +322,8 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
   const boot = lookFor(gear.boots, BOOT_CUTS);
   const cape = lookFor(gear.cape, CAPE_CUTS);
   const pine = plate?.cloth ?? PINE;
-  const hose = plate?.hose ?? HOSE;
+  const pants = lookFor(gear.pants, LEGGINGS);
+  const hose = pants?.cloth ?? plate?.hose ?? HOSE;
   const neck = tailor(bone('neck'), fill, ink);
   neck.shape(skin, [
     [-98, 104, 84, 2],
@@ -655,7 +657,8 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
     hand.sculpted(s < 0 ? pieces.fingersR : pieces.fingersL, 2, finger);
     hand.finish('Hand');
     const leg = tailor(bone('hip' + side), fill, ink);
-    leg.shape(
+    if (pants) thighOf(leg, pants, s);
+    else leg.shape(
       hose,
       [
         [-452, 46, 53, 28, 20 * s],
@@ -667,10 +670,11 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
       5,
       10,
     );
-    if (!plate) leg.seam([[s * 100, -60, 6], [s * 92, -190, 18], [s * 88, -330, 26]], 4, 0x6d7440);
+    if (!plate && !pants) leg.seam([[s * 100, -60, 6], [s * 92, -190, 18], [s * 88, -330, 26]], 4, 0x6d7440);
     leg.finish('Leggings');
     const shin = tailor(bone('knee' + side), fill, ink);
-    shin.shape(
+    if (pants) kneeOf(shin, pants, s);
+    else shin.shape(
       hose,
       [
         [-162, 61, 65, -13, 4 * s],
@@ -719,7 +723,7 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
     );
     }
     if (!boot) {
-      shin.panel(0x5d6434, [[-40, 34, 72], [40, 34, 72], [48, -30, 76], [0, -66, 80], [-48, -30, 76]], 14, 4);
+      if (!pants) shin.panel(0x5d6434, [[-40, 34, 72], [40, 34, 72], [48, -30, 76], [0, -66, 80], [-48, -30, 76]], 14, 4);
       for (const [y, r, z] of [[-236, 78, -23], [-318, 62, -28]]) {
         shin.shape(dark, [[y - 9, r, r + 4, z, 8 * s], [y + 9, r + 2, r + 6, z, 8 * s]], 3, 9);
         shin.panel(gold, [[8 * s - 15, y - 14, z + r + 14], [8 * s + 15, y - 14, z + r + 14], [8 * s + 15, y + 14, z + r + 14], [8 * s - 15, y + 14, z + r + 14]], 8, 2);

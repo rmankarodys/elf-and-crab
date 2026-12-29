@@ -7,16 +7,16 @@ import { ico } from '../icons';
 import type { Inscribed } from './spells';
 
 /** What a piece of gear is (where it can be worn). */
-export type ItemSlot = 'weapon' | 'offhand' | 'helmet' | 'armor' | 'cape' | 'belt' | 'gloves' | 'boots' | 'amulet' | 'ring' | 'collar' | 'charm';
+export type ItemSlot = 'weapon' | 'offhand' | 'helmet' | 'armor' | 'cape' | 'belt' | 'gloves' | 'pants' | 'boots' | 'amulet' | 'ring' | 'collar' | 'charm';
 /** Places to wear gear: one per kind, except two rings. */
-export type HeroSlot = 'weapon' | 'offhand' | 'helmet' | 'armor' | 'cape' | 'belt' | 'gloves' | 'boots' | 'amulet' | 'ring' | 'ring2';
+export type HeroSlot = 'weapon' | 'offhand' | 'helmet' | 'armor' | 'cape' | 'belt' | 'gloves' | 'pants' | 'boots' | 'amulet' | 'ring' | 'ring2';
 export type FamSlot = 'collar' | 'charm';
 export type GearSlot = HeroSlot | FamSlot;
-export const HERO_SLOTS: HeroSlot[] = ['weapon', 'offhand', 'helmet', 'armor', 'cape', 'belt', 'gloves', 'boots', 'amulet', 'ring', 'ring2'];
+export const HERO_SLOTS: HeroSlot[] = ['weapon', 'offhand', 'helmet', 'armor', 'cape', 'belt', 'gloves', 'pants', 'boots', 'amulet', 'ring', 'ring2'];
 export const FAM_SLOTS: FamSlot[] = ['collar', 'charm'];
 export const GEAR_SLOTS: GearSlot[] = [...HERO_SLOTS, ...FAM_SLOTS];
 /** Every kind of gear that can drop. */
-export const ITEM_SLOTS: ItemSlot[] = ['weapon', 'offhand', 'helmet', 'armor', 'cape', 'belt', 'gloves', 'boots', 'amulet', 'ring', 'collar', 'charm'];
+export const ITEM_SLOTS: ItemSlot[] = ['weapon', 'offhand', 'helmet', 'armor', 'cape', 'belt', 'gloves', 'pants', 'boots', 'amulet', 'ring', 'collar', 'charm'];
 
 /**
  * Weapons by how they're used — the one in hand decides how the hero attacks:
@@ -37,7 +37,7 @@ export const WEAPON_INFO: Record<WeaponType, { label: string; icon: string; noun
  * How many spells a piece can carry: one for each object of one material (gloves and boots are two). The
  * hero has to be touching it, so only what's worn counts; the familiar's things carry none.
  */
-export const SPELL_ROOM: Record<ItemSlot, number> = { weapon: 1, offhand: 1, helmet: 1, armor: 1, cape: 1, belt: 1, gloves: 2, boots: 2, amulet: 1, ring: 1, collar: 0, charm: 0 };
+export const SPELL_ROOM: Record<ItemSlot, number> = { weapon: 1, offhand: 1, helmet: 1, armor: 1, cape: 1, belt: 1, gloves: 2, pants: 1, boots: 2, amulet: 1, ring: 1, collar: 0, charm: 0 };
 
 /** Can gear of kind `item` be worn in place `place`? (A ring fits either ring finger.) */
 export function fits(item: ItemSlot, place: GearSlot): boolean {
@@ -119,6 +119,7 @@ export const SLOT_INFO: Record<ItemSlot | 'ring2', { label: string; icon: string
   belt: { label: 'Belt', icon: '🪢', nouns: ['Leather Belt', 'Hunter’s Girdle', 'Studded Belt', 'Rune Sash'], stats: ['maxHp', 'staminaRegen', 'damage'], familiar: false },
   gloves: { label: 'Gloves', icon: '🧤', nouns: ['Archer’s Gloves', 'Leather Bracers', 'Silk Gloves', 'Hawk Grips'], stats: ['attackSpeed', 'crit', 'damage'], familiar: false },
   armor: { label: 'Armor', icon: '🦺', nouns: ['Leather Jerkin', 'Ranger’s Coat', 'Leafweave Vest', 'Scale Tunic'], stats: ['maxHp', 'armor', 'moveSpeed'], familiar: false },
+  pants: { label: 'Pants', icon: '👖', nouns: [], stats: ['armor', 'maxHp', 'staminaRegen'], familiar: false },
   boots: { label: 'Boots', icon: '👢', nouns: ['Soft Boots', 'Trail Boots', 'Wind Treads', 'Elven Boots'], stats: ['moveSpeed', 'staminaRegen', 'maxHp'], familiar: false },
   amulet: { label: 'Amulet', icon: '📿', nouns: ['Acorn Amulet', 'Moonstone Pendant', 'Rune Locket', 'Star Charm'], stats: ['manaRegen', 'maxMana', 'maxHp', 'damage', 'crit'], familiar: false },
   ring: { label: 'Ring', icon: '💍', nouns: ['Silver Ring', 'Jade Band', 'Signet Ring', 'Ember Ring'], stats: ['crit', 'attackSpeed', 'manaRegen', 'maxMana', 'damage'], familiar: false },
@@ -128,45 +129,61 @@ export const SLOT_INFO: Record<ItemSlot | 'ring2', { label: string; icon: string
 };
 
 /**
- * Gear with painted icons: each picture's name, and the pictures from plain to gilded (common, rare,
- * epic): one after the other, they are the ten levels of gear.
+ * Gear with one picture for each model (painted, or for the pants photographed): each one's name, and the pictures from plain to gilded (common, rare,
+ * epic): one after the other, they are the ten levels of gear. `unique`: one of a kind, no part of a set; now and then
+ * (`UNIQUE_ODDS`) a find of any level looks like one of these instead. Only its look and name: its stats are its level's.
  */
-export const ITEM_ART: Partial<Record<ItemSlot | WeaponType, { names: string[]; byRarity: Record<Rarity, number[]> }>> = {
+export const ITEM_ART: Partial<Record<ItemSlot | WeaponType, { names: string[]; byRarity: Record<Rarity, number[]>; unique?: number[] }>> = {
   bow: {
     names: ['Elmwood Bow', 'Hunter’s Recurve', 'Oaken Warbow', 'Ivory Bow', 'Moonsteel Bow', 'Short Hunting Bow', 'Sylvan Bow', 'Plumwood Bow', 'Crystal-Grip Bow', 'Nightgold Bow'],
     byRarity: { common: [1, 2, 3, 6], rare: [4, 7, 8, 9], epic: [5, 9, 10] },
   },
   armor: {
-    names: ['Steel Breastplate', 'Bronze Cuirass', 'Ironclad Vest', 'Gilded White Plate', 'Banded Bluemail', 'Copper Lamellar', 'Riveted Ranger Coat', 'Plum Knight Plate', 'Sky Knight Armor', 'Black-and-Gold Armor'],
+    names: ['Steel Breastplate', 'Bronze Cuirass', 'Ironclad Vest', 'Gilded White Plate', 'Banded Bluemail', 'Copper Lamellar', 'Riveted Ranger Coat', 'Plum Knight Plate', 'Sky Knight Armor', 'Black-and-Gold Armor', 'Dragonscale Vest', 'Living-Bark Cuirass', 'Rib-Bone Armor', 'Harlequin Jerkin'],
     byRarity: { common: [1, 2, 6, 7], rare: [3, 4, 5, 8], epic: [9, 10] },
+    unique: [11, 12, 13, 14],
+  },
+  // (A pair for each armour, in the same order and of the same level.)
+  pants: {
+    names: ['Steel-Knee Breeches', 'Bronze-Laced Trousers', 'Crimson Breeches', 'Gilded White Leggings', 'Banded Blue Hose', 'Copper Lamellar Leggings', 'Riveted Ranger Trousers', 'Plum Quilted Leggings', 'Sky Knight Cuisses', 'Black-and-Gold Legplates', 'Starry Pantaloons', 'Patched Work Trousers', 'Tiger-Stripe Leggings', 'Shaggy Faun Breeches'],
+    byRarity: { common: [1, 2, 6, 7], rare: [3, 4, 5, 8], epic: [9, 10] },
+    unique: [11, 12, 13, 14],
   },
   helmet: {
-    names: ['Wool Cap', 'Ranger’s Hood', 'Kettle Helm', 'Adventurer’s Hat', 'Wizard’s Hat', 'Aviator Cap', 'Plum Hood', 'Knight’s Helm', 'Golden Circlet', 'Black-and-Gold Helm'],
-    byRarity: { common: [1, 2, 3, 4], rare: [5, 6, 7, 8], epic: [9, 10] },
+    names: ['Wool Cap', 'Ranger’s Hood', 'Kettle Helm', 'Adventurer’s Hat', 'Wizard’s Hat', 'Aviator Cap', 'Plum Hood', 'Knight’s Helm', 'Golden Circlet', 'Black-and-Gold Helm', 'Copper Helm', 'Toadstool Cap', 'Antler Crown', 'Pumpkin Helm', 'Frog Hat'],
+    // (The circlet is only a quest's now: lair.ts.)
+    byRarity: { common: [1, 2, 3, 4], rare: [5, 6, 7, 11], epic: [8, 10] },
+    unique: [12, 13, 14, 15],
   },
   boots: {
-    names: ['Soft Boots', 'Cuffed Boots', 'Riding Boots', 'Laced Boots', 'Elven Boots', 'Buckled Bluesteel Boots', 'Wrapped Boots', 'Copper Greaves', 'Knight’s Sabatons', 'Black-and-Gold Boots'],
+    names: ['Soft Boots', 'Cuffed Boots', 'Riding Boots', 'Laced Boots', 'Elven Boots', 'Buckled Bluesteel Boots', 'Wrapped Boots', 'Copper Greaves', 'Knight’s Sabatons', 'Black-and-Gold Boots', 'Yellow Rain Boots', 'Genie Slippers', 'Snow Boots', 'Crocodile Boots'],
     byRarity: { common: [1, 2, 4, 7], rare: [3, 5, 6, 8], epic: [9, 10] },
+    unique: [11, 12, 13, 14],
   },
   gloves: {
-    names: ['Leather Gloves', 'Silk Gloves', 'Fingerless Grips', 'Padded Gloves', 'Forest Gauntlets', 'Studded Bluesteel Gloves', 'Wrapped Gloves', 'Copper Gauntlets', 'Knight’s Gauntlets', 'Black-and-Gold Gauntlets'],
+    names: ['Leather Gloves', 'Silk Gloves', 'Fingerless Grips', 'Padded Gloves', 'Forest Gauntlets', 'Studded Bluesteel Gloves', 'Wrapped Gloves', 'Copper Gauntlets', 'Knight’s Gauntlets', 'Black-and-Gold Gauntlets', 'Candy-Stripe Gloves', 'Sea-Glass Gauntlets', 'Bumblebee Gloves', 'Magma Gauntlets'],
     byRarity: { common: [1, 2, 3, 4], rare: [5, 6, 7, 8], epic: [9, 10] },
+    unique: [11, 12, 13, 14],
   },
   cape: {
-    names: ['Hooded Capelet', 'Traveler’s Cloak', 'Crimson Wrap', 'Gilded White Mantle', 'Ranger’s Hooded Cloak', 'Midnight Capelet', 'Plum Shawl Cloak', 'Ember Mantle', 'Frost Cloak', 'Black-and-Gold Cloak'],
+    names: ['Hooded Capelet', 'Traveler’s Cloak', 'Crimson Wrap', 'Gilded White Mantle', 'Ranger’s Hooded Cloak', 'Midnight Capelet', 'Plum Shawl Cloak', 'Ember Mantle', 'Frost Cloak', 'Black-and-Gold Cloak', 'Peacock Cloak', 'Batwing Cape', 'Rose-Petal Cape', 'Wolf-Fur Mantle'],
     byRarity: { common: [1, 2, 3, 6], rare: [4, 5, 7, 8], epic: [9, 10] },
+    unique: [11, 12, 13, 14],
   },
   amulet: {
-    names: ['Pebble Pendant', 'Copper Medallion', 'Silver Bar Charm', 'Sky Pendant', 'Jade Bead Necklace', 'Emerald Chain', 'Moonstone Choker', 'Amber Collar Necklace', 'Starsapphire Necklace', 'Black-and-Gold Necklace'],
+    names: ['Pebble Pendant', 'Copper Medallion', 'Silver Bar Charm', 'Sky Pendant', 'Jade Bead Necklace', 'Emerald Chain', 'Moonstone Choker', 'Amber Collar Necklace', 'Starsapphire Necklace', 'Black-and-Gold Necklace', 'Acorn Pendant', 'Seashell Necklace', 'Dragon-Tooth Necklace', 'Little Gold Key'],
     byRarity: { common: [1, 2, 3, 4], rare: [5, 6, 7, 8], epic: [9, 10] },
+    unique: [11, 12, 13, 14],
   },
   ring: {
-    names: ['Silver Band', 'Copper Band', 'Ruby Signet', 'Sapphire Ring', 'Twin Bands', 'Emerald Ring', 'Moonstone Ring', 'Amber Ring', 'Starsapphire Ring', 'Black-and-Gold Ring'],
+    names: ['Silver Band', 'Copper Band', 'Ruby Signet', 'Sapphire Ring', 'Twin Bands', 'Emerald Ring', 'Moonstone Ring', 'Amber Ring', 'Starsapphire Ring', 'Black-and-Gold Ring', 'Twig Ring', 'Serpent Ring', 'Daisy Ring', 'Fallen-Star Ring'],
     byRarity: { common: [1, 2, 4, 5], rare: [3, 6, 7, 8], epic: [9, 10] },
+    unique: [11, 12, 13, 14],
   },
   belt: {
-    names: ['Leather Belt', 'Sand Sash', 'Ring-Buckle Belt', 'Ivory Gem Belt', 'Ranger’s Double Belt', 'Adventurer’s Pouch Belt', 'Laced Corset Belt', 'Bronze Plate Belt', 'Knight’s Girdle', 'Black-and-Gold Girdle'],
+    names: ['Leather Belt', 'Sand Sash', 'Ring-Buckle Belt', 'Ivory Gem Belt', 'Ranger’s Double Belt', 'Adventurer’s Pouch Belt', 'Laced Corset Belt', 'Bronze Plate Belt', 'Knight’s Girdle', 'Black-and-Gold Girdle', 'Flowering Vine Belt', 'Sailor’s Rope Belt', 'Champion’s Belt', 'Potion Belt'],
     byRarity: { common: [1, 2, 3, 6], rare: [4, 5, 7, 8], epic: [9, 10] },
+    unique: [11, 12, 13, 14],
   },
 };
 
@@ -284,6 +301,9 @@ export function artifact(it: Omit<Item, 'kind' | 'id' | 'value' | 'level'>, leve
 /** A kind's ten pictures from the plainest to the finest: one for each level of gear. */
 const ladder = (byRarity: Record<Rarity, number[]>): number[] => [...new Set([...byRarity.common, ...byRarity.rare, ...byRarity.epic])];
 
+/** How often a find is one of a kind. */
+const UNIQUE_ODDS = 0.15;
+
 /** Rolls a piece of gear of `rarity` and `level` (1 … 10) for `slot` (random if not given). */
 export function makeItem(rng: () => number, rarity: Rarity, level: number, slot?: ItemSlot, weaponType?: WeaponType): Item {
   const s = slot ?? ITEM_SLOTS[Math.floor(rng() * ITEM_SLOTS.length)];
@@ -302,7 +322,8 @@ export function makeItem(rng: () => number, rarity: Rarity, level: number, slot?
   const top = (Object.keys(stats) as StatKey[])[0];
   // A painted picture (and the name that goes with it), where this kind has them.
   const artSet = ITEM_ART[weapon ?? s];
-  const art = artSet ? ladder(artSet.byRarity)[level - 1] : undefined;
+  const odd = artSet?.unique && rng() < UNIQUE_ODDS ? artSet.unique : null;
+  const art = odd ? odd[Math.floor(rng() * odd.length)] : artSet ? ladder(artSet.byRarity)[level - 1] : undefined;
   const noun = art && artSet ? artSet.names[art - 1] : info.nouns[Math.floor(rng() * info.nouns.length)];
   const name = rarity === 'common' ? noun : `${noun} ${SUFFIX[top]}`;
   return { kind: 'item', id: newId(), slot: s, ...(weapon ? { weapon } : {}), rarity, level, name, stats, value: gearValue(rarity, level), ...(art ? { art } : {}) };

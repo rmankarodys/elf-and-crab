@@ -270,12 +270,12 @@ bag, onto the merchant to sell, onto the bin to drop. **Q** / **E** drink a heal
 
 | Slot | Can roll |
 | --- | --- |
-| ⚔️ Weapon · 🗡️ Off-hand · 🪖 Helmet · 🦺 Armor · 🧣 Cape · 🪢 Belt · 🧤 Gloves · 👢 Boots · 📿 Amulet · 💍 two Rings (the elf) | damage, attack speed, critical hits, max health, armor, move speed, mana and stamina regen |
+| ⚔️ Weapon · 🗡️ Off-hand · 🪖 Helmet · 🦺 Armor · 🧣 Cape · 🪢 Belt · 🧤 Gloves · 👖 Pants · 👢 Boots · 📿 Amulet · 💍 two Rings (the elf) | damage, attack speed, critical hits, max health, armor, move speed, mana and stamina regen |
 | 🎀 Collar · 🍀 Charm (the familiar) | familiar damage, shorter familiar cooldowns, familiar speed |
 
 Bows, armor, helmets, capes, belts, gloves, boots, rings and amulets have painted icons (`public/art/items/`, cut from the art sheets by
-`python3 scripts/make-item-icons.py`); from the plainest to the gilded, a kind's ten pictures are the ten levels of gear (`GEAR_LEVELS`, `src/game/items.ts`).
-The other weapons' icons are photographs of their 3D models, one for each model and rarity: with the game running, `node scripts/weapon-pictures.mjs` takes them again (do so when a model changes).
+`python3 scripts/make-item-icons.py`); from the plainest to the gilded, a kind's ten pictures are the ten levels of gear (`GEAR_LEVELS`, `src/game/items.ts`). The Copper Helm is an eleventh, photographed one; the Golden Circlet is now only a quest's crown. Each kind of worn gear also has four `unique` looks, part of no set and photographed too: 15 % of finds (`UNIQUE_ODDS`) look like one, with the stats of their own level and rarity.
+The other weapons, off-hand things, collars and charms have a model of their own for each rarity (`byRarity` in `src/game/gearModels.ts`), and the pants one for each armour (`src/game/leggings.ts`). Their icons are photographs of those models: with the game running, `node scripts/weapon-pictures.mjs` takes them again (do so when a model changes).
 Skills, spells, familiar abilities, power-ups, quests, places, signals and counters have painted icons too (`art/icons/`, packed into one
 picture by `python3 scripts/icons.py`; the list is in `docs/requirements/icons.md`).
 

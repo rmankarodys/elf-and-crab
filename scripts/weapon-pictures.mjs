@@ -1,10 +1,11 @@
 /**
- * Photographs the 3D weapons (src/game/gearModels.ts) for the bag, so a sword's picture is the very sword in the
- * hero's hand: one-handed and two-handed weapons and staffs, each in its three rarities. (The bows are painted.)
+ * Photographs the 3D gear (src/game/gearModels.ts) for the bag, so a sword's picture is the very sword in the hero's
+ * hand: weapons, off-hand things, collars and charms, each in its three rarities, the pants, the Copper Helm and all
+ * that is one of a kind. (The rest, numbers 1 to 10 of what's worn, are painted.)
  * Run it again whenever one of those models changes.
  *
  *   npm run dev, then: node scripts/weapon-pictures.mjs [http://localhost:5173]
- *   → public/art/items/<kind>-<number>-<rarity>.webp (needs Chrome)
+ *   → public/art/items/<kind>-<number>[-<rarity>].webp (needs Chrome)
  */
 import { writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -28,16 +29,18 @@ const made = await page.evaluate(async () => {
   renderer.setSize(SIZE, SIZE);
   renderer.setClearColor(0, 0);
   const canvas = (size) => Object.assign(document.createElement('canvas'), { width: size, height: size });
+  const PAINTED = ['helmet', 'armor', 'cape', 'belt', 'gloves', 'boots', 'amulet', 'ring'];
   const done = {};
-  for (const key of ['onehand', 'twohand', 'staff']) for (let n = 1; n <= gear.gearCount(key); n++) for (const rarity of ['common', 'rare', 'epic']) {
+  for (const key of ['onehand', 'twohand', 'staff', 'offhand', 'collar', 'charm', 'pants', ...PAINTED]) for (let n = PAINTED.includes(key) ? 11 : 1; n <= gear.gearCount(key); n++) for (const rarity of !gear.byTier(key) ? ['common'] : ['common', 'rare', 'epic']) {
     const scene = new T.Scene().add(new T.HemisphereLight(0xffffff, 0x8a8094, 2.2));
     const sun = new T.DirectionalLight(0xfff4e0, 2.4);
     sun.position.set(-3, 5, 6);
-    // From the bottom left to the top right, like the painted bows, and turned a little to show its thickness.
+    // Long things go from the bottom left to the top right, like the painted bows; all are turned a little to show their thickness.
     const model = gear.gearModel({ key, n }, rarity);
-    model.children[0].rotation.set(0, 0.25, 0);
+    const long = ['onehand', 'twohand', 'staff'].includes(key) || (key === 'offhand' && n < 3);
+    model.children[0].rotation.set({ collar: 0.5, belt: 0.4, ring: 0.7 }[key] ?? 0, ['collar', 'pants', 'helmet', 'armor', 'boots'].includes(key) ? -0.3 : key === 'belt' ? 0 : 0.25, 0);
     const slant = new T.Group().add(model);
-    slant.rotation.z = -Math.PI / 4;
+    if (long) slant.rotation.z = -Math.PI / 4;
     scene.add(sun, slant);
     scene.updateMatrixWorld(true);
     const box = new T.Box3().setFromObject(slant, true);
@@ -61,7 +64,7 @@ const made = await page.evaluate(async () => {
     const g = c.getContext('2d');
     g.imageSmoothingQuality = 'high';
     g.drawImage(big, 0, 0, 160, 160);
-    done[`${key}-${n}-${rarity}`] = c.toDataURL('image/webp', 0.9).split(',')[1];
+    done[`${key}-${n}${gear.byTier(key) ? `-${rarity}` : ''}`] = c.toDataURL('image/webp', 0.9).split(',')[1];
   }
   return done;
 });

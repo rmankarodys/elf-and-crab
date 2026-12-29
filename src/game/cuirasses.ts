@@ -89,11 +89,18 @@ const belt = (waist: Cutter, leather: number, metal: number) => {
   waist.shape(leather, [[-92, 186, 150], [-42, 180, 146]], 4);
   buckle(waist, [0, -67, 164], 34, metal);
 };
-/** A strap over each shoulder, buckled in front. */
-const braces = (chest: Cutter, leather: number, metal: number, sides: readonly number[] = [-1, 1]) => {
+/** A strap over each shoulder, buckled in front: up the breast, `up` off the body (over whatever plates are there), over the top and in behind. */
+const braces = (chest: Cutter, leather: number, metal: number, up: number, sides: readonly number[] = [-1, 1]) => {
+  const front = (x: number, y: number) => {
+    const [w, d, z] = ringAt(CHEST, y);
+    const a = Math.asin(Math.min(1, x / (w + up)));
+    return z + Math.cos(a) * (d + up) + 20 * Math.max(0, 1 - a / 0.8);
+  };
   for (const s of sides) {
-    chest.panel(leather, [[s * 104, 60, 176], [s * 148, 60, 160], [s * 160, 222, 106], [s * 116, 228, 116]], 14, 3);
-    buckle(chest, [s * 126, 96, 176], 25, metal);
+    const breast = ([[60, 104], [100, 108], [140, 114], [178, 122]] as const).map(([y, x]): P[] => [x, x + 44].map((at): P => [s * at, y, front(at, y)]));
+    const over = ([[214, 206, 88], [238, 222, 45], [242, 226, 0], [232, 218, -45], [180, 176, -72]] as const).map(([y0, y1, z]): P[] => [[s * 128, y0, z], [s * 172, y1, z]]);
+    chest.sheet(leather, [...breast, ...over], [0, 0.6, 0.8], 14, 3);
+    buckle(chest, [s * 129, 96, front(129, 96) + 9], 25, metal);
   }
 };
 const neck = (chest: Cutter, color: number, rim: number, high: boolean) => {
@@ -161,6 +168,22 @@ const tassets = (front: Cutter, side: Cutter, s: number, color: number, rim: num
 /** A strip of cloth or plate down the middle, to a point. */
 const tabard = (front: Cutter, color: number, rim: number, half = 46) => rimmed(front, color, rim, [[-half, 38, 104], [half, 38, 104], [half + 10, -190, 152], [0, -238, 164], [-half - 10, -190, 152]], 0.8);
 
+/** Little plates in rows round the front, `n` to a row, each lapping over the row below. `diamond`: whole lozenges, side by side. */
+const scales = (t: Cutter, on: Ring[], from: readonly number[], n: number, tall: number, color: (row: number, i: number) => number, diamond = false) => {
+  for (const [r, y] of from.entries())
+    for (let i = 0; i < n; i++) {
+      const wide = 1.2 / n;
+      const a = (i - (n - 1) / 2 + (r % 2 ? 0.25 : -0.25)) * wide * 2;
+      const up = 12 + (diamond ? 0 : r * 2);
+      const point = (h: number, b: number): P => {
+        const [x, d, z] = ringAt(on, h);
+        return [Math.sin(b) * (x + up), h, z + Math.cos(b) * (d + up) + 20 * Math.max(0, 1 - Math.abs(b) / 0.8)];
+      };
+      const rows = diamond ? [[y, 0.02], [y + tall / 2, wide], [y + tall, 0.02]] : [[y - 16, 0.03], [y + 12, wide * 0.94], [y + tall, wide * 0.94]];
+      t.sheet(color(r, i), rows.map(([h, w]) => [a - w, a, a + w].map((b) => point(h, b))), [Math.sin(a), 0, Math.cos(a)], 12, 3);
+    }
+};
+
 // ── The ten of the picture ──────────────────────────────────────────────────────────────────────
 
 const STEEL = 0xaeb9ca, IRON = 0x6d778a, SILVER = 0xd6dde8, LEATHER = 0x6e3f22, GOLD = 0xe6a62e;
@@ -168,7 +191,7 @@ const BRONZE = 0xc9832f, DARK_BRONZE = 0x8d541b, CHARCOAL = 0x4e525c, CRIMSON = 
 const COPPER = 0xc9622b, DARK_COPPER = 0x8a3d18, GREEN = 0x2f6340, DARK_GREEN = 0x1f4630, PLUM = 0x672748, BLUE = 0x2459c0, BLACK = 0x34323b;
 
 export const CUIRASSES: Cuirass[] = [
-  { cloth: 0x26593b, hose: 0x474d29, body: (c, w) => (plain(c, w, STEEL, SILVER, IRON), neck(c, STEEL, IRON, false), braces(c, LEATHER, GOLD)) },
+  { cloth: 0x26593b, hose: 0x474d29, body: (c, w) => (plain(c, w, STEEL, SILVER, IRON), neck(c, STEEL, IRON, false), braces(c, LEATHER, GOLD, 26)) },
   {
     cloth: 0x6b3f26, hose: 0x4a3524,
     body: (c, w) => {
@@ -229,7 +252,7 @@ export const CUIRASSES: Cuirass[] = [
       lames(c, w, [COPPER], 0xe58a4c, 18);
       plate(c, CHEST, COPPER, [[-10, 1.2, 40], [70, 1.26, 10], [130, 1.2], [194, 0.74, 14]], { rim: 0xe58a4c, edge: 9, lift: 22 });
       neck(c, COPPER, DARK_COPPER, true);
-      braces(c, LEATHER, GOLD, [1]);
+      braces(c, LEATHER, GOLD, 34, [1]);
       belt(w, LEATHER, GOLD);
     },
     shoulder: (t, s) => (s < 0 ? pauldron(t, s, [COPPER, COPPER, COPPER, COPPER], 0xe58a4c, 12) : capSleeve(t, s, 0x7a3a1c)),
@@ -256,7 +279,7 @@ export const CUIRASSES: Cuirass[] = [
       rows(c, CHEST, [-120, -54, 12, 78]);
       plate(c, CHEST, GREEN, [[142, 1.1], [198, 0.72, 10]]);
       neck(c, GREEN, GOLD, true);
-      braces(c, LEATHER, GOLD);
+      braces(c, LEATHER, GOLD, 20);
       belt(w, LEATHER, GOLD);
     },
     hips: (f, side, s) => {
@@ -318,6 +341,78 @@ export const CUIRASSES: Cuirass[] = [
     hips: (f, side, s) => {
       tassets(f, side, s, BLACK, GOLD, 3);
       if (s > 0) tabard(f, BLACK, GOLD);
+    },
+  },
+  // One of a kind: no set goes with these.
+  {
+    // Dragonscale.
+    cloth: 0x7a1f1a, hose: 0x3a2320,
+    body: (c, w) => {
+      const color = (r: number, i: number) => [0xb8342a, 0x9c2622, 0xcf5030][(r + i * 2) % 3];
+      shell(c, CHEST, [0x7a1f1a]);
+      shell(w, WAIST, [0x7a1f1a]);
+      scales(w, WAIST, [-150, -98, -46, 6, 58], 6, 66, color);
+      scales(c, CHEST, [-150, -98, -46, 6, 58, 110], 6, 66, color);
+      neck(c, 0x9c2622, GOLD, true);
+      belt(w, 0x3b2418, GOLD);
+    },
+    shoulder: (t, s) => pauldron(t, s, [0xb8342a, 0x9c2622, 0xb8342a], GOLD),
+    hips: (f, side, s) => tassets(f, side, s, 0x9c2622, GOLD, 2),
+  },
+  {
+    // Slabs of bark, mossy, with leaves on the shoulders.
+    cloth: 0x4f6a30, hose: 0x4a3a26,
+    body: (c, w) => {
+      shell(c, CHEST, [0x5a3b22]);
+      shell(w, WAIST, [0x5a3b22]);
+      const slabs = (t: Cutter, on: Ring[], y0: number, y1: number) => {
+        for (const [i, a] of [-1.0, -0.5, 0, 0.5, 1.0].entries()) {
+          const [low, high] = [y0 + (i % 2) * 22, y1 - ((i + 1) % 2) * 16];
+          const rows = [low, (low + high) / 2, high].map((h, j) => [-0.23, 0, 0.2 + j * 0.02].map((b): P => {
+            const [x, d, z] = ringAt(on, h);
+            const up = b ? 10 : 22;
+            return [Math.sin(a + b) * (x + up), h, z + Math.cos(a + b) * (d + up)];
+          }));
+          t.sheet([0x8a5f38, 0x6f4a2a, 0x9a6d42][i % 3], rows, [Math.sin(a), 0, Math.cos(a)], 14, 4);
+        }
+      };
+      slabs(w, WAIST, -160, 138);
+      slabs(c, CHEST, -205, 178);
+      for (const [y, a] of [[-120, 0.3], [-90, 0.36], [40, -0.7], [66, -0.62], [120, 0.42]]) stud(c, CHEST, y, a, 0x6c9a3a, 17);
+      neck(c, 0x4c8a38, 0x35682d, false);
+      belt(w, 0x4c8a38, 0xd8c19a);
+    },
+    shoulder: (t, s) => pauldron(t, s, [0x5fa23e, 0x3f7a35], 0x2c5a28),
+  },
+  {
+    // Somebody's ribs over a dark shirt.
+    cloth: 0x37323f, hose: 0x2c2833,
+    body: (c, w) => {
+      const [bone, old] = [0xe6dabd, 0xa89873];
+      shell(c, CHEST, [0x37323f]);
+      shell(w, WAIST, [0x37323f]);
+      for (const [i, y] of [-190, -122, -54, 14, 82].entries()) plate(c, CHEST, bone, [[y, 1.2, -30], [y + 34, 1.2 + i * 0.01, -30]], { lift: 15, rim: old, edge: 6 });
+      for (const y of [-104, -28, 48]) plate(w, WAIST, bone, [[y, 0.24, 14], [y + 48, 0.3, -6]], { lift: 14, rim: old, edge: 6 });
+      c.panel(old, [[-26, 190, 172], [26, 190, 172], [22, -80, 212], [0, -130, 208], [-22, -80, 212]], 14, 4);
+      c.panel(bone, [[-17, 182, 181], [17, 182, 181], [14, -76, 221], [0, -112, 217], [-14, -76, 221]], 8, 0);
+      neck(c, 0x37323f, old, true);
+      belt(w, 0x4a2f22, bone);
+    },
+    shoulder: (t, s) => pauldron(t, s, [0xe6dabd], 0xa89873, 6),
+  },
+  {
+    // Lozenges in every colour, and a ruff.
+    cloth: 0xc2303a, hose: 0x2f4a86, sleeves: 0xe0a92a,
+    body: (c, w) => {
+      const color = (r: number, i: number) => [0xc2303a, 0x2a7f86, 0x6a3a92, 0x3f8a3f][(r + i) % 4];
+      shell(c, CHEST, [0xe0a92a]);
+      shell(w, WAIST, [0xe0a92a]);
+      scales(w, WAIST, [-165, -100, -35, 30], 4, 130, color, true);
+      scales(c, CHEST, [-215, -150, -85, -20, 45], 4, 130, color, true);
+      for (const y of [-120, -40, 40, 120]) stud(c, CHEST, y, 0, 0xf6e7b0, 13);
+      neck(c, 0xf3ead6, 0xffffff, true);
+      c.shape(0xf3ead6, [[204, 176, 134, -4, 0, 10], [236, 128, 100, -8]], 4);
+      belt(w, 0x3b2418, GOLD);
     },
   },
 ];

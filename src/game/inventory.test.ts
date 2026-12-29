@@ -337,8 +337,8 @@ describe('inventory', () => {
 describe('spells in artifacts', () => {
   const rng = mulberry32(8);
 
-  it('one spell for each object of one material: 13 on a fully dressed hero, none on the familiar', () => {
-    expect(HERO_SLOTS.reduce((n, s) => n + SPELL_ROOM[kindFor(s)], 0)).toBe(13);
+  it('one spell for each object of one material: 14 on a fully dressed hero, none on the familiar', () => {
+    expect(HERO_SLOTS.reduce((n, s) => n + SPELL_ROOM[kindFor(s)], 0)).toBe(14);
     expect([SPELL_ROOM.gloves, SPELL_ROOM.boots, SPELL_ROOM.offhand, SPELL_ROOM.collar, SPELL_ROOM.charm]).toEqual([2, 2, 1, 0, 0]);
   });
 

@@ -212,11 +212,11 @@ const matrix = (to: readonly [number, number, number], size: number | readonly [
   new T.Matrix4().compose(new T.Vector3(...to), new T.Quaternion().setFromEuler(new T.Euler(...turn)), typeof size === 'number' ? new T.Vector3(size, size, size) : new T.Vector3(...size));
 
 /** How each picture's helmet sits (height of its rim above the neck, and size). */
-const HELMETS: readonly (readonly [y: number, size: number])[] = [[0.232, 0.45], [0.118, 0.575], [0.272, 0.47], [0.246, 0.54], [0.276, 0.56], [0.222, 0.46], [0.118, 0.575], [0.2, 0.5], [0.236, 0.4], [0.2, 0.5]];
+const HELMETS: readonly (readonly [y: number, size: number])[] = [[0.232, 0.45], [0.118, 0.575], [0.272, 0.47], [0.246, 0.54], [0.276, 0.56], [0.222, 0.46], [0.118, 0.575], [0.2, 0.5], [0.236, 0.4], [0.2, 0.5], [0.2, 0.5], [0.262, 0.5], [0.25, 0.42], [0.2, 0.5], [0.23, 0.46]];
 
 /** Under a hood all his hair is tucked away; out of a closed helmet the ponytail comes below the neck guard. */
 const HOODS = new Set([2, 7]);
-const CLOSED = new Set([8, 10]);
+const CLOSED = new Set([8, 10, 11, 14]);
 /** How far (mm) his head reaches under either: the hair's band and the tips of his ears are pressed in. */
 const UNDER = { side: 148, back: -165 };
 const pressed = new WeakMap<T.BufferGeometry, T.BufferGeometry>();

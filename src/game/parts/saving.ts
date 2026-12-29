@@ -1,4 +1,4 @@
-import { idsAfter } from '../items';
+import { GEAR_SLOTS, idsAfter } from '../items';
 import { ROOMS } from '../../world/rooms';
 import type { AnnexKind } from '../../world/annexes';
 import { difficulty, setDifficulty } from '../difficulty';
@@ -81,7 +81,7 @@ export class Saving {
   private restoreRun(s: Save): void {
     const { g } = this;
     const r = s.run;
-    Object.assign(g.inv.gear, r.inv.gear);
+    for (const slot of GEAR_SLOTS) g.inv.gear[slot] = r.inv.gear[slot] ?? null; // (an older save may lack a place)
     g.inv.bag.forEach((_, i) => (g.inv.bag[i] = r.inv.bag[i] ?? null));
     g.inv.gold = r.inv.g;
     g.inv.parts = { ...r.inv.parts };

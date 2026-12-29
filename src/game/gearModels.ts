@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ITEM_ART, SLOT_INFO, WEAPON_INFO, artKey, type Item, type ItemSlot, type PotionKind, type Rarity, type WeaponType } from './items';
-import { Sculpt, ball, block, crystal, drum, hoop, limb, spike, type LimbPoint, type Paint, type V } from './sculpt';
-import { CUIRASSES, capSleeve, cutter, slab, type Cuirass } from './cuirasses';
+import { Sculpt, ball, block, drum, hoop, limb, spike, type LimbPoint, type Paint, type V } from './sculpt';
+import { CUIRASSES, capSleeve, cutter, slab, type Cuirass, type Cutter } from './cuirasses';
+import { LEGGINGS, hemOf, kneeOf, thighOf, waistOf, type Leggings } from './leggings';
 import { heroOutline, paintMaterial } from '../player/toon';
 
 /**
@@ -11,7 +12,7 @@ import { heroOutline, paintMaterial } from '../player/toon';
  */
 
 export type GearKey = Exclude<ItemSlot, 'weapon'> | WeaponType;
-export const GEAR_KEYS: GearKey[] = ['bow', 'helmet', 'armor', 'cape', 'belt', 'gloves', 'boots', 'amulet', 'ring', 'offhand', 'collar', 'charm', 'onehand', 'twohand', 'staff']; // index = wire code: append only
+export const GEAR_KEYS: GearKey[] = ['bow', 'helmet', 'armor', 'cape', 'belt', 'gloves', 'boots', 'amulet', 'ring', 'offhand', 'collar', 'charm', 'onehand', 'twohand', 'staff', 'pants']; // index = wire code: append only
 
 /** Which model: its kind, and its number there (from 1: the picture's, or its place among the kind's names). */
 export interface GearLook {
@@ -36,10 +37,13 @@ export function lookOf(it: Pick<Item, 'slot' | 'weapon' | 'art' | 'name'>): Gear
   return { key, n: best + 1 || 1 };
 }
 
-/** Its picture in the bag (public/art/items/<this>.webp), for the weapons that are photographed (scripts/weapon-pictures.mjs): one for each model and rarity. */
-export function weaponPicture(it: Pick<Item, 'slot' | 'weapon' | 'art' | 'name' | 'rarity'>): string | null {
+/**
+ * Its picture in the bag (public/art/items/<this>.webp): one for each model, and for each rarity where that makes it
+ * another model. All but the painted ones are photographs (scripts/weapon-pictures.mjs).
+ */
+export function pictureOf(it: Pick<Item, 'slot' | 'weapon' | 'art' | 'name' | 'rarity'>): string {
   const { key, n } = lookOf(it);
-  return key in WEAPON_INFO && !ITEM_ART[key] ? `${key}-${n}-${it.rarity}` : null;
+  return byTier(key) ? `${key}-${n}-${it.rarity}` : `${key}-${it.art ?? ITEM_ART[key]!.byRarity[it.rarity][0]}`;
 }
 
 /** A look as one number for the wire (0: none). */
@@ -110,15 +114,20 @@ function plate(points: readonly (readonly [number, number])[], depth: number, z 
   return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1 }).translate(0, 0, z - depth / 2);
 }
 
-/** A blade in the x–y plane: at each height its left and right edge; a ridge runs up the middle. */
+/** A blade in the x–y plane: at each height its left and right edge; a ridge runs up the middle, down to nothing at the point. */
 function blade(points: readonly (readonly [y: number, left: number, right: number])[], thick = 0.03): THREE.BufferGeometry {
-  const pos = points.flatMap(([y, l, r]) => [l, y, 0, (l + r) / 2, y, thick, r, y, 0, (l + r) / 2, y, -thick]);
+  const tip = points.length - 1;
+  const pos = points.flatMap(([y, l, r], i) => {
+    const [mid, half, deep] = i === tip ? [(l + r) / 2, 0.002, 0.002] : [(l + r) / 2, (r - l) / 2, thick];
+    return [mid - half, y, 0, mid, y, deep, mid + half, y, 0, mid, y, -deep];
+  });
   const idx: number[] = [];
   for (let i = 0; i < points.length - 1; i++)
     for (let j = 0; j < 4; j++) {
       const [a, b] = [i * 4 + j, i * 4 + ((j + 1) % 4)];
       idx.push(a, b, a + 4, b, b + 4, a + 4);
     }
+  idx.push(tip * 4, tip * 4 + 1, tip * 4 + 3, tip * 4 + 1, tip * 4 + 2, tip * 4 + 3);
   const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
   geo.userData.quads = true;
@@ -303,7 +312,7 @@ const hood = (cloth: number, edge: number, clasp: number, scarf = 0): Build => (
   k.put(ball([0, 0.05, 0.2], [0.25, 0.34, 0.17], [-0.12, 0, 0], 12), INSIDE, { ink: false, flat: false });
   // The hood's sides, from the opening back to the crown: no gap to see hair through.
   const side = (out: number) =>
-    ([[-0.08, 0.4, 0.41, 0.06], [0.27, 0.3, 0.38, 0.04]] as const).map(([z, w, h, y]) =>
+    ([[-0.08, 0.35, 0.4, 0.04], [0.27, 0.3, 0.38, 0.04]] as const).map(([z, w, h, y]) =>
       Array.from({ length: 7 }, (_, i): V => [Math.cos(Math.PI / 2 + (i * Math.PI) / 3) * (w + out), y + Math.sin(Math.PI / 2 + (i * Math.PI) / 3) * (h + out), z]),
     );
   k.put(slab(side(0), side(-0.03)), cloth, { ink: false });
@@ -317,7 +326,7 @@ const HELMETS: Build[] = [
   (k) => {
     // Slouching to one side.
     k.put(limb([[0, 0.02, 0, 0.42, 0.42], [0.01, 0.22, -0.05, 0.44, 0.45], [0.06, 0.38, -0.12, 0.36, 0.37], [0.25, 0.36, -0.17, 0.17, 0.2], [0.38, 0.2, -0.16, 0.06]], { radial: 9, steps: 1, round: 0.3 }), BROWN);
-    k.put(ball([0, 0.1, -0.06], [0.39, 0.33, 0.42], [0, 0, 0], 9), shade(BROWN, 0.8), { ink: false });
+    k.put(ball([0, 0.07, -0.04], [0.36, 0.17, 0.38], [0, 0, 0], 9), shade(BROWN, 0.8), { ink: false });
     k.put(strap(0.375, -0.13, 0.1, 0.1, 0.96, 0.37, 12), 0x8d5532);
   },
   hood(GREEN, 0x24512e, GOLD),
@@ -383,6 +392,59 @@ const HELMETS: Build[] = [
     for (const x of [-1, 1]) k.put(drum([x * 0.38, 0.05, 0], [x * 0.48, 0.05, 0], 0.1, 0.085, 10), GOLD).put(drum([x * 0.47, 0.05, 0], [x * 0.5, 0.05, 0], 0.045, 0.04, 8), BLACK, { ink: false });
     for (const [i, y] of [-0.42, -0.54].entries()) k.arc([[y, k.worn ? 1.2 : -Math.PI, k.worn ? 5.08 : Math.PI, 0.1 + i * 0.07, k.worn ? 0 : 0.04], [y + 0.15, k.worn ? 1.2 : -Math.PI, k.worn ? 5.08 : Math.PI, 0.02 + i * 0.07, k.worn ? 0 : 0.04]], 0.37, 0.39, BLACK, { cols: 12, rim: GOLD });
   },
+  (k) => {
+    // Copper bands lapping up to a point, and a curtain of little plates round the neck.
+    const [light, dark] = [0xe58a4c, 0x7a3517];
+    k.put(dome(0.39, 1.2, 0.0, 9), dark).put(ball([0, -0.1, 0.1], [0.3, 0.24, 0.26], [0, 0, 0], 10), INSIDE, { ink: false, flat: false });
+    for (const [i, [y0, y1, r0, r1]] of ([[0.1, 0.24, 0.415, 0.385], [0.21, 0.35, 0.39, 0.315], [0.32, 0.45, 0.325, 0.19]] as const).entries()) k.put(strap(r0, y0, y1, 0.03, 1.05, r1, 12), i % 2 ? light : COPPER);
+    k.put(drum([0, 0.42, 0], [0, 0.5, 0], 0.13, 0.05, 8), GOLD).put(spike([0, 0.48, 0], [0, 0.76, 0], 0.05), GOLD);
+    k.arc([[0.0, -1.25, 1.25, 0.05, -0.02], [0.14, -1.25, 1.25, 0.045, -0.1]], 0.4, 0.42, COPPER, { cols: 6, rim: GOLD });
+    for (let r = 2; r >= 0; r--)
+      for (let i = 0; i < 9; i++) {
+        const a = 1.12 + i * 0.45;
+        k.arc([[-0.16 - r * 0.15, a + 0.05, a + 0.4, 0.035 + r * 0.03], [-0.12 - r * 0.15, a, a + 0.45, 0.035 + r * 0.03], [0.04 - r * 0.15, a, a + 0.45, 0.02 + r * 0.02]], 0.4, 0.42, (i + r) % 2 ? COPPER : light, { cols: 1 });
+      }
+    for (const x of [-1, 1]) k.put(drum([x * 0.4, 0.05, 0.14], [x * 0.475, 0.05, 0.15], 0.06, 0.05, 8), GOLD);
+  },
+  // One of a kind: no set goes with these.
+  (k) => {
+    // A toadstool.
+    k.put(limb([[0, -0.05, 0, 0.34, 0.35], [0, -0.02, 0, 0.6, 0.6], [0, 0.03, 0, 0.64, 0.64]], { radial: 12, steps: 1, round: 0.1 }), CREAM);
+    k.put(limb([[0, 0.02, 0, 0.66, 0.66], [0, 0.2, 0, 0.6, 0.6], [0, 0.38, 0, 0.4, 0.4], [0, 0.49, 0, 0.14, 0.14]], { radial: 12, steps: 1, round: 0.25 }), 0xc22b2b);
+    for (const [a, y, r, size] of [[0.15, 0.2, 0.6, 0.11], [1.2, 0.14, 0.62, 0.085], [-0.95, 0.24, 0.57, 0.1], [2.3, 0.22, 0.58, 0.11], [-2.2, 0.15, 0.62, 0.09], [0.75, 0.38, 0.41, 0.075], [-0.4, 0.42, 0.33, 0.065], [3.1, 0.38, 0.41, 0.08]]) k.put(ball([Math.sin(a) * r, y, Math.cos(a) * r], [size, size * 0.8, size], [0, 0, 0], 7), 0xf6efdd, { ink: false });
+  },
+  (k) => {
+    // Twisted twigs, two antlers and a few leaves.
+    for (const t of [0, 1]) k.put(limb(Array.from({ length: 17 }, (_, i) => { const a = (i / 16) * TURN; return [Math.sin(a) * 0.45, Math.sin(a * 4 + t * Math.PI) * 0.035, Math.cos(a) * 0.4, 0.038] as LimbPoint; }), { radial: 5, steps: 1 }), t ? WOOD : 0x65401f);
+    for (const x of [-1, 1]) {
+      k.put(limb([[x * 0.36, 0, 0.16, 0.055], [x * 0.52, 0.26, 0.1, 0.05], [x * 0.56, 0.5, 0.04, 0.042], [x * 0.44, 0.8, 0, 0.012]], { radial: 6 }), 0xd8c19a);
+      k.put(limb([[x * 0.51, 0.24, 0.1, 0.04], [x * 0.72, 0.4, 0.14, 0.032], [x * 0.76, 0.56, 0.14, 0.01]], { radial: 5 }), 0xd8c19a).put(limb([[x * 0.55, 0.46, 0.05, 0.034], [x * 0.7, 0.62, 0.0, 0.026], [x * 0.7, 0.74, -0.02, 0.01]], { radial: 5 }), 0xd8c19a);
+      for (const [a, turn] of [[0.3, 0.9], [0.95, 0.4], [1.9, 0.7]]) k.place([Math.sin(a) * 0.48 * x, 0.02, Math.cos(a) * 0.43], [-0.2, a * x, -x * turn]).put(plate([[0, -0.02], [0.065, 0.08], [0, 0.23], [-0.065, 0.08]], 0.025), a > 0.9 && a < 1 ? 0x5c9a3c : 0x3f7a35).place();
+    }
+    k.put(ball([-0.06, 0.02, 0.43], 0.045, [0, 0, 0], 6), 0xc22b2b).put(ball([0.05, 0.0, 0.44], 0.04, [0, 0, 0], 6), 0xc22b2b);
+  },
+  (k) => {
+    // A pumpkin with the front cut away: ribs all round, short ones over the brow.
+    k.put(dome(0.37, 1.2, 0.0, 10), 0x9c4710).put(ball([0, -0.08, 0.1], [0.3, 0.26, 0.26], [0, 0, 0], 10), INSIDE, { ink: false, flat: false });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TURN + TURN / 24;
+      const front = Math.cos(a) > 0.5;
+      const color = i % 2 ? 0xe27a1c : 0xd2690f;
+      k.put(ball([0, 0, 0], [0.145, front ? 0.21 : 0.42, 0.13], [0, 0, 0], 8).rotateX(front ? -0.25 : 0).translate(0, front ? 0.25 : 0.03, front ? 0.31 : 0.335).rotateY(a), color);
+    }
+    k.put(limb([[0, 0.4, 0, 0.11], [0.01, 0.52, 0, 0.06], [0.07, 0.66, 0.02, 0.05], [0.16, 0.7, 0.03, 0.045]], { radial: 6, steps: 1, round: 0.2 }), 0x5b6b2a);
+    k.place([-0.1, 0.45, 0.13], [-1.0, 0, 0.7]).put(plate([[0, 0], [0.12, 0.08], [0.09, 0.22], [0, 0.3], [-0.09, 0.2], [-0.12, 0.08]], 0.025), 0x4c8a38).place();
+  },
+  (k) => {
+    // A frog, sitting on the head: its eyes well above his own.
+    k.put(dome(0.4, 1.0, -0.02), 0x5fa03a).put(ball([0, -0.04, 0], [0.35, 0.05, 0.36]), INSIDE, { ink: false });
+    k.put(strap(0.4, -0.08, 0.04, 0.045, 1.06, 0.4, 14), 0xb9d873);
+    for (const x of [-1, 1]) {
+      k.put(ball([x * 0.21, 0.4, 0.14], 0.145, [0, 0, 0], 9), 0x5fa03a).put(ball([x * 0.22, 0.42, 0.225], [0.095, 0.1, 0.07], [0, 0, 0], 9), 0xf8f4e0, { ink: false }).put(ball([x * 0.22, 0.42, 0.285], [0.05, 0.07, 0.025], [0, 0, 0], 8), 0x211a20, { ink: false });
+      k.put(ball([x * 0.3, 0.12, 0.31], [0.05, 0.035, 0.03], [0, x * 0.7, 0], 7), 0xe88a8a, { ink: false });
+      k.put(limb([[x * 0.4, -0.02, -0.02, 0.07, 0.13], [x * 0.43, -0.2, 0.02, 0.06, 0.12], [x * 0.41, -0.32, 0.05, 0.03, 0.06]], { radial: 7, steps: 1 }), 0x4c8630);
+    }
+  },
 ];
 
 // ── Armor ───────────────────────────────────────────────────────────────────────────────────────
@@ -393,15 +455,29 @@ const armor = (a: Cuirass): Build => (k) => {
     cutter([x, y - 1225, z], (geo, color, ink) => k.put(geo.scale(0.00143, 0.00143, 0.00143), color, { ink }));
   const [chest, waist] = [joint(0, 1320), joint(0, 1100)];
   a.body(chest, waist);
+  // In front they stand off his thighs; with nobody in it, they hang.
+  const front = joint(0, 980, 100);
+  const hang: Cutter = { ...front, panel: (color, points, depth, line) => front.panel(color, points.map(([x, y, z]) => [x, y, z - Math.max(0, 34 - y) * 0.2]), depth, line) };
   for (const s of [-1, 1]) {
     const sleeve = joint(s * 250, 1490);
     if (a.shoulder) a.shoulder(sleeve, s);
     else if (a.sleeves) capSleeve(sleeve, s, a.sleeves);
-    else k.put(ball([s * 0.345, 0.27, 0], [0.05, 0.12, 0.12], [0, 0, 0], 10), INSIDE, { ink: false });
-    a.hips?.(joint(0, 980, 100), joint(s * 170, 980), s);
+    else k.put(ball([s * 0.335, 0.27, 0], [0.045, 0.115, 0.115], [0, 0, 0], 10), INSIDE, { ink: false }).put(new THREE.TorusGeometry(0.115, 0.022, 5, 12).rotateY(Math.PI / 2).translate(s * 0.355, 0.27, 0), a.cloth);
+    a.hips?.(hang, joint(s * 170, 980), s);
   }
 };
 const ARMOR: Build[] = CUIRASSES.map(armor);
+const pants = (l: Leggings): Build => (k) => {
+  const joint = (x: number, y: number, z = 0) => cutter([x, y - 560, z], (geo, color, ink) => k.put(geo.scale(0.00143, 0.00143, 0.00143), color, { ink }));
+  waistOf(joint(0, 960), l);
+  // (A little further apart than he stands, so there are two legs to see.)
+  for (const s of [-1, 1]) {
+    thighOf(joint(s * 128, 920), l, s);
+    kneeOf(joint(s * 150, 510, 30), l, s);
+    hemOf(joint(s * 150, 510, 30), l, s);
+  }
+};
+const PANTS: Build[] = LEGGINGS.map(pants);
 
 // ── Capes ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -444,8 +520,18 @@ const cape = ({ cloth, lining, length = 1.05, wide = 0.5, mantle, hood: hooded, 
     const flat = [[-0.075, 0.42], [0.075, 0.42], [0.11, -0.28], [0, -0.44], [-0.11, -0.28]] as const;
     k.place([0, 0, 0.2], [-0.24, 0, 0]).put(plate(flat, 0.03), trim ?? cloth).put(plate(flat.map(([x, y]) => [x * 0.74, y * 0.95 - 0.004] as const), 0.04, 0.004), cloth, { ink: false }).place();
   }
-  if (hooded) k.put(limb([[0, 0.46, -0.03, 0.2, 0.17], [0, 0.62, -0.03, 0.225, 0.21], [0, 0.78, -0.08, 0.14, 0.15], [0, 0.84, -0.2, 0.02, 0.02]], { radial: 8, steps: 1 }), cloth).put(new THREE.TorusGeometry(0.165, 0.028, 4, 6).rotateZ(Math.PI / 6).scale(0.95, 1.2, 1).rotateX(-0.12).translate(0, 0.62, 0.165), shade(cloth, 0.75)).put(new THREE.CircleGeometry(0.17, 6).rotateZ(Math.PI / 6).scale(0.95, 1.2, 1).rotateX(-0.12).translate(0, 0.62, 0.185), INSIDE, { ink: false });
-  else {
+  if (hooded) {
+    // Its sides, from inside the crown out to the opening.
+    const side = (out: number) =>
+      ([[-0.06, 0.17, 0.14], [0.18, 0.16, 0.2]] as const).map(([z, w, h]) =>
+        Array.from({ length: 7 }, (_, i): V => {
+          const [x, y] = [Math.cos(Math.PI / 2 + (i * Math.PI) / 3) * (w + out), Math.sin(Math.PI / 2 + (i * Math.PI) / 3) * (h + out)];
+          return [x, 0.62 + y, z - y * 0.12];
+        }),
+      );
+    k.put(slab(side(0), side(-0.02)), cloth);
+    k.put(limb([[0, 0.46, -0.03, 0.2, 0.17], [0, 0.62, -0.03, 0.225, 0.21], [0, 0.78, -0.08, 0.14, 0.15], [0, 0.84, -0.2, 0.02, 0.02]], { radial: 8, steps: 1 }), cloth).put(new THREE.TorusGeometry(0.165, 0.028, 4, 6).rotateZ(Math.PI / 6).scale(0.95, 1.2, 1).rotateX(-0.12).translate(0, 0.62, 0.18), shade(cloth, 0.75)).put(new THREE.CircleGeometry(0.17, 6).rotateZ(Math.PI / 6).scale(0.95, 1.2, 1).rotateX(-0.12).translate(0, 0.62, 0.185), INSIDE, { ink: false });
+  } else {
     // The collar: turned up, open in front.
     const c = mantle?.[0] ?? cloth;
     k.arc([[0.45, 0.3, TURN - 0.3, 0.03], [0.6, 0.5, TURN - 0.5, 0.07]], 0.17, 0.13, shade(c, 0.9), { cols: 9, rim: trim });
@@ -483,6 +569,11 @@ export const CAPE_CUTS: Cape[] = [
   { cloth: ORANGE, lining: 0x7a2f12, mantle: [TAN, 0.32, 0], clasp: BROWN, cut: [1.1, 1.02, 0.98, 1.02, 1.1], open: [0.04, 0.3], wide: 0.46, fastening: 'buckles' },
   { cloth: SKY, lining: BLUE, mantle: [0xc3d4f8, 0.34, 0.07], jag: 0.16, clasp: STEEL, tier: 0.66, cut: points(5, 1.16, 0.96), open: [0.08, 0.42] },
   { cloth: BLACK, lining: 0xd9861e, trim: GOLD, mantle: [BLACK, 0.3, 0.07], jag: 0.1, gap: 0.6, tabard: true, cut: [1.16, 1.02, 1.1, 1.02, 1.1, 1.02, 1.16], open: [0.1, 0.62] },
+  // One of a kind: no set goes with these.
+  { cloth: 0x176f78, lining: 0x0d4048, trim: GOLD, mantle: [0x2f9a5a, 0.36, 0.08], jag: 0.15, clasp: BLUE, tier: 0.7, cut: points(8, 1.16, 0.98), open: [0.05, 0.4], fastening: 'button' },
+  { cloth: 0x3b3344, lining: 0x8a3fb0, jag: 0.2, length: 0.95, wide: 0.62, cut: points(4, 1.12, 0.72), clasp: SILVER, open: [0.16, 0.5], fastening: 'chain' },
+  { cloth: 0xd46a8c, lining: 0x9c3557, mantle: [0xf0a9bc, 0.32, 0.06], jag: 0.07, clasp: 0x4c8a38, tier: 0.62, length: 0.85, cut: points(6, 0.92, 0.8), open: [0.06, 0.36], fastening: 'bow' },
+  { cloth: 0x3d4a5c, lining: 0x252d3a, mantle: [0x9a958f, 0.4, 0.1], jag: 0.03, clasp: CREAM, wide: 0.48, cut: [1.06, 1.02, 1.06, 1.02, 1.06], open: [0.05, 0.3], fastening: 'strap' },
 ];
 const CAPES: Build[] = CAPE_CUTS.map(cape);
 
@@ -493,7 +584,10 @@ const pouch = (k: Kit, a: number, color: number) => {
   k.put(block([0, -0.03, 0.04], [0.19, 0.22, 0.12]), color).put(block([0, 0.05, 0.055], [0.21, 0.1, 0.13]), shade(color, 0.8)).studs([[0, 0.01, 0.13]], 0.024, GOLD);
   k.place();
 };
+/** (As many sides as `stripe`, or they'd cut through each other.) */
 const band = (k: Kit, color: number, y0 = -0.08, y1 = 0.08) => k.put(strap(0.42, y0, y1, 0.035, 0.75, 0.42, 20), color);
+/** A stripe round a band: on its outside only. */
+const stripe = (k: Kit, color: number, y0: number, y1: number) => k.put(strap(0.435, y0, y1, 0.035, 0.75, 0.435, 20), color);
 /** A shield-shaped plate in a rim, hung from the belt by a ring. */
 const shield = (k: Kit, a: number, w: number, h: number, color: number, rim: number) => {
   k.place([Math.sin(a) * 0.48, -0.1, Math.cos(a) * 0.37], [-0.12, a, 0]);
@@ -505,7 +599,7 @@ const holes = (k: Kit, at: readonly number[], r = 0.018) => k.studs(at.map((a) =
 const loop = (k: Kit, a: number, h: number, color: number) => k.place([Math.sin(a) * 0.455, 0, Math.cos(a) * 0.342], [0, a, 0]).put(block([0, 0, 0], [0.06, h, 0.05]), color).place();
 const BELTS: Build[] = [
   (k) => {
-    band(k, BROWN).buckle([0, 0, 0.36], 0.16, 0.17, STEEL, 0.028).put(block([0.02, 0, 0.375], [0.15, 0.022, 0.02]), STEEL, { ink: false });
+    band(k, BROWN).buckle([0, 0, 0.34], 0.16, 0.17, STEEL, 0.028).put(block([0.02, 0, 0.355], [0.15, 0.022, 0.02]), STEEL, { ink: false });
     holes(k, [-0.75, -0.55, -0.35]);
     loop(k, 0.42, 0.2, DARK_BROWN);
   },
@@ -516,7 +610,7 @@ const BELTS: Build[] = [
     for (const [x, h, z] of [[-0.34, 0.5, 0.35], [-0.16, 0.62, 0.39]]) k.put(plate([[-0.03, 0], [0.04, 0], [0.09, -h * 0.9], [0.01, -h * 0.8], [-0.07, -h]], 0.03).rotateZ(x < -0.3 ? -0.12 : 0.06).translate(-0.24, -0.05, z), x < -0.3 ? shade(TAN, 0.85) : TAN);
   },
   (k) => {
-    band(k, CRIMSON, -0.13, 0.13).put(new THREE.TorusGeometry(0.165, 0.034, 5, 12).translate(0, 0, 0.375), GOLD).put(block([0.07, 0, 0.39], [0.22, 0.032, 0.03]), GOLD);
+    band(k, CRIMSON, -0.13, 0.13).put(new THREE.TorusGeometry(0.165, 0.034, 5, 12).translate(0, 0, 0.352), GOLD).put(block([0.07, 0, 0.367], [0.22, 0.032, 0.03]), GOLD);
     holes(k, [-0.95, -0.75, -0.55], 0.022);
     loop(k, 0.62, 0.3, shade(CRIMSON, 0.75));
   },
@@ -533,7 +627,7 @@ const BELTS: Build[] = [
     pouch(k, 0.85, BROWN);
   },
   (k) => {
-    band(k, NAVY, -0.11, 0.11).buckle([0, 0, 0.36], 0.2, 0.22, STEEL, 0.036).put(block([0.02, 0, 0.38], [0.2, 0.026, 0.02]), STEEL, { ink: false });
+    band(k, NAVY, -0.11, 0.11).buckle([0, 0, 0.342], 0.2, 0.22, STEEL, 0.036).put(block([0.02, 0, 0.362], [0.2, 0.026, 0.02]), STEEL, { ink: false });
     pouch(k, 0.8, BROWN);
     pouch(k, -0.8, BROWN);
     k.put(hoop([0.47, -0.1, 0.05], 0.06, 0.015, { turn: [0, 0, Math.PI / 2], squash: 1 }), STEEL, { ink: false });
@@ -553,16 +647,50 @@ const BELTS: Build[] = [
     k.place().put(plate([[-0.16, -0.1], [-0.1, -0.16], [0.1, -0.16], [0.16, -0.1], [0.16, 0.1], [0.1, 0.16], [-0.1, 0.16], [-0.16, 0.1]], 0.05, 0.36), GOLD).put(block([0, 0, 0.385], [0.19, 0.19, 0.02]), DARK_BROWN, { ink: false }).put(block([0.03, 0, 0.4], [0.2, 0.03, 0.03]), GOLD);
   },
   (k) => {
-    band(k, STEEL, -0.15, 0.15).put(strap(0.42, -0.085, 0.085, 0.05, 0.75), BLUE);
+    band(k, STEEL, -0.15, 0.15);
+    stripe(k, BLUE, -0.085, 0.085);
     k.put(plate([[-0.17, 0.06], [-0.07, 0.17], [0, 0.26], [0.07, 0.17], [0.17, 0.06], [0.08, -0.12], [0, -0.26], [-0.08, -0.12]], 0.05, 0.375, 0.01), STEEL).gem([0, 0, 0.42], [0.06, 0.15, 0.04], BLUE_GEM);
     for (const a of [0.8, -0.8, 1.55, -1.55]) shield(k, a, 0.115, 0.3, BLUE, STEEL);
   },
   (k) => {
-    band(k, BLACK, -0.13, 0.13).put(strap(0.42, 0.1, 0.14, 0.05, 0.75), GOLD).put(strap(0.42, -0.14, -0.1, 0.05, 0.75), GOLD);
+    band(k, BLACK, -0.13, 0.13);
+    for (const y of [0.1, -0.14]) stripe(k, GOLD, y, y + 0.04);
     for (const [a, h] of [[-0.42, 0.34], [-0.14, 0.42], [0.14, 0.42], [0.42, 0.34]]) shield(k, a, 0.058, h, BLACK, GOLD);
     k.put(plate([[-0.13, 0.12], [0, 0.23], [0.13, 0.12], [0.13, -0.12], [0, -0.23], [-0.13, -0.12]], 0.06, 0.4, 0.01), GOLD).gem([0, 0, 0.44], [0.08, 0.15, 0.045], AMBER);
     pouch(k, 1.1, BLACK);
     pouch(k, -1.1, BLACK);
+  },
+  // One of a kind: no set goes with these.
+  (k) => {
+    // Two vines wound together, leaves, and a flower for a buckle.
+    for (const t of [0, 1]) k.put(limb(Array.from({ length: 25 }, (_, i) => { const a = (i / 24) * TURN; return [Math.sin(a) * 0.44, Math.sin(a * 5 + t * Math.PI) * 0.055, Math.cos(a) * 0.335, 0.034] as LimbPoint; }), { radial: 5, steps: 1 }), t ? 0x4c8a38 : 0x35682d);
+    for (let i = 1; i < 10; i++) { const a = i * 0.628; k.place([Math.sin(a) * 0.475, 0, Math.cos(a) * 0.365], [-0.15, a, i % 2 ? 0.7 : 2.5]).put(plate([[0, 0], [0.06, 0.08], [0, 0.21], [-0.06, 0.08]], 0.025), i % 2 ? 0x5fa23e : 0x3f7a35); }
+    k.place();
+    for (let i = 0; i < 6; i++) k.put(ball([Math.sin(i * 1.047) * 0.115, Math.cos(i * 1.047) * 0.115, 0.375], [0.075, 0.075, 0.03], [0, 0, 0], 7), i % 2 ? 0xe88ab0 : 0xf3a9c6);
+    k.put(ball([0, 0, 0.395], [0.065, 0.065, 0.045], [0, 0, 0], 8), GOLD);
+  },
+  (k) => {
+    // A ship's rope wound twice, with an anchor.
+    for (const y of [-0.06, 0.06]) for (let i = 0; i < 32; i++) { const a = (i / 32) * TURN; k.put(ball([0, 0, 0], [0.07, 0.05, 0.05], [0, 0, 0.6], 6).rotateY(a).translate(Math.sin(a) * 0.45, y, Math.cos(a) * 0.34), i % 2 ? 0xd9bd86 : 0xb8965c); }
+    k.put(ball([0, 0, 0.37], [0.12, 0.11, 0.08], [0, 0, 0.3], 7), 0xc9a970);
+    k.put(hoop([0, -0.13, 0.41], 0.045, 0.017, { turn: [Math.PI / 2, 0, 0] }), SILVER).put(block([0, -0.33, 0.41], [0.05, 0.34, 0.05]), SILVER).put(block([0, -0.23, 0.41], [0.2, 0.045, 0.05]), SILVER);
+    k.put(limb([[-0.17, -0.38, 0.41, 0.015], [-0.12, -0.47, 0.41, 0.032], [0, -0.52, 0.41, 0.036], [0.12, -0.47, 0.41, 0.032], [0.17, -0.38, 0.41, 0.015]], { radial: 5, steps: 2 }), SILVER);
+  },
+  (k) => {
+    // The prize of some great fight: a star as big as a plate.
+    band(k, 0xa3222e, -0.14, 0.14).put(strap(0.42, 0.115, 0.145, 0.045, 0.75), GOLD).put(strap(0.42, -0.145, -0.115, 0.045, 0.75), GOLD);
+    const star = (r: number) => Array.from({ length: 10 }, (_, i) => [Math.sin((i * Math.PI) / 5) * r * (i % 2 ? 0.45 : 1), Math.cos((i * Math.PI) / 5) * r * (i % 2 ? 0.45 : 1)] as const);
+    k.put(drum([0, 0, 0.33], [0, 0, 0.4], 0.25, 0.25, 14), GOLD).put(drum([0, 0, 0.39], [0, 0, 0.41], 0.205, 0.205, 14), 0xa3222e, { ink: false }).put(plate(star(0.2), 0.05, 0.425, 0.006), GOLD).gem([0, 0, 0.455], [0.055, 0.055, 0.03], 0xfff0b0, true);
+    for (const a of [0.85, -0.85]) k.place([Math.sin(a) * 0.47, 0, Math.cos(a) * 0.36], [0, a, 0]).put(drum([0, 0, -0.02], [0, 0, 0.03], 0.12, 0.12, 6), GOLD).studs([[0, 0, 0.035]], 0.045, 0xa3222e).place();
+  },
+  (k) => {
+    // Four little flasks in loops.
+    band(k, 0x5e3a22, -0.085, 0.085).buckle([0, 0, 0.342], 0.15, 0.17, BRONZE, 0.03);
+    for (const [a, color] of [[-0.95, 0x35b8ff], [-0.48, 0x5fe06a], [0.48, 0xff5a4a], [0.95, 0xc67bff]]) {
+      k.place([Math.sin(a) * 0.5, -0.04, Math.cos(a) * 0.39], [0, a, 0]);
+      k.put(limb([[0, -0.16, 0, 0.05], [0, -0.09, 0, 0.088], [0, 0, 0, 0.08], [0, 0.07, 0, 0.036], [0, 0.12, 0, 0.036]], { radial: 8, steps: 1, round: 0.2 }), cut(color, 0.6), { glow: true }).put(drum([0, 0.11, 0], [0, 0.18, 0], 0.036, 0.044, 7), 0xb98a55).put(strap(0.085, -0.03, 0.02, 0.018, 1, 0.082, 8), DARK_BROWN);
+    }
+    k.place();
   },
 ];
 
@@ -634,6 +762,11 @@ export const GLOVE_CUTS: Glove[] = [
   { main: 0x7a3517, cuff: 0x7a3517, flare: 0.06, long: 0.32, plates: COPPER, edge: 0xe58a4c, bands: 3 },
   { main: BLUE, cuff: STEEL, flare: 0.08, long: 0.34, plates: STEEL, edge: 0xdbe2ec },
   { main: BLACK, cuff: GOLD, flare: 0.06, long: 0.34, plates: 0x45414e, edge: GOLD, bands: 3 },
+  // One of a kind: no set goes with these.
+  { main: 0xf0e6d6, cuff: 0xc2303a, long: 0.32, wraps: 0xd0333e },
+  { main: 0x1a5f66, cuff: 0x1a5f66, flare: 0.07, long: 0.32, plates: 0x4fc0b4, edge: 0xc4f0e4, bands: 4 },
+  { main: 0xe8b526, cuff: 0x2c2620, flare: 0.05, long: 0.3, wraps: 0x2c2620 },
+  { main: 0x7a1f12, cuff: 0xf0642a, flare: 0.07, long: 0.34, plates: 0x3a2d30, edge: 0xf0642a, bands: 2 },
 ];
 const GLOVES: Build[] = GLOVE_CUTS.map(gloves);
 
@@ -663,7 +796,7 @@ const boots = ({ main, sole, tall: high = 0.45, cuff, points, curl, toe, tread, 
     k.put(limb([[0, 0.02, -0.08, 0.115, 0.1], [0, 0.03, 0.1, 0.125, 0.11], [0, 0.0, 0.28, 0.125, 0.08], ...(curl ? ([[0, 0.02, 0.42, 0.07, 0.05], [0, 0.13, 0.54, 0.035, 0.035], [0, 0.25, 0.5, 0.008, 0.008]] as LimbPoint[]) : [])], { radial: 8 }), main);
     k.put(limb([[0, 0.02, -0.06, 0.115, 0.12], [0, tall * 0.5, -0.05, 0.12, 0.13], [0, tall, -0.05, 0.145, 0.155]], { radial: 9, round: 0.08 }), main);
     k.put(drum([0, tall, -0.05], [0, tall + 0.018, -0.05], 0.13, 0.13, 10), INSIDE, { ink: false });
-    k.put(limb([[0, -0.085, -0.12, 0.12, 0.03], [0, -0.085, 0.1, 0.12, 0.03], [0, -0.085, 0.3, 0.125, 0.03]], { radial: 6, round: 1.5 }), sole).put(block([0, -0.12, -0.12], [0.21, 0.09, 0.15]), sole);
+    k.put(limb([[0, -0.085, -0.07, 0.12, 0.03], [0, -0.085, 0.1, 0.12, 0.03], [0, -0.085, 0.3, 0.125, 0.03]], { radial: 6, round: 1.5 }), sole).put(block([0, -0.12, -0.08], [0.2, 0.09, 0.14]), sole);
     if (tread) for (const z of [0.06, 0.16, 0.26, 0.35]) k.put(block([0, -0.125, z], [0.25 - (z > 0.3 ? 0.07 : 0), 0.06, 0.055]), sole);
     if (cuff) {
       if (points) {
@@ -677,7 +810,7 @@ k.place([x * 0.2 - 0.05 * Math.sin(x * 0.16), -0.2, x * 0.05 - 0.05], [0, x * 0.
       const y = 0.15 + i * 0.15;
       k.put(strap(0.12, y, y + 0.07, 0.035, 1.08, 0.125, 10).translate(0, 0, -0.05), straps![1]).buckle([x * 0.05, y + 0.035, 0.125], 0.085, 0.085, straps![2], 0.022);
     }
-    if (laces) for (let i = 0; i < 4; i++) for (const t of [-1, 1]) k.put(block([0, 0.13 + i * 0.075, 0.12 - i * 0.008], [0.17, 0.021, 0.022], [0, 0, t * 0.4]), laces, { ink: false }).put(ball([t * 0.085, 0.13 + i * 0.075, 0.108 - i * 0.008], 0.017, [0, 0, 0], 5), GOLD, { ink: false });
+    if (laces) for (let i = 0; i < 4; i++) for (const t of [-1, 1]) k.put(block([0, 0.13 + i * 0.075, 0.078 + i * 0.005], [0.17, 0.021, 0.022], [0, 0, t * 0.4]), laces, { ink: false }).put(ball([t * 0.085, 0.13 + i * 0.075, 0.068 + i * 0.005], 0.017, [0, 0, 0], 5), GOLD, { ink: false });
     if (wraps) for (let i = 0; i < 3; i++) k.put(hoop([0, 0.08 + i * 0.095, -0.045], 0.13, 0.036, { turn: [0.15, 0, i % 2 ? 0.32 : -0.32], squash: 1.12 }), i % 2 ? shade(wraps, 0.88) : wraps);
     if (plates) {
       const [metal, rim] = plates;
@@ -706,6 +839,11 @@ export const BOOT_CUTS: Boot[] = [
   { main: 0x7a3517, sole: DARK_BROWN, tall: 0.6, plates: [COPPER, 0xe58a4c], bands: true },
   { main: BLUE, sole: IRON, tall: 0.6, plates: [STEEL, 0xdbe2ec] },
   { main: BLACK, sole: INSIDE, tall: 0.6, plates: [0x45414e, GOLD] },
+  // One of a kind: no set goes with these.
+  { main: 0xe8b526, sole: 0x3a3a42, tall: 0.5, cuff: 0xf6d768, toe: 0xf6d768, tread: true },
+  { main: 0x7a3aa0, sole: 0x4a2266, tall: 0.34, cuff: GOLD, points: true, curl: true },
+  { main: 0x7f9fc0, sole: 0x3a4658, tall: 0.5, cuff: 0xf4efe6, laces: 0xc2303a, tread: true },
+  { main: 0x3f5426, sole: 0x2c2a1c, tall: 0.62, plates: [0x6b8a3a, 0xa9b860], bands: true },
 ];
 const BOOTS: Build[] = BOOT_CUTS.map(boots);
 
@@ -767,7 +905,7 @@ const AMULETS: Build[] = [
   (k) => {
     // A plait, and a silver bar in two caps.
     plait(k, CRIMSON, 0.036);
-    k.put(drum([0, -0.36, 0], [0, -0.43, 0], 0.05, 0.05, 8), STEEL).put(block([0, -0.58, 0], [0.105, 0.28, 0.075]), STEEL).put(block([0, -0.58, 0.036], [0.05, 0.21, 0.014]), 0x8d98ac, { ink: false });
+    k.put(drum([0, -0.36, 0], [0, -0.46, 0], 0.05, 0.05, 8), STEEL).put(block([0, -0.58, 0], [0.105, 0.28, 0.075]), STEEL).put(block([0, -0.58, 0.036], [0.05, 0.21, 0.014]), 0x8d98ac, { ink: false });
   },
   (k) => (chain(k, GOLD, 30, 0.026, 0.008), k.put(drum([0, -0.52, -0.03], [0, -0.52, 0.02], 0.125, 0.125, 14), GOLD).gem([0, -0.52, 0.02], [0.09, 0.09, 0.05], 0x64bff0, true).put(hoop([0, -0.38, 0], 0.03, 0.012, { turn: [Math.PI / 2, 0, 0] }), GOLD)),
   (k) => {
@@ -785,7 +923,7 @@ const AMULETS: Build[] = [
   },
   (k) => {
     chain(k, 0xa5afc0, 22, 0.042, 0.013);
-    k.put(drum([0, -0.56, -0.04], [0, -0.56, 0.01], 0.13, 0.13, 12).translate(0, 0.56, 0).scale(1, 1.4, 1).translate(0, -0.56, 0), STEEL).gem([0, -0.56, 0.02], [0.11, 0.16, 0.07], 0x12a35c, true);
+    k.put(drum([0, -0.56, -0.04], [0, -0.56, 0.01], 0.13, 0.13, 12).translate(0, 0.56, 0).scale(1, 1.4, 1).translate(0, -0.56, 0), STEEL).gem([0, -0.56, 0.035], [0.11, 0.16, 0.055], 0x12a35c, true);
     for (const x of [-1, 1]) for (const y of [-1, 1]) k.put(ball([x * 0.075, -0.56 + y * 0.135, 0.045], 0.026, [0, 0, 0], 6), 0xdfe5ee, { ink: false });
     k.put(hoop([0, -0.375, 0], 0.035, 0.013, { turn: [Math.PI / 2, 0, 0] }), STEEL);
   },
@@ -796,18 +934,20 @@ const AMULETS: Build[] = [
     k.put(block([0, -0.38, 0], [0.09, 0.05, 0.05]), STEEL).put(drum([0, -0.56, -0.03], [0, -0.56, 0.025], 0.165, 0.165, 6), STEEL).put(drum([0, -0.56, 0.02], [0, -0.56, 0.055], 0.125, 0.085, 6), (_, n) => (n.z > 0.9 ? 0xf6f4ff : n.x + n.y > 0 ? 0xd8d6f2 : 0xaaa8d0), { glow: true, ink: false });
   },
   (k) => {
-    links(k, 0x8f5a2a, 0x8f5a2a, 12, 0.045, 0.32);
+    cord(k, 0x5c3819, 0.013); // what the links are strung on
+    links(k, 0x8f5a2a, 0x8f5a2a, 12, 0.045, 0.3);
     for (const x of [-1, 1]) k.put(plate([[0.13, 0.05], [0.33, 0.13], [0.25, -0.17], [0.15, -0.12]].map(([a, b]) => [a * x, b - 0.34] as [number, number]), 0.05), BRONZE).put(plate([[0.17, 0.02], [0.28, 0.06], [0.23, -0.11], [0.18, -0.08]].map(([a, b]) => [a * x, b - 0.34] as [number, number]), 0.07), 0x7a4a20, { ink: false });
     k.put(plate([[-0.17, 0.13], [0.17, 0.13], [0.16, -0.08], [0, -0.23], [-0.16, -0.08]], 0.06, 0).translate(0, -0.46, 0), BRONZE).put(block([0, -0.44, 0.03], [0.19, 0.19, 0.04]), 0x7a4a20, { ink: false });
     k.put(squareCut(0.075, 0.075).translate(0, -0.44, 0.05), cut(AMBER, 0.6), { glow: true });
   },
   (k) => {
     chain(k, 0xb9c3d4, 30, 0.026, 0.008);
-    for (const x of [-1, 1]) k.put(plate([[0, 0.12], [0.095, 0], [0, -0.12], [-0.095, 0]], 0.035).translate(x * 0.21, -0.34, 0), STEEL).gem([x * 0.21, -0.34, 0.02], [0.06, 0.08, 0.035], 0x8fd6ff);
-    k.put(plate([[0, 0.25], [0.16, 0], [0, -0.3], [-0.16, 0]], 0.045).translate(0, -0.48, 0), STEEL).gem([0, -0.49, 0.025], [0.115, 0.215, 0.06], BLUE_GEM);
+    for (const x of [-1, 1]) k.put(plate([[0, 0.12], [0.095, 0], [0, -0.12], [-0.095, 0]], 0.035).translate(x * 0.21, -0.34, 0), STEEL).gem([x * 0.21, -0.34, 0.025], [0.06, 0.08, 0.03], 0x8fd6ff);
+    k.put(plate([[0, 0.25], [0.16, 0], [0, -0.3], [-0.16, 0]], 0.045).translate(0, -0.48, 0), STEEL).gem([0, -0.49, 0.035], [0.115, 0.215, 0.05], BLUE_GEM);
   },
   (k) => {
     // Black plates in gold, three set stones with a drop under each.
+    cord(k, shade(GOLD, 0.7), 0.013);
     links(k, GOLD, BLACK, 11, 0.075, 0.24);
     for (const x of [-0.23, 0, 0.23]) {
       const y = -0.42 + Math.abs(x) * 0.5;
@@ -815,6 +955,36 @@ const AMULETS: Build[] = [
       k.put(block([x, y, 0], [w * 2, w * 2.5, 0.07], [0, 0, x * 1.4]), GOLD).put(squareCut(w * 0.68, w * 0.92).rotateZ(x * 1.4).translate(x, y, 0.04), cut(AMBER, 0.6), { glow: true });
       k.put(plate([[0, 0.05], [w * 0.55, -w * 0.5], [0, -w * 1.7], [-w * 0.55, -w * 0.5]], 0.03).translate(x, y - w * 1.75, 0), GOLD).gem([x, y - w * 2.3, 0.015], [w * 0.3, w * 0.75, 0.03], AMBER);
     }
+  },
+  // One of a kind: no set goes with these.
+  (k) => {
+    cord(k, 0x5b6b2a, 0.016);
+    k.put(limb([[0, -0.72, 0, 0.015], [0, -0.67, 0, 0.07], [0, -0.56, 0, 0.115], [0, -0.48, 0, 0.115]], { radial: 9, steps: 1, round: 0.2 }), 0xc8903f).put(ball([0, -0.47, 0], [0.145, 0.085, 0.145], [0, 0, 0], 9), 0x6b4423).put(limb([[0, -0.4, 0, 0.03], [0.01, -0.34, 0, 0.022]], { radial: 5 }), 0x6b4423);
+    for (const x of [-1, 1]) k.place([x * 0.04, -0.39, 0.02], [0, 0, -x * 1.15]).put(plate([[0, 0], [0.055, 0.07], [0.035, 0.13], [0, 0.22], [-0.035, 0.13], [-0.055, 0.07]], 0.025), x < 0 ? 0x5fa23e : 0x3f7a35);
+    k.place();
+  },
+  (k) => {
+    // A scallop between pearls.
+    cord(k, 0xb9a27c, 0.012);
+    for (const s of [1, -1]) for (let i = 1; i < 6; i++) k.put(ball(neck((s * i * 0.062 + 1) % 1), 0.05 - i * 0.004, [0, 0, 0], 8), i % 2 ? 0xf3ece4 : 0xd9c6d2);
+    for (let i = -3; i <= 3; i++) { const a = i * 0.3; k.put(limb([[0, -0.68, 0, 0.03, 0.03], [Math.sin(a) * 0.14, -0.68 + Math.cos(a) * 0.14, 0.02, 0.042, 0.035], [Math.sin(a) * 0.255, -0.68 + Math.cos(a) * 0.255, 0, 0.05, 0.03]], { radial: 6, steps: 1, round: 0.5 }), i % 2 ? 0xe88f86 : 0xf4b8a6); }
+    k.put(block([0, -0.69, 0], [0.13, 0.05, 0.05]), 0xe88f86);
+  },
+  (k) => {
+    // Teeth, the longest in the middle.
+    cord(k, 0x33261f, 0.018);
+    for (const i of [-2, -1, 0, 1, 2]) {
+      const [x, y] = neck((i * 0.085 + 1) % 1);
+      const long = 0.34 - Math.abs(i) * 0.065;
+      k.put(spike([x, y - 0.03, 0], [x + i * 0.025, y - 0.03 - long, 0.03], 0.062 - Math.abs(i) * 0.007, [0, 0, 0.03]), 0xeee3c8).put(drum([x, y - 0.07, 0], [x, y + 0.02, 0], 0.066, 0.05, 7), i ? BRONZE : 0xa3222e);
+    }
+  },
+  (k) => {
+    // Nobody knows what it opens.
+    chain(k, 0xb08a4a, 26, 0.03, 0.009);
+    for (const [x, y] of [[-0.065, -0.45], [0.065, -0.45], [0, -0.38]]) k.put(hoop([x, y, 0], 0.06, 0.02, { turn: [Math.PI / 2, 0, 0] }), GOLD);
+    k.put(drum([0, -0.5, 0], [0, -0.9, 0], 0.03, 0.03, 8), GOLD).put(drum([0, -0.51, 0], [0, -0.55, 0], 0.05, 0.05, 8), GOLD);
+    k.put(block([0.065, -0.86, 0], [0.11, 0.045, 0.04]), GOLD).put(block([0.055, -0.77, 0], [0.09, 0.045, 0.04]), GOLD);
   },
 ];
 
@@ -864,129 +1034,604 @@ const RINGS: Build[] = [
     k.put(block([0, 0.47, 0], [0.42, 0.13, 0.52]), GOLD).put(squareCut(0.155, 0.205, 0.08).rotateX(-Math.PI / 2).translate(0, 0.535, 0), cut(AMBER, 0.6), { glow: true });
     claws(k, GOLD, 0.19, 0.24, 0.53);
   },
+  // One of a kind: no set goes with these.
+  (k) => {
+    // A twig bent round, still in leaf.
+    k.put(limb(Array.from({ length: 21 }, (_, i) => { const a = (i / 20) * (TURN + 0.5) - 0.25; const r = 0.38 + (i / 20) * 0.05; return [Math.sin(a) * r, Math.cos(a) * r, (i / 20 - 0.5) * 0.12, 0.05 - Math.abs(i / 20 - 0.5) * 0.04] as LimbPoint; }), { radial: 6, steps: 1 }), WOOD);
+    for (const [x, turn, color] of [[-0.05, 0.9, 0x5fa23e], [0.05, -0.9, 0x3f7a35]]) k.place([x, 0.43, 0.02], [0, 0, turn]).put(plate([[0, 0], [0.08, 0.11], [0, 0.32], [-0.08, 0.11]], 0.035), color);
+    k.place().put(ball([0, 0.48, 0.05], 0.07, [0, 0, 0], 7), 0xc22b2b).put(ball([0.09, 0.45, 0.07], 0.055, [0, 0, 0], 7), 0xc22b2b);
+  },
+  (k) => {
+    // A snake, once and a half round.
+    k.put(limb(Array.from({ length: 31 }, (_, i) => { const t = i / 30; const a = t * TURN * 1.6 - 1.25 * Math.PI; return [Math.sin(a) * 0.37, Math.cos(a) * 0.37, (t - 0.5) * 0.36, 0.012 + 0.055 * Math.min(1, t * 3)] as LimbPoint; }), { radial: 6, steps: 1 }), 0x3f9a6a);
+    const a = 1.6 * TURN - 1.25 * Math.PI;
+    k.place([Math.sin(a) * 0.38, Math.cos(a) * 0.38, 0.18], [0, 0, -a]).put(ball([0.08, 0.03, 0.02], [0.14, 0.07, 0.095], [0, 0, 0], 8), 0x4fb27c);
+    for (const z of [-0.05, 0.09]) k.gem([0.12, 0.075, z], [0.026, 0.026, 0.026], AMBER, true);
+    k.place();
+  },
+  (k) => {
+    k.put(finger(0.37, 0.05, 0.11, 20), 0x4c8a38);
+    for (let i = 0; i < 9; i++) k.put(ball([0, 0, 0.17], [0.065, 0.028, 0.12], [-0.25, 0, 0], 7).rotateY((i / 9) * TURN).translate(0, 0.46, 0), i % 2 ? 0xf8f4ea : 0xe9e2d2);
+    k.put(ball([0, 0.49, 0], [0.095, 0.065, 0.095], [0, 0, 0], 9), GOLD);
+  },
+  (k) => {
+    // A star that fell and was set on a dark band.
+    k.put(finger(0.36, 0.06, 0.16, 20), 0x2f2c5c);
+    const star = (r: number) => Array.from({ length: 10 }, (_, i) => [Math.sin((i * Math.PI) / 5) * r * (i % 2 ? 0.48 : 1), Math.cos((i * Math.PI) / 5) * r * (i % 2 ? 0.48 : 1)] as const);
+    k.put(drum([0, 0.38, 0], [0, 0.47, 0], 0.1, 0.14, 8), SILVER).put(plate(star(0.3), 0.07).rotateX(-Math.PI / 2).translate(0, 0.49, 0), SILVER).put(plate(star(0.22), 0.05).rotateX(-Math.PI / 2).translate(0, 0.53, 0), cut(0xffe27a, 0.7), { glow: true });
+  },
 ];
 
 // ── What has no picture yet: weapons, the off hand, the familiar's things; richer with their rarity ─
 
-const METAL: Record<Rarity, { steel: number; fit: number; grip: number; gem: number }> = {
-  common: { steel: STEEL, fit: IRON, grip: BROWN, gem: 0 },
-  rare: { steel: 0xbcd4ff, fit: GOLD, grip: NAVY, gem: BLUE_GEM },
-  epic: { steel: 0xe6d6ff, fit: GOLD, grip: BLACK, gem: VIOLET },
+const METAL: Record<Rarity, { steel: number; fit: number; grip: number; gem: number; wood: number }> = {
+  common: { steel: STEEL, fit: IRON, grip: BROWN, gem: 0, wood: WOOD },
+  rare: { steel: 0xbcd4ff, fit: GOLD, grip: NAVY, gem: BLUE_GEM, wood: 0x7a4426 },
+  epic: { steel: 0xe6d6ff, fit: GOLD, grip: BLACK, gem: VIOLET, wood: 0x4a3350 },
+};
+/**
+ * Each rarity is a thing of its own, not the same one in another colour: common is plain and handmade, rare is a
+ * knight's (blue, gold, a stone), epic is out of a tale (black, gold, violet crystal). What it is stays plain to see.
+ */
+const byRarity = (common: Build, rare: Build, epic: Build): Build => (k, t) => ({ common, rare, epic })[t](k, t);
+type Flat = readonly (readonly [number, number])[];
+const moved = (points: Flat, [x, y]: readonly [number, number], size = 1, side = 1): [number, number][] => points.map(([a, b]) => [a * size * side + x, b * size + y]);
+/** A cut stone, pointed at both ends, upright from `y0` to `y1`. */
+const shard = (x: number, y0: number, y1: number, r: number, z = 0) =>
+  new THREE.LatheGeometry([[0.004, y0], [r * 0.8, y0 + (y1 - y0) * 0.22], [r, y0 + (y1 - y0) * 0.6], [0.004, y1]].map(([a, b]) => new THREE.Vector2(a, b)), 6).translate(x, 0, z);
+/** Small lights set into both faces of a blade. */
+const runes = (k: Kit, ys: readonly number[], z: number, color: number, size = 1) => {
+  for (const y of ys) for (const s of [-1, 1]) k.gem([0, y, z * s], [0.02 * size, 0.045 * size, 0.012], color);
 };
 const hilt = (k: Kit, t: Rarity, wide: number, long = 0.22) => {
   const m = METAL[t];
-  k.put(drum([0, -long, 0], [0, 0, 0], 0.035, 0.038, 7), (p) => (Math.floor(p.y * 24 + 50) % 2 ? m.grip : shade(m.grip, 0.7))).put(ball([0, -long - 0.04, 0], 0.06, [0, 0, 0], 8), m.fit);
-  k.put(limb([[-wide, 0.05, 0, 0.03], [-wide * 0.4, 0.01, 0, 0.038], [wide * 0.4, 0.01, 0, 0.038], [wide, 0.05, 0, 0.03]], { radial: 6 }), m.fit);
-  if (m.gem) k.gem([0, 0.02, 0.045], [0.045, 0.045, 0.03], m.gem);
+  k.put(drum([0, -long, 0], [0, 0, 0], 0.035, 0.038, 7), (p) => (Math.floor(p.y * 24 + 50) % 2 ? m.grip : shade(m.grip, 0.7)));
+  if (t === 'common') return void k.put(block([0, 0.02, 0], [wide * 1.8, 0.055, 0.07]), m.fit).put(drum([0, -long - 0.055, 0], [0, -long + 0.01, 0], 0.052, 0.045, 7), m.fit);
+  if (t === 'rare') {
+    k.put(limb([[-wide, 0.05, 0, 0.03], [-wide * 0.4, 0.01, 0, 0.038], [wide * 0.4, 0.01, 0, 0.038], [wide, 0.05, 0, 0.03]], { radial: 6 }), m.fit).put(ball([0, -long - 0.04, 0], 0.06, [0, 0, 0], 8), m.fit);
+    for (const x of [-1, 1]) k.put(ball([x * wide, 0.055, 0], 0.042, [0, 0, 0], 7), m.fit);
+  } else {
+    // Two wings, and a stone for a pommel.
+    for (const x of [-1, 1]) k.put(plate(moved([[0, -0.035], [0.55, -0.03], [1, 0.05], [1.3, 0.19], [0.95, 0.12], [0.85, 0.16], [0.6, 0.07], [0.45, 0.1], [0, 0.05]].map(([a, b]) => [a * wide, b] as const), [0, 0.01], 1, x), 0.055, 0, 0.008), m.fit);
+    k.put(drum([0, -long - 0.03, 0], [0, -long + 0.01, 0], 0.055, 0.045, 7), m.fit).put(shard(0, -long - 0.14, -long, 0.045), cut(m.gem, 0.5), { glow: true });
+  }
+  for (const z of [-1, 1]) k.gem([0, 0.02, z * 0.04], t === 'epic' ? [0.05, 0.065, 0.03] : [0.045, 0.045, 0.03], m.gem);
 };
 const pole = (k: Kit, t: Rarity, from: number, to: number, r = 0.035) => {
-  k.put(drum([0, from, 0], [0, to, 0], r, r, 7), WOOD).put(drum([0, from - 0.03, 0], [0, from + 0.05, 0], r * 1.35, r * 1.35, 7), METAL[t].fit);
-  for (const y of [from + 0.3, from + 0.42]) k.put(drum([0, y, 0], [0, y + 0.07, 0], r * 1.2, r * 1.2, 7), METAL[t].grip);
+  const m = METAL[t];
+  k.put(drum([0, from, 0], [0, to, 0], r, r, 7), m.wood).put(drum([0, from - 0.03, 0], [0, from + 0.05, 0], r * 1.35, r * 1.35, 7), m.fit);
+  if (t === 'epic') {
+    k.put(shard(0, from - 0.13, from, r * 1.15), cut(m.gem, 0.5), { glow: true });
+    k.put(drum([0, from + 0.26, 0], [0, from + 0.52, 0], r * 1.2, r * 1.2, 7), (p) => (Math.floor(p.y * 30 + 90) % 2 ? m.grip : shade(m.grip, 0.7)));
+    for (const y of [from + 0.24, from + 0.52]) k.put(drum([0, y, 0], [0, y + 0.035, 0], r * 1.4, r * 1.4, 7), m.fit);
+    return;
+  }
+  for (const y of [from + 0.3, from + 0.42]) k.put(drum([0, y, 0], [0, y + 0.07, 0], r * 1.2, r * 1.2, 7), m.grip);
+  if (t === 'rare') k.put(drum([0, from + 0.385, 0], [0, from + 0.405, 0], r * 1.4, r * 1.4, 7), m.fit);
 };
-/** An axe head to +x (`side` −1: to −x), its edge ground bright. */
-const axeHead = (y: number, size: number, side = 1) => plate([[0.03, 0.09], [0.16, 0.1], [0.3, 0.27], [0.38, 0.1], [0.39, -0.08], [0.32, -0.28], [0.16, -0.1], [0.03, -0.09]].map(([a, b]) => [a * size * side, b * size + y] as [number, number]), 0.045 * size, 0, 0.008);
-const edged = (c: number, x: number): Paint => (p) => (Math.abs(p.x) > x ? tint(c, 0.5) : shade(c, 0.8));
+/** Axe heads: the edge, from its upper corner to its lower one, and the points of the neck above and below. */
+const AXES = {
+  wedge: { edge: [[0.25, 0.16], [0.29, 0.05], [0.29, -0.07], [0.25, -0.18]], neck: [0.14, 0.075] },
+  bearded: { edge: [[0.29, 0.26], [0.37, 0.1], [0.38, -0.08], [0.31, -0.3]], neck: [0.16, 0.1] },
+  crescent: { edge: [[0.17, 0.4], [0.32, 0.27], [0.41, 0.07], [0.4, -0.1], [0.31, -0.29], [0.15, -0.43]], neck: [0.17, 0.1] },
+} as const;
+/** An axe head to +x (`side` −1: to −x), its edge a bright strip along it. */
+const axe = (k: Kit, t: Rarity, y: number, size: number, form: keyof typeof AXES, side = 1) => {
+  const { edge, neck } = AXES[form];
+  const inner = edge.map(([a, b]) => [a - 0.065, b * 0.84] as const);
+  const [c, deep] = [METAL[t].steel, 0.045 * size];
+  k.put(plate(moved([[0.02, neck[1] * 0.9], [neck[0], neck[1]], ...inner, [neck[0], -neck[1]], [0.02, -neck[1] * 0.9]], [0, y], size, side), deep + 0.012, 0, 0.006), shade(c, 0.8));
+  k.put(plate(moved([...edge, ...inner.slice().reverse().map(([a, b]) => [a - 0.01, b] as const)], [0, y], size, side), deep * 0.55, 0, 0.004), tint(c, 0.45));
+};
+const ribs = (k: Kit, y: number, n: number, points: Flat, thick: number, color: number) => {
+  for (let i = 0; i < n; i++) k.place([0, y, 0], [0, (i * Math.PI * 2) / n, 0]).put(plate(points, thick), color);
+  k.place();
+};
+const steelBlade = (k: Kit, t: Rarity, points: readonly (readonly [number, number, number])[], thick = 0.03) => k.put(blade(points, thick), ground(METAL[t].steel));
+
 const ONEHAND: Build[] = [
-  (k, t) => (hilt(k, t, 0.17), k.put(blade([[0.03, -0.055, 0.055], [0.7, -0.045, 0.045], [0.86, 0, 0]]), ground(METAL[t].steel))),
-  (k, t) => (pole(k, t, -0.4, 0.42), k.put(axeHead(0.3, 1), edged(METAL[t].steel, 0.27)).put(block([-0.05, 0.3, 0], [0.12, 0.13, 0.09]), METAL[t].fit)),
-  (k, t) => {
-    pole(k, t, -0.42, 0.3);
-    k.put(ball([0, 0.4, 0], [0.09, 0.15, 0.09], [0, 0, 0], 8), METAL[t].fit).put(spike([0, 0.5, 0], [0, 0.66, 0], 0.05), METAL[t].steel);
-    for (let i = 0; i < 6; i++) k.place([0, 0.4, 0], [0, (i * Math.PI) / 3, 0]).put(plate([[0.05, 0.14], [0.17, 0.09], [0.2, 0], [0.17, -0.09], [0.05, -0.14]], 0.035), METAL[t].steel);
-    k.place();
-  },
-  (k, t) => (hilt(k, t, 0.2), k.put(blade([[0.03, -0.085, 0.085], [0.62, -0.1, 0.1], [0.74, -0.08, 0.08], [0.88, 0, 0]], 0.035), ground(METAL[t].steel)).put(block([0, 0.28, 0], [0.03, 0.42, 0.08]), METAL[t].fit, { ink: false })),
-  (k, t) => (pole(k, t, -0.42, 0.42), k.put(spike([0.04, 0.34, 0], [0.4, 0.22, 0], 0.065, [0.02, 0.05, 0], 0.7), METAL[t].steel).put(block([-0.12, 0.34, 0], [0.18, 0.12, 0.12]), METAL[t].steel).put(block([0, 0.34, 0], [0.11, 0.17, 0.11]), METAL[t].fit)),
-  (k, t) => (hilt(k, t, 0.14), k.put(blade([[0.03, -0.04, 0.05], [0.35, -0.05, 0.08], [0.6, -0.04, 0.15], [0.76, 0.02, 0.15], [0.86, 0.13, 0.14]]), ground(METAL[t].steel))),
+  // Arming Sword: short and plain; long, with a groove; leaf-shaped, with barbs and lights.
+  byRarity(
+    (k, t) => (hilt(k, t, 0.13), steelBlade(k, t, [[0.03, -0.055, 0.055], [0.56, -0.05, 0.05], [0.7, 0, 0]])),
+    (k, t) => (hilt(k, t, 0.17), steelBlade(k, t, [[0.03, -0.055, 0.055], [0.7, -0.045, 0.045], [0.88, 0, 0]]), k.put(block([0, 0.26, 0], [0.022, 0.4, 0.066]), shade(METAL[t].steel, 0.5), { ink: false })),
+    (k, t) => (hilt(k, t, 0.17), steelBlade(k, t, [[0.03, -0.045, 0.045], [0.11, -0.105, 0.105], [0.19, -0.05, 0.05], [0.54, -0.08, 0.08], [0.7, -0.068, 0.068], [0.95, 0, 0]]), runes(k, [0.27, 0.4, 0.53], 0.03, METAL[t].gem)),
+  ),
+  // Hand Axe.
+  byRarity(
+    (k, t) => (pole(k, t, -0.4, 0.4), axe(k, t, 0.29, 1, 'wedge'), k.put(block([0, 0.29, 0], [0.09, 0.13, 0.085]), METAL[t].fit)),
+    (k, t) => (pole(k, t, -0.4, 0.43), axe(k, t, 0.3, 1, 'bearded'), k.put(block([-0.04, 0.3, 0], [0.15, 0.15, 0.09]), METAL[t].fit).put(spike([0, 0.4, 0], [0, 0.55, 0], 0.045), METAL[t].fit)),
+    (k, t) => {
+      pole(k, t, -0.4, 0.42);
+      axe(k, t, 0.3, 1, 'crescent');
+      k.put(spike([-0.03, 0.3, 0], [-0.3, 0.38, 0], 0.06, [0, -0.03, 0], 0.7), METAL[t].steel).put(block([0, 0.3, 0], [0.13, 0.2, 0.1]), METAL[t].fit).put(shard(0, 0.38, 0.62, 0.05), cut(VIOLET, 0.5), { glow: true });
+      for (const z of [-1, 1]) k.gem([0, 0.3, z * 0.055], [0.05, 0.075, 0.03], METAL[t].gem);
+    },
+  ),
+  // Flanged Mace: four stout flanges; six and a spike; a cage round a stone.
+  byRarity(
+    (k, t) => (pole(k, t, -0.42, 0.3), k.put(drum([0, 0.24, 0], [0, 0.52, 0], 0.075, 0.075, 8), METAL[t].fit), ribs(k, 0.38, 4, [[0.04, 0.12], [0.15, 0.1], [0.17, 0], [0.15, -0.1], [0.04, -0.12]], 0.05, METAL[t].steel)),
+    (k, t) => (pole(k, t, -0.42, 0.3), k.put(ball([0, 0.4, 0], [0.09, 0.15, 0.09], [0, 0, 0], 8), METAL[t].fit).put(spike([0, 0.5, 0], [0, 0.68, 0], 0.05), METAL[t].steel).put(drum([0, 0.2, 0], [0, 0.25, 0], 0.065, 0.065, 8), METAL[t].fit), ribs(k, 0.4, 6, [[0.05, 0.14], [0.17, 0.09], [0.21, 0], [0.17, -0.09], [0.05, -0.14]], 0.035, METAL[t].steel)),
+    (k, t) => {
+      pole(k, t, -0.42, 0.24);
+      k.put(shard(0, 0.22, 0.62, 0.115), cut(METAL[t].gem, 0.5), { glow: true }).put(drum([0, 0.18, 0], [0, 0.26, 0], 0.05, 0.09, 8), METAL[t].fit);
+      ribs(k, 0.42, 5, [[0, 0.3], [0.05, 0.19], [0.17, 0.13], [0.29, 0.03], [0.17, -0.08], [0.05, -0.19], [0.04, -0.15], [0.12, -0.05], [0.15, 0.02], [0.12, 0.09], [0, 0.17]], 0.04, METAL[t].steel);
+    },
+  ),
+  // Broadsword: a slab of steel; gold down the middle; a stone let into the blade.
+  byRarity(
+    (k, t) => (hilt(k, t, 0.17), steelBlade(k, t, [[0.03, -0.09, 0.09], [0.62, -0.095, 0.095], [0.73, 0, 0]], 0.035)),
+    (k, t) => (hilt(k, t, 0.2), steelBlade(k, t, [[0.03, -0.085, 0.085], [0.62, -0.105, 0.105], [0.74, -0.085, 0.085], [0.9, 0, 0]], 0.035), k.put(block([0, 0.28, 0], [0.032, 0.42, 0.08]), METAL[t].fit, { ink: false })),
+    (k, t) => (hilt(k, t, 0.2), steelBlade(k, t, [[0.03, -0.06, 0.06], [0.12, -0.15, 0.15], [0.21, -0.085, 0.085], [0.58, -0.14, 0.14], [0.7, -0.15, 0.15], [0.96, 0, 0]], 0.035), k.put(plate([[0, 0.14], [0.055, 0.38], [0, 0.7], [-0.055, 0.38]], 0.075), METAL[t].fit, { ink: false }).gem([0, 0.41, 0], [0.036, 0.22, 0.056], METAL[t].gem)),
+  ),
+  // War Pick: a miner's; a rider's, with a hammer behind; a raven's beak.
+  byRarity(
+    (k, t) => (pole(k, t, -0.42, 0.42), k.put(spike([0, 0.35, 0], [0.33, 0.27, 0], 0.055, [0.02, 0.03, 0], 0.7), METAL[t].steel).put(spike([0, 0.35, 0], [-0.2, 0.33, 0], 0.055, [0, 0.01, 0], 0.7), METAL[t].steel).put(block([0, 0.35, 0], [0.1, 0.14, 0.1]), METAL[t].fit)),
+    (k, t) => (pole(k, t, -0.42, 0.42), k.put(spike([0, 0.34, 0], [0.42, 0.2, 0], 0.065, [0.02, 0.05, 0], 0.7), METAL[t].steel).put(block([-0.11, 0.34, 0], [0.14, 0.11, 0.11]), METAL[t].steel).put(block([-0.2, 0.34, 0], [0.06, 0.15, 0.15]), METAL[t].fit).put(block([0, 0.34, 0], [0.11, 0.17, 0.12]), METAL[t].fit).put(spike([0, 0.4, 0], [0, 0.56, 0], 0.04), METAL[t].fit)),
+    (k, t) => {
+      pole(k, t, -0.42, 0.4);
+      k.put(limb([[0, 0.38, 0, 0.09, 0.07], [0.2, 0.42, 0, 0.075, 0.05], [0.38, 0.32, 0, 0.045, 0.03], [0.45, 0.14, 0, 0.005]], { radial: 5, steps: 2, round: 0.3 }), METAL[t].steel);
+      // Feathers behind.
+      for (const [y, long] of [[0.45, 0.27], [0.37, 0.31], [0.29, 0.25]]) k.put(plate([[0, y - 0.035], [-long * 0.7, y - 0.02], [-long, y + 0.06], [-long * 0.6, y + 0.045], [0, y + 0.035]], 0.05, 0, 0.006), METAL[t].fit);
+      k.put(ball([0.01, 0.37, 0], [0.1, 0.12, 0.085], [0, 0, 0], 8), METAL[t].grip);
+      for (const z of [-1, 1]) k.gem([0.05, 0.4, z * 0.08], [0.035, 0.035, 0.025], METAL[t].gem);
+    },
+  ),
+  // Falchion: a big knife; a sabre; a dragon's claw.
+  byRarity(
+    (k, t) => (hilt(k, t, 0.11), steelBlade(k, t, [[0.03, -0.04, 0.05], [0.3, -0.045, 0.075], [0.52, -0.04, 0.13], [0.64, -0.01, 0.13], [0.72, 0.1, 0.11]])),
+    (k, t) => (hilt(k, t, 0.14), steelBlade(k, t, [[0.03, -0.04, 0.045], [0.26, -0.055, 0.05], [0.48, -0.03, 0.09], [0.68, 0.04, 0.15], [0.9, 0.2, 0.21]])),
+    (k, t) => {
+      hilt(k, t, 0.15);
+      for (const [y, x] of [[0.3, -0.05], [0.45, -0.05], [0.59, -0.02]]) k.put(plate([[x + 0.06, y - 0.05], [x - 0.12, y + 0.1], [x + 0.06, y + 0.05]], 0.03), METAL[t].fit);
+      steelBlade(k, t, [[0.03, -0.045, 0.05], [0.2, -0.07, 0.07], [0.42, -0.07, 0.15], [0.62, -0.03, 0.24], [0.76, 0.06, 0.26], [0.96, 0.28, 0.29]]);
+      for (const z of [-1, 1]) for (const [x, y] of [[0.0, 0.2], [0.035, 0.37], [0.09, 0.54]]) k.gem([x, y, z * 0.03], [0.02, 0.05, 0.012], METAL[t].gem);
+    },
+  ),
 ];
 const TWOHAND: Build[] = [
-  (k, t) => (pole(k, t, -0.85, 0.72), k.put(axeHead(0.5, 1.25), edged(METAL[t].steel, 0.34)).put(axeHead(0.5, 1.25, -1), edged(METAL[t].steel, 0.34)).put(spike([0, 0.7, 0], [0, 0.95, 0], 0.05), METAL[t].fit).put(block([0, 0.5, 0], [0.12, 0.24, 0.11]), METAL[t].fit)),
-  (k, t) => (hilt(k, t, 0.28, 0.4), k.put(blade([[0.03, -0.08, 0.08], [0.16, -0.14, 0.14], [0.24, -0.085, 0.085], [1.15, -0.07, 0.07], [1.35, 0, 0]], 0.035), ground(METAL[t].steel))),
-  (k, t) => (pole(k, t, -0.85, 0.7), k.put(block([0.02, 0.56, 0], [0.34, 0.24, 0.24]), METAL[t].steel).put(block([0.23, 0.56, 0], [0.09, 0.29, 0.29]), METAL[t].fit).put(spike([-0.14, 0.56, 0], [-0.46, 0.5, 0], 0.1), METAL[t].steel).put(spike([0, 0.68, 0], [0, 0.88, 0], 0.05), METAL[t].fit)),
-  (k, t) => (pole(k, t, -1, 0.75), k.put(blade([[0.7, -0.05, 0.05], [0.84, -0.07, 0.07], [1.15, 0, 0]]), ground(METAL[t].steel)).put(axeHead(0.62, 1.05), edged(METAL[t].steel, 0.28)).put(spike([-0.03, 0.64, 0], [-0.32, 0.54, 0], 0.06), METAL[t].steel)),
-  (k, t) => (pole(k, t, -0.85, 0.7, 0.042), k.put(drum([-0.3, 0.56, 0], [0.3, 0.56, 0], 0.18, 0.18, 9), 0x7c5434).put(drum([-0.33, 0.56, 0], [-0.22, 0.56, 0], 0.2, 0.2, 9), METAL[t].fit).put(drum([0.22, 0.56, 0], [0.33, 0.56, 0], 0.2, 0.2, 9), METAL[t].fit)),
-  (k, t) => (pole(k, t, -1.05, 0.75), k.put(blade([[0.72, -0.04, 0.04], [0.86, -0.11, 0.11], [1.25, 0, 0]], 0.04), ground(METAL[t].steel)).put(limb([[-0.12, 0.6, 0, 0.012], [0, 0.72, 0, 0.05], [0.12, 0.6, 0, 0.012]], { radial: 6 }), CRIMSON)),
+  // Greataxe: one blade; two; two moons round a stone.
+  byRarity(
+    (k, t) => (pole(k, t, -0.85, 0.72), axe(k, t, 0.5, 1.45, 'wedge'), k.put(block([-0.03, 0.5, 0], [0.18, 0.2, 0.11]), METAL[t].fit)),
+    (k, t) => (pole(k, t, -0.85, 0.72), axe(k, t, 0.5, 1.25, 'bearded'), axe(k, t, 0.5, 1.25, 'bearded', -1), k.put(spike([0, 0.7, 0], [0, 0.95, 0], 0.05), METAL[t].fit).put(block([0, 0.5, 0], [0.12, 0.26, 0.11]), METAL[t].fit)),
+    (k, t) => {
+      pole(k, t, -0.85, 0.66);
+      for (const s of [-1, 1]) axe(k, t, 0.5, 1.25, 'crescent', s);
+      k.put(plate([[0, 0.24], [0.12, 0], [0, -0.24], [-0.12, 0]], 0.12, 0, 0.01).translate(0, 0.5, 0), METAL[t].fit).put(shard(0, 0.68, 1.02, 0.06), cut(METAL[t].gem, 0.5), { glow: true });
+      for (const z of [-1, 1]) k.gem([0, 0.5, z * 0.075], [0.065, 0.13, 0.04], METAL[t].gem);
+    },
+  ),
+  // Greatsword: plain; with lugs over the grip; a blade like a flame.
+  byRarity(
+    (k, t) => (hilt(k, t, 0.24, 0.38), steelBlade(k, t, [[0.03, -0.075, 0.075], [1.0, -0.065, 0.065], [1.16, 0, 0]], 0.035)),
+    (k, t) => (hilt(k, t, 0.28, 0.4), steelBlade(k, t, [[0.03, -0.08, 0.08], [0.16, -0.15, 0.15], [0.24, -0.085, 0.085], [1.15, -0.07, 0.07], [1.36, 0, 0]], 0.035), k.put(block([0, 0.55, 0], [0.028, 0.62, 0.078]), METAL[t].fit, { ink: false })),
+    (k, t) => {
+      hilt(k, t, 0.26, 0.4);
+      const wave = Array.from({ length: 9 }, (_, i) => {
+        const [y, x, w] = [0.28 + i * 0.115, (i % 2 ? 1 : -1) * 0.028, 0.098 - i * 0.0035];
+        return [y, x - w, x + w] as const;
+      });
+      steelBlade(k, t, [[0.03, -0.07, 0.07], [0.13, -0.18, 0.18], [0.2, -0.075, 0.075], ...wave, [1.4, 0, 0]], 0.035);
+      runes(k, [0.36, 0.54, 0.72, 0.9], 0.034, METAL[t].gem, 1.25);
+    },
+  ),
+  // Warhammer: a smith's; a knight's, with a beak; one that holds a stone.
+  byRarity(
+    (k, t) => (pole(k, t, -0.85, 0.7), k.put(block([0, 0.56, 0], [0.36, 0.2, 0.2]), METAL[t].steel).put(block([0, 0.56, 0], [0.12, 0.23, 0.23]), METAL[t].fit)),
+    (k, t) => (pole(k, t, -0.85, 0.7), k.put(block([0.02, 0.56, 0], [0.34, 0.22, 0.22]), METAL[t].steel).put(block([0.23, 0.56, 0], [0.09, 0.29, 0.29]), METAL[t].fit).put(block([0, 0.56, 0], [0.09, 0.25, 0.25]), METAL[t].fit).put(spike([-0.12, 0.57, 0], [-0.48, 0.46, 0], 0.1, [0, 0.04, 0]), METAL[t].steel).put(spike([0, 0.68, 0], [0, 0.88, 0], 0.05), METAL[t].fit)),
+    (k, t) => {
+      pole(k, t, -0.85, 0.5);
+      k.put(block([0, 0.58, 0], [0.36, 0.23, 0.23]), cut(METAL[t].gem, 0.5), { glow: true });
+      for (const s of [-1, 1]) {
+        k.put(block([s * 0.23, 0.58, 0], [0.13, 0.33, 0.33]), METAL[t].steel).put(block([s * 0.15, 0.58, 0], [0.045, 0.37, 0.37]), METAL[t].fit);
+        for (const [y, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) k.put(block([s * 0.07, 0.58 + y * 0.115, z * 0.115], [0.15, 0.045, 0.045]), METAL[t].fit);
+      }
+      k.put(drum([0, 0.42, 0], [0, 0.49, 0], 0.055, 0.1, 8), METAL[t].fit).put(drum([0, 0.67, 0], [0, 0.74, 0], 0.1, 0.05, 8), METAL[t].fit).put(shard(0, 0.7, 0.94, 0.05), cut(METAL[t].gem, 0.5), { glow: true });
+    },
+  ),
+  // Halberd.
+  byRarity(
+    (k, t) => (pole(k, t, -1, 0.75), k.put(spike([0, 0.7, 0], [0, 1.05, 0], 0.045), METAL[t].steel), axe(k, t, 0.58, 1.15, 'wedge'), k.put(block([0, 0.58, 0], [0.1, 0.18, 0.09]), METAL[t].fit)),
+    (k, t) => (pole(k, t, -1, 0.75), steelBlade(k, t, [[0.7, -0.05, 0.05], [0.84, -0.075, 0.075], [1.17, 0, 0]]), axe(k, t, 0.6, 1.1, 'bearded'), k.put(spike([0, 0.63, 0], [-0.34, 0.5, 0], 0.06, [0, 0.04, 0]), METAL[t].steel).put(block([0, 0.6, 0], [0.1, 0.22, 0.09]), METAL[t].fit).put(limb([[-0.1, 0.32, 0, 0.012], [0, 0.44, 0, 0.055], [0.1, 0.32, 0, 0.012]], { radial: 6 }), METAL[t].grip)),
+    (k, t) => {
+      pole(k, t, -1, 0.72);
+      steelBlade(k, t, [[0.7, -0.04, 0.04], [0.8, -0.1, 0.1], [0.88, -0.05, 0.05], [1.0, -0.075, 0.075], [1.26, 0, 0]]);
+      axe(k, t, 0.55, 1.1, 'crescent');
+      k.put(limb([[0, 0.55, 0, 0.055, 0.04], [-0.2, 0.62, 0, 0.05, 0.035], [-0.34, 0.5, 0, 0.035, 0.025], [-0.33, 0.34, 0, 0.005]], { radial: 5, steps: 2, round: 0.3 }), METAL[t].steel).put(plate([[0, 0.18], [0.09, 0], [0, -0.18], [-0.09, 0]], 0.1, 0, 0.008).translate(0, 0.55, 0), METAL[t].fit);
+      for (const z of [-1, 1]) k.gem([0, 0.55, z * 0.06], [0.045, 0.09, 0.03], METAL[t].gem);
+    },
+  ),
+  // Maul: a log; steel, banded; black stone with crystal breaking out of it.
+  byRarity(
+    (k, t) => (pole(k, t, -0.85, 0.7, 0.042), k.put(drum([-0.3, 0.56, 0], [0.3, 0.56, 0], 0.18, 0.18, 9), 0x7c5434).put(drum([-0.31, 0.56, 0], [-0.305, 0.56, 0], 0.145, 0.145, 9), TAN, { ink: false }).put(drum([0.305, 0.56, 0], [0.31, 0.56, 0], 0.145, 0.145, 9), TAN, { ink: false }), [-0.19, 0.19].forEach((x) => k.put(drum([x - 0.035, 0.56, 0], [x + 0.035, 0.56, 0], 0.195, 0.195, 9), METAL[t].fit))),
+    (k, t) => {
+      pole(k, t, -0.85, 0.7, 0.042);
+      k.put(drum([-0.2, 0.56, 0], [0.2, 0.56, 0], 0.16, 0.16, 8), METAL[t].grip).put(drum([-0.05, 0.56, 0], [0.05, 0.56, 0], 0.18, 0.18, 8), METAL[t].fit).put(drum([0, 0.7, 0], [0, 0.8, 0], 0.06, 0.03, 8), METAL[t].fit);
+      for (const s of [-1, 1]) k.put(drum([s * 0.18, 0.56, 0], [s * 0.34, 0.56, 0], 0.17, 0.215, 8), METAL[t].steel).put(drum([s * 0.17, 0.56, 0], [s * 0.21, 0.56, 0], 0.195, 0.195, 8), METAL[t].fit).gem([0, 0.56, s * 0.18], [0.045, 0.07, 0.03], METAL[t].gem);
+    },
+    (k, t) => {
+      pole(k, t, -0.85, 0.7, 0.042);
+      k.put(limb([[-0.27, 0.56, 0, 0.16], [-0.1, 0.56, 0, 0.215], [0.12, 0.57, 0, 0.21], [0.27, 0.56, 0, 0.15]], { radial: 7, steps: 1, round: 0.3 }), 0x57506a);
+      for (const s of [-1, 1]) {
+        k.put(drum([s * 0.15, 0.56, 0], [s * 0.2, 0.56, 0], 0.225, 0.215, 7), METAL[t].fit);
+        for (const [y, z, long, r] of [[0, 0, 0.24, 0.085], [0.1, 0.05, 0.16, 0.055], [-0.09, 0.06, 0.17, 0.055], [-0.03, -0.1, 0.16, 0.055]]) k.put(shard(0, 0, long, r).rotateZ((-s * Math.PI) / 2).translate(s * 0.23, 0.56 + y, z), cut(METAL[t].gem, 0.5), { glow: true });
+      }
+      for (const [x, z] of [[-0.05, 0.03], [0.06, -0.03]]) k.put(shard(x, 0.72, 0.9 - Math.abs(x), 0.05, z), cut(METAL[t].gem, 0.5), { glow: true });
+    },
+  ),
+  // Spear-Staff: a point bound on; winged, with a tassel; three points round a stone.
+  byRarity(
+    (k, t) => (pole(k, t, -1.05, 0.78), steelBlade(k, t, [[0.74, -0.03, 0.03], [0.84, -0.08, 0.08], [1.1, 0, 0]]), [0.62, 0.67, 0.72].forEach((y) => k.put(hoop([0, y, 0], 0.036, 0.018), TAN))),
+    (k, t) => {
+      pole(k, t, -1.05, 0.75);
+      steelBlade(k, t, [[0.78, -0.04, 0.04], [0.92, -0.115, 0.115], [1.3, 0, 0]], 0.04);
+      for (const s of [-1, 1]) k.put(plate(moved([[0, -0.03], [0.1, -0.01], [0.2, 0.1], [0.09, 0.06], [0, 0.05]], [0, 0.74], 1, s), 0.05, 0, 0.006), METAL[t].fit);
+      k.put(drum([0, 0.66, 0], [0, 0.82, 0], 0.055, 0.045, 7), METAL[t].fit).put(limb([[-0.1, 0.46, 0, 0.012], [0, 0.63, 0, 0.055], [0.1, 0.46, 0, 0.012]], { radial: 6 }), METAL[t].grip);
+    },
+    (k, t) => {
+      pole(k, t, -1.05, 0.72);
+      steelBlade(k, t, [[0.86, -0.03, 0.03], [0.98, -0.085, 0.085], [1.38, 0, 0]], 0.04);
+      for (const s of [-1, 1]) k.put(limb([[0, 0.72, 0, 0.05, 0.035], [s * 0.17, 0.76, 0, 0.045, 0.03], [s * 0.2, 0.94, 0, 0.035, 0.025], [s * 0.13, 1.14, 0, 0.005]], { radial: 5, steps: 2, round: 0.3 }), METAL[t].steel);
+      k.put(ball([0, 0.76, 0], [0.08, 0.08, 0.07], [0, 0, 0], 8), METAL[t].fit).put(shard(0, 0.7, 0.96, 0.065), cut(METAL[t].gem, 0.5), { glow: true }).put(limb([[-0.09, 0.44, 0, 0.012], [0, 0.64, 0, 0.055], [0.09, 0.44, 0, 0.012]], { radial: 6 }), 0x7a3fb8);
+    },
+  ),
 ];
+const leaf = (k: Kit, x: number, y: number, turn: number, color = 0x5cae4a, size = 1) => k.put(ball([x, y, 0], [0.09 * size, 0.05 * size, 0.03], [0, 0, turn], 6), color);
+const star = (n: number, long: number, short: number, y: number) => Array.from({ length: n * 2 }, (_, i) => [Math.sin((i * Math.PI) / n) * (i % 2 ? short : long), y + Math.cos((i * Math.PI) / n) * (i % 2 ? short : long)] as [number, number]);
+const flame = (k: Kit, y: number, tongues: readonly (readonly [x: number, h: number, r: number])[], low: number, high: number) => {
+  for (const [x, h, r] of tongues) k.put(limb([[x * 0.5, y, 0, r * 0.8], [x, y + h * 0.35, 0, r], [x * 1.2, y + h, 0, 0.006]], { radial: 6 }), (p) => (p.y > y + 0.18 ? high : low), { glow: true });
+};
 const STAVES: Build[] = [
-  (k, t) => k.put(limb([[0, -1, 0, 0.035], [0.02, -0.3, 0, 0.04], [-0.02, 0.4, 0, 0.05], [0.02, 0.8, 0, 0.075], [0, 0.95, 0, 0.09]], { radial: 7 }), WOOD).put(hoop([0, 0.58, 0], 0.07, 0.022), METAL[t].fit).put(hoop([0, 0.7, 0], 0.08, 0.022), METAL[t].fit).put(spike([0.03, 0.72, 0], [0.24, 0.92, 0], 0.04), WOOD).put(ball([0.25, 0.94, 0], [0.09, 0.05, 0.03], [0, 0, 0.7], 6), 0x5cae4a).put(ball([0.17, 1.0, 0], [0.07, 0.04, 0.03], [0, 0, 1.6], 6), 0x5cae4a),
-  (k, t) => {
-    pole(k, t, -1, 0.62);
-    for (let i = 0; i < 3; i++) {
-      const [x, z] = [Math.sin(i * 2.1), Math.cos(i * 2.1)];
-      k.put(limb([[0, 0.58, 0, 0.04], [x * 0.14, 0.72, z * 0.14, 0.034], [x * 0.12, 0.92, z * 0.12, 0.012]], { radial: 5 }), METAL[t].fit);
-    }
-    const c = METAL[t].gem || 0x7fe0ff;
-    k.put(crystal([0, 0.78, 0], [0, 1.16, 0], 0.11), cut(c, 0.5), { glow: true }).put(crystal([0, 0.785, 0], [0, 0.6, 0], 0.11), cut(c, 0.5), { glow: true });
-  },
-  (k, t) => {
-    pole(k, t, -1, 0.7, 0.045);
-    k.put(new THREE.TorusGeometry(0.2, 0.045, 5, 12).translate(0, 0.9, 0), 0x8d93a0).gem([0, 0.9, 0], [0.09, 0.12, 0.06], METAL[t].gem || GREEN_GEM);
-    for (const y of [-0.1, 0.1, 0.3, 0.5]) k.gem([0, y, 0.05], [0.02, 0.05, 0.015], METAL[t].gem || GREEN_GEM);
-  },
-  (k, t) => k.put(limb([[0, -1, 0, 0.03], [0.08, -0.5, 0, 0.04], [-0.05, 0, 0, 0.045], [0.06, 0.45, 0, 0.055], [-0.02, 0.8, 0, 0.06], [0.1, 1.02, 0, 0.05], [0.28, 0.98, 0, 0.04], [0.28, 0.8, 0, 0.028], [0.17, 0.78, 0, 0.012]], { radial: 7 }), 0x7a5236).gem([0.16, 0.88, 0], [0.06, 0.06, 0.06], METAL[t].gem || AMBER, true),
-  (k, t) => {
-    k.put(drum([0, -0.7, 0], [0, 0.45, 0], 0.03, 0.04, 8), METAL[t].grip).put(ball([0, -0.72, 0], 0.055, [0, 0, 0], 8), METAL[t].fit).put(hoop([0, 0.44, 0], 0.05, 0.025), METAL[t].fit);
-    const star = Array.from({ length: 10 }, (_, i) => [Math.sin((i * Math.PI) / 5) * (i % 2 ? 0.11 : 0.26), 0.68 + Math.cos((i * Math.PI) / 5) * (i % 2 ? 0.11 : 0.26)] as [number, number]);
-    k.put(plate(star, 0.07, 0, 0.02), cut(0xffe07a, 0.7), { glow: true });
-  },
-  (k, t) => {
-    k.put(limb([[0, -0.6, 0, 0.035], [0.02, 0, 0, 0.04], [0, 0.4, 0, 0.055]], { radial: 7 }), 0x4a2c20).put(hoop([0, 0.3, 0], 0.055, 0.022), METAL[t].fit);
-    for (const [x, h, r] of [[0, 0.42, 0.1], [-0.08, 0.26, 0.06], [0.08, 0.29, 0.065]]) k.put(limb([[x * 0.5, 0.42, 0, r * 0.8], [x, 0.42 + h * 0.35, 0, r], [x * 1.2, 0.42 + h, 0, 0.006]], { radial: 6 }), (p) => (p.y > 0.6 ? 0xffd34f : 0xff7a2a), { glow: true });
-  },
+  // Oak Staff: a stick with a sprig; a branch with acorns; a tree in flower.
+  byRarity(
+    (k, t) => (k.put(limb([[0, -1, 0, 0.035], [0.02, -0.3, 0, 0.04], [-0.02, 0.4, 0, 0.05], [0.02, 0.8, 0, 0.075], [0, 0.95, 0, 0.09]], { radial: 7 }), METAL[t].wood).put(spike([0.03, 0.68, 0], [0.22, 0.86, 0], 0.035), METAL[t].wood), leaf(k, 0.24, 0.89, 0.7)),
+    (k, t) => {
+      k.put(limb([[0, -1, 0, 0.035], [0.02, -0.3, 0, 0.04], [-0.02, 0.4, 0, 0.05], [0, 0.66, 0, 0.065]], { radial: 7 }), METAL[t].wood);
+      for (const s of [-1, 1]) {
+        k.put(limb([[0, 0.62, 0, 0.055], [s * 0.13, 0.78, 0, 0.045], [s * 0.11, 0.95, 0, 0.03], [s * 0.008, 1.06, 0, 0.012]], { radial: 6 }), METAL[t].wood);
+        leaf(k, s * 0.23, 0.82, s * 0.6);
+        leaf(k, s * 0.19, 0.98, s * 1.1, 0x7cc85e, 0.85);
+      }
+      k.put(ball([0, 0.83, 0], [0.055, 0.075, 0.055], [0, 0, 0], 8), METAL[t].fit).put(ball([0, 0.88, 0], [0.065, 0.035, 0.065], [0, 0, 0], 8), shade(METAL[t].wood, 0.8)).put(drum([0, 0.89, 0], [0, 1.06, 0], 0.012, 0.012, 5), METAL[t].wood);
+      for (const y of [0.42, 0.52]) k.put(hoop([0, y, 0], 0.06, 0.022), METAL[t].fit);
+    },
+    (k, t) => {
+      k.put(limb([[0, -1, 0, 0.03], [0.03, -0.3, 0, 0.042], [-0.03, 0.3, 0, 0.055], [0, 0.6, 0, 0.075]], { radial: 7 }), METAL[t].wood);
+      // Two roots climbing it.
+      for (const s of [-1, 1]) k.put(limb(Array.from({ length: 7 }, (_, i): LimbPoint => [Math.cos(i * 1.3) * 0.06 * s, 0.0 + i * 0.09, Math.sin(i * 1.3) * 0.06 * s, 0.018]), { radial: 5 }), METAL[t].fit);
+      for (const [x, y, x2, y2] of [[-0.2, 0.76, -0.24, 1.0], [0.2, 0.76, 0.24, 1.0], [-0.07, 0.84, -0.1, 1.12], [0.07, 0.84, 0.1, 1.12]]) k.put(limb([[0, 0.56, 0, 0.05], [x, y, 0, 0.035], [x2, y2, 0, 0.01]], { radial: 5 }), METAL[t].wood);
+      for (const [x, y, r] of [[-0.25, 1.0, 0.075], [0.25, 1.0, 0.075], [-0.1, 1.12, 0.075], [0.1, 1.12, 0.075], [0, 0.99, 0.09]]) {
+        for (let i = 0; i < 5; i++) k.put(ball([x + Math.sin(i * 1.257) * r * 0.7, y + Math.cos(i * 1.257) * r * 0.7, 0.01], [r * 0.55, r * 0.55, 0.03], [0, 0, 0], 6), i % 2 ? 0xc48cff : 0xdcb8ff, { ink: i % 2 === 0 });
+        for (const z of [-1, 1]) k.gem([x, y, 0.01 + z * 0.032], [r * 0.32, r * 0.32, 0.018], 0xffe07a);
+      }
+    },
+  ),
+  // Crystal Staff: a chip tied on; a stone in claws; a cluster in a crown.
+  byRarity(
+    (k, t) => (pole(k, t, -1, 0.72), k.put(shard(0, 0.66, 1.0, 0.085), cut(0x7fe0ff, 0.5), { glow: true }), [0.6, 0.66, 0.72].forEach((y, i) => k.put(hoop([0, y, 0], 0.042 + i * 0.012, 0.02), TAN))),
+    (k, t) => {
+      pole(k, t, -1, 0.62);
+      for (let i = 0; i < 3; i++) {
+        const [x, z] = [Math.sin(i * 2.094 + 0.5), Math.cos(i * 2.094 + 0.5)];
+        k.put(limb([[0, 0.56, 0, 0.045], [x * 0.14, 0.7, z * 0.14, 0.036], [x * 0.14, 0.88, z * 0.14, 0.012]], { radial: 5 }), METAL[t].fit);
+      }
+      k.put(shard(0, 0.6, 1.16, 0.115), cut(METAL[t].gem, 0.5), { glow: true }).put(drum([0, 0.5, 0], [0, 0.58, 0], 0.045, 0.06, 7), METAL[t].fit);
+    },
+    (k, t) => {
+      pole(k, t, -1, 0.56);
+      const c = cut(METAL[t].gem, 0.5);
+      k.put(shard(0, 0.58, 1.26, 0.12), c, { glow: true });
+      for (let i = 0; i < 5; i++) k.put(shard(0, 0, 0.3 + (i % 2) * 0.12, 0.055).rotateZ(-0.5).translate(0.07, 0.62, 0).rotateY(i * 1.257 + 0.3), i % 2 ? c : cut(0xe2a6ff, 0.5), { glow: true });
+      k.put(drum([0, 0.5, 0], [0, 0.64, 0], 0.05, 0.13, 8), METAL[t].fit);
+      for (let i = 0; i < 5; i++) k.put(plate([[-0.035, 0], [0.035, 0], [0, 0.13]], 0.025).rotateX(0.25).translate(0, 0.62, 0.12).rotateY(i * 1.257 + 0.93), METAL[t].fit);
+    },
+  ),
+  // Rune Staff: a ring; a compass; rings within rings.
+  byRarity(
+    (k, t) => {
+      pole(k, t, -1, 0.74, 0.042);
+      k.put(new THREE.TorusGeometry(0.16, 0.04, 5, 10).translate(0, 0.88, 0), 0x8d93a0).put(drum([0, 0.74, 0], [0, 1.02, 0], 0.014, 0.014, 5), IRON).gem([0, 0.88, 0], [0.065, 0.09, 0.05], GREEN_GEM);
+      for (const y of [0.15, 0.35]) k.gem([0, y, 0.042], [0.02, 0.05, 0.015], GREEN_GEM);
+    },
+    (k, t) => {
+      pole(k, t, -1, 0.7, 0.045);
+      for (let i = 0; i < 8; i++) k.put(plate([[-0.045, 0], [0, i % 2 ? 0.09 : 0.17], [0.045, 0]], 0.04).translate(0, 0.21, 0).rotateZ((i * Math.PI) / 4).translate(0, 0.9, 0), METAL[t].fit);
+      k.put(new THREE.TorusGeometry(0.2, 0.045, 5, 16).translate(0, 0.9, 0), METAL[t].steel).put(drum([0, 0.72, 0], [0, 1.08, 0], 0.014, 0.014, 5), METAL[t].fit).put(drum([-0.18, 0.9, 0], [0.18, 0.9, 0], 0.014, 0.014, 5), METAL[t].fit).gem([0, 0.9, 0], [0.085, 0.12, 0.06], METAL[t].gem);
+      for (const y of [-0.1, 0.1, 0.3, 0.5]) k.gem([0, y, 0.05], [0.02, 0.05, 0.015], METAL[t].gem);
+    },
+    (k, t) => {
+      pole(k, t, -1, 0.69, 0.045);
+      k.put(new THREE.TorusGeometry(0.26, 0.032, 5, 18).translate(0, 0.93, 0), METAL[t].fit).put(new THREE.TorusGeometry(0.21, 0.024, 5, 16).rotateY(1.1).rotateZ(0.5).translate(0, 0.93, 0), METAL[t].steel).put(new THREE.TorusGeometry(0.17, 0.02, 5, 14).rotateX(1.2).rotateZ(-0.4).translate(0, 0.93, 0), METAL[t].fit).put(shard(0, 0.78, 1.08, 0.075), cut(METAL[t].gem, 0.5), { glow: true });
+      for (const s of [-1, 1]) k.put(limb([[0, 0.5, 0, 0.045, 0.03], [s * 0.17, 0.58, 0, 0.04, 0.028], [s * 0.36, 0.78, 0, 0.032, 0.022], [s * 0.36, 1.0, 0, 0.005]], { radial: 5, steps: 2 }), METAL[t].fit);
+      k.put(shard(0, 1.16, 1.36, 0.045), cut(METAL[t].gem, 0.5), { glow: true });
+      for (const y of [-0.1, 0.06, 0.22, 0.38]) for (const z of [-1, 1]) k.gem([0, y, z * 0.05], [0.024, 0.055, 0.015], METAL[t].gem);
+    },
+  ),
+  // Gnarled Staff: a crook with an amber on a string; a snail's curl; two roots wound together.
+  byRarity(
+    (k) => k.put(limb([[0, -1, 0, 0.03], [0.07, -0.5, 0, 0.038], [-0.04, 0, 0, 0.042], [0.05, 0.45, 0, 0.05], [-0.02, 0.8, 0, 0.052], [0.08, 0.97, 0, 0.042], [0.22, 0.95, 0, 0.022]], { radial: 7 }), 0x7a5236).put(drum([0.2, 0.8, 0], [0.2, 0.95, 0], 0.009, 0.009, 4), TAN, { ink: false }).gem([0.2, 0.76, 0], [0.055, 0.065, 0.055], AMBER, true),
+    (k, t) => k.put(limb([[0, -1, 0, 0.03], [0.08, -0.5, 0, 0.04], [-0.05, 0, 0, 0.045], [0.06, 0.45, 0, 0.055], [-0.04, 0.78, 0, 0.062], [0.06, 1.03, 0, 0.056], [0.28, 1.03, 0, 0.046], [0.34, 0.85, 0, 0.036], [0.22, 0.74, 0, 0.026], [0.11, 0.8, 0, 0.012]], { radial: 7 }), 0x6a4530).gem([0.17, 0.89, 0], [0.095, 0.095, 0.08], METAL[t].gem, true).put(hoop([0.04, 0.42, 0], 0.062, 0.022), METAL[t].fit).put(hoop([0.02, 0.52, 0], 0.066, 0.022), METAL[t].fit),
+    (k, t) => {
+      for (const s of [-1, 1]) {
+        k.put(limb(Array.from({ length: 9 }, (_, i): LimbPoint => [Math.cos(i * 1.15) * 0.05 * s, -1 + i * 0.2, Math.sin(i * 1.15) * 0.05 * s, 0.03 + i * 0.0025]), { radial: 6 }), s < 0 ? 0x5a3b2c : METAL[t].wood);
+        k.put(limb([[0, 0.56, 0, 0.055], [s * 0.2, 0.7, 0, 0.048], [s * 0.25, 0.92, 0, 0.038], [s * 0.13, 1.1, 0, 0.028], [s * 0.02, 1.06, 0, 0.008]], { radial: 6 }), s < 0 ? 0x5a3b2c : METAL[t].wood);
+        for (const [x, y, dx, dy] of [[0.21, 0.72, 0.12, -0.02], [0.25, 0.92, 0.12, 0.07]]) k.put(spike([s * x, y, 0], [s * (x + dx), y + dy, 0], 0.028), METAL[t].fit);
+      }
+      k.gem([0, 0.86, 0], [0.13, 0.15, 0.11], METAL[t].gem, true).put(limb([[0, 0.6, 0, 0.05], [0, 0.74, 0, 0.03]], { radial: 6 }), METAL[t].fit);
+    },
+  ),
+  // Star Rod: a little star; a great one, edged; a sun with a ring about it.
+  byRarity(
+    (k, t) => k.put(drum([0, -0.7, 0], [0, 0.62, 0], 0.028, 0.034, 8), METAL[t].wood).put(ball([0, -0.72, 0], 0.045, [0, 0, 0], 7), METAL[t].fit).put(hoop([0, 0.5, 0], 0.04, 0.02), METAL[t].fit).put(plate(star(5, 0.19, 0.085, 0.68), 0.06, 0, 0.012), cut(0xf0d088, 0.7), { glow: true }),
+    (k, t) => {
+      k.put(drum([0, -0.7, 0], [0, 0.58, 0], 0.03, 0.04, 8), METAL[t].grip).put(ball([0, -0.72, 0], 0.055, [0, 0, 0], 8), METAL[t].fit);
+      for (const y of [-0.3, 0.1, 0.5]) k.put(hoop([0, y, 0], 0.042, 0.022), METAL[t].fit);
+      k.put(plate(star(5, 0.31, 0.14, 0.7), 0.05, 0, 0.012), METAL[t].fit).put(plate(star(5, 0.23, 0.1, 0.7), 0.09, 0, 0.012), cut(0xffe88f, 0.7), { glow: true, ink: false });
+    },
+    (k, t) => {
+      k.put(drum([0, -0.7, 0], [0, 0.5, 0], 0.03, 0.042, 8), METAL[t].grip).put(drum([0, -0.7, 0], [0, -0.64, 0], 0.05, 0.05, 8), METAL[t].fit).put(shard(0, -0.84, -0.68, 0.045), cut(METAL[t].gem, 0.5), { glow: true });
+      for (const y of [-0.3, 0.1, 0.42]) k.put(hoop([0, y, 0], 0.044, 0.022), METAL[t].fit);
+      const rays = Array.from({ length: 16 }, (_, i) => {
+        const r = i % 2 ? 0.12 : i % 4 ? 0.22 : 0.35;
+        return [Math.sin((i * Math.PI) / 8) * r, 0.76 + Math.cos((i * Math.PI) / 8) * r] as [number, number];
+      });
+      k.put(plate(rays, 0.07, 0, 0.012), cut(0xffe07a, 0.7), { glow: true }).put(new THREE.TorusGeometry(0.26, 0.022, 5, 18).rotateX(1.25).rotateZ(0.35).translate(0, 0.76, 0), METAL[t].fit);
+      for (const z of [-1, 1]) k.gem([0, 0.76, z * 0.05], [0.09, 0.09, 0.045], METAL[t].gem);
+    },
+  ),
+  // Ember Wand: a burning stick; a torch in a gold cup; a firebird.
+  byRarity(
+    (k) => (k.put(limb([[0, -0.6, 0, 0.032], [0.025, -0.1, 0, 0.038], [-0.01, 0.42, 0, 0.05]], { radial: 7 }), (p) => (p.y > 0.2 ? 0x2b2023 : 0x5e3a28)), flame(k, 0.4, [[0, 0.26, 0.07], [0.05, 0.16, 0.045]], 0xff7a2a, 0xffd34f)),
+    (k, t) => {
+      k.put(limb([[0, -0.6, 0, 0.035], [0.02, 0, 0, 0.04], [0, 0.36, 0, 0.05]], { radial: 7 }), 0x4a2c20).put(drum([0, 0.3, 0], [0, 0.46, 0], 0.05, 0.12, 8), METAL[t].fit).put(ball([0, -0.62, 0], 0.05, [0, 0, 0], 7), METAL[t].fit).put(hoop([0, 0.02, 0], 0.045, 0.02), METAL[t].fit);
+      for (const x of [-1, 0, 1]) k.put(limb([[x * 0.11, 0.44, x ? 0 : 0.11, 0.022], [x * 0.17, 0.54, x ? 0 : 0.16, 0.018], [x * 0.14, 0.64, x ? 0 : 0.14, 0.005]], { radial: 5 }), METAL[t].fit);
+      flame(k, 0.46, [[0, 0.44, 0.1], [-0.08, 0.27, 0.06], [0.08, 0.31, 0.065]], 0xff7a2a, 0xffd34f);
+    },
+    (k, t) => {
+      k.put(limb([[0, -0.6, 0, 0.035], [0.02, 0, 0, 0.042], [0, 0.4, 0, 0.055]], { radial: 7 }), 0x3a2430).put(shard(0, -0.74, -0.58, 0.045), cut(0xff8a3a, 0.5), { glow: true });
+      for (const y of [-0.56, -0.05, 0.3]) k.put(hoop([0, y, 0], 0.05, 0.024), METAL[t].fit);
+      // Wings either side of the fire.
+      for (const s of [-1, 1]) for (const [i, [x, y]] of ([[0.32, 0.86], [0.36, 0.7], [0.32, 0.55]] as const).entries()) k.put(plate([[0, 0.36 + i * 0.02], [s * 0.12, 0.42 - i * 0.02], [s * x, y], [s * 0.13, 0.55 - i * 0.05]], 0.04 - i * 0.006, 0, 0.006), i === 1 ? ORANGE : METAL[t].fit);
+      flame(k, 0.42, [[0, 0.58, 0.11], [-0.08, 0.36, 0.065], [0.08, 0.4, 0.07]], 0xff6a2a, VIOLET);
+      for (const z of [-1, 1]) k.gem([0, 0.44, z * 0.09], [0.04, 0.055, 0.03], METAL[t].gem);
+    },
+  ),
 ];
+const arrows = (k: Kit, at: Flat, color: number, tall = 0.6) => {
+  for (const [i, [x, z]] of at.entries()) {
+    const h = tall + (i % 3) * 0.035;
+    k.put(drum([x, 0.3, z], [x * 1.3, h, z], 0.012, 0.012, 4), TAN);
+    for (const a of [0, 1.57]) k.put(plate([[-0.045, 0], [0.045, 0], [0.045, 0.13], [0, 0.09], [-0.045, 0.13]], 0.012).rotateY(a).translate(x * 1.3, h - 0.08, z), color);
+  }
+};
+const quiver = (k: Kit, skin: number, fit: number) =>
+  k.place([0, 0, 0], [0, 0, -0.35]).put(drum([0, -0.45, 0], [0, 0.3, 0], 0.12, 0.17, 9), skin).put(drum([0, 0.26, 0], [0, 0.34, 0], 0.185, 0.185, 9), fit).put(drum([0, -0.48, 0], [0, -0.38, 0], 0.14, 0.14, 9), fit).put(drum([0, 0.34, 0], [0, 0.35, 0], 0.16, 0.16, 9), INSIDE, { ink: false });
+/** The buckler's back: a bar to hold it by. */
+const grip = (k: Kit) => k.put(block([0, 0, -0.085], [0.07, 0.3, 0.03]), BROWN).put(block([0, 0.14, -0.055], [0.09, 0.05, 0.06]), IRON).put(block([0, -0.14, -0.055], [0.09, 0.05, 0.06]), IRON);
+const boss = (k: Kit, r: number, color: number) => k.put(ball([0, 0, 0.03], [r, r, 0.06 + r * 0.25], [0, 0, 0], 9).translate(0, 0, 0.03), color);
 const OFFHAND: Build[] = [
-  (k, t) => (hilt(k, t, 0.09, 0.2), k.put(blade([[0.03, -0.045, 0.045], [0.3, -0.045, 0.06], [0.48, 0.03, 0.035]]), ground(METAL[t].steel))),
-  (k, t) => (hilt(k, t, 0.15, 0.2), k.put(blade([[0.03, -0.04, 0.04], [0.2, -0.065, 0.045], [0.42, -0.03, 0.055], [0.62, 0, 0.004]]), ground(METAL[t].steel)).put(limb([[-0.15, 0.05, 0, 0.026], [-0.2, 0.16, 0, 0.01]], { radial: 5 }), 0x5cae4a)),
-  (k, t) => {
-    k.place([0, 0, 0], [0, 0, -0.35]).put(drum([0, -0.45, 0], [0, 0.3, 0], 0.12, 0.17, 9), BROWN).put(drum([0, 0.26, 0], [0, 0.34, 0], 0.185, 0.185, 9), METAL[t].fit).put(drum([0, -0.48, 0], [0, -0.38, 0], 0.14, 0.14, 9), METAL[t].fit).put(drum([0, 0.34, 0], [0, 0.35, 0], 0.16, 0.16, 9), INSIDE, { ink: false });
-    for (const [x, z, h] of [[0, 0.06, 0.66], [-0.08, -0.02, 0.6], [0.08, -0.03, 0.63], [0.02, -0.09, 0.58]]) {
-      k.put(drum([x, 0.3, z], [x * 1.3, h, z], 0.012, 0.012, 4), TAN);
-      for (const a of [0, 1.57]) k.put(plate([[-0.045, 0], [0.045, 0], [0.045, 0.13], [0, 0.09], [-0.045, 0.13]], 0.012).rotateY(a).translate(x * 1.3, h - 0.08, z), t === 'epic' ? VIOLET : t === 'rare' ? BLUE_GEM : CRIMSON);
-    }
-    k.place();
-  },
-  (k, t) => {
-    k.put(drum([0, 0, -0.04], [0, 0, 0.03], 0.4, 0.38, 16), (p) => (Math.floor((p.x + 1) * 7) % 2 ? WOOD : shade(WOOD, 0.8))).put(new THREE.TorusGeometry(0.4, 0.045, 5, 16), METAL[t].fit).put(ball([0, 0, 0.04], [0.14, 0.14, 0.11], [0, 0, 0], 9), METAL[t].steel);
-    k.studs(Array.from({ length: 8 }, (_, i) => [Math.sin(i * 0.785) * 0.4, Math.cos(i * 0.785) * 0.4, 0.045] as V), 0.028, METAL[t].steel);
-    if (METAL[t].gem) k.gem([0, 0, 0.15], [0.06, 0.06, 0.04], METAL[t].gem);
-  },
+  // Hunting Knife.
+  byRarity(
+    (k, t) => (hilt(k, t, 0.07, 0.2), steelBlade(k, t, [[0.03, -0.045, 0.045], [0.28, -0.045, 0.055], [0.42, 0.03, 0.035]])),
+    (k, t) => (hilt(k, t, 0.1, 0.2), steelBlade(k, t, [[0.03, -0.045, 0.045], [0.24, -0.05, 0.075], [0.38, -0.01, 0.085], [0.54, 0.065, 0.07]])),
+    (k, t) => {
+      hilt(k, t, 0.12, 0.2);
+      for (const y of [0.12, 0.21, 0.3]) k.put(plate([[0, y - 0.035], [-0.12, y + 0.055], [0, y + 0.03]], 0.028), METAL[t].fit);
+      steelBlade(k, t, [[0.03, -0.045, 0.045], [0.18, -0.055, 0.06], [0.34, -0.045, 0.1], [0.46, 0, 0.12], [0.62, 0.1, 0.105]]);
+      runes(k, [0.13, 0.25], 0.028, METAL[t].gem);
+    },
+  ),
+  // Elven Dagger: leaf-shaped, leaves at its guard.
+  byRarity(
+    (k, t) => (hilt(k, t, 0.09, 0.2), steelBlade(k, t, [[0.03, -0.035, 0.035], [0.2, -0.065, 0.065], [0.48, 0, 0]]), k.put(limb([[0.08, 0.04, 0, 0.024], [0.15, 0.13, 0, 0.008]], { radial: 5 }), 0x5cae4a)),
+    (k, t) => {
+      hilt(k, t, 0.13, 0.2);
+      steelBlade(k, t, [[0.03, -0.035, 0.035], [0.12, -0.05, 0.05], [0.3, -0.08, 0.08], [0.62, 0, 0]]);
+      for (const s of [-1, 1]) k.put(ball([s * 0.12, 0.13, 0], [0.03, 0.085, 0.02], [0, 0, -s * 0.5], 6), 0x5cae4a);
+    },
+    (k, t) => {
+      hilt(k, t, 0.13, 0.2);
+      steelBlade(k, t, [[0.03, -0.03, 0.03], [0.13, -0.09, 0.09], [0.21, -0.045, 0.045], [0.38, -0.08, 0.08], [0.7, 0, 0]]);
+      runes(k, [0.31, 0.43], 0.03, 0x7dffb0);
+      for (const s of [-1, 1]) for (const [x, y, a] of [[0.13, 0.2, 0.25], [0.2, 0.1, 0.9]]) k.put(ball([s * x, y, 0], [0.026, 0.09, 0.018], [0, 0, -s * a], 6), a < 0.5 ? 0x7cc85e : 0x4a9a52);
+    },
+  ),
+  // Fletcher's Quiver.
+  byRarity(
+    (k, t) => (quiver(k, BROWN, DARK_BROWN), arrows(k, [[0, 0.06], [-0.08, -0.02], [0.08, -0.03]], CREAM), k.put(hoop([0, 0.02, 0], 0.152, 0.018), TAN).place(), t),
+    (k, t) => {
+      quiver(k, NAVY, METAL[t].fit);
+      arrows(k, [[0, 0.06], [-0.08, -0.02], [0.08, -0.03], [0.02, -0.09]], CREAM);
+      for (const z of [-1, 1]) k.put(plate([[0, 0.14], [0.075, 0], [0, -0.14], [-0.075, 0]], 0.03).translate(0, -0.06, z * 0.15), METAL[t].fit).gem([0, -0.06, z * 0.17], [0.04, 0.075, 0.025], METAL[t].gem);
+      k.put(drum([0, -0.27, 0], [0, -0.23, 0], 0.142, 0.145, 9), METAL[t].fit).place();
+    },
+    (k, t) => {
+      quiver(k, BLACK, METAL[t].fit);
+      arrows(k, [[0, 0.07], [-0.09, 0.01], [0.09, 0], [-0.04, -0.08], [0.05, -0.08]], VIOLET, 0.62);
+      // Gold leaves growing up its sides, and wings at its mouth.
+      for (let i = 0; i < 4; i++) k.put(plate([[0, -0.36], [0.06, -0.18], [0.045, 0.02], [0, 0.17], [-0.045, 0.02], [-0.06, -0.18]], 0.025).rotateX(0.065).translate(0, 0, 0.145).rotateY((i * Math.PI) / 2), METAL[t].fit).put(new THREE.OctahedronGeometry(1, 0).scale(0.028, 0.08, 0.02).translate(0, -0.1, 0.165).rotateY((i * Math.PI) / 2), cut(METAL[t].gem, 0.5), { glow: true });
+      for (const s of [-1, 1]) k.put(plate([[s * 0.15, 0.24], [s * 0.3, 0.36], [s * 0.33, 0.54], [s * 0.23, 0.42], [s * 0.15, 0.36]], 0.04, 0, 0.006), METAL[t].fit);
+      k.place();
+    },
+  ),
+  // Wooden Buckler: planks; a painted one; a sun of black and gold.
+  byRarity(
+    (k) => {
+      for (const [i, x] of [-0.24, -0.08, 0.08, 0.24].entries()) {
+        const [a, b] = [Math.sqrt(0.36 ** 2 - (x - 0.078) ** 2 > 0 ? 0.36 ** 2 - (x - 0.078) ** 2 : 0), Math.sqrt(0.36 ** 2 - (x + 0.078) ** 2 > 0 ? 0.36 ** 2 - (x + 0.078) ** 2 : 0)];
+        k.put(plate([[x - 0.078, a], [x + 0.078, b], [x + 0.078, -b], [x - 0.078, -a]].map(([p, q]) => [p, q] as const), 0.05), i % 2 ? WOOD : shade(WOOD, 0.82));
+      }
+      k.put(new THREE.TorusGeometry(0.355, 0.032, 5, 14), BROWN);
+      boss(k, 0.11, IRON);
+      k.studs([0.785, 2.356, 3.927, 5.498].map((a) => [Math.sin(a) * 0.25, Math.cos(a) * 0.25, 0.03] as V), 0.028, IRON);
+      grip(k);
+    },
+    (k, t) => {
+      for (let i = 0; i < 4; i++) k.put(plate([[0, 0], ...[0, 0.4, 0.785, 1.17, 1.571].map((a) => [Math.sin(a) * 0.4, Math.cos(a) * 0.4] as const)], 0.06).rotateZ((i * Math.PI) / 2), i % 2 ? 0x3f63c0 : CREAM);
+      k.put(new THREE.TorusGeometry(0.4, 0.045, 5, 16), METAL[t].fit);
+      for (const turn of [0, Math.PI / 2]) k.put(block([0, 0, 0.032], [0.75, 0.05, 0.02], [0, 0, turn]), METAL[t].fit);
+      boss(k, 0.14, METAL[t].steel);
+      k.studs(Array.from({ length: 8 }, (_, i) => [Math.sin(i * 0.785 + 0.39) * 0.4, Math.cos(i * 0.785 + 0.39) * 0.4, 0.045] as V), 0.028, METAL[t].steel).gem([0, 0, 0.155], [0.06, 0.06, 0.04], METAL[t].gem);
+      grip(k);
+    },
+    (k, t) => {
+      k.put(plate(star(8, 0.52, 0.38, 0), 0.04, -0.01, 0.006), METAL[t].fit).put(drum([0, 0, -0.04], [0, 0, 0.035], 0.36, 0.35, 16), METAL[t].grip).put(plate(star(8, 0.31, 0.12, 0), 0.03, 0.045), METAL[t].fit).put(new THREE.TorusGeometry(0.36, 0.035, 5, 16), METAL[t].fit);
+      boss(k, 0.12, METAL[t].steel);
+      for (let i = 0; i < 8; i++) k.gem([Math.sin(i * 0.785 + 0.39) * 0.26, Math.cos(i * 0.785 + 0.39) * 0.26, 0.04], [0.026, 0.026, 0.02], METAL[t].gem);
+      k.gem([0, 0, 0.145], [0.075, 0.075, 0.055], METAL[t].gem);
+      grip(k);
+    },
+  ),
 ];
-const ringOf = (k: Kit, color: number) => k.put(strap(0.34, -0.06, 0.06, 0.04, 0.95), color).buckle([0, 0, -0.35], 0.1, 0.12, STEEL);
+const ringOf = (k: Kit, color: number, edge = 0) => {
+  k.put(strap(0.34, -0.06, 0.06, 0.04, 0.95), color).buckle([0, 0, -0.365], 0.1, 0.12, edge || STEEL);
+  if (edge) for (const y of [-0.07, 0.05]) k.put(strap(0.345, y, y + 0.02, 0.045, 0.95), edge, { ink: false });
+  return k;
+};
+/** Where `a` (rad, 0 in front) lies on a collar, `off` it. */
+const round = (a: number, y = 0, off = 0): V => [Math.sin(a) * (0.38 + off), y, Math.cos(a) * (0.361 + off)];
+const bell = (k: Kit, a: number, size: number, color: number) => {
+  const [x, , z] = round(a, 0, 0.03);
+  const y = -0.05;
+  k.put(new THREE.LatheGeometry([[0.004, 0.03], [0.055, 0.015], [0.085, -0.04], [0.095, -0.13], [0.14, -0.2], [0.004, -0.19]].reverse().map(([r, h]) => new THREE.Vector2(r * size, h * size)), 10).translate(x, y, z), color);
+  k.put(strap(0.092 * size, y - 0.125 * size, y - 0.09 * size, 0.014 * size).translate(x, 0, z), shade(color, 0.7), { ink: false }).put(ball([x, y - 0.21 * size, z], 0.045 * size, [0, 0, 0], 6), INSIDE);
+};
+const shell = (k: Kit, a: number, size: number, color: number, line: number) => {
+  const fan = [-0.95, -0.55, -0.18, 0.18, 0.55, 0.95].map((b) => [Math.sin(b) * 0.2 * size, 0.03 - Math.cos(b) * 0.27 * size] as [number, number]);
+  k.place(round(a, 0.0, 0.015), [0, a, 0]).put(plate([[-0.05 * size, 0.045], ...fan, [0.05 * size, 0.045]], 0.05, 0, 0.012), color);
+  for (const b of [-0.55, -0.18, 0.18, 0.55]) k.put(drum([0, 0.03, 0.034], [Math.sin(b) * 0.18 * size, 0.03 - Math.cos(b) * 0.25 * size, 0.034], 0.007, 0.013, 4), line, { ink: false });
+  k.place();
+};
+const braid = (k: Kit, colors: readonly [number, number], r = 1) => {
+  for (let i = 0; i < 26; i++) k.put(ball([Math.sin(i * 0.2417) * 0.36, i % 2 ? 0.03 : -0.03, Math.cos(i * 0.2417) * 0.34], [0.11, 0.05 * r, 0.055 * r], [0, i * 0.2417, i % 2 ? 0.6 : -0.6], 7), colors[i % 2]);
+};
 const COLLARS: Build[] = [
-  (k) => {
-    ringOf(k, BROWN);
-    for (let i = -4; i <= 4; i++) k.place([Math.sin(i * 0.36) * 0.39, -0.02, Math.cos(i * 0.36) * 0.37], [0, i * 0.36, 0]).put(ball([0, i % 2 ? -0.06 : 0.02, 0.01], [0.055, 0.12, 0.025], [0, 0, i % 2 ? 0.5 : -0.5], 6), i % 2 ? 0x5cae4a : 0x7cc85e);
-    k.place();
-  },
-  (k) => {
-    for (let i = 0; i < 26; i++) k.put(ball([Math.sin(i * 0.2417) * 0.36, i % 2 ? 0.035 : -0.035, Math.cos(i * 0.2417) * 0.34], [0.065, 0.05, 0.05], [0, i * 0.2417, i % 2 ? 0.6 : -0.6], 7), i % 2 ? CRIMSON : TAN);
-    k.put(new THREE.TorusGeometry(0.07, 0.022, 5, 10).translate(0, -0.12, 0.36), GOLD);
-  },
-  (k) => ringOf(k, CRIMSON).put(limb([[0, -0.06, 0.4, 0.05], [0, -0.15, 0.4, 0.12], [0, -0.26, 0.4, 0.13]], { radial: 10, round: 0.6 }), GOLD).put(strap(0.12, -0.23, -0.19, 0.02).translate(0, 0, 0.4), shade(GOLD, 0.7)).put(ball([0, -0.33, 0.4], 0.035, [0, 0, 0], 6), INSIDE),
-  (k) => {
-    ringOf(k, 0x3aa6a0);
-    const fan = [-0.9, -0.5, -0.1, 0.3, 0.7, 0.9].map((a) => [Math.sin(a) * 0.2, -0.02 - Math.cos(a) * 0.24] as [number, number]);
-    k.put(plate([[-0.05, 0.02], ...fan, [0.05, 0.02]], 0.06, 0.41, 0.015), 0xffb9a0);
-    for (const a of [-0.55, -0.2, 0.2, 0.55]) k.put(drum([0, -0.02, 0.45], [Math.sin(a) * 0.18, -Math.cos(a) * 0.23, 0.45], 0.008, 0.014, 4), 0xe0785c, { ink: false });
-    for (const a of [-1.2, -0.75, 0.75, 1.2]) k.put(ball([Math.sin(a) * 0.39, 0, Math.cos(a) * 0.37], 0.05, [0, 0, 0], 8), CREAM);
-  },
+  // Leaf Collar: a few leaves; a wreath with berries; golden leaves round a flower.
+  byRarity(
+    (k) => {
+      ringOf(k, BROWN);
+      for (const i of [-1.5, -0.5, 0.5, 1.5]) k.place(round(i * 0.42, -0.01, 0.01), [0, i * 0.42, 0]).put(ball([0, 0, 0], [0.055, 0.12, 0.025], [0, 0, i * 0.35], 6), 0x5cae4a);
+      k.place();
+    },
+    (k) => {
+      ringOf(k, 0x2f6a3c);
+      for (let i = 0; i < 16; i++) {
+        const a = i * 0.3927;
+        k.place(round(a, i % 2 ? -0.05 : 0.04, 0.012), [0, a, 0]).put(ball([0, 0, 0], [0.05, 0.115, 0.025], [0, 0, i % 2 ? 0.55 : -0.55], 6), i % 2 ? 0x5cae4a : 0x7cc85e);
+      }
+      k.place();
+      for (const a of [-1, -0.33, 0.33, 1]) for (const d of [-0.06, 0.06]) k.put(ball(round(a + d, d / 3, 0.05), 0.036, [0, 0, 0], 7), 0x3f7ae0);
+    },
+    (k, t) => {
+      ringOf(k, BLACK, GOLD);
+      for (let i = -5; i <= 5; i++) if (i) k.place(round(i * 0.3 + Math.sign(i) * 0.08, 0.02, 0.015), [0, i * 0.3 + Math.sign(i) * 0.08, 0]).put(ball([0, 0, 0], [0.05, 0.14, 0.025], [0, 0, i > 0 ? 1.0 : -1.0], 6), i % 2 ? GOLD : 0x4a9a52);
+      k.place([0, -0.02, 0.4]);
+      for (let i = 0; i < 6; i++) k.put(ball([Math.sin(i * 1.047) * 0.1, Math.cos(i * 1.047) * 0.1, 0], [0.06, 0.06, 0.03], [0, 0, 0], 7), i % 2 ? 0xc48cff : 0xdcb8ff);
+      k.gem([0, 0, 0.03], [0.055, 0.055, 0.035], METAL[t].gem).place();
+    },
+  ),
+  // Braided Collar: rope; blue and gold; black and violet with a stone.
+  byRarity(
+    (k) => (braid(k, [TAN, BROWN], 0.85), k.put(new THREE.TorusGeometry(0.06, 0.022, 5, 9).translate(0, -0.12, 0.35), WOOD)),
+    (k, t) => (braid(k, [GOLD, 0x3558b8]), k.put(new THREE.TorusGeometry(0.075, 0.024, 5, 10).translate(0, -0.13, 0.36), GOLD).put(plate([[0, 0.09], [0.06, 0], [0, -0.09], [-0.06, 0]], 0.03).translate(0, -0.27, 0.36), GOLD).gem([0, -0.27, 0.378], [0.035, 0.055, 0.025], METAL[t].gem)),
+    (k, t) => {
+      braid(k, [0x7a3fb8, BLACK], 1.1);
+      for (const a of [-1.45, -0.95, -0.48, 0.48, 0.95, 1.45]) k.place(round(a, 0, -0.03), [0, a, 0]).put(block([0, 0, 0], [0.05, 0.2, 0.15]), GOLD);
+      k.place([0, -0.13, 0.4]).put(plate([[-0.15, 0.16], [0.15, 0.16], [0.1, -0.03], [0, -0.17], [-0.1, -0.03]], 0.05, 0, 0.01), GOLD).gem([0, 0.02, 0.035], [0.065, 0.11, 0.045], METAL[t].gem).place();
+    },
+  ),
+  // Bell Collar: a cow bell; a jingle bell; a peal of three.
+  byRarity(
+    (k) => {
+      ringOf(k, BROWN);
+      k.put(drum([0, -0.27, 0.4], [0, -0.07, 0.4], 0.115, 0.07, 4).translate(0, 0, -0.4).rotateY(Math.PI / 4).scale(1.15, 1, 0.8).translate(0, 0, 0.395), IRON).put(ball([0, -0.29, 0.395], 0.035, [0, 0, 0], 6), INSIDE).put(new THREE.TorusGeometry(0.035, 0.014, 4, 8).translate(0, -0.05, 0.375), IRON);
+    },
+    (k) => (ringOf(k, 0x3558b8), bell(k, 0, 1.05, GOLD), [-1.2, -0.8, 0.8, 1.2].forEach((a) => k.put(ball(round(a, 0, 0.005), 0.032, [0, 0, 0], 7), GOLD))),
+    (k, t) => {
+      ringOf(k, 0x4a2a6a, GOLD);
+      bell(k, 0, 1.2, GOLD);
+      for (const a of [-0.62, 0.62]) bell(k, a, 0.8, STEEL);
+      k.gem([0, 0.0, 0.41], [0.06, 0.06, 0.04], METAL[t].gem);
+      for (const a of [-1.2, 1.2]) k.gem(round(a, 0, 0.01), [0.04, 0.04, 0.04], METAL[t].gem);
+    },
+  ),
+  // Shell Collar: one from the beach; with pearls; a mermaid's.
+  byRarity(
+    (k) => (ringOf(k, TAN), shell(k, 0, 0.9, CREAM, 0xb99a74)),
+    (k) => (ringOf(k, 0x3aa6a0), shell(k, 0, 1.1, 0xffb9a0, 0xe0785c), [-1.25, -0.9, -0.55, 0.55, 0.9, 1.25].forEach((a) => k.put(ball(round(a, 0, 0.01), 0.05, [0, 0, 0], 8), 0xf6f0ff))),
+    (k) => {
+      ringOf(k, 0x2a4a94, GOLD);
+      for (const a of [-1.3, 1.3, -0.72, 0.72]) shell(k, a, 0.72, Math.abs(a) > 1 ? 0x8fe0dc : 0xc9a2ff, GOLD);
+      shell(k, 0, 1.3, 0xd9b8ff, GOLD);
+      k.gem([0, -0.05, 0.43], [0.065, 0.065, 0.05], 0xfdf6ff, true);
+    },
+  ),
 ];
+/** A clover of `n` leaves, each a heart, on a stem. */
+const clover = (k: Kit, n: number, size: number, z: number, glow = false) => {
+  const heart = [[0, 0], [0.085, 0.07], [0.115, 0.15], [0.07, 0.2], [0, 0.155], [-0.07, 0.2], [-0.115, 0.15], [-0.085, 0.07]] as const;
+  k.put(limb([[0, 0, z, 0.018], [0.03, -0.15 * size, z, 0.018], [0.09, -0.29 * size, z, 0.02]], { radial: 4 }), 0x2f8a42, { ink: false });
+  for (let i = 0; i < n; i++) k.put(plate(moved(heart, [0, 0.012], size), 0.045, 0, 0.008).rotateZ((i * Math.PI * 2) / n + (n === 4 ? Math.PI / 4 : 0)).translate(0, 0, z), glow ? cut(0x4fe07a, 0.6) : 0x49b85a, { glow });
+};
+const horseshoe = (k: Kit, color: number, nails: number) => {
+  k.put(new THREE.TorusGeometry(0.27, 0.075, 6, 16, Math.PI * 1.45).rotateZ(Math.PI * 0.775 + Math.PI).scale(1, 1.15, 0.6), color);
+  k.studs([-1.9, -1.1, -0.38, 0.38, 1.1, 1.9].map((a) => [Math.sin(a) * 0.27, Math.cos(a) * 0.31, 0.045] as V), 0.024, nails);
+};
+const feather = (k: Kit, tip: number, turn: number, size = 1) => {
+  k.place([0, -0.3, 0], [0, 0, turn]).put(blade([[0.08, -0.02, 0.02], [0.2, -0.12, 0.1], [0.5, -0.15, 0.13], [0.72, -0.09, 0.07], [0.86, 0.02, 0.022]].map(([y, l, r]) => [y * size, l * size, r * size] as const), 0.02), (p) => (Math.hypot(p.x, p.y + 0.3) > 0.56 * size ? tip : p.x < 0 ? CREAM : 0xd8ccb0)).put(drum([0, -0.15, 0], [0, 0.74 * size, 0], 0.018, 0.012, 5), TAN).place();
+};
 const CHARMS: Build[] = [
-  (k, t) => {
-    k.put(new THREE.TorusGeometry(0.27, 0.075, 6, 16, Math.PI * 1.45).rotateZ(Math.PI * 0.775 + Math.PI).scale(1, 1.15, 0.6), t === 'common' ? IRON : GOLD);
-    k.studs([-1.9, -1.1, -0.38, 0.38, 1.1, 1.9].map((a) => [Math.sin(a) * 0.27, Math.cos(a) * 0.31, 0.045] as V), 0.022, INSIDE);
-  },
-  (k, t) => {
-    k.put(drum([0, 0, -0.03], [0, 0, 0.03], 0.36, 0.36, 14), t === 'common' ? BRONZE : GOLD).put(new THREE.TorusGeometry(0.35, 0.035, 5, 14), shade(GOLD, 0.8));
-    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) k.put(ball([Math.sin(i * 1.571 + 0.785 + s * 0.3) * 0.15, Math.cos(i * 1.571 + 0.785 + s * 0.3) * 0.15, 0.05], [0.085, 0.085, 0.03], [0, 0, 0], 8), 0x49b85a, { ink: false });
-    k.put(limb([[0, 0, 0.06, 0.018], [0.04, -0.27, 0.05, 0.018]], { radial: 4 }), 0x2f8a42, { ink: false });
-  },
-  (k, t) => k.put(ball([0, 0, 0], [0.34, 0.27, 0.16], [0, 0, 0.2], 10), 0x4f8fb8).put(new THREE.TorusGeometry(0.13, 0.022, 4, 12, 4.6).translate(0.02, 0, 0.14), METAL[t].gem || 0xaef0ff, { glow: true }).put(hoop([0, 0.3, 0], 0.07, 0.022, { turn: [Math.PI / 2, 0, 0] }), GOLD),
-  (k, t) => {
-    const c = METAL[t].gem || 0x7fe0d0;
-    k.place([0, 0, 0], [0, 0, -0.35]).put(blade([[-0.22, -0.02, 0.02], [-0.1, -0.12, 0.1], [0.2, -0.15, 0.13], [0.42, -0.09, 0.07], [0.56, 0.02, 0.022]], 0.02), (p) => (p.y > 0.28 ? c : p.x < 0 ? CREAM : 0xd8ccb0)).put(drum([0, -0.45, 0], [0.005, 0.45, 0], 0.018, 0.012, 5), TAN);
-    k.put(ball([0, -0.24, 0], 0.045, [0, 0, 0], 7), c).put(ball([0, -0.32, 0], 0.035, [0, 0, 0], 7), GOLD).place();
-  },
+  // Lucky Charm, a horseshoe: worn iron; gold with a ribbon; winged.
+  byRarity(
+    (k) => horseshoe(k, IRON, INSIDE),
+    (k, t) => {
+      horseshoe(k, GOLD, NAVY);
+      for (const s of [-1, 1]) k.put(plate(moved([[0, 0], [0.16, 0.09], [0.19, -0.05]], [0, 0.33], 1, s), 0.05, 0.05, 0.006), 0x3558b8).put(plate(moved([[0.0, 0.0], [0.05, 0.01], [0.13, -0.2], [0.08, -0.17], [0.04, -0.21]], [0, 0.32], 1, s), 0.03, 0.05), 0x3558b8);
+      k.gem([0, 0.33, 0.09], [0.05, 0.05, 0.035], METAL[t].gem);
+    },
+    (k, t) => {
+      for (const s of [-1, 1]) for (const [x, y, w] of [[0.6, 0.38, 0], [0.58, 0.2, 0.1], [0.5, 0.05, 0.19]]) k.put(plate([[s * 0.22, 0.16 - w], [s * (x - 0.12), y - 0.09], [s * x, y], [s * 0.36, y - 0.01], [s * 0.22, 0.25 - w * 0.6]], 0.045 - w * 0.08, -0.01 + w * 0.12, 0.005), w === 0.1 ? 0xdcb8ff : 0xf6f0ff);
+      horseshoe(k, GOLD, VIOLET);
+      k.put(shard(0, 0.22, 0.5, 0.075, 0.03), cut(METAL[t].gem, 0.5), { glow: true });
+    },
+  ),
+  // Clover Token: three leaves on wood; four on gold; four alight in a ring.
+  byRarity(
+    (k) => (k.put(drum([0, 0, -0.035], [0, 0, 0.03], 0.36, 0.36, 12), WOOD).put(drum([0, 0, 0.025], [0, 0, 0.034], 0.3, 0.3, 12), shade(WOOD, 0.75), { ink: false }), clover(k, 3, 1.15, 0.055)),
+    (k) => (k.put(drum([0, 0, -0.03], [0, 0, 0.03], 0.36, 0.36, 14), 0x3558b8).put(new THREE.TorusGeometry(0.36, 0.045, 5, 14), GOLD).put(new THREE.TorusGeometry(0.06, 0.02, 5, 9).translate(0, 0.45, 0), GOLD), clover(k, 4, 1.25, 0.055)),
+    (k, t) => {
+      k.put(new THREE.TorusGeometry(0.4, 0.04, 5, 18), GOLD).put(new THREE.TorusGeometry(0.06, 0.02, 5, 9).translate(0, 0.48, 0), GOLD);
+      for (let i = 0; i < 4; i++) k.gem([Math.sin((i * Math.PI) / 2) * 0.4, Math.cos((i * Math.PI) / 2) * 0.4, 0.03], [0.055, 0.055, 0.04], METAL[t].gem);
+      clover(k, 4, 1.85, 0, true);
+      for (const z of [-1, 1]) k.gem([0, 0, z * 0.035], [0.06, 0.06, 0.035], 0xffe07a);
+    },
+  ),
+  // Tide Pebble: a stone on a string; bound in gold; a drop of the sea.
+  byRarity(
+    (k) => (k.put(ball([0, 0, 0], [0.33, 0.26, 0.16], [0, 0, 0.2], 10), 0x6f8796).put(hoop([0, 0.02, 0], 0.17, 0.018, { turn: [0, 0, Math.PI / 2] }).scale(1, 1.55, 1), TAN).put(hoop([0, 0.34, 0], 0.06, 0.018, { turn: [Math.PI / 2, 0, 0] }), TAN), [-0.05, 0.05].forEach((y) => k.put(limb([[-0.21, y - 0.02, 0.125, 0.014], [-0.1, y + 0.03, 0.155, 0.014], [0.05, y - 0.02, 0.165, 0.014], [0.2, y + 0.04, 0.13, 0.014]], { radial: 4 }), 0xc8dbe4, { ink: false }))),
+    (k, t) => {
+      k.put(ball([0, 0, 0], [0.34, 0.27, 0.16], [0, 0, 0.2], 10), 0x3f86c0).put(hoop([0, 0.32, 0], 0.07, 0.024, { turn: [Math.PI / 2, 0, 0] }), GOLD);
+      for (const s of [-1, 1]) k.put(limb(Array.from({ length: 9 }, (_, i): LimbPoint => { const a = (i * Math.PI) / 8; return [s * (0.2 - 0.02 * Math.sin(a)), Math.cos(a) * 0.23 + s * 0.04, Math.sin(a) * 0.15, 0.018]; }), { radial: 4 }), GOLD);
+      k.put(new THREE.TorusGeometry(0.1, 0.022, 4, 12, 4.6).translate(0, 0, 0.16), tint(METAL[t].gem, 0.4), { glow: true });
+    },
+    (k, t) => {
+      // A wave curling over a pearl.
+      k.put(limb([[-0.36, -0.22, 0, 0.09, 0.08], [-0.32, 0.06, 0, 0.12, 0.09], [-0.16, 0.3, 0, 0.11, 0.08], [0.12, 0.34, 0, 0.075, 0.06], [0.27, 0.19, 0, 0.045, 0.04], [0.31, 0.06, 0, 0.01]], { radial: 7 }), (p) => (p.y > 0.3 || p.x > 0.15 ? 0xdff6ff : 0x3aa0dc), { glow: true });
+      k.put(limb([[-0.36, -0.24, 0, 0.06], [0, -0.33, 0, 0.09], [0.36, -0.2, 0, 0.03]], { radial: 6 }), GOLD).gem([0.02, -0.04, 0], [0.17, 0.17, 0.15], METAL[t].gem, true).put(hoop([-0.08, 0.47, 0], 0.07, 0.024, { turn: [Math.PI / 2, 0, 0] }), GOLD);
+      for (const [x, y] of [[0.36, 0.3], [0.42, 0.14]]) k.put(ball([x, y, 0], 0.032, [0, 0, 0], 6), 0xdff6ff, { glow: true });
+    },
+  ),
+  // Spirit Feather: one; two; a fan of three.
+  byRarity(
+    (k) => (feather(k, 0xb9a888, -0.35), k.put(hoop([0.01, -0.27, 0], 0.03, 0.018), BROWN)),
+    (k, t) => (feather(k, METAL[t].gem, -0.5, 0.95), k.place([0, 0, 0.03]), feather(k, METAL[t].gem, 0.15, 0.8), k.put(ball([0, -0.3, 0], 0.06, [0, 0, 0], 8), GOLD).put(ball([0, -0.4, 0], 0.045, [0, 0, 0], 7), 0x3558b8)),
+    (k, t) => {
+      for (const [turn, size] of [[-0.62, 0.85], [0.62, 0.85], [0, 1.05]]) feather(k, METAL[t].gem, turn, size);
+      k.put(plate([[0, 0.17], [0.13, 0.02], [0, -0.16], [-0.13, 0.02]], 0.07, 0, 0.01).translate(0, -0.27, 0), GOLD);
+      for (const z of [-1, 1]) k.gem([0, -0.27, z * 0.045], [0.065, 0.085, 0.04], METAL[t].gem);
+      for (const x of [-0.07, 0.07]) k.put(drum([x, -0.5, 0], [x * 0.6, -0.33, 0], 0.01, 0.01, 4), TAN, { ink: false }).put(ball([x, -0.52, 0], 0.035, [0, 0, 0], 6), VIOLET);
+    },
+  ),
+  // Lantern Charm: the fox's present (always rare).
   (k) => {
     k.put(drum([0, -0.3, 0], [0, -0.22, 0], 0.2, 0.18, 6), GOLD).put(drum([0, 0.14, 0], [0, 0.3, 0], 0.2, 0.05, 6), GOLD).put(new THREE.TorusGeometry(0.08, 0.02, 5, 10).translate(0, 0.38, 0), GOLD).put(drum([0, -0.22, 0], [0, 0.14, 0], 0.13, 0.13, 6), (p) => (p.y > 0 ? 0xffe28a : 0xffc04a), { glow: true });
     for (let i = 0; i < 6; i++) k.put(drum([Math.sin(i * 1.047) * 0.17, -0.24, Math.cos(i * 1.047) * 0.17], [Math.sin(i * 1.047) * 0.17, 0.16, Math.cos(i * 1.047) * 0.17], 0.016, 0.016, 4), GOLD);
@@ -1012,11 +1657,11 @@ export function bowTip(n: number): { x: number; y: number } {
   return { x, y };
 }
 
-const BUILD: Record<GearKey, Build[]> = { bow: BOWS, helmet: HELMETS, armor: ARMOR, cape: CAPES, belt: BELTS, gloves: GLOVES, boots: BOOTS, amulet: AMULETS, ring: RINGS, offhand: OFFHAND, collar: COLLARS, charm: CHARMS, onehand: ONEHAND, twohand: TWOHAND, staff: STAVES };
+const BUILD: Record<GearKey, Build[]> = { bow: BOWS, helmet: HELMETS, armor: ARMOR, cape: CAPES, belt: BELTS, gloves: GLOVES, boots: BOOTS, amulet: AMULETS, ring: RINGS, offhand: OFFHAND, collar: COLLARS, charm: CHARMS, onehand: ONEHAND, twohand: TWOHAND, staff: STAVES, pants: PANTS };
 /** How long (m) its longest side is on the ground: small things are shown big, or nobody would find them. */
-const SIZE: Record<GearKey, number> = { bow: 1.9, helmet: 1.25, armor: 1.45, cape: 1.55, belt: 1.25, gloves: 1.3, boots: 1.3, amulet: 1.3, ring: 1.05, offhand: 1.35, collar: 1.15, charm: 1.1, onehand: 1.7, twohand: 2.1, staff: 2 };
+const SIZE: Record<GearKey, number> = { bow: 1.9, helmet: 1.25, armor: 1.45, cape: 1.55, belt: 1.25, gloves: 1.3, boots: 1.3, amulet: 1.3, ring: 1.05, offhand: 1.35, collar: 1.15, charm: 1.1, onehand: 1.7, twohand: 2.1, staff: 2, pants: 1.4 };
 /** Long things lean; what's worn round something is shown a little from above. */
-const LEAN: Partial<Record<GearKey, V>> = { bow: [0, 0, -0.3], onehand: [0, 0, -0.45], twohand: [0, 0, -0.45], staff: [0, 0, -0.35], belt: [0.4, 0, 0], collar: [0.4, 0, 0], ring: [0.75, 0.45, 0], boots: [0.12, -0.5, 0] };
+const LEAN: Partial<Record<GearKey, V>> = { bow: [0, 0, -0.3], onehand: [0, 0, -0.45], twohand: [0, 0, -0.45], staff: [0, 0, -0.35], belt: [0.4, 0, 0], collar: [0.4, 0, 0], ring: [0.75, 0.45, 0], boots: [0.12, -0.5, 0], pants: [0, -0.35, 0] };
 
 let fill: THREE.Material | null = null;
 let shine: THREE.Material | null = null;
@@ -1024,7 +1669,7 @@ let ink: THREE.Material | null = null;
 const made = new Map<string, THREE.Group>();
 
 /** Do these looks differ with the rarity? (The painted ones don't: their picture is the same.) */
-const byTier = (key: GearKey) => !ITEM_ART[key];
+export const byTier = (key: GearKey) => !ITEM_ART[key];
 
 function materials(): { fill: THREE.Material; shine: THREE.Material; ink: THREE.Material } {
   return { fill: (fill ??= paintMaterial()), shine: (shine ??= new THREE.MeshBasicMaterial({ vertexColors: true })), ink: (ink ??= heroOutline()) };

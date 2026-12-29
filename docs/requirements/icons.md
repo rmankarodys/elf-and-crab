@@ -168,7 +168,7 @@ Picked up from the ground, and shown while they last. Bright, one colour each.
 
 Gear pictures sit beside the painted ones already in the game (`public/art/items/`, bows, helmets, rings and so on, 10 of each): match their style.
 
-One of each gear kind is enough. One-handed and two-handed weapons and staffs show a photograph of their own 3D model in the bag (`scripts/weapon-pictures.mjs`); the painted `onehand` marks the empty weapon slot.
+One of each gear kind is enough. Weapons but bows, off-hand things, collars, charms, pants, the Copper Helm and everything one of a kind (`unique` in `src/game/items.ts`) show a photograph of their own 3D model in the bag (`scripts/weapon-pictures.mjs`); the painted `onehand`, `offhand`, `collar` and `charm` mark the empty slots.
 
 | Done | File | Name | Picture idea |
 | --- | --- | --- | --- |

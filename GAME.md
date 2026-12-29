@@ -250,7 +250,7 @@ read what it does now, at the next level and at the last one. At the god of magi
 **Spells in artifacts:** at the god of magic's statue you can copy a spell you know into something you own: open Magic (R), and under
 *Put a spell into an artifact* press *Choose a spell and a thing*, pick both, and press *Put it in*. Everywhere else, the same place tells you to go to the statue.
 
-- One object of one material holds one spell. Gloves and boots come in pairs, so they hold two. That's 13 on a fully dressed hero.
+- One object of one material holds one spell. Gloves and boots come in pairs, so they hold two. That's 14 on a fully dressed hero.
 - It's for good: a filled slot can't be changed or emptied. The spell keeps the level it had when it was copied, and you keep it in your spellbook too.
 - You have to touch it, so only what you wear counts. It gets its own icon on the bar, with a small picture of the thing; one key (5, 6, …) or a tap casts it, with no letters. Mana, aiming and charging stay the same.
 - A spell from a scroll or book always needs its letters.
@@ -292,11 +292,11 @@ Monsters, chests and guardians drop gear in three rarities: **common**, **rare**
 | B | 4–6 | 3–4 | 2 / 2 / 3 |
 | C | 7–10 | 5–7 | 2 / 3 / 3 |
 
-A common piece of group C beats an epic one of group A. A piece's picture shows its level, from plain to gilded. The merchant sells
+A common piece of group C beats an epic one of group A. A piece's picture shows its level, from plain to gilded. About one worn piece in seven is one of a kind instead (a Frog Hat, a Potion Belt, a Serpent Ring): its look belongs to no set and says nothing of its level, and its bonuses are those of any other piece of its level. The merchant sells
 the gear of the level you've just cleared; what a quest gives is one level better, up to 10. A run started from a later level
 begins with plain gear from the level before. Chests far off the path hold more. What they look like goes by the level, and there are always two kinds: one people made (a forester's chest, a miner's tub, a stone coffer, an orc war chest, a sea chest, a smith's strongbox) and one nobody did (a hollow stump, a geode, a spiders' cocoon, a beast's skull, a giant clam, a bubble of hardened lava). They open alike and hold the same. Guardians always drop a rare or epic piece, and each but the last [a scroll or a magic book](#magic).
 
-- **The hero wears** a weapon, off-hand, helmet, armour, cape, belt, gloves, boots, amulet and two rings.
+- **The hero wears** a weapon, off-hand, helmet, armour, cape, belt, gloves, pants, boots, amulet and two rings.
 - **The familiar wears** a collar and a charm.
 - **Bonuses:** damage, attack speed, critical hits, health, armour, speed, mana, stamina, and the familiar's strength.
 - **The bag** holds 16 things and is shared by both players. It shows the hero in what they wear; click a place on them and the things that fit it light up.
@@ -316,7 +316,7 @@ begins with plain gear from the level before. Chests far off the path hold more.
 | 5 | Brass Cog 10 · Rivets 10 · Rotor Blade 11 · Water Pearl 20 · Golden Cog 70 |
 | 6 | Wind Feather 18 · Living Ember 22 · Golem Stone 60 · Inferno's Heart 155 |
 
-**What the Elf wears is seen on him**, on both screens: helmet, armour, cape, belt, gloves, boots, amulet, rings, off-hand and weapon each look like their picture. In an empty slot he wears his own forest clothes. The other heroes change only their weapon so far.
+**What the Elf wears is seen on him**, on both screens: helmet, armour, cape, belt, gloves, pants, boots, amulet, rings, off-hand and weapon each look like their picture. There is a pair of pants for each armour. Weapons (but bows), off-hand things, collars and charms have a shape of their own for each rarity: plain, then a knight's, then one out of a tale. In an empty slot he wears his own forest clothes. The other heroes change only their weapon so far.
 
 **The Elf shows how he is doing**, on both screens: a blow throws him the way it came from; below 30% health he bends over with a hand to his ribs; poison turns him green and unsteady; slowed, he labours. Left alone, he tries his bowstring, counts his arrows or reads the ground.
 

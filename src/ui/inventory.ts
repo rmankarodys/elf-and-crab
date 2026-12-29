@@ -1,8 +1,8 @@
 import { btn, glyph, leafLine, Sheet } from './frame';
 import { pics, GOLD } from './icon';
 import { HEROES, PREFERRED_BONUS, WEAPON_ATTACKS, type HeroClass } from '../game/heroes';
-import { FAM_SLOTS, HERO_SLOTS, ITEM_ART, POTIONS, artKey, kindInfo, RARITY_INFO, SLOT_INFO, SPELL_ROOM, STACK, STAT_INFO, STAT_NAME, countOf, fits, itemScore, sellPrice, statLines, statValue, type BagEntry, type GearSlot, type Item, type StatKey } from '../game/items';
-import { weaponPicture } from '../game/gearModels';
+import { FAM_SLOTS, HERO_SLOTS, POTIONS, kindInfo, RARITY_INFO, SLOT_INFO, SPELL_ROOM, STACK, STAT_INFO, STAT_NAME, countOf, fits, itemScore, sellPrice, statLines, statValue, type BagEntry, type GearSlot, type Item, type StatKey } from '../game/items';
+import { pictureOf } from '../game/gearModels';
 import { isMagic, type InvOp, type InvState, type Magic, type StockEntry } from '../game/inventory';
 import { PARTS, PART_KINDS, pouchCount, pouchWorth, type PartKind } from '../game/spoils';
 import { BOOK_LETTERS, ELEMENT_COLOR, SPELLBOOK, chargeTime, manaCost, isEnchant, type Inscribed, type SpellKey } from '../game/spells';
@@ -23,14 +23,13 @@ const DRAG_START = 6;
 const DOUBLE_TAP_MS = 350;
 
 const BASE = import.meta.env.BASE_URL;
-/** An item's icon. Gear always has a picture: its own, a photograph of its 3D model (weapons but bows), one of its kind and rarity, or (kinds with one for all) number 0. */
+/** An item's icon. Gear shows its own model. */
 export function iconOf(e: Thing): string {
   if (e.kind === 'book') return `<img class="item-art" src="${BASE}art/items/book-${e.book}.webp" alt="" draggable="false" />`;
   if (e.kind === 'scroll') return `<img class="item-art" src="${BASE}art/items/scroll.webp" alt="" draggable="false" />`;
   if (e.kind === 'potion') return `<img class="item-art" src="${BASE}art/items/potion-${e.potion}-0.webp" alt="" draggable="false" />`;
   if (e.kind === 'part') return `<img class="item-art" src="${BASE}art/items/part-${e.part}.webp" alt="" draggable="false" />`;
-  const key = artKey(e);
-  const picture = weaponPicture(e) ?? `${key}-${e.art ?? ITEM_ART[key]?.byRarity[e.rarity][0] ?? 0}`;
+  const picture = pictureOf(e);
   return `<img class="item-art" src="${BASE}art/items/${picture}.webp" alt="" draggable="false" />`;
 }
 
