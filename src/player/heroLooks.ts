@@ -1,5 +1,8 @@
 import * as T from 'three';
 import { Sculpt, ball, block, crystal, drum, hoop, limb, spike, type Paint, type V } from '../game/sculpt';
+import { BARBARIAN_PELT, barbarian } from './barbarianLook';
+import { KNIGHT_CLOAK, knight, shield } from './knightLook';
+import { arm, suffix } from './shapes';
 import { gear } from './steamRobot';
 import { heroOutline, paintMaterial } from './toon';
 import type { HeroClass } from '../game/heroes';
@@ -28,9 +31,10 @@ const FUR = 0xb8b1aa;
 const FUR_LIGHT = 0xd9d2c8;
 const FUR_DARK = 0x887e76;
 
-export const suffix = (k: number) => (k < 0 ? 'R' : 'L');
 const flesh: Paint = (_, n) => (n.y < -0.45 ? SKIN_DARK : SKIN);
 export const shaded = (light: number, dark: number): Paint => (_, n) => (n.y < -0.3 || n.z < -0.6 ? dark : light);
+
+export { arm, suffix };
 
 /** The skeleton's joints, as a sculpt to hang shapes on. `sx`: how far out the shoulders sit. */
 export function rig(sx: number): Sculpt {
@@ -43,9 +47,6 @@ export function rig(sx: number): Sculpt {
   });
   return s;
 }
-
-/** Elbow and wrist at rest. */
-export const arm = (sx: number, k: number): [V, V] => [[k * (sx + 0.07), 1.2, -0.03], k < 0 ? [-(sx + 0.05), 0.97, 0.13] : [sx + 0.08, 0.95, 0.05]];
 
 /**
  * A panel of cloth or plate: rows from the top down (height, half-width, distance out), curving back
@@ -146,89 +147,6 @@ export function strap(s: Sculpt, a: V, m: V, b: V, wide = 0.036): void {
   s.put('chest', limb([[...a, wide, 0.014], [...m, wide, 0.014], [...b, wide, 0.014]], { radial: 6, steps: 4, round: 0.3 }), LEATHER_DARK);
 }
 
-// ── The Knight ──────────────────────────────────────────────────────────────────────────────────
-
-const BLUE = 0x2550a8;
-const BLUE_DARK = 0x183a80;
-const MAIL = 0x34363f;
-/** Polished plate: clean faces, a long highlight down one side and shade down the other (not a patch per facet). */
-const PLATE = 0xa7b1c9;
-const PLATE_LIGHT = 0xe9eefa;
-const PLATE_DARK = 0x717c98;
-const armour = (_: T.Vector3, n: T.Vector3): number => (n.y < -0.6 || n.x > 0.62 || n.z < -0.75 ? PLATE_DARK : n.x < -0.28 && n.x > -0.66 && n.z > 0.1 ? PLATE_LIGHT : PLATE);
-const trimmed: Paint = (_, n) => (n.y < -0.5 ? PLATE_DARK : n.x > 0.55 || n.z < -0.6 ? PLATE : PLATE_LIGHT);
-
-function knight(): Sculpt {
-  const s = rig(SHOULDERS.knight);
-  s.put('neck', limb([[0, 1.54, 0, 0.09], [0, 1.67, 0.012, 0.072]], { radial: 9 }), SKIN).put('neck', limb([[0, 1.53, 0, 0.12, 0.1], [0, 1.585, 0, 0.098, 0.088]], { radial: 10, round: 0.2 }), MAIL);
-  // Breastplate: broad and deep at the top, drawn in at the waist, its lower edge in a point.
-  s.put('chest', limb([[0, 1.225, 0.005, 0.165, 0.135], [0, 1.31, 0.018, 0.23, 0.182], [0, 1.42, 0.02, 0.305, 0.2], [0, 1.5, 0.005, 0.292, 0.175], [0, 1.565, -0.01, 0.17, 0.11]], { radial: 16, steps: 3, round: 0.3 }), armour);
-  s.put('chest', sheet([[1.225, 0.152, 0.15], [1.29, 0.2, 0.192], [1.315, 0.212, 0.2]], { curve: 0.13, thick: 0.02, hem: [0.02, 0.0, -0.022, -0.055, -0.022, 0.0, 0.02] }), armour);
-  // The cloak's collar, and its clasps.
-  s.put('chest', hoop([0, 1.575, -0.02], 0.158, 0.044, { turn: [0.2, 0, 0], squash: 0.88 }), BLUE);
-  s.both((k) => s.put('chest', ball([k * 0.15, 1.515, 0.15], [0.046, 0.046, 0.024], [-0.3, k * 0.35, 0], 10), PLATE_LIGHT).put('chest', ball([k * 0.152, 1.517, 0.17], [0.026, 0.026, 0.014], [-0.3, k * 0.35, 0], 8), PLATE_DARK, { ink: false }));
-  s.put('spine', limb([[0, 1.04, 0, 0.158, 0.118], [0, 1.14, 0.004, 0.156, 0.12], [0, 1.25, 0.004, 0.172, 0.13]], { radial: 14, round: 0.2 }), armour);
-  s.put('spine', hoop([0, 1.145, 0.004], 0.158, 0.011, { squash: 0.78 }), PLATE_DARK);
-  s.put('pelvis', limb([[0, 0.86, 0, 0.15, 0.12], [0, 1.0, 0, 0.168, 0.128]], { radial: 10 }), MAIL);
-  belt(s, 1.02, 0.186, PLATE_LIGHT, 0.072);
-  // Skirt of plates, with the blue tabard down the front.
-  const fauld = (yaw: number, w: number, z: number) => sheet([[1.0, w * 0.8, z], [0.9, w, z + 0.025], [0.79, w * 1.16, z + 0.06]], { yaw, curve: 0.05, hem: [0, 0.012, 0.03, 0.012, 0], thick: 0.02 });
-  const faulds: Paint = (q, n) => (q.y < 0.82 ? PLATE_LIGHT : armour(q, n));
-  s.put('skirtF', fauld(0, 0.165, 0.142), faulds).put('skirtB', fauld(Math.PI, 0.165, 0.142), faulds);
-  s.put('skirtL', fauld(Math.PI / 2, 0.11, 0.19), faulds).put('skirtR', fauld(-Math.PI / 2, 0.11, 0.19), faulds);
-  s.put('skirtF', sheet([[1.0, 0.062, 0.17], [0.86, 0.068, 0.205], [0.67, 0.074, 0.235]], { curve: 0.006, hem: [0, 0.02, 0.05, 0.02, 0] }), (q) => (Math.abs(q.x) > 0.055 ? BLUE_DARK : BLUE));
-
-  s.both((k) => {
-    const [L, [e, w]] = [suffix(k), arm(SHOULDERS.knight, k)];
-    const sx = SHOULDERS.knight;
-    s.put(`sh${L}`, limb([[k * sx, 1.47, 0, 0.088], [e[0], e[1], e[2], 0.07]], { radial: 9 }), MAIL);
-    s.put(`sh${L}`, limb([[k * (sx + 0.02), 1.41, -0.008, 0.102], [k * (sx + 0.055), 1.27, -0.02, 0.086]], { radial: 12, steps: 1, round: 0.2 }), armour);
-    // Great shoulder plates: a deep dome, wide over the arm, over a flared and lighter rim.
-    s.put(`sh${L}`, ball([k * (sx + 0.018), 1.505, 0], [0.198, 0.152, 0.196], [0, 0, -k * 0.42], 14), armour);
-    s.put(`sh${L}`, limb([[k * (sx + 0.05), 1.468, 0, 0.196, 0.2], [k * (sx + 0.078), 1.402, 0, 0.206, 0.21]], { radial: 14, steps: 1, round: 0.06 }), trimmed);
-    s.put(`el${L}`, ball([e[0], e[1], e[2] - 0.004], [0.084, 0.088, 0.088], [0, 0, 0], 10), PLATE_DARK);
-    // Heavy gauntlets: the forearm flares to the elbow, the cuff to the hand.
-    const mid = (t: number): V => [e[0] + (w[0] - e[0]) * t, e[1] + (w[1] - e[1]) * t, e[2] + (w[2] - e[2]) * t];
-    s.put(`el${L}`, limb([[...mid(0.06), 0.112], [...mid(0.3), 0.108], [...mid(0.74), 0.074]], { radial: 12, round: 0.1 }), armour);
-    s.put(`el${L}`, limb([[...mid(0.62), 0.076], [...mid(0.94), 0.1]], { radial: 12, steps: 1, round: 0.06 }), trimmed);
-    hand(s, k, w, 0.07, k < 0 ? MAIL : armour);
-    s.put(`hip${L}`, limb([[k * 0.115, 0.92, 0, 0.1], [k * 0.13, 0.7, 0.01, 0.09]], { radial: 9 }), MAIL);
-    s.put(`hip${L}`, limb([[k * 0.122, 0.82, 0.012, 0.118], [k * 0.135, 0.56, 0.026, 0.092]], { radial: 12, steps: 1, round: 0.25 }), armour);
-    s.put(`knee${L}`, ball([k * 0.142, 0.51, 0.045], [0.098, 0.104, 0.094], [0, 0, 0], 10), trimmed).put(`knee${L}`, spike([k * 0.142, 0.52, 0.12], [k * 0.142, 0.52, 0.18], 0.052, [0, 0, 0], 1, 4), PLATE);
-    s.put(`knee${L}`, limb([[k * 0.143, 0.43, 0.018, 0.09], [k * 0.146, 0.31, -0.004, 0.102], [k * 0.15, 0.13, 0, 0.074]], { radial: 12, round: 0.3 }), armour);
-    // Pointed sabatons, in overlapping plates.
-    const x = k * 0.15;
-    s.put(`ankle${L}`, limb([[x, 0.075, -0.055, 0.082, 0.074], [x + k * 0.01, 0.072, 0.075, 0.096, 0.068], [x + k * 0.034, 0.034, 0.265, 0.022, 0.022]], { radial: 12 }), armour);
-    s.put(`ankle${L}`, drum([x, 0.12, -0.005], [x, 0.17, 0], 0.106, 0.084, 12), trimmed);
-  });
-
-  // Helmet: a round skull-cap with cheek plates, the slotted visor pushed up, blond hair beneath it.
-  s.put('head', ball([0, 1.858, -0.035], [0.166, 0.152, 0.166], [-0.22, 0, 0], 14), armour);
-  s.put('head', limb([[0, 1.8, -0.055, 0.152, 0.13], [0, 1.68, -0.05, 0.125, 0.105]], { radial: 12, steps: 1, round: 0.1 }), armour);
-  s.both((k) => {
-    s.put('head', limb([[k * 0.142, 1.84, 0.03, 0.026, 0.07], [k * 0.146, 1.74, 0.03, 0.024, 0.06], [k * 0.122, 1.655, 0.055, 0.02, 0.035]], { radial: 7 }), PLATE);
-    s.put('head', drum([k * 0.15, 1.862, 0.01], [k * 0.19, 1.862, 0.01], 0.042, 0.034, 9), PLATE_LIGHT);
-  });
-  // A swept fringe: overlapping locks combed to one side.
-  for (const [x0, x1, y, c] of [[-0.13, -0.035, 1.882, 0xc9973a], [-0.085, 0.03, 1.898, 0xe2b650], [-0.02, 0.095, 1.9, 0xd3a03c], [0.05, 0.138, 1.888, 0xe2b650]] as const)
-    s.put('head', limb([[x0, y + 0.03, 0.115 - Math.abs(x0) * 0.35, 0.036, 0.026], [(x0 + x1) / 2, y - 0.002, 0.15 - Math.abs(x0 + x1) * 0.2, 0.036, 0.024], [x1, y - 0.03, 0.15 - Math.abs(x1) * 0.45, 0.005]], { radial: 7, steps: 2 }), c);
-  const visor = (g: T.BufferGeometry) => g.scale(1.1, 1.18, 1.2).rotateX(-0.42).translate(0, 1.965, 0.052);
-  s.put('head', visor(sheet([[0.075, 0.105, 0.05], [0.03, 0.15, 0.09], [-0.045, 0.158, 0.1]], { curve: 0.12, thick: 0.022, hem: [0, 0, 0, 0, 0, 0, 0] })), armour);
-  for (const x of [-0.08, -0.04, 0, 0.04, 0.08]) s.put('head', visor(block([x, 0.0, 0.094 - x * x * 5], [0.016, 0.044, 0.012], [-0.3, x * 2, 0])), 0x23242b, { ink: false });
-  return s;
-}
-
-/** The Knight's shield, a white fir on blue: centred on its grip, facing +Z. */
-function shield(): Sculpt {
-  const s = new Sculpt();
-  const board = (k: number, z: number, thick: number) => sheet([[0.33 * k, 0.17 * k, z], [0.26 * k, 0.225 * k, z], [0.02, 0.23 * k, z + 0.012], [-0.2 * k, 0.15 * k, z + 0.006], [-0.42 * k, 0.012 * k, z - 0.02]], { curve: 0.05, thick, hem: [0, 0, 0, 0, 0, 0, 0] });
-  s.put('body', board(1, 0.02, 0.035), STEEL_LIGHT).put('body', board(0.86, 0.034, 0.02), (q) => (q.x > 0 ? BLUE : 0x3163c4), { ink: false });
-  const z = 0.052;
-  for (const [y, w, h] of [[0.02, 0.055, 0.15], [-0.055, 0.078, 0.14], [-0.14, 0.096, 0.14]]) s.put('body', sheet([[y + h, 0.004, z], [y, w, z - 0.004]], { curve: 0.006, hem: [0, 0.012, -0.012, 0.012, 0] }), 0xf4f6ff, { ink: false });
-  s.put('body', sheet([[-0.14, 0.016, z], [-0.27, 0.012, z - 0.012]], { curve: 0 }), 0xf4f6ff, { ink: false });
-  return s;
-}
-
 // ── The Mage ────────────────────────────────────────────────────────────────────────────────────
 
 function mage(): Sculpt {
@@ -313,56 +231,6 @@ export function strappedBoots(s: Sculpt): void {
   s.both((k) => {
     for (const [y, tilt] of [[0.29, 0.25], [0.22, -0.25], [0.15, 0.2]]) s.put(`knee${suffix(k)}`, hoop([k * 0.148, y, 0], 0.084, 0.013, { turn: [0, 0, tilt] }), LEATHER_DARK);
   });
-}
-
-function barbarian(): Sculpt {
-  const s = rig(SHOULDERS.barbarian);
-  const [tunic, tunicDark, kilt, kiltDark, trim, trousers] = [0x5b4234, 0x3f2c24, 0x46688f, 0x2d4769, 0x9aa7b8, 0x46342c];
-  s.put('neck', limb([[0, 1.53, 0, 0.14, 0.115], [0, 1.67, 0.01, 0.1]], { radial: 9 }), flesh);
-  const chest = limb([[0, 1.22, 0, 0.19, 0.148], [0, 1.33, 0.014, 0.265, 0.186], [0, 1.45, 0.012, 0.328, 0.188], [0, 1.555, -0.01, 0.2, 0.125]], { radial: 14, round: 0.3 });
-  s.put('chest', chest, shaded(tunic, tunicDark)).put('chest', sheet([[1.565, 0.105, 0.142], [1.49, 0.062, 0.196], [1.39, 0.004, 0.214]], { curve: 0.012, thick: 0.03 }), SKIN);
-  strap(s, [-0.22, 1.5, 0.12], [0, 1.35, 0.212], [0.18, 1.22, 0.135]);
-  strap(s, [0.22, 1.5, 0.12], [0, 1.34, 0.216], [-0.18, 1.22, 0.135]);
-  s.put('spine', limb([[0, 1.03, 0, 0.184, 0.14], [0, 1.26, 0, 0.196, 0.152]], { radial: 12 }), shaded(tunic, tunicDark));
-  s.put('pelvis', limb([[0, 0.87, 0, 0.17, 0.135], [0, 1.02, 0, 0.176, 0.135]], { radial: 12 }), trousers);
-  belt(s, 1.04, 0.212, STEEL_LIGHT, 0.112);
-  // The kilt: blue panels, edged in grey.
-  const cloth: Paint = (q, n) => (q.y < 0.6 ? trim : n.y < -0.4 ? kiltDark : kilt);
-  const panel = (yaw: number, w: number, z: number, long: number) => sheet([[1.02, w * 0.75, z], [0.8, w * 1.04, z + 0.055], [0.62, w * 1.28, z + 0.11], [0.55 - long, w * 1.36, z + 0.125]], { yaw, curve: 0.07, hem: [0.06, 0.02, 0.0, 0.03, 0.07], thick: 0.018 });
-  s.put('skirtB', panel(Math.PI, 0.2, 0.13, 0.02), cloth).put('skirtL', panel(Math.PI / 2, 0.15, 0.175, 0), cloth).put('skirtR', panel(-Math.PI / 2, 0.15, 0.175, 0), cloth);
-  s.put('skirtF', panel(0, 0.18, 0.13, 0.02), cloth);
-  s.put('skirtF', sheet([[1.0, 0.04, 0.165], [0.8, 0.045, 0.215], [0.62, 0.05, 0.25]], { curve: 0.004, hem: [0, 0.01, 0.02, 0.03, 0.04] }), LEATHER);
-  thighs(s, 0.112, trousers);
-  strappedBoots(s);
-  furCuffs(s);
-  s.both((k) => {
-    bareArms(s, SHOULDERS.barbarian, k, 0.128);
-    // Fur over each shoulder, shaggy at the edge.
-    const L = suffix(k);
-    const sx = SHOULDERS.barbarian;
-    s.put(`sh${L}`, ball([k * (sx - 0.02), 1.55, -0.01], [0.175, 0.098, 0.178], [0, 0, -k * 0.38], 10), FUR);
-    const from = k > 0 ? -0.35 : Math.PI + 0.05;
-    tufts(s, `sh${L}`, [k * (sx - 0.005), 1.53, -0.01], 0.15, 0.155, 10, 0.2, { r: 0.07, out: 1.3, from, sweep: Math.PI + 0.3, colors: [FUR, FUR_DARK] });
-    tufts(s, `sh${L}`, [k * (sx - 0.02), 1.59, -0.01], 0.115, 0.13, 8, 0.15, { r: 0.066, out: 1.75, from: from + 0.15, sweep: Math.PI, colors: [FUR_LIGHT, FUR] });
-    s.put('chest', ball([k * 0.2, 1.478, 0.182], [0.056, 0.056, 0.026], [-0.2, k * 0.3, 0], 10), STEEL).put('chest', ball([k * 0.202, 1.481, 0.204], [0.032, 0.032, 0.014], [-0.2, k * 0.3, 0], 8), 0x3c4048, { ink: false });
-  });
-  // The mantle round the neck.
-  s.put('chest', hoop([0, 1.56, -0.03], 0.195, 0.066, { turn: [0.22, 0, 0], squash: 0.86 }), FUR);
-  tufts(s, 'chest', [0, 1.585, -0.03], 0.225, 0.175, 14, 0.16, { r: 0.064, out: 1.45, from: 0.62, sweep: Math.PI * 2 - 1.24 });
-
-  // Red hair swept back off shaved sides; a great beard with two ringed braids.
-  const [red, bright, deep] = [0xa9441c, 0xc65c26, 0x7c2c12];
-  for (const [i, [y, z, l, back]] of ([[1.925, 0.095, 0.1, 0.02], [1.945, 0.055, 0.12, 0.08], [1.945, 0.0, 0.13, 0.12], [1.93, -0.06, 0.12, 0.16], [1.88, -0.115, 0.1, 0.18], [1.8, -0.135, 0.02, 0.17]] as const).entries())
-    for (const x of [-0.05, 0, 0.05]) s.put('head', spike([x, y - Math.abs(x) * 0.35, z], [x * 1.3, y + l * (x ? 0.62 : 0.9), z - back], 0.062, [0, 0.03, 0.02], 0.8, 6), x ? red : i % 2 ? bright : red);
-  for (const x of [-0.045, 0.045, 0]) s.put('head', limb([[x, 1.88, -0.12, 0.05], [x * 1.2, 1.72, -0.18, 0.055], [x * 1.5, 1.52, -0.21, 0.01]], { radial: 7 }), x ? red : bright);
-  beard(s, [red, bright, deep], 0.13);
-  s.both((k) => {
-    s.put('head', ball([k * 0.152, 1.775, 0], [0.022, 0.044, 0.032], [0, 0, -k * 0.2], 8), flesh);
-    for (const [y, r] of [[1.55, 0.03], [1.495, 0.028], [1.44, 0.024]]) s.put('head', ball([k * 0.05, y, 0.17], [r, r * 1.15, r], [0, 0, 0], 8), y === 1.495 ? bright : red);
-    s.put('head', drum([k * 0.05, 1.575, 0.168], [k * 0.05, 1.6, 0.165], 0.032, 0.032, 8), STEEL).put('head', drum([k * 0.05, 1.4, 0.17], [k * 0.05, 1.42, 0.17], 0.026, 0.026, 8), STEEL);
-    s.put('head', spike([k * 0.05, 1.41, 0.17], [k * 0.05, 1.33, 0.17], 0.024), red);
-  });
-  return s;
 }
 
 /** A full beard in locks round the jaw, joined to the sideburns, under a thick moustache. */
@@ -653,7 +521,7 @@ function roundShield(): Sculpt {
 
 // ── Dressing ────────────────────────────────────────────────────────────────────────────────────
 
-const SCULPTS: Record<SculptedHero, () => Sculpt> = { knight, mage, barbarian, beastmaster, gnomewarrior, gnomemechanic };
+const SCULPTS: Record<SculptedHero, () => Sculpt> = { knight: () => knight(rig(SHOULDERS.knight)), mage, barbarian: () => barbarian(rig(SHOULDERS.barbarian)), beastmaster, gnomewarrior, gnomemechanic };
 const SHIELDS: Partial<Record<SculptedHero, () => Sculpt>> = { knight: shield, gnomewarrior: roundShield };
 
 /** The delivered model whose joints and clips each hero uses: the Barbarian's own has too few clips, the gnomes have none. */
@@ -880,12 +748,7 @@ export function forge(shape: WeaponShape): T.Group {
 
 /** The heroes with a cloak like the Elf's: its colours and hem, for `makeCloak` (archer.ts). */
 export const CLOAKS = {
-  knight: [{ outside: 0x2a5cc8, fold: 0x1f479c, lining: 0x183670, border: 0x2a5cc8, hem: [190, 40, 110, 20, 90, 20, 110, 40, 190], width: 1.3 }],
+  knight: KNIGHT_CLOAK,
   gnomewarrior: [{ outside: MAROON, fold: 0x651b34, lining: MAROON_DARK, border: MAROON, hem: [60, 0, 50, 10, 60, 10, 50, 0, 60], width: 1.12, length: 0.62 }],
-  // A pelt: three shaggy layers, one over the other.
-  barbarian: [
-    { outside: 0xa89e94, fold: 0x8a8077, lining: 0x5e5650, border: 0xc9c1b7, hem: [0, 90, -20, 130, -20, 150, -20, 130, -20, 90, 0], width: 1.18, length: 0.9 },
-    { outside: 0xb9b0a6, fold: 0x978d83, lining: 0x5e5650, border: 0xd6cfc5, hem: [100, -20, 120, -20, 140, -20, 140, -20, 120, -20, 100], width: 1.2, length: 0.6, lift: 28 },
-    { outside: 0xc6beb4, fold: 0xa59b91, lining: 0x5e5650, border: 0xe2dcd3, hem: [0, 90, -20, 120, -20, 130, -20, 120, -20, 90, 0], width: 1.22, length: 0.32, lift: 54 },
-  ],
+  barbarian: BARBARIAN_PELT,
 } as const;

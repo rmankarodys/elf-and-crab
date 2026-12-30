@@ -125,6 +125,10 @@ The Elf has more: his face, hair, hands, chest strap, bracers and run were made 
 `HANDOFF.md`). `node scripts/models/prepare-elf-look.mjs` packs them into `public/models/heroes/elf-look.glb`; `src/player/elfLook.ts`
 loads it, `archerPortrait.ts` draws his expressions, and `archer.ts` cuts the rest of his clothes and swaps them for the gear he wears.
 
+The Knight and the Barbarian are sculpted in code on their own skeletons: `src/player/knightLook.ts` and `barbarianLook.ts` (shapes
+they share: `shapes.ts`), faces in `sculptedFace.ts`, and a run each in `src/player/runs/`, which `animatedHero.ts` puts in place of
+the one in their model. The gnomes keep the Knight's old run.
+
 ## Skills and spells
 
 A hero has **stamina** (4 charges, 5 for humans; one back every 4 s) for skills and **mana** (a 100-point pool, refilling 1

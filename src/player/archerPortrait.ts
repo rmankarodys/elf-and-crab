@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { sculptedFace } from './sculptedFace';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { creatureMaterial, inkMaterial, paintMaterial } from './toon';
 import { RUN_DRIFT } from './alive';
@@ -26,10 +27,8 @@ export interface Features {
   /** Against the Elf's nose. */
   nose: number;
 }
-export const FACES: Record<Exclude<HeroClass, 'elf'>, Features> = {
-  knight: { skin: '#ffd2a2', shade: '#e8a474', brow: '#8a5a1e', heavy: 9, eyes: 0.66, square: true, nose: 1.6 },
+export const FACES: Record<Exclude<HeroClass, 'elf' | 'knight' | 'barbarian'>, Features> = {
   mage: { skin: '#f6c9a0', shade: '#d89a70', brow: '#8d90a4', heavy: 12, eyes: 0.72, square: false, nose: 2 },
-  barbarian: { skin: '#f7c398', shade: '#d99566', brow: '#8a3012', heavy: 11, eyes: 0.68, square: true, nose: 2 },
   beastmaster: { skin: '#f8bd84', shade: '#d9935c', brow: '#2c1712', heavy: 9, eyes: 0.82, square: true, nose: 1.35 },
   gnomewarrior: { skin: '#fbb68c', shade: '#dd8a60', brow: '#a8391a', heavy: 13, eyes: 0.95, square: true, nose: 1.2 },
   gnomemechanic: { skin: '#fbb68c', shade: '#dd8a60', brow: '#efe9e0', heavy: 12, eyes: 1.05, square: true, nose: 1.2 },
@@ -244,6 +243,7 @@ function elfExpressions() {
 
 /** Builds hero `hero`'s face on the head joint. Returns how to change the expression. */
 export function buildPortrait(joint: T.Object3D, hero: Exclude<HeroClass, 'elf'>): Portrait {
+  if (hero === 'knight' || hero === 'barbarian') return sculptedFace(joint, hero);
   const who = FACES[hero];
   const root = new T.Group();
   root.name = 'Portrait';

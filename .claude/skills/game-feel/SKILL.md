@@ -35,6 +35,7 @@ is acting, what they are about to do, and what it did?
 | On top of the clips | `src/player/alive.ts` (`Alive`): hips against chest, lean, brace, blows, breath, glances, loose hair. It restores the joints before the mixer runs: keep that order |
 | Skill moves, fidgets, fall, cheer | `src/player/moves.ts`: key poses. `MOVES` order is the wire code: only add at the end |
 | Elf's look and bow shot | `src/player/archer.ts`, `archerPortrait.ts` (face, moods) |
+| Knight and Barbarian: looks, faces, runs | `src/player/knightLook.ts`, `barbarianLook.ts` (his kilt lies over his thighs in every clip: `kiltOver`), shared shapes in `shapes.ts`, `sculptedFace.ts`, `runs/*.json` |
 | Elf's sculpted pieces and run (from Blender) | `src/player/elfLook.ts`, `public/models/heroes/elf-look.glb`; source and rules in `art/elf-new-look/` |
 | Walk maths, `Spring`, `damp` | `src/player/gait.ts` (tested, no three.js) |
 | Familiars' bodies | `src/player/crab.ts`, `beasts.ts` |

@@ -5,6 +5,7 @@ import { heroOutline, paintMaterial, toonify } from './toon';
 import { damp } from './gait';
 import { bindBowstring, bowShot, dressArcher, fingertips, flatAt, makeCloak, rollHand, stance, stringRest, type Wardrobe } from './archer';
 import { BOILER_TOP, BUILDS, ELF_BUILD, elfin, elfinPart, CLOAKS, HERO_SCALE, SHIELD_RAISED, SHIELD_REST, SHIELD_YAW, STANCES, dressHero } from './heroLooks';
+import { kiltOver } from './barbarianLook';
 import type { HeroClass } from '../game/heroes';
 import { buildElfHead, buildPortrait, type Mood, type Portrait } from './archerPortrait';
 import { loadElfLook, type ElfLook } from './elfLook';
@@ -15,9 +16,14 @@ import { AIL, Alive } from './alive';
 import type { ClimbKind } from './climb';
 import type { WeaponType } from '../game/items';
 import type { Worn } from './wornGear';
+import knightRun from './runs/knight.json';
+import barbarianRun from './runs/barbarian.json';
 
 /** The attack clip for each weapon type ('Attack' when the model doesn't have that one). */
 const ATTACK_CLIPS: Record<WeaponType | 'none', string> = { onehand: 'Attack1H', twohand: 'Attack2H', bow: 'AttackBow', staff: 'AttackStaff', none: 'Attack1H' };
+
+/** Runs of their own. (Not in their skeleton file: the gnomes share it, and keep its run.) */
+const RUNS: Partial<Record<HeroClass, unknown>> = { knight: knightRun, barbarian: barbarianRun };
 
 /** Tracks that move the legs (and what hangs from the hips); everything else is the upper body. */
 const LEGS = /^(pelvis|hip|knee|ankle|skirt)/;
@@ -99,6 +105,8 @@ export class AnimatedHero {
   private readonly model: THREE.Object3D;
   /** The Elf, whose fingers draw the bow. */
   private readonly archer: boolean;
+  /** The Barbarian, whose kilt lies over his thighs. */
+  private readonly kilt: boolean;
   /** Pulls the bow's string with the fingers (the archer with a bow in hand). */
   private pull: ((t: number | null) => void) | null = null;
   private shotReady = false;
@@ -141,6 +149,7 @@ export class AnimatedHero {
   private constructor(model: THREE.Object3D, clips: THREE.AnimationClip[], look?: HeroClass, elf?: ElfLook) {
     this.model = model;
     this.archer = look === 'elf';
+    this.kilt = look === 'barbarian';
     // Stand it HEIGHT tall, feet on the ground.
     const elven = look === 'elf' || look === 'beastmaster';
     if (look && look !== 'elf') model.scale.multiplyScalar(HERO_SCALE[look]); // (a tall hat shouldn't make for a short mage)
@@ -161,6 +170,8 @@ export class AnimatedHero {
       this.face = buildPortrait(model.getObjectByName('head')!, look);
       if (BUILDS[look]) clips = clips.map((c) => shortLegs(c, BUILDS[look]!.legs));
       clips = clips.map((c) => (c.name === 'Idle' ? stance(c, STANCES[look], 0.012) : c));
+      const run = RUNS[look];
+      if (run) clips = [...clips.filter((c) => c.name !== 'Run'), THREE.AnimationClip.parse(run as Parameters<typeof THREE.AnimationClip.parse>[0])];
     } else if (elf) {
       const wardrobe = dressArcher(model, elf);
       this.wardrobe = wardrobe;
@@ -204,6 +215,7 @@ export class AnimatedHero {
   }
 
   private addClip(clip: THREE.AnimationClip): void {
+    if (this.kilt) clip = kiltOver(clip);
     this.actions.set(clip.name, this.mixer.clipAction(clip));
     for (const [part, keep] of [['legs', true], ['upper', false]] as const) {
       const tracks = clip.tracks.filter((t) => (this.archer ? ELF_LEGS : LEGS).test(t.name) === keep);
