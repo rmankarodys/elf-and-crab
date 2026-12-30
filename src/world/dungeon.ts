@@ -659,6 +659,9 @@ export class Dungeon {
   }
 
   /** Torch flicker, the lights and shadow following `focus`, glowing things, water, the exit door. */
+  /** How high (m) the hero is up a ladder: the lantern goes up with him, or he'd climb through its light and burn white. */
+  heroUp = 0;
+
   update(time: number, dt: number, focus: THREE.Vector3): void {
     this.focus.copy(focus);
     this.surface.uTime.value = time;
@@ -709,7 +712,7 @@ export class Dungeon {
     }
     if (inside) {
       const [l, look] = [this.lights[0], ANNEX_LOOKS[inside.kind]];
-      l.position.set(focus.x + 0.5, 2.5, focus.z + 0.6);
+      l.position.set(focus.x + 0.5, 2.5 + Math.max(0, this.heroUp), focus.z + 0.6);
       l.color.setHex(look.lantern);
       l.distance = 17;
       l.intensity = look.lamp * this.carried * (0.94 + Math.sin(time * 9) * 0.03 + Math.sin(time * 21.3) * 0.03);

@@ -27,7 +27,7 @@ export const materials = (): Mats => ({ fill: paintMaterial(), ink: inkMaterial(
 
 export const lookFor = <C>(worn: WornLook | undefined, cuts: readonly C[]): C | null => (worn ? (cuts[worn.n - 1] ?? cuts[0]) : null);
 
-const GOLD = 0xf2b83c;
+export const GOLD = 0xf2b83c;
 const color = new T.Color();
 const shade = (c: number, k: number) => color.set(c).multiplyScalar(k).getHex();
 
@@ -257,11 +257,11 @@ function hair(head: T.Object3D, helmet: number): void {
 /** Where a necklace lies: down from the nape, over the shoulder and onto the chest, (y, z) by the way along it. */
 const NECKLACE = new T.CatmullRomCurve3([new T.Vector3(0, 0.262, -0.1), new T.Vector3(0, 0.244, 0.02), new T.Vector3(0, 0.17, 0.142), new T.Vector3(0, 0.09, 0.182), new T.Vector3(0, -0.02, 0.184)]);
 
-/** Everything that isn't cut from cloth. `hips`: with the armour's plates over the skirt. */
-export function hangGear(bone: Bones, mats: Mats, gear: Worn, hips = true): void {
+/** Everything that isn't cut from cloth. */
+export function hangGear(bone: Bones, mats: Mats, gear: Worn): void {
   const put = (joint: string, look: WornLook, move: T.Matrix4 | ((p: T.Vector3) => void), name: string) => setOn(bone(joint), wornShapes(look, look.rarity), mats, move, name);
   const plate = lookFor(gear.armor, CUIRASSES);
-  if (hips && plate?.hips) tassets(bone, mats, plate);
+  if (plate?.hips) tassets(bone, mats, plate);
   hair(bone('head'), gear.helmet?.n ?? 0);
   if (gear.helmet) {
     const [y, size] = HELMETS[gear.helmet.n - 1] ?? HELMETS[0];

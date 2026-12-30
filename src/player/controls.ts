@@ -190,6 +190,8 @@ export class Player {
   private against = 0;
   /** Whether he can climb now (not as a giant, a bear or a robot). */
   canClimb: () => boolean = () => true;
+  /** Whether he's tall enough for a cliff. (If not he takes the stairs; ladders, ropes and rocks are for everyone.) */
+  canScale: () => boolean = () => true;
 
   /** Ends the walk over a fallen tree, the climb or the vault (done, or cut short). */
   stopStepping(): void {
@@ -263,7 +265,7 @@ export class Player {
     this.against = 0;
     if ((!x && !z) || this.thrust || this.carried || this.aimTimer > 0 || x * Math.sin(this.facing) + z * Math.cos(this.facing) < 0.8) return;
     const it = climbsUp(storey, p, x, z, 1.9);
-    if (!it || !this.canClimb()) return;
+    if (!it || !this.canClimb() || !this.canScale()) return;
     this.against = was + dt;
     if (this.against < CLIMB_AFTER || it.far > WALL.from + FACE) return;
     const [ex, ez] = [p.x + it.x * it.far, p.z + it.z * it.far];

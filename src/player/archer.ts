@@ -1,11 +1,8 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { creatureMaterial, paintMaterial } from './toon';
+import { creatureMaterial, heroOutline, inkMaterial, paintMaterial } from './toon';
 import { outlineOf, type ElfLook, type Piece } from './elfLook';
-import { BOOT_CUTS, CAPE_CUTS, GLOVE_CUTS } from '../game/gearModels';
-import { CUIRASSES } from '../game/cuirasses';
-import { LEGGINGS, kneeOf, thighOf } from '../game/leggings';
-import { QUIVERS, cuffs, footwear, hangGear, lookFor, plateBody, plateShoulder, shoulderCape, cloakLayers, materials, type Mats, type Worn } from './wornGear';
+import type { Outfit } from './heroLooks';
 
 /**
  * The Elf Archer's look, hung on the delivered model's joints (public/models/heroes/elf.glb supplies the
@@ -271,59 +268,27 @@ export function makeCloak(parent: T.Object3D, fill: T.Material, ink: T.Material,
   };
 }
 
-export interface Wardrobe {
-  /** The cloak's movement, to call every frame. */
-  sway(time: number, move: number): void;
-  /** Changes his clothes to the gear he wears (what he has none of: his own). `fit` sizes each new part for its joint. */
-  wear(gear: Worn, fit: (joint: T.Object3D, part: T.Object3D) => void): void;
-}
-
-/** Dresses the model in his own clothes. */
-export function dressArcher(model: T.Object3D, look: ElfLook): Wardrobe {
-  // One set of materials per hero, so fading one (Wind Walk) leaves any other alone.
-  const mats = { ...materials(), fill: creatureMaterial() }; // (light along his edges, as the creatures have)
+/** Dresses the model in his own clothes; `cloak` is its movement, to call every frame. */
+export function dressArcher(model: T.Object3D, look: ElfLook): Outfit & { cloak(time: number, move: number): void } {
   // The delivered model's own parts come off; its joints (the animation targets) stay.
   const old: T.Object3D[] = [];
   model.traverse((o) => {
     if (o instanceof T.Mesh) old.push(o);
   });
   for (const o of old) o.removeFromParent();
-  let parts: T.Object3D[] = [];
-  let cloaks: ((time: number, move: number) => void)[] = [];
-  const dress = (gear: Worn) => {
-    for (const o of parts) {
-      o.removeFromParent();
-      o.traverse((m) => m instanceof T.Mesh && m.geometry.dispose());
-    }
-    const had = new Set<T.Object3D>();
-    model.traverse((o) => void had.add(o));
-    cloaks = clothe(model, mats, gear, look);
-    parts = [];
-    model.traverse((o) => {
-      if (!had.has(o) && had.has(o.parent!)) parts.push(o);
-    });
-  };
-  dress({});
-  return {
-    sway: (time, move) => cloaks.forEach((sway) => sway(time, move)),
-    wear(gear, fit) {
-      dress(gear);
-      for (const o of parts) fit(o.parent!, o);
-    },
-  };
+  // One set of materials per hero, so fading one (Wind Walk) leaves any other alone. (With light along his edges, as the creatures have.)
+  const fill = creatureMaterial();
+  const cloak = clothe(model, fill, inkMaterial(), look);
+  const parts: T.Object3D[] = [];
+  model.traverse((o) => {
+    if (o instanceof T.Mesh && !(o.parent instanceof T.Mesh)) parts.push(o);
+  });
+  return { shield: null, parts, fill, ink: heroOutline(), cloak };
 }
 
 /** Cuts his clothes and hangs them on the joints; returns how the cloak moves. */
-function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook): ((time: number, move: number) => void)[] {
+function clothe(model: T.Object3D, fill: T.Material, ink: T.Material, { pieces }: ElfLook): (time: number, move: number) => void {
   const bone = (name: string) => model.getObjectByName(name)!;
-  const { fill, ink } = mats;
-  const plate = lookFor(gear.armor, CUIRASSES);
-  const glove = lookFor(gear.gloves, GLOVE_CUTS);
-  const boot = lookFor(gear.boots, BOOT_CUTS);
-  const cape = lookFor(gear.cape, CAPE_CUTS);
-  const pine = plate?.cloth ?? PINE;
-  const pants = lookFor(gear.pants, LEGGINGS);
-  const hose = pants?.cloth ?? plate?.hose ?? HOSE;
   const neck = tailor(bone('neck'), fill, ink);
   neck.shape(skin, [
     [-98, 104, 84, 2],
@@ -333,9 +298,7 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
   ]);
   neck.finish('Neck');
   const vest = tailor(bone('chest'), fill, ink);
-  if (plate) plateBody(vest, tailor(bone('spine'), fill, ink), plate);
-  else {
-  vest.shape(pine, [
+  vest.shape(PINE, [
     [-286, 158, 122],
     [-105, 172, 126],
     [59, 231, 148],
@@ -413,33 +376,26 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
       3,
     );
   }
-  }
-  if (cape) shoulderCape(vest, cape);
-  else {
     // The cloak's collar, and the gold leaf that holds it.
     vest.shape(forest, [[196, 178, 122, -14], [238, 134, 104, -20], [262, 104, 92, -28, 0, 16], [270, 92, 82, -28, 0, 18]], 4, 14);
     vest.seam(Array.from({ length: 13 }, (_, i): Point => { const a = -2.5 + (i / 12) * 5 + Math.PI; return [Math.sin(a) * 96, 270 + 17 * Math.abs(Math.sin(a)), -28 + Math.cos(a) * 85]; }), 5, gold);
     vest.panel(gold, [[-14, 262, 82], [-52, 236, 104], [-40, 196, 122], [0, 172, 142], [40, 196, 122], [52, 236, 104], [14, 262, 82], [0, 240, 104]], 12, 3);
     vest.panel(0x3fae6a, [[0, 232, 122], [-15, 214, 130], [0, 192, 142], [15, 214, 130]], 8, 2);
-  }
   vest.finish('Hunter vest');
-  if (!plate) {
     const waist = tailor(bone('spine'), fill, ink);
-    waist.shape(pine, [
+    waist.shape(PINE, [
       [-162, 187, 141],
       [-68, 148, 112],
       [61, 150, 115],
       [142, 153, 111],
     ]);
     waist.finish('Waist');
-  }
   const belt = tailor(bone('pelvis'), fill, ink);
-  belt.shape(hose, [
+  belt.shape(HOSE, [
     [-93, 189, 119],
     [14, 189, 126],
     [79, 154, 118],
   ]);
-  if (!gear.belt) {
   belt.shape(hide, [
     [36, 196, 155],
     [97, 180, 145],
@@ -480,8 +436,6 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
     [127, 36, 122],
     [191, 36, 48],
   ]);
-  }
-  if (!gear.belt) {
     // A pouch on one hip, small vials on the other side of the buckle.
     belt.shape(0x8a5428, [[-62, 40, 30, 128, 138], [-10, 50, 38, 128, 138], [40, 46, 34, 124, 134]], 4, 8);
     belt.shape(hide, [[2, 53, 41, 128, 138], [46, 49, 38, 124, 134], [56, 38, 28, 122, 132]], 4, 8);
@@ -490,14 +444,11 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
       belt.shape(c, [[-22, 4, 4, 164 + (x + 92) * 0.7, x], [-12, 15, 15, 164 + (x + 92) * 0.7, x], [26, 14, 14, 164 + (x + 92) * 0.7, x]], 3, 7);
       belt.shape(0xc79a5a, [[26, 9, 9, 164 + (x + 92) * 0.7, x], [40, 9, 9, 164 + (x + 92) * 0.7, x]], 3, 6);
     }
-  }
-  if (!gear.offhand) {
     // A hunting knife in its sheath, low on the right.
     belt.shape(dark, [[-236, 8, 12, 34, -232], [-200, 20, 32, 28, -226], [-20, 26, 40, 6, -204], [2, 27, 42, 4, -202]], 4, 7);
     belt.shape(gold, [[-6, 30, 45, 4, -203], [10, 30, 45, 2, -201]], 3, 7);
     belt.shape(gold, [[12, 16, 52, 0, -200], [24, 16, 52, -2, -199]], 3, 7);
     belt.shape(0x9b6737, [[24, 13, 17, -2, -199], [74, 15, 20, -10, -194], [112, 18, 23, -18, -190]], 4, 7);
-  }
   belt.finish('Belt');
   const skirt = tailor(bone('skirtF'), fill, ink);
   skirt.panel(
@@ -513,7 +464,7 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
   );
   for (const s of [-1, 1]) {
     skirt.panel(
-      pine,
+      PINE,
       [
         [s * 6, 24, 57],
         [s * 170, 19, 45],
@@ -536,7 +487,7 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
     skirt.seam([[s * 80, -300, 124], [s * 104, -190, 104], [s * 124, -70, 78]], 3, leaf);
     const flap = tailor(bone(s < 0 ? 'skirtR' : 'skirtL'), fill, ink);
     flap.shape(
-      pine,
+      PINE,
       [
         [-175, 34, 109, -5, 63 * s, 18],
         [33, 29, 90, 0, -13 * s],
@@ -547,57 +498,7 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
     flap.finish('Split side hem');
   }
   skirt.finish('Doublet tails');
-  const cloaks = (cape ? cloakLayers(cape) : [FOREST]).map((look) => makeCloak(bone('cape'), fill, ink, look));
-  if (!gear.offhand || !QUIVERS.has(gear.offhand.n)) {
-  const quiver = tailor(bone('chest'), fill, ink);
-  quiver.shape(
-    dark,
-    [
-      [-203, 64, 60, -290, 26],
-      [197, 86, 76, -268, -261],
-    ],
-    4,
-    9,
-  );
-  quiver.shape(
-    hide,
-    [
-      [150, 91, 81, -270, -230],
-      [200, 92, 83, -268, -267],
-    ],
-    5,
-    9,
-  );
-  for (let i = -1; i <= 1; i++) {
-    const x = -267 + i * 48,
-      tip = x - 98 + i * 17,
-      h = 429 - Math.abs(i) * 28;
-    quiver.shape(
-      0x9b6737,
-      [
-        [182, 9, 8, -260, x],
-        [h, 8, 8, -266, tip],
-      ],
-      2,
-      6,
-    );
-    quiver.panel(
-      i ? cream : 0xc8473a,
-      [
-        [tip, h + 17, -254],
-        [tip + 39, h - 24, -254],
-        [tip + 66, h - 84, -254],
-        [tip + 14, h - 62, -254],
-      ],
-      13,
-      3,
-    );
-  }
-  // Bound in gold, with a leaf on its side, and slung on a strap.
-  for (const [y, w, d, z, x] of [[-150, 71, 65, -286, -7], [96, 85, 76, -273, -199]]) quiver.shape(gold, [[y - 9, w, d, z, x + 6], [y + 9, w, d, z, x - 6]], 3, 9);
-  quiver.panel(leaf, [[-112, 62, -356], [-66, 10, -360], [-72, -62, -360], [-118, -8, -360]], 10, 3);
-  quiver.finish('quiver_studio');
-  }
+  quiver(bone('chest'), fill, ink);
   for (const s of [-1, 1]) {
     const side = s < 0 ? 'R' : 'L';
     const sleeve = tailor(bone('sh' + side), fill, ink);
@@ -609,10 +510,8 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
       [-12, 90, 82],
       [52, 41, 40],
     ]);
-    if (plate) plateShoulder(sleeve, plate, s);
-    else
     sleeve.shape(
-      pine,
+      PINE,
       [
         [-46, 104, 100, 0, 14 * s, 34],
         [14, 104, 98, 0, 8 * s, 12],
@@ -622,7 +521,6 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
       5,
       12,
     );
-    if (!plate) {
       // Three leather leaves, one over another, edged in gold.
       for (const [i, z] of [-62, 62, 0].entries()) {
         const far = i === 2 ? 14 : 0;
@@ -633,33 +531,14 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
         for (const k of [0, 2]) sleeve.seam(rows.slice(1).map((row): Point => [row[k][0] + s * 3, row[k][1] + 3, row[k][2]]), 5, gold);
         sleeve.seam(rows.map((row): Point => [row[1][0] + s * 3, row[1][1] + 3, row[1][2]]), 3, forest);
       }
-    }
     sleeve.finish('Shoulder and sleeve');
     const arm = tailor(bone('el' + side), fill, ink);
-    const y = s < 0 ? -230 : -250,
-      z = s < 0 ? 160 : 80,
-      x = s < 0 ? 20 : 10;
-    if (glove) {
-      arm.shape(cream, [
-        [-103, 52, 53, z * 0.37],
-        [-50, 80, 80, z * 0.21],
-        [14, 80, 80],
-        [55, 36, 43, -8],
-      ]);
-      cuffs(arm, glove, y, z, x);
-    } else arm.sculpted(s < 0 ? pieces.bracerR : pieces.bracerL);
+    arm.sculpted(s < 0 ? pieces.bracerR : pieces.bracerL);
     arm.finish('Leather bracer');
-    const hand = tailor(bone('wr' + side), fill, ink);
-    const palm = glove?.main ?? skin;
-    const finger = glove?.short ? skin : (glove?.plates ?? palm);
-    // The right is a fist round what it holds; the left is open, ready for the string.
-    hand.sculpted(s < 0 ? pieces.palmR : pieces.palmL, 3, palm);
-    hand.sculpted(s < 0 ? pieces.fingersR : pieces.fingersL, 2, finger);
-    hand.finish('Hand');
+    hands(bone, fill, ink, s, pieces);
     const leg = tailor(bone('hip' + side), fill, ink);
-    if (pants) thighOf(leg, pants, s);
-    else leg.shape(
-      hose,
+    leg.shape(
+      HOSE,
       [
         [-452, 46, 53, 28, 20 * s],
         [-388, 66, 69, 28, 19 * s],
@@ -670,12 +549,11 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
       5,
       10,
     );
-    if (!plate && !pants) leg.seam([[s * 100, -60, 6], [s * 92, -190, 18], [s * 88, -330, 26]], 4, 0x6d7440);
+    leg.seam([[s * 100, -60, 6], [s * 92, -190, 18], [s * 88, -330, 26]], 4, 0x6d7440);
     leg.finish('Leggings');
     const shin = tailor(bone('knee' + side), fill, ink);
-    if (pants) kneeOf(shin, pants, s);
-    else shin.shape(
-      hose,
+    shin.shape(
+      HOSE,
       [
         [-162, 61, 65, -13, 4 * s],
         [0, 66, 70],
@@ -683,8 +561,6 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
       ],
       4,
     );
-    if (boot) footwear(shin, null, boot, hose, s);
-    else {
     shin.shape(
       0x6f3f20,
       [
@@ -721,18 +597,13 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
       ],
       3,
     );
-    }
-    if (!boot) {
-      if (!pants) shin.panel(0x5d6434, [[-40, 34, 72], [40, 34, 72], [48, -30, 76], [0, -66, 80], [-48, -30, 76]], 14, 4);
+      shin.panel(0x5d6434, [[-40, 34, 72], [40, 34, 72], [48, -30, 76], [0, -66, 80], [-48, -30, 76]], 14, 4);
       for (const [y, r, z] of [[-236, 78, -23], [-318, 62, -28]]) {
         shin.shape(dark, [[y - 9, r, r + 4, z, 8 * s], [y + 9, r + 2, r + 6, z, 8 * s]], 3, 9);
         shin.panel(gold, [[8 * s - 15, y - 14, z + r + 14], [8 * s + 15, y - 14, z + r + 14], [8 * s + 15, y + 14, z + r + 14], [8 * s - 15, y + 14, z + r + 14]], 8, 2);
       }
-    }
     shin.finish('V-cut boot cuff');
     const foot = tailor(bone('ankle' + side), fill, ink);
-    if (boot) footwear(null, foot, boot, hose, s);
-    else {
     foot.shape(
       hide,
       [
@@ -753,11 +624,69 @@ function clothe(model: T.Object3D, mats: Mats, gear: Worn, { pieces }: ElfLook):
       3,
       8,
     );
-    }
     foot.finish('Boot and sole');
   }
-  hangGear(bone, mats, gear);
-  return cloaks;
+  return makeCloak(bone('cape'), fill, ink);
+}
+
+/** His own quiver and the strap it hangs on: with him whenever he has a bow. */
+export function quiver(chest: T.Object3D, fill: T.Material, ink: T.Material): void {
+  const q = tailor(chest, fill, ink);
+  q.shape(
+    dark,
+    [
+      [-203, 64, 60, -290, 26],
+      [197, 86, 76, -268, -261],
+    ],
+    4,
+    9,
+  );
+  q.shape(
+    hide,
+    [
+      [150, 91, 81, -270, -230],
+      [200, 92, 83, -268, -267],
+    ],
+    5,
+    9,
+  );
+  for (let i = -1; i <= 1; i++) {
+    const x = -267 + i * 48,
+      tip = x - 98 + i * 17,
+      h = 429 - Math.abs(i) * 28;
+    q.shape(
+      0x9b6737,
+      [
+        [182, 9, 8, -260, x],
+        [h, 8, 8, -266, tip],
+      ],
+      2,
+      6,
+    );
+    q.panel(
+      i ? cream : 0xc8473a,
+      [
+        [tip, h + 17, -254],
+        [tip + 39, h - 24, -254],
+        [tip + 66, h - 84, -254],
+        [tip + 14, h - 62, -254],
+      ],
+      13,
+      3,
+    );
+  }
+  // Bound in gold, with a leaf on its side, and slung on a strap.
+  for (const [y, w, d, z, x] of [[-150, 71, 65, -286, -7], [96, 85, 76, -273, -199]]) q.shape(gold, [[y - 9, w, d, z, x + 6], [y + 9, w, d, z, x - 6]], 3, 9);
+  q.panel(leaf, [[-112, 62, -356], [-66, 10, -360], [-72, -62, -360], [-118, -8, -360]], 10, 3);
+  q.finish('quiver_studio');
+}
+
+/** His hands (`s`: -1 right, 1 left), bare or in gloves: the right is a fist round what it holds; the left is open, ready for the string. */
+export function hands(bone: (name: string) => T.Object3D, fill: T.Material, ink: T.Material, s: number, pieces: ElfLook['pieces'], [palm, finger]: readonly [number, number] = [skin, skin]): void {
+  const hand = tailor(bone(s < 0 ? 'wrR' : 'wrL'), fill, ink);
+  hand.sculpted(s < 0 ? pieces.palmR : pieces.palmL, 3, palm);
+  hand.sculpted(s < 0 ? pieces.fingersR : pieces.fingersL, 2, finger);
+  hand.finish('Hand');
 }
 
 const ARCHER_STANCE: Record<string, Point> = {

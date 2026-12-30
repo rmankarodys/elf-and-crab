@@ -28,6 +28,8 @@ export interface Actor {
   inspect(name: string, frame: number): void;
   move(speed: number, dash: boolean, attack: boolean, time: number): void;
   equip?(weapon: WeaponType | null): void;
+  /** Out of his own clothes, into shirt and shorts. */
+  undress?(): void;
 }
 
 // Keep inspection of private mixer state here so the game requires no studio hooks.
@@ -57,6 +59,7 @@ async function hero(id: HeroClass, url: string): Promise<Actor> {
     head: model.group.getObjectByName('head'),
     portrait: model.face ?? undefined,
     clips,
+    undress: () => model.undress(),
     equip: (weapon) => {
       elf.setWeapon(weapon);
       model.syncBow();
@@ -159,13 +162,18 @@ function procedural(body: FamiliarBody | MonsterVisual, crab: boolean): Actor {
 }
 
 const cache = new Map<string, Promise<Actor>>();
-export function actor(id: string, url = '') {
-  const key = url || id;
+/** `linen`: one of his own, as he can't get back into his clothes. */
+export function actor(id: string, url = '', linen = false) {
+  const key = (url || id) + (linen ? ' linen' : '');
   if (!cache.has(key))
     cache.set(
       key,
       (async () => {
-        if (isHero(id)) return hero(id, url);
+        if (isHero(id)) {
+          const a = await hero(id, url);
+          if (linen) a.undress?.();
+          return a;
+        }
         if (id.startsWith('enemy/')) {
           return procedural(new MonsterVisual(id.slice(6) as Monster), false);
         }

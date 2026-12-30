@@ -419,3 +419,17 @@ export function buildElfHead(joint: T.Object3D, { pieces }: ElfLook): Portrait {
     },
   });
 }
+
+/** Takes the silver circlet and its cords off the Elf's own head piece, and its outline with it. */
+export function plainElf(head: T.Object3D): void {
+  head.traverse((m) => {
+    if (!(m instanceof T.Mesh) || m.name !== 'Head' || m.userData.plain) return;
+    m.userData.plain = true;
+    const g = (m.geometry as T.BufferGeometry).clone(), c = g.getAttribute('color'), p = g.getAttribute('position'), col = new T.Color(), gone: T.Vector3[] = [];
+    const silver = (i: number) => { const h = col.setRGB(c.getX(i), c.getY(i), c.getZ(i)).getHex(); return ((h & 255) > 0xb0 && (h & 255) >= h >> 16) || h >> 16 < 0x30; }; // (and the two dark cords along it)
+    for (let i = 0; i < p.count; i++) if (silver(i)) gone.push(new T.Vector3().fromBufferAttribute(p, i));
+    const keep = (geo: T.BufferGeometry, off: (i: number) => boolean) => { const ix = geo.index ? [...geo.index.array] : [...Array(geo.getAttribute('position').count).keys()], out: number[] = []; for (let i = 0; i < ix.length; i += 3) if (![0, 1, 2].every((k) => off(ix[i + k]))) out.push(ix[i], ix[i + 1], ix[i + 2]); geo.setIndex(out); };
+    keep(g, silver); m.geometry = g;
+    for (const e of m.children) if (e instanceof T.Mesh && e.userData.outline) { const h = (e.geometry as T.BufferGeometry).clone(), q = h.getAttribute('position'), v = new T.Vector3(); keep(h, (i) => { v.fromBufferAttribute(q, i); return gone.some((o) => o.distanceTo(v) < 3.3); }); e.geometry = h; }
+  });
+}

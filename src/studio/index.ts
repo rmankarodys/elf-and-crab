@@ -10,6 +10,7 @@ const select = (id: string) => el(id) as HTMLSelectElement;
 const cast = select('cast'),
   clip = select('clip'),
   weapon = select('weapon'),
+  clothes = select('clothes'),
   variant = select('variant');
 const stage = el('stage'),
   seek = input('seek');
@@ -244,7 +245,7 @@ async function load() {
   el('filename').textContent = file?.name ?? 'Choose a hero GLB to compare.';
   status('Loading models…');
   try {
-    const group = variant.selectedIndex === 2 ? [] : [actor(id, '')];
+    const group = variant.selectedIndex === 2 ? [] : [actor(id, '', isHero(id) && clothes.value === 'linen')];
     if (file && variant.selectedIndex) group.push(actor(id, file.url));
     const loaded = await Promise.all(group);
     if (generation !== token) return;
@@ -290,7 +291,7 @@ cast.onchange = () => {
   clip.value = 'Idle';
   void load();
 };
-variant.onchange = () => void load();
+variant.onchange = clothes.onchange = () => void load();
 input('file').onchange = async () => {
   const file = input('file').files?.[0],
     id = cast.value;

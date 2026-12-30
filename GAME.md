@@ -107,7 +107,7 @@ Plug it in and press any button; its buttons then show in place of the keys, unt
 | ▲ ▼, left / right stick pressed | Bag, skills, quests, magic | Choose |
 | View, Menu | Map, pause | Menu: back to the game |
 
-**Races:** humans have 1 extra stamina, elves dodge 1 hit in 10, gnomes find 15% more gold.
+**Races:** humans have 1 extra stamina, elves dodge 1 hit in 10, gnomes find 15% more gold but can't climb cliffs.
 
 ## Fighting
 
@@ -341,7 +341,7 @@ begins with plain gear from the level before. Chests far off the path hold more.
 | 5 | Brass Cog 10 · Rivets 10 · Rotor Blade 11 · Water Pearl 20 · Golden Cog 70 |
 | 6 | Wind Feather 18 · Living Ember 22 · Golem Stone 60 · Inferno's Heart 155 |
 
-**What the hero wears is seen on him**, on both screens: helmet, armour, cape, belt, gloves, pants, boots, amulet, rings, off-hand and weapon each look like their picture. There is a pair of pants for each armour. Weapons (but bows), off-hand things, collars and charms have a shape of their own for each rarity: plain, then a knight's, then one out of a tale. In an empty slot he wears his own clothes. The Knight keeps his shield unless he wears another; under a helmet the Barbarian's mane is tucked away, and trousers take the place of his kilt.
+**What the hero wears is seen on him**, on both screens: helmet, armour, cape, belt, gloves, pants, boots, amulet, rings, off-hand and weapon each look like their picture. There is a pair of pants for each armour. Weapons (but bows), off-hand things, collars and charms have a shape of their own for each rarity: plain, then a knight's, then one out of a tale. Under it he has a plain shirt and shorts, and bare feet: that is how a new run starts, with only his weapon, and each thing he finds covers a little more. He is never without them. (The full outfits are for choosing a hero, at the camp.) The Knight keeps his shield unless he wears another, and the Elf his quiver; under a helmet the Barbarian's mane is tucked away.
 
 **The Elf shows how he is doing**, on both screens: a blow throws him the way it came from; below 30% health he bends over with a hand to his ribs; poison turns him green and unsteady; slowed, he labours. Left alone, he tries his bowstring, counts his arrows or reads the ground.
 
@@ -410,7 +410,7 @@ stairs or ramps lead up. Between about an eighth and a third of a level is upsta
 
 - **From above** your arrows fly 30% further. Monsters that fight hand to hand can't reach you until they've come round by a stair (beetles and spiders climb); those that shoot still can.
 - **To get up fast,** climb: walk straight at a cliff and he jumps, grabs its edge and pulls himself up, for a charge of stamina. He can be hit on the way, but isn't knocked off. Pull back to let go and jump down again, for free.
-  Where there are fences, go up through their gaps. He won't climb while shooting, or as a giant, a bear or a robot. Your familiar and most monsters still need the stairs.
+  Where there are fences, go up through their gaps. He won't climb while shooting, or as a giant, a bear or a robot. Your familiar and most monsters still need the stairs, and so do the gnomes: they are too short for a cliff, but climb ladders and ropes like anyone.
 - **Beetles and spiders climb after you.** They crawl straight up a cliff, unless a ramp is near: slowly, 2 to 2.6 seconds, one at a time on each bit of wall. Shoot them on the way; a push or a stun
   knocks them off, and they need 2 seconds before they try again. They don't climb down. Ghosts float up the Crypt's ledges in 1.8 seconds.
 - **To get down fast,** jump: it costs 1 stamina, and nothing can hurt you until you land. Without stamina you stop at the edge; the stairs are always free. In the Woodland, the Cave and the Lava Chamber you can run off any cliff with room to land below, and off the sides of the ramps on your way up. Elsewhere there are

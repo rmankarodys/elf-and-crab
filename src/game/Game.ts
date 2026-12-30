@@ -399,6 +399,7 @@ export class Game {
       mode,
     );
     this.player.canClimb = () => this.bearLeft <= 0 && this.kingLeft <= 0 && this.robotLeft <= 0;
+    this.player.canScale = () => RACES[HEROES[this.heroClass].race].cliffs;
     // Every jump costs a charge of stamina, and so does a climb.
     this.player.payJump = (ledge) => {
       if (this.resources.spendStamina(1)) return true;
@@ -1270,6 +1271,7 @@ export class Game {
 
   private update(dt: number): void {
     this.time += dt;
+    this.dungeon.heroUp = this.player.rope?.y ?? 0;
     this.dungeon.update(this.time, dt, this.lookout ?? this.player.position);
     this.updateAmbience(dt);
     // The bag and the skill tree pause a solo game; with a familiar along (or at the merchant) the game keeps going.

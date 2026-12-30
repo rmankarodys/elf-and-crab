@@ -434,7 +434,7 @@ function towerInside(y: Yard, foot: Spot, rng: () => number): void {
   }
   y.put(sacks(rng, 5), foot.x - 2, foot.z - 1.4);
   y.fire(foot.x, high + 1.5, foot.z - 1.2, 0, 26, 15, 0, 0xcfe6ff);
-  y.fire(foot.x + 0.6, 2.6, foot.z + 0.6, 0, 9, 9, 0, 0xffd9a0);
+  y.fire(foot.x + 2.1, 3.2, foot.z + 1.7, 0, 14, 10, 0, 0xffd9a0);
 }
 
 /** The wheel: two rims, spokes and paddles, turning about z. */

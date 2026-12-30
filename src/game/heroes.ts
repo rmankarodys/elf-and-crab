@@ -44,11 +44,11 @@ export const PREFERRED_BONUS = 0.15;
 
 export type Race = 'human' | 'elf' | 'gnome';
 
-/** What each people brings: humans last longer, elves are hard to hit, gnomes find more gold (`gold`: the extra share). */
-export const RACES: Record<Race, { stamina: number; evasion: number; gold: number; perk: string }> = {
-  human: { stamina: 1, evasion: 0, gold: 0, perk: 'Human: +1 stamina' },
-  elf: { stamina: 0, evasion: 0.1, gold: 0, perk: 'Elf: dodges 1 hit in 10' },
-  gnome: { stamina: 0, evasion: 0, gold: 0.15, perk: 'Gnome: finds 15% more gold' },
+/** What each people brings: humans last longer, elves are hard to hit, gnomes find more gold (`gold`: the extra share), but are too short for a cliff. */
+export const RACES: Record<Race, { stamina: number; evasion: number; gold: number; cliffs: boolean; perk: string }> = {
+  human: { stamina: 1, evasion: 0, gold: 0, cliffs: true, perk: 'Human: +1 stamina' },
+  elf: { stamina: 0, evasion: 0.1, gold: 0, cliffs: true, perk: 'Elf: dodges 1 hit in 10' },
+  gnome: { stamina: 0, evasion: 0, gold: 0.15, cliffs: false, perk: 'Gnome: finds 15% more gold, can’t climb cliffs' },
 };
 
 export interface HeroDef {

@@ -5,20 +5,22 @@
 import * as T from 'three';
 import { limb, surface, type Paint, type Sculpt, type V } from '../game/sculpt';
 
-/** What he wears, for a look to leave its own pieces out where gear takes their place; `cloth`, `hands`: colours that come with it. */
+/** What gear he wears, for his linen (linen.ts) to leave out what it takes the place of; `cloth`, `hands`: colours that come with it. */
 export interface Dressed {
   worn(slot: 'helmet' | 'armor' | 'cape' | 'belt' | 'gloves' | 'pants' | 'boots' | 'offhand'): boolean;
   /** The cloth under the armour worn. */
   cloth?: number;
-  /** Its sleeves, close round the arms. */
+  /** Its sleeves, close round the arms (none: they're bare below its shoulders). */
   sleeves?: number;
   /** Palms and fingers of the gloves worn. */
   hands?: readonly [palm: number, fingers: number];
+  /** The cape's colour and its clasp's, for the collar that holds it on a shirt. */
+  clasp?: readonly [cloth: number, metal: number];
   /** The helmet leaves his hair to be seen (a circlet), or takes all of it in (a hood). */
   hair?: 'free' | 'hidden';
 }
-/** His own clothes, all of them. */
-export const OWN: Dressed = { worn: () => false };
+/** No gear at all. */
+export const BARE: Dressed = { worn: () => false };
 
 export const suffix = (k: number) => (k < 0 ? 'R' : 'L');
 /** Elbow and wrist at rest. `sx`: how far out the shoulders sit. */

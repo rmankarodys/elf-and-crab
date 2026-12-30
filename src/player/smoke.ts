@@ -19,6 +19,10 @@ export class Smoke {
     parent.add(...this.puffs);
   }
 
+  remove(): void {
+    for (const p of this.puffs) p.removeFromParent();
+  }
+
   update(dt: number): void {
     this.t += dt;
     this.puffs.forEach((p, i) => {

@@ -2,7 +2,7 @@ import * as T from 'three';
 import { Sculpt, ball, block, crystal, drum, hoop, limb, spike, type Paint, type V } from '../game/sculpt';
 import { BARBARIAN_PELT, barbarian } from './barbarianLook';
 import { KNIGHT_CLOAK, knight, shield } from './knightLook';
-import { arm, suffix, type Dressed } from './shapes';
+import { arm, suffix } from './shapes';
 import { gear } from './steamRobot';
 import { heroOutline, paintMaterial } from './toon';
 import type { HeroClass } from '../game/heroes';
@@ -18,7 +18,7 @@ import type { WeaponType } from '../game/items';
 export type SculptedHero = Exclude<HeroClass, 'elf'>;
 
 /** How far out the shoulders sit, where that's wider than the skeleton's (`dressHero` moves the joints). */
-const SHOULDERS = { knight: 0.375, barbarian: 0.385 };
+export const SHOULDERS = { knight: 0.375, barbarian: 0.385 };
 
 const SKIN = 0xf0c094;
 const SKIN_DARK = 0xc98d62;
@@ -329,14 +329,14 @@ function beastmaster(): Sculpt {
 // ── The Gnome Warrior ───────────────────────────────────────────────────────────────────────────
 
 /** A gnome's joints at rest (the skeleton is a human's): short legs, broad shoulders, all of it low. */
-const GNOME: Record<string, V> = {
-  pelvis: [0, 0.5, 0], spine: [0, 0.59, 0], chest: [0, 0.75, 0], neck: [0, 0.96, 0], head: [0, 0.99, 0.02], cape: [0, 0.95, -0.15],
+export const GNOME: Record<string, V> = {
+  pelvis: [0, 0.5, 0], spine: [0, 0.59, 0], chest: [0, 0.75, 0], neck: [0, 0.96, 0], head: [0, 1.025, 0.02], cape: [0, 0.95, -0.15],
   skirtF: [0, 0.53, 0.18], skirtB: [0, 0.53, -0.18], skirtL: [0.26, 0.53, 0], skirtR: [-0.26, 0.53, 0],
   shL: [0.37, 0.9, 0], elL: [0.47, 0.7, -0.02], wrL: [0.49, 0.52, 0.06], shR: [-0.37, 0.9, 0], elR: [-0.47, 0.7, -0.02], wrR: [-0.48, 0.53, 0.09],
   hipL: [0.15, 0.46, 0], kneeL: [0.17, 0.28, 0.02], ankleL: [0.18, 0.1, 0], hipR: [-0.15, 0.46, 0], kneeR: [-0.17, 0.28, 0.02], ankleR: [-0.18, 0.1, 0],
 };
 /** Heroes who aren't built like the skeleton: where their joints are, how big the head is, and how long the legs (next to a human's). */
-export const BUILDS: Partial<Record<HeroClass, { joints: Record<string, V>; head: number; legs: number }>> = { gnomewarrior: { joints: GNOME, head: 1.5, legs: 0.52 }, gnomemechanic: { joints: GNOME, head: 1.5, legs: 0.52 } };
+export const BUILDS: Partial<Record<HeroClass, { joints: Record<string, V>; head: number; legs: number }>> = { gnomewarrior: { joints: GNOME, head: 1.08, legs: 0.52 }, gnomemechanic: { joints: GNOME, head: 1.08, legs: 0.52 } };
 
 const MAROON = 0x7a2340;
 const MAROON_DARK = 0x521529;
@@ -357,6 +357,7 @@ function gnomewarrior(): Sculpt {
   const cloth = shaded(MAROON, MAROON_DARK);
   s.put('chest', limb([[0, 0.66, 0, 0.27, 0.22], [0, 0.78, 0.01, 0.325, 0.245], [0, 0.9, 0, 0.33, 0.215], [0, 0.985, -0.01, 0.2, 0.14]], { radial: 16, steps: 3, round: 0.3 }), cloth);
   s.put('chest', hoop([0, 0.975, -0.02], 0.2, 0.05, { turn: [0.15, 0, 0], squash: 0.8 }), MAROON_DARK);
+  s.put('neck', limb([[0, 0.93, -0.01, 0.13, 0.11], [0, 1.0, 0, 0.108, 0.1], [0, 1.09, 0.01, 0.1, 0.096]], { radial: 12 }), GNOME_SKIN);
   s.put('spine', limb([[0, 0.55, 0, 0.275, 0.225], [0, 0.72, 0, 0.29, 0.232]], { radial: 16 }), cloth);
   s.put('pelvis', limb([[0, 0.4, 0, 0.2, 0.16], [0, 0.55, 0, 0.26, 0.2]], { radial: 14 }), MAROON_DARK);
   belt(s, 0.565, 0.298, IRON, 0.09);
@@ -387,7 +388,7 @@ function gnomewarrior(): Sculpt {
     const mid = (f: number): V => [e[0] + (w[0] - e[0]) * f, e[1] + (w[1] - e[1]) * f, e[2] + (w[2] - e[2]) * f];
     s.put(`el${L}`, limb([[...e, 0.095], [...mid(0.75), 0.088]], { radial: 10 }), GNOME_SKIN);
     s.put(`el${L}`, drum(mid(0.2), mid(0.8), 0.112, 0.1, 12), iron).put(`el${L}`, drum(mid(0.72), mid(0.92), 0.108, 0.108, 12), 0xcfa06a);
-    hand(s, k, w, 0.09, GNOME_SKIN);
+    hand(s, k, w, 0.078, GNOME_SKIN);
   });
 
   // The helmet: a round cap with a raised band over it and a rim; wild red hair out at the sides, big ears, a bulb of a nose.
@@ -405,12 +406,12 @@ function gnomewarrior(): Sculpt {
   // Laughing: an open mouth in the beard, with a row of teeth.
   s.put('head', ball([0, 1.683, 0.17], [0.05, 0.03, 0.022], [0.2, 0, 0], 12), 0x4a1218).put('head', block([0, 1.7, 0.188], [0.066, 0.013, 0.012], [0.2, 0, 0]), 0xfff6e6, { ink: false, flat: true });
   // The beard's great fan over the chest, and its two braids, ringed in iron.
-  s.put('head', limb([[0, 1.665, 0.09, 0.15, 0.07], [0, 1.6, 0.13, 0.17, 0.066], [0, 1.52, 0.155, 0.125, 0.05], [0, 1.45, 0.16, 0.05, 0.03]], { radial: 14, steps: 3 }), (q, n) => (n.y < -0.45 ? deep : Math.abs(q.x) < 0.05 ? bright : red));
+  s.put('head', limb([[0, 1.665, 0.09, 0.15, 0.07], [0, 1.6, 0.143, 0.17, 0.066], [0, 1.52, 0.195, 0.125, 0.05], [0, 1.45, 0.223, 0.05, 0.03]], { radial: 14, steps: 3 }), (q, n) => (n.y < -0.45 ? deep : Math.abs(q.x) < 0.05 ? bright : red));
   s.both((k) => {
     s.put('head', spike([k * 0.12, 1.66, 0.09], [k * 0.215, 1.6, 0.1], 0.055, [0, 0.01, 0], 0.6, 6), red);
-    s.put('head', limb([[k * 0.085, 1.58, 0.165, 0.046, 0.036], [k * 0.088, 1.51, 0.18, 0.04, 0.034], [k * 0.088, 1.47, 0.182, 0.03]], { radial: 8 }), bright);
-    s.put('head', drum([k * 0.088, 1.49, 0.182], [k * 0.088, 1.45, 0.183], 0.04, 0.04, 10), IRON_LIGHT);
-    s.put('head', limb([[k * 0.088, 1.45, 0.183, 0.032], [k * 0.09, 1.415, 0.183, 0.042, 0.034], [k * 0.088, 1.37, 0.18, 0.006]], { radial: 8 }), red);
+    s.put('head', limb([[k * 0.085, 1.58, 0.185, 0.046, 0.036], [k * 0.088, 1.51, 0.223, 0.04, 0.034], [k * 0.088, 1.47, 0.238, 0.03]], { radial: 8 }), bright);
+    s.put('head', drum([k * 0.088, 1.49, 0.231], [k * 0.088, 1.45, 0.246], 0.04, 0.04, 10), IRON_LIGHT);
+    s.put('head', limb([[k * 0.088, 1.45, 0.246, 0.032], [k * 0.09, 1.415, 0.257, 0.042, 0.034], [k * 0.088, 1.37, 0.269, 0.006]], { radial: 8 }), red);
   });
   return s;
 }
@@ -427,6 +428,7 @@ function gnomemechanic(): Sculpt {
   s.put('chest', limb([[0, 0.66, 0, 0.27, 0.22], [0, 0.78, 0.01, 0.315, 0.24], [0, 0.9, 0, 0.315, 0.21], [0, 0.985, -0.01, 0.19, 0.135]], { radial: 16, steps: 3, round: 0.3 }), shirt);
   s.put('spine', limb([[0, 0.52, 0, 0.27, 0.22], [0, 0.66, 0, 0.292, 0.238], [0, 0.73, 0.004, 0.31, 0.25]], { radial: 16 }), teal);
   s.put('pelvis', limb([[0, 0.36, 0, 0.21, 0.17], [0, 0.55, 0, 0.275, 0.22]], { radial: 14 }), teal);
+  s.put('neck', limb([[0, 0.93, -0.01, 0.13, 0.11], [0, 1.0, 0, 0.108, 0.1], [0, 1.09, 0.01, 0.1, 0.096]], { radial: 12 }), GNOME_SKIN);
   // The bib, its braces and their gold buckles.
   s.put('chest', sheet([[0.885, 0.165, 0.258], [0.8, 0.19, 0.29], [0.68, 0.215, 0.285]], { curve: 0.07, thick: 0.03, hem: [0, 0, 0, 0, 0, 0, 0] }), TEAL);
   s.both((k) => {
@@ -470,7 +472,7 @@ function gnomemechanic(): Sculpt {
     s.put(`sh${L}`, limb([[sh[0] - k * 0.05, sh[1] + 0.01, sh[2], 0.13], [k * 0.425, 0.83, 0, 0.135], [k * 0.455, 0.745, -0.012, 0.118]], { radial: 12 }), shirt).put(`sh${L}`, hoop([k * 0.458, 0.745, -0.012], 0.108, 0.026, { turn: [0, 0, k * 0.35] }), SHIRT);
     s.put(`el${L}`, limb([[...e, 0.094], [...mid(0.6), 0.092]], { radial: 10 }), GNOME_SKIN);
     s.put(`el${L}`, drum(mid(0.42), mid(0.95), 0.128, 0.094, 12), glove);
-    hand(s, k, w, 0.105, glove);
+    hand(s, k, w, 0.092, glove);
   });
   // The lamp: a brass drum with a bright lens ahead of the fist, a cap on top.
   s.put('wrL', drum([0.49, 0.5, 0.1], [0.49, 0.5, 0.3], 0.105, 0.115, 14), gilt).put('wrL', drum([0.49, 0.5, 0.28], [0.49, 0.5, 0.33], 0.135, 0.135, 14), GOLD, { flat: true });
@@ -574,9 +576,6 @@ export interface Outfit {
   fill: T.Material;
   ink: T.Material;
 }
-
-/** The Knight's or the Barbarian's shapes, less what gear covers. */
-export const dressed = (hero: 'knight' | 'barbarian', d: Dressed) => (hero === 'knight' ? knight(rig(SHOULDERS.knight), d) : barbarian(rig(SHOULDERS.barbarian), d)).build();
 
 /** The sculpted shapes of a hero, by joint (built once). */
 export function heroModel(hero: SculptedHero) {

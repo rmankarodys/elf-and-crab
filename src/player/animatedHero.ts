@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { heroOutline, paintMaterial, toonify } from './toon';
+import { toonify } from './toon';
 import { damp } from './gait';
-import { bindBowstring, bowShot, dressArcher, fingertips, flatAt, makeCloak, rollHand, stance, stringRest, type Wardrobe } from './archer';
-import { heroWardrobe, isGeared } from './heroGear';
-import { BOILER_TOP, BUILDS, ELF_BUILD, elfin, elfinPart, CLOAKS, HERO_SCALE, SHIELD_RAISED, SHIELD_REST, SHIELD_YAW, STANCES, dressHero } from './heroLooks';
+import { bindBowstring, bowShot, dressArcher, fingertips, flatAt, makeCloak, rollHand, stance, stringRest } from './archer';
+import { hangLinen, heroWardrobe, isGeared, type Wardrobe } from './heroGear';
+import { BOILER_TOP, BUILDS, ELF_BUILD, elfin, CLOAKS, HERO_SCALE, SHIELD_RAISED, SHIELD_REST, SHIELD_YAW, STANCES, dressHero } from './heroLooks';
 import { kiltOver, liftKilt } from './barbarianLook';
 import type { HeroClass } from '../game/heroes';
 import { buildElfHead, buildPortrait, type Mood, type Portrait } from './archerPortrait';
@@ -99,11 +99,12 @@ export class AnimatedHero {
 
   /** The hero's drawn face (null: a face modelled into the head). */
   readonly face: Portrait | null = null;
-  private readonly cloak: ((time: number, move: number) => void) | null = null;
-  /** The clothes of the Elf, the Knight or the Barbarian, which change with his gear. */
+  private cloak: ((time: number, move: number) => void) | null = null;
+  /** The gear of the Elf, the Knight or the Barbarian; for the others only shirt and shorts. */
   private readonly wardrobe: Wardrobe | null = null;
+  private readonly linen: (() => void) | null = null;
   /** The Mechanic's boiler smokes. */
-  private readonly smoke: Smoke | null = null;
+  private smoke: Smoke | null = null;
   private faceT = 0;
   private winceT = 0;
   private readonly model: THREE.Object3D;
@@ -169,23 +170,23 @@ export class AnimatedHero {
       const outfit = dressHero(model, look);
       this.shield = outfit.shield;
       if (look === 'gnomemechanic') this.smoke = new Smoke(model.getObjectByName('chest')!, BOILER_TOP, 0.62);
-      if (isGeared(look)) {
-        const wardrobe = (this.wardrobe = heroWardrobe(model, look, outfit));
-        this.cloak = (time, move) => wardrobe.sway(time, move);
-      } else if (look in CLOAKS) {
-        const [fill, line] = [paintMaterial(), heroOutline()];
-        const layers = CLOAKS[look as keyof typeof CLOAKS].map((c) => makeCloak(model.getObjectByName('cape')!, fill, line, c));
+      if (look in CLOAKS) {
+        const cape = model.getObjectByName('cape')!;
+        const layers = CLOAKS[look as keyof typeof CLOAKS].map((c) => makeCloak(cape, outfit.fill, outfit.ink, c));
+        outfit.parts.push(...cape.children.filter((o) => o.name === 'Cloak'));
         this.cloak = (time, move) => layers.forEach((sway) => sway(time, move));
       }
+      if (isGeared(look)) this.wardrobe = heroWardrobe(model, look, outfit);
+      else this.linen = () => hangLinen(model, look, outfit);
       this.face = buildPortrait(model.getObjectByName('head')!, look);
       if (BUILDS[look]) clips = clips.map((c) => shortLegs(c, BUILDS[look]!.legs));
       clips = clips.map((c) => (c.name === 'Idle' ? stance(c, STANCES[look], 0.012) : c));
       const run = RUNS[look];
       if (run) clips = [...clips.filter((c) => c.name !== 'Run'), THREE.AnimationClip.parse(run as Parameters<typeof THREE.AnimationClip.parse>[0])];
     } else if (elf) {
-      const wardrobe = dressArcher(model, elf);
-      this.wardrobe = wardrobe;
-      this.cloak = (time, move) => wardrobe.sway(time, move);
+      const outfit = dressArcher(model, elf);
+      this.cloak = outfit.cloak;
+      this.wardrobe = heroWardrobe(model, 'elf', outfit, elf);
       this.face = buildElfHead(model.getObjectByName('head')!, elf);
       clips = clips.map((c) => (c.name === 'Idle' ? stance(c) : c));
     }
@@ -335,10 +336,21 @@ export class AnimatedHero {
     if (string) this.takeBow(string as THREE.Mesh);
   }
 
-  /** Dresses the hero in the gear worn; false: he has nothing cut to fit. */
+  /** Dresses the hero in the gear worn, in place of his own clothes; false: he has nothing cut to fit, and keeps them. */
   wear(gear: Worn): boolean {
-    this.wardrobe?.wear(gear, elfinPart);
-    return !!this.wardrobe;
+    if (!this.wardrobe) return false;
+    this.wardrobe.wear(gear);
+    this.cloak = this.wardrobe.sway;
+    return true;
+  }
+
+  /** With no gear at all, in shirt and shorts: also those who have none cut to fit yet (for the studio). */
+  undress(): void {
+    if (this.wear({}) || !this.linen) return;
+    this.linen();
+    this.cloak = null;
+    this.smoke?.remove();
+    this.smoke = null;
   }
 
   /** Shows the shield (put away for weapons that take both hands). */

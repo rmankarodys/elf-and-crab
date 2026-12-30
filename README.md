@@ -92,7 +92,7 @@ built-in-code versions, `scripts/models/build-heroes.mjs`, are the fallback).
 | 🔧 Gnome Mechanic | 🗡️ one-handed (a wrench) | Turret, Steam Blast, Spare Parts (passive), Steam Robot (ultimate) | 110 health, 5% armour |
 
 Each hero belongs to a **race**: humans (Knight, Mage, Barbarian) have 1 more stamina, elves (Archer, Beast Master)
-dodge 1 hit in 10, and gnomes (Warrior, Mechanic) find 15% more gold.
+dodge 1 hit in 10, and gnomes (Warrior, Mechanic) find 15% more gold but can't climb cliffs.
 
 ### Weapons and attack types
 
@@ -123,12 +123,13 @@ Death / Victory): see [`docs/requirements/hero-model-spec.md`](docs/requirements
 
 The Elf has more: his face, hair, hands, chest strap, bracers and run were made in Blender (`art/elf-new-look/`, with its
 `HANDOFF.md`). `node scripts/models/prepare-elf-look.mjs` packs them into `public/models/heroes/elf-look.glb`; `src/player/elfLook.ts`
-loads it, `archerPortrait.ts` draws his expressions, and `archer.ts` cuts the rest of his clothes and swaps them for the gear he wears.
+loads it, `archerPortrait.ts` draws his expressions, and `archer.ts` cuts the rest of his clothes.
 
 The Knight and the Barbarian are sculpted in code on their own skeletons: `src/player/knightLook.ts` and `barbarianLook.ts` (shapes
 they share: `shapes.ts`), faces in `sculptedFace.ts`, and a run each in `src/player/runs/`, which `animatedHero.ts` puts in place of
-the one in their model. The gnomes keep the Knight's old run. `heroGear.ts` puts gear on these two: the Elf's cuts from `wornGear.ts`, made wider (`FITS`), while the
-look leaves out what they cover (`Dressed`). A new helmet needs a line in `HOODS` or `CIRCLETS` if it hides, or shows, all the hair.
+the one in their model. The gnomes keep the Knight's old run. `heroGear.ts` puts gear on them and the Elf: the cuts
+from `wornGear.ts`, made wider for these two (`FITS`), over a shirt and shorts (`linen.ts`, with `linenHeads.ts` for the other four heroes),
+which leave out what gear covers (`Dressed`). Their own outfits are for the camp; the first `wear` takes them off for good. In the studio, "Clothes" shows either. A new helmet needs a line in `HOODS` or `CIRCLETS` if it hides, or shows, all the hair.
 
 To add a place to walk into: a kind, name and icon in `src/world/annexes.ts`; a `with…` layout, picked by the level's `feature`; its look
 in `ANNEX_LOOKS` and scenery in `annexWorks`; `annexes: true` in `rooms.ts`; its line in `placeLine`; and its quest out of `WANTS` in

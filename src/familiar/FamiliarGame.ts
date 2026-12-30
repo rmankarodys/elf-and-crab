@@ -742,6 +742,7 @@ export class FamiliarGame {
     this.timer.update(timestamp);
     const dt = Math.min(this.timer.getDelta(), 0.1);
     this.time += dt;
+    this.dungeon.heroUp = this.elf.group.position.y;
     this.dungeon.update(this.time, dt, this.camFocus);
     this.sfx.setAmbience(0, 0, dt); // no constant fire hiss on the tablet
     const s = this.buffer.sample(performance.now() / 1000);
