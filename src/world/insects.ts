@@ -153,6 +153,7 @@ export class Startled {
   readonly all: Shy[];
   private readonly kind: keyof typeof STARTS;
   private readonly air: THREE.InstancedBufferAttribute;
+  private readonly tints: THREE.Color[];
   private readonly free: (x: number, z: number) => boolean;
 
   constructor(kind: keyof typeof STARTS, homes: readonly { x: number; z: number }[], colors: readonly number[], u: SurfaceUniforms, free: (x: number, z: number) => boolean) {
@@ -182,15 +183,15 @@ export class Startled {
     this.mesh = new THREE.InstancedMesh(geo, mat, homes.length);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
-    homes.forEach((_, i) => {
-      this.mesh.setMatrixAt(i, HIDDEN);
-      this.mesh.setColorAt(i, new THREE.Color(colors[i % colors.length]));
-    });
+    this.tints = homes.map((_, i) => new THREE.Color(colors[i % colors.length]));
+    this.tints.forEach((c, i) => this.mesh.setColorAt(i, c));
+    this.mesh.count = 0;
   }
 
   update(focus: { x: number; z: number }, time: number, dt: number): void {
     const way = STARTS[this.kind];
     const isBird = this.kind === 'bird';
+    let n = 0; // (only those about are drawn)
     this.all.forEach((s, i) => {
       const d = Math.hypot(s.x - focus.x, s.z - focus.z);
       const seen = d < (isBird ? 45 : 22);
@@ -198,7 +199,6 @@ export class Startled {
       if (!seen || s.gone) {
         // (Out of sight in the air: it has got away.)
         if (s.air >= 0) Object.assign(s, { air: -1, y: 0, gone: true });
-        this.mesh.setMatrixAt(i, HIDDEN);
         return;
       }
       if (s.air < 0 && d < way.shy * (0.8 + (s.seed % 1) * 0.4)) {
@@ -226,11 +226,13 @@ export class Startled {
           if (isBird) s.y = Math.abs(Math.sin((beat - 3.6) * 15.7)) * 0.06;
         } else s.y = 0;
       }
-      this.air.array[i] = s.air >= 0 ? 1 : 0;
-      this.mesh.setMatrixAt(i, M.compose(P.set(s.x, s.y, s.z), Q.setFromEuler(E.set(pitch, s.yaw, 0, 'YXZ')), S.setScalar(Math.max(0.001, size * (isBird ? 1.15 : 1.1)))));
+      this.air.array[n] = s.air >= 0 ? 1 : 0;
+      this.mesh.setColorAt(n, this.tints[i]);
+      this.mesh.setMatrixAt(n++, M.compose(P.set(s.x, s.y, s.z), Q.setFromEuler(E.set(pitch, s.yaw, 0, 'YXZ')), S.setScalar(Math.max(0.001, size * (isBird ? 1.15 : 1.1)))));
     });
+    this.mesh.count = n;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     this.air.needsUpdate = this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
-const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 const [M, P, Q, E, S] = [new THREE.Matrix4(), new THREE.Vector3(), new THREE.Quaternion(), new THREE.Euler(), new THREE.Vector3()];

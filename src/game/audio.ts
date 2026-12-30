@@ -349,10 +349,9 @@ export class Sfx {
     this.hiss(0.06, 0.12, 2200, 'bandpass');
   }
 
-  /** The shadow creature: a breath, low and far off. */
+  /** The hooded stranger: three soft bells, a question left open. */
   shade(): void {
-    this.tone('sine', 110, 82, 2.2, 0.07);
-    this.tone('sine', 116, 78, 2.4, 0.05, 0.15);
+    [440, 554, 831].forEach((f, i) => this.tone('sine', f, f * 0.998, 1.4, 0.05, i * 0.28));
   }
 
   /** Bubble Shield: a few bubbly pops. */

@@ -15,10 +15,15 @@ const CELLS = 5;
 /** A slow wobble, so no bank runs straight. */
 const wobble = (x: number, z: number) => 0.5 * Math.sin(x * 0.9 + z * 0.37) + 0.5 * Math.sin(z * 1.13 - x * 0.51 + 2);
 
+/** Where round a point the heights are taken: eight near, twelve further out. */
+const NEAR = Array.from({ length: 8 }, (_, j) => [Math.cos((j * Math.PI) / 4) * 0.5, Math.sin((j * Math.PI) / 4) * 0.5]);
+const ROUND = Array.from({ length: 12 }, (_, j) => [Math.cos((j * Math.PI) / 6 + 0.2), Math.sin((j * Math.PI) / 6 + 0.2)]);
+
 /** How high the bank stands at (x, z): the storey's height, averaged over half a metre or so all round. */
 export function bankHeight(s: Storey, x: number, z: number): number {
   const raw = (px: number, pz: number) => {
-    const [c, r] = [Math.floor((px - s.originX) / TILE), Math.floor((pz - s.originZ) / TILE)];
+    const c = Math.floor((px - s.originX) / TILE);
+    const r = Math.floor((pz - s.originZ) / TILE);
     const i = r * s.cols + c;
     return c < 0 || r < 0 || c >= s.cols || r >= s.rows || !s.at[i] ? 0 : heightOf(s, i, px, pz);
   };
@@ -26,8 +31,8 @@ export function bankHeight(s: Storey, x: number, z: number): number {
   const wide = 0.58 + 0.1 * k;
   const [cx, cz] = [x + 0.1 * Math.sin(z * 1.7), z + 0.1 * Math.sin(x * 1.9 + 1)];
   let sum = raw(cx, cz);
-  for (let j = 0; j < 8; j++) sum += raw(cx + Math.cos((j * Math.PI) / 4) * wide * 0.5, cz + Math.sin((j * Math.PI) / 4) * wide * 0.5);
-  for (let j = 0; j < 12; j++) sum += raw(cx + Math.cos((j * Math.PI) / 6 + 0.2) * wide, cz + Math.sin((j * Math.PI) / 6 + 0.2) * wide);
+  for (const p of NEAR) sum += raw(cx + p[0] * wide, cz + p[1] * wide);
+  for (const p of ROUND) sum += raw(cx + p[0] * wide, cz + p[1] * wide);
   return sum / 21;
 }
 

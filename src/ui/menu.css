@@ -169,3 +169,4 @@
 .home-tale { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 52px); }
 @media (max-height: 520px) { .tale-foot { gap: 6px; padding-top: 50px; } .tale .tale-words { min-height: 2.6em; font-size: 18px; line-height: 1.2; } .tale-art:is([data-look='visitor'], [data-look='amulet'], [data-look='trail']) { bottom: 32%; } }
 @media (prefers-reduced-motion: reduce) { .tale-art.on img { animation-duration: 0.01s !important; } .tale .tale-words { animation: none; } }
+.speed-meter { position: fixed; left: max(6px, env(safe-area-inset-left)); bottom: max(4px, env(safe-area-inset-bottom)); z-index: 70; padding: 3px 8px; border-radius: 6px; background: #000a; color: #fff; font: 600 13px/1.3 ui-monospace, monospace; pointer-events: none; }

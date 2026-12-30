@@ -24,6 +24,8 @@ export interface Tree {
 /** Trees are drawn in squares this wide (m), out to this far from the focus. */
 const SQUARE = 24;
 const FAR = 84;
+/** On a tablet, trees further off than this are drawn in few faces (and so are all their shadows). */
+const PLAIN = 44;
 
 const c = new THREE.Color();
 
@@ -52,8 +54,8 @@ function paint(geo: THREE.BufferGeometry, low: number, high: number, leaf: boole
 }
 
 /** A lump of leaves: a ball pushed in and out. */
-function clump(r: number, x: number, y: number, z: number, rng: () => number, squash = 0.78): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(1, 1);
+function clump(r: number, x: number, y: number, z: number, rng: () => number, squash = 0.78, faces = 1): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(1, faces);
   const p = g.getAttribute('position');
   const [a, b] = [rng() * 6, rng() * 6];
   for (let i = 0; i < p.count; i++) {
@@ -95,6 +97,15 @@ function bough(y: number, x: number, ty: number, z: number, r: number): THREE.Bu
 
 const MOSS = 0x57802c;
 
+type Spots = readonly (readonly [number, number, number, number])[];
+/** Where the clumps of a crown are (x, y, z) and how big. */
+const CROWNS: Record<Exclude<TreeKind, 'pine'>, Spots> = {
+  oak: [[0, 6.9, 0, 1.9], [1.7, 5.8, 0.5, 1.45], [-1.5, 5.9, 0.8, 1.5], [0.2, 5.7, -1.7, 1.4], [-0.5, 5.5, 1.8, 1.15]],
+  oak2: [[0.2, 8, 0, 1.7], [1.4, 6.5, -0.7, 1.35], [-1.5, 6.9, -0.4, 1.4], [0.3, 6.3, 1.5, 1.3], [-0.9, 5.2, 1.2, 0.8]],
+  birch: [[0, 8, 0, 1.25], [0.75, 6.9, 0.4, 1.05], [-0.8, 6.6, -0.3, 1.05], [0.1, 5.9, -0.8, 0.8], [-0.2, 5.6, 0.8, 0.75]],
+  ancient: [[0, 10.9, 0, 2.9], [3.1, 9.3, 0.6, 2.2], [-2.9, 9.5, 1.2, 2.3], [0.5, 9.1, -3.1, 2.2], [-0.8, 8.9, 3.2, 2], [2.2, 7.9, 2.6, 1.3], [-2.4, 8.1, -2.2, 1.5]],
+};
+
 function treeGeometry(kind: TreeKind): THREE.BufferGeometry {
   const rng = mulberry32({ oak: 11, oak2: 23, pine: 37, birch: 41, ancient: 59 }[kind]);
   const parts: THREE.BufferGeometry[] = [];
@@ -106,9 +117,7 @@ function treeGeometry(kind: TreeKind): THREE.BufferGeometry {
     case 'oak2': {
       const h = kind === 'oak' ? 5.4 : 6.3;
       wood(trunk(h, 0.26, 0.46, 5, rng), 0x7d6638, 0xa87a4a);
-      const spots: [number, number, number, number][] = kind === 'oak'
-        ? [[0, h + 1.5, 0, 1.9], [1.7, h + 0.4, 0.5, 1.45], [-1.5, h + 0.5, 0.8, 1.5], [0.2, h + 0.3, -1.7, 1.4], [-0.5, h + 0.1, 1.8, 1.15]]
-        : [[0.2, h + 1.7, 0, 1.7], [1.4, h + 0.2, -0.7, 1.35], [-1.5, h + 0.6, -0.4, 1.4], [0.3, h, 1.5, 1.3], [-0.9, h - 1.1, 1.2, 0.8]];
+      const spots = CROWNS[kind];
       wood(spots.slice(1).map(([x, y, z]) => bough(h * 0.72, x * 0.8, y - 0.3, z * 0.8, 0.15)), 0x946a40, 0xa87a4a);
       for (const [x, y, z, r] of spots) leaves(clump(r, x, y, z, rng));
       break;
@@ -128,7 +137,7 @@ function treeGeometry(kind: TreeKind): THREE.BufferGeometry {
       wood(trunk(6.6, 0.13, 0.25, 3, rng, 0.5), 0xc9c2b0, 0xe6e1d4);
       // Dark bands on the bark.
       for (let i = 0; i < 6; i++) wood([new THREE.CylinderGeometry(0.236 - i * 0.017, 0.24 - i * 0.017, 0.09, 8, 1, true, rng() * 6, 2.6).translate(0, 0.8 + i * 0.85, 0)], 0x3c362e, 0x3c362e);
-      for (const [x, y, z, r] of [[0, 8, 0, 1.25], [0.75, 6.9, 0.4, 1.05], [-0.8, 6.6, -0.3, 1.05], [0.1, 5.9, -0.8, 0.8], [-0.2, 5.6, 0.8, 0.75]]) leaves(clump(r, x, y, z, rng, 1), 0x8c8c8c);
+      for (const [x, y, z, r] of CROWNS.birch) leaves(clump(r, x, y, z, rng, 1), 0x8c8c8c);
       break;
     case 'ancient': {
       // One of the old ones: a mossy trunk three men couldn't reach round, great roots, a roof of leaves.
@@ -140,7 +149,7 @@ function treeGeometry(kind: TreeKind): THREE.BufferGeometry {
         const r = 1.28 - y * 0.055;
         wood([clump(0.42 + rng() * 0.3, Math.sin(a) * r, y, Math.cos(a) * r, rng, 0.7)], MOSS, 0x86b03c);
       }
-      const spots: [number, number, number, number][] = [[0, h + 2.4, 0, 2.9], [3.1, h + 0.8, 0.6, 2.2], [-2.9, h + 1, 1.2, 2.3], [0.5, h + 0.6, -3.1, 2.2], [-0.8, h + 0.4, 3.2, 2], [2.2, h - 0.6, 2.6, 1.3], [-2.4, h - 0.4, -2.2, 1.5]];
+      const spots = CROWNS.ancient;
       wood(spots.slice(1).map(([x, y, z]) => bough(h * 0.66, x * 0.85, y - 0.4, z * 0.85, 0.34)), 0x946c42, 0xac7e4c);
       for (const [x, y, z, r] of spots) leaves(clump(r, x, y, z, rng));
       break;
@@ -194,10 +203,27 @@ function treeMaterial(wind: Wind): THREE.MeshStandardMaterial {
   return mat;
 }
 
+/** The same tree from far away: a bare trunk and its crown, in few faces. */
+function plainTree(kind: TreeKind): THREE.BufferGeometry {
+  const rng = mulberry32(7);
+  const [h, top, foot, low, high] = ({ oak: [5.4, 0.26, 0.46, 0x7d6638, 0xa87a4a], oak2: [6.3, 0.26, 0.46, 0x7d6638, 0xa87a4a], pine: [9, 0.12, 0.4, 0x70523a, 0x8f6644], birch: [6.6, 0.13, 0.25, 0xc9c2b0, 0xe6e1d4], ancient: [8.5, 0.85, 1.35, 0x7a6640, 0xac7e4c] } as const)[kind];
+  const parts = [paint(new THREE.CylinderGeometry(top, foot, h, 5, 1, true).translate(0, h / 2, 0), low, high, false, rng)];
+  if (kind === 'pine') {
+    for (let i = 0; i < 5; i++) parts.push(paint(new THREE.ConeGeometry(2.3 - i * 0.4, 2.7 - i * 0.18, 6).translate(0, 4.3 + i * 1.5, 0).rotateY(i * 0.9), 0x6a6a6a, 0xf4f4f4, true, rng));
+  } else {
+    for (const [x, y, z, r] of CROWNS[kind]) parts.push(paint(clump(r * 1.06, x, y, z, rng, kind === 'birch' ? 1 : 0.78, 0), kind === 'birch' ? 0x8c8c8c : 0x7c7c7c, 0xffffff, true, rng));
+  }
+  const g = mergeGeometries(parts)!;
+  for (const q of parts) q.dispose();
+  return g;
+}
+
 interface Stand {
   mesh: THREE.InstancedMesh;
   clear: THREE.InstancedBufferAttribute;
   trees: Tree[];
+  /** On a tablet: how much of its shape is the full tree; the rest is the plain one. */
+  full: number;
   x: number;
   z: number;
 }
@@ -207,7 +233,8 @@ export class Forest {
   private readonly stands: Stand[] = [];
   private readonly material: THREE.MeshStandardMaterial;
 
-  constructor(trees: readonly Tree[], wind: Wind = { uTime: { value: 0 } }) {
+  /** `light`: a tablet, which gets plain trees far off, and plain shadows. */
+  constructor(trees: readonly Tree[], wind: Wind = { uTime: { value: 0 } }, light = false) {
     this.material = treeMaterial(wind);
     const shadow = treeShadow(wind);
     const by = new Map<string, Tree[]>();
@@ -217,15 +244,18 @@ export class Forest {
       if (list) list.push(t);
       else by.set(k, [t]);
     }
-    const shapes = new Map<TreeKind, THREE.BufferGeometry>();
+    const shapes = new Map<TreeKind, { geo: THREE.BufferGeometry; full: number }>();
     const [m4, q, up, at, size] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Vector3(0, 1, 0), new THREE.Vector3(), new THREE.Vector3()];
     for (const list of by.values()) {
       const { kind } = list[0];
       let shape = shapes.get(kind);
-      if (!shape) shapes.set(kind, (shape = treeGeometry(kind)));
+      if (!shape) {
+        const tree = treeGeometry(kind);
+        shapes.set(kind, (shape = { geo: light ? mergeGeometries([tree, plainTree(kind)])! : tree, full: light ? tree.getAttribute('position').count : 0 }));
+      }
       // (The shape is shared; only the clearing is each stand's own.)
       const geo = new THREE.BufferGeometry();
-      for (const [name, a] of Object.entries(shape.attributes)) geo.setAttribute(name, a);
+      for (const [name, a] of Object.entries(shape.geo.attributes)) geo.setAttribute(name, a);
       const clear = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 2), 2);
       clear.setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute('aClear', clear);
@@ -239,15 +269,35 @@ export class Forest {
       });
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.customDepthMaterial = shadow;
+      const { full } = shape;
+      if (full) {
+        // (Its shadow is always the plain tree's: that part of the shape is chosen just for that.)
+        const [before, after] = [mesh.onBeforeShadow, mesh.onAfterShadow];
+        let was = { start: 0, count: full };
+        geo.setDrawRange(0, full);
+        mesh.onBeforeShadow = function (...a) {
+          before.apply(this, a);
+          was = { start: geo.drawRange.start, count: geo.drawRange.count };
+          geo.setDrawRange(full, Infinity);
+        };
+        mesh.onAfterShadow = function (...a) {
+          geo.setDrawRange(was.start, was.count);
+          after.apply(this, a);
+        };
+      }
       mesh.computeBoundingSphere();
       this.group.add(mesh);
-      this.stands.push({ mesh, clear, trees: list, x: sx / list.length, z: sz / list.length });
+      this.stands.push({ mesh, clear, trees: list, full, x: sx / list.length, z: sz / list.length });
     }
   }
 
   /** Draws only the squares near (x, z). */
   cull(x: number, z: number): void {
-    for (const s of this.stands) s.mesh.visible = Math.abs(s.x - x) < FAR && Math.abs(s.z - z) < FAR;
+    for (const s of this.stands) {
+      const d = Math.max(Math.abs(s.x - x), Math.abs(s.z - z));
+      s.mesh.visible = d < FAR;
+      if (s.full) s.mesh.geometry.setDrawRange(d < PLAIN ? 0 : s.full, d < PLAIN ? s.full : Infinity);
+    }
   }
 
   /** Clears the crowns between the camera and what it follows, and trunks right in front of it. */

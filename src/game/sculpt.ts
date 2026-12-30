@@ -335,10 +335,18 @@ export class Sculpt {
   }
 }
 
+/** On a tablet a monster's shadow is made by its biggest parts only (this many). */
+const SHADOW_PARTS = 3;
+let plain = false;
+export function plainShadows(on: boolean): void {
+  plain = on;
+}
+
 /** Puts a sculpted monster together under `root` (sharing its shapes) and returns its joints and its own material. */
 export function assemble(model: readonly Bone[], root: THREE.Object3D): { joints: Map<string, THREE.Group>; material: THREE.MeshToonMaterial } {
   const material = creatureMaterial();
   const [skins, lines]: THREE.Mesh[][] = [[], []];
+  const casts = plain ? new Set([...model].sort((a, b) => (b.paint?.getAttribute('position').count ?? 0) - (a.paint?.getAttribute('position').count ?? 0)).slice(0, SHADOW_PARTS)) : null;
   Object.assign(material.userData, { skins, lines });
   const joints = new Map<string, THREE.Group>();
   const at = new Map(model.map((b) => [b.name, b.at]));
@@ -350,8 +358,8 @@ export function assemble(model: readonly Bone[], root: THREE.Object3D): { joints
     joints.set(b.name, joint);
     if (b.paint) {
       const mesh = new THREE.Mesh(b.paint, material);
-      mesh.castShadow = true;
-      skins.push(mesh);
+      mesh.castShadow = !casts || casts.has(b);
+      if (mesh.castShadow) skins.push(mesh);
       joint.add(mesh);
     }
     if (b.ink) {

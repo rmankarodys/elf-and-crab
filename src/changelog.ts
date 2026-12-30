@@ -10,6 +10,17 @@ export interface Version {
 
 export const CHANGELOG: Version[] = [
   {
+    version: '1.7.1',
+    date: '2026-12-31',
+    news: [
+      'Smoother on tablets: about half as much to draw in a big fight in the Woodland',
+      'A tablet remembers what suits it, so the game starts smooth. If it still struggles, it keeps a steady pace instead of jerking',
+      'A new level no longer stops the tablet for long while it’s made',
+      'A speed meter in the settings shows how smoothly the game runs',
+      'Whoever is watching you wears a hood now, and only comes once the guardian has fallen',
+    ],
+  },
+  {
     version: '1.7.0',
     date: '2026-12-30',
     news: [

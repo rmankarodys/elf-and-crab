@@ -45,6 +45,10 @@ Aim assist is wider on touch.
 - **Settings:** music and sound on or off, and the volume of each, on both screens, and camera shake and full screen on the hero's (`src/game/settings.ts`, `src/ui/settings.ts`, `src/ui/fullscreen.ts`);
   kept in the browser, for the device rather than the profile.
 - **Feedback:** damage numbers over every hit, camera shake on heavy hits and slams, a brief freeze on big blows.
+- **Tablet speed:** `AutoQuality` (`src/ui/quality.ts`) lowers the sharpness, then goes to a steady 30 frames a second, then drops the shadows; a tablet
+  remembers what it came to (one step better is tried after a week). Tablets also get plain trees beyond 44 m and plain tree shadows (`src/world/forest.ts`),
+  no shadows from low things (`fewerShadows`, `src/world/dungeon.ts`), and monsters' shadows from their three biggest parts (`plainShadows`, `src/game/sculpt.ts`).
+  The ground is drawn in squares on both screens. A level is built in pieces between frames (`Ahead`, `Dungeon.buildOn`). Settings → Speed shows a meter (`src/ui/speed.ts`).
 - **Performance:** models are compressed at build time and level art loads one level ahead (first load ~5 MB). If a
   device can't keep it smooth (under ~54 fps for a few seconds) the game lowers its resolution a step at a time; if it still
   stays below ~40 fps, it turns shadows off.
@@ -368,7 +372,7 @@ level label on both screens. They're placed from the level's seed, so the tablet
   `src/game/parts/reacts.ts`: what they do): braziers, candles, tombs, boilers, crystals, stalagmites, tents, spear racks. Cheap on purpose: no
   new lights, `BLAZES` tents at once, no fire that spreads. `/?tour` (test level) has one of each by the start.
 - 🕯️ **Deeds** (`src/game/deeds.ts`): the few big things done for others, kept with the run. They choose the closing pictures (`endPages`, shown by `src/ui/tale.ts`) and who has a word after a loss (`comfort`).
-- 🌑 **The shadow creature** (`src/game/shade.ts`): one glimpse in each level; in the lair, once the Ash King has gone.
+- 🌑 **The hooded stranger** (`src/game/shade.ts`; was the shadow creature): a dark violet robe, no face. One glimpse in each level, a few seconds after its guardian has fallen (in the lair: once the Ash King has gone).
 - 👑 **Boss areas** (`Enemies.hold`, or a pack's own `area`; numbers in `AWAY`, `src/game/enemies.ts`): a boss stays in its hall. With the hero out of it, it walks back and heals (`recover`), and doesn't wake.
 - 🪜 **Two storeys** (`src/world/storey.ts`: the rules, no three.js; `storeyPlan.ts`: where; `storeyWork.ts`: how it looks): 12–31% of levels 1–6 lies 3 m up.
   The planner raises whole regions of a finished level, then adds shelves and passages through the rock. It puts stairs where there's room, lowers whatever

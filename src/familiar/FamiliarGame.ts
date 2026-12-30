@@ -60,7 +60,9 @@ import { FamiliarBadge, downRoll } from '../game/famBadge';
 import { FAMILIAR_MODES } from '../game/famlife';
 import { DamageNumbers, NUMBER_CODES, RESISTED } from '../game/numbers';
 import { SpellFx } from '../game/spellfx';
+import { plainShadows } from '../game/sculpt';
 import { AutoQuality } from '../ui/quality';
+import { SpeedMeter } from '../ui/speed';
 import { jadeRing } from '../game/parts/shared';
 import { TITLE, MUSIC_ZONES } from '../game/songs';
 
@@ -111,7 +113,8 @@ export class FamiliarGame {
   private readonly shieldBubble: THREE.Mesh;
   private readonly famRing: THREE.Mesh;
   private readonly numbers = new DamageNumbers();
-  private quality: AutoQuality | null = null;
+  private readonly quality: AutoQuality;
+  private readonly speed: SpeedMeter;
   private frames = 0;
   /** The iguana's Jade Ward around the elf. */
   private readonly wardRing = jadeRing(SPELLS.ward.radius);
@@ -168,6 +171,9 @@ export class FamiliarGame {
   constructor(renderer: THREE.WebGLRenderer, root: HTMLElement, elf: Elf, bodies: Record<FamiliarKind, FamiliarBody>, session: FamiliarLink) {
     this.renderer = renderer;
     renderer.shadowMap.autoUpdate = false; // (see frame())
+    this.quality = new AutoQuality(renderer, 50, true);
+    plainShadows(true);
+    this.speed = new SpeedMeter(root);
     this.elf = elf;
     this.bodies = bodies;
     this.session = session;
@@ -282,6 +288,7 @@ export class FamiliarGame {
     else if (s === 'reconnecting') rest = 'Reconnecting…';
     else if (s === 'unavailable') rest = 'Can’t reach the game. Still trying…';
     else if (s === 'hero-away') rest = 'The hero lost the connection. Waiting for them…';
+    else if (this.making !== null) rest = 'Finding the way…';
     else if (s === 'joined' || s === 'open') {
       if (!latest || latest.state === 'ready') rest = 'Ready! The hero starts the game.';
       else if (latest.state === 'paused') rest = 'Shh… a little rest';
@@ -292,9 +299,44 @@ export class FamiliarGame {
     this.hud.setRest(rest, latest?.state === 'paused');
   }
 
+  /** The level being made ready (its seed), and until then nothing of it is shown. */
+  private making: number | null = null;
+  private made: Ahead | null = null;
+
+  /** A level nobody knew was coming: made a step at a time behind a card, so the tablet never stands still for long. */
+  private async makeReady(index: number, seed: number): Promise<void> {
+    if (this.making === seed) return;
+    this.making = seed;
+    this.made?.drop(this.scene); // (the hero has changed their mind)
+    this.made = null;
+    this.refreshStatusPill(this.buffer.latest);
+    const pause = (ms = 20) => new Promise((done) => window.setTimeout(done, ms));
+    let made: Ahead | null = null;
+    try {
+      await pause(60); // (the card shows first)
+      const level = generateLevel(ROOMS[index], seed);
+      await pause();
+      if (this.making !== seed) return;
+      made = this.made = new Ahead(ROOMS[index], level, 1024);
+      // (Whatever the graphics card is still busy with after that, it does while playing.)
+      await Promise.race([made.build(this.dungeon, this.renderer, this.scene, this.camera), pause(4000)]);
+    } finally {
+      if (this.making === seed) {
+        this.ahead?.drop(this.scene);
+        this.ahead = made;
+        this.making = this.made = null;
+        this.refreshStatusPill(this.buffer.latest);
+      } else made?.drop(this.scene);
+    }
+  }
+
   private receive(s: Snapshot): void {
     // The hero walked into another room (or started over): build it.
-    if (s.room !== ROOMS.indexOf(this.dungeon.room) || (s.lvl ?? 0) !== this.dungeon.level.seed) this.loadRoom(s.room, s.lvl ?? 0, !!s.practice);
+    if (s.room !== ROOMS.indexOf(this.dungeon.room) || (s.lvl ?? 0) !== this.dungeon.level.seed) {
+      if (!s.practice && ROOMS[s.room] && this.ahead?.level.seed !== s.lvl) return void this.makeReady(s.room, s.lvl ?? 0);
+      if (this.making) return;
+      this.loadRoom(s.room, s.lvl ?? 0, !!s.practice);
+    }
     if (s.lb) this.dungeon.level.logs?.forEach((l, i) => {
       if (!(s.lb! & (1 << i)) || !this.dungeon.breakLog(l)) return;
       this.effects.burst(l.x, 0.5, l.z, new THREE.Color(0xb98a55), 30, 6, 0.18);
@@ -638,7 +680,7 @@ export class FamiliarGame {
     }
     if (s.op && !this.dungeon.inOutpost) this.dungeon.enterOutpost();
     if (s.wo) this.dungeon.showRope();
-    if (s.nx && !this.ahead && ROOMS[s.nx[0]]) this.ahead = new Ahead(ROOMS[s.nx[0]], generateLevel(ROOMS[s.nx[0]], s.nx[1]), 1024);
+    if (s.nx && !this.ahead && this.making === null && ROOMS[s.nx[0]]) this.ahead = new Ahead(ROOMS[s.nx[0]], generateLevel(ROOMS[s.nx[0]], s.nx[1]), 1024);
     this.ahead?.step(dt, this.dungeon, this.renderer, this.scene, this.camera);
   }
 
@@ -692,6 +734,8 @@ export class FamiliarGame {
   private loadRoom(index: number, seed: number, practice: boolean): void {
     const room = ROOMS[index];
     if (!room) return;
+    this.made?.drop(this.scene);
+    this.making = this.made = null;
     this.dungeon.dispose(this.scene);
     const level = this.ahead?.level.seed === seed && !practice ? this.ahead.level : generateLevel(practice ? { ...room, layout: 'practice' } : room, seed);
     if (this.ahead?.level.seed === seed && !practice) this.dungeon = this.ahead.take(this.scene);
@@ -701,6 +745,8 @@ export class FamiliarGame {
     }
     this.ahead = null;
     sendAgain(this.renderer);
+    this.quality.settle();
+    this.frames = 0; // (its first picture needs its shadows)
     this.camera.far = Math.max(400, this.dungeon.viewFar);
     this.camera.updateProjectionMatrix();
     this.gateSeen = false;
@@ -762,6 +808,7 @@ export class FamiliarGame {
   }
 
   private frame(timestamp: number): void {
+    if (this.quality.skips(timestamp)) return;
     this.timer.update(timestamp);
     const dt = Math.min(this.timer.getDelta(), 0.1);
     this.time += dt;
@@ -781,7 +828,8 @@ export class FamiliarGame {
         this.wave = null;
       }
     }
-    (this.quality ??= new AutoQuality(this.renderer, 50)).frame(dt);
+    this.quality.frame(dt);
+    this.speed.frame(dt, this.renderer, () => `${this.quality.state} · ${Math.round(this.buffer.delay * 1000)} ms behind the hero`);
     // The tablet plays the same music as the hero.
     const latest = this.buffer.latest;
     this.sfx.music.play(latest && latest.state !== 'ready' ? latest.room : TITLE, MUSIC_ZONES[latest?.mz ?? 0] ?? 'normal');

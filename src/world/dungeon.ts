@@ -236,6 +236,40 @@ function cutAway(sheet: THREE.Mesh, b: Bridge): void {
   sheet.geometry.setIndex(left);
 }
 
+/** A big sheet in squares, so that only those in view are drawn; they share its points. */
+function inSquares(sheet: THREE.Mesh, size = 40): THREE.Group {
+  const whole = sheet.geometry;
+  const [p, index] = [whole.getAttribute('position'), whole.index!];
+  const squares = new Map<string, { index: number[]; box: THREE.Box3 }>();
+  const at = new THREE.Vector3();
+  for (let i = 0; i < index.count; i += 3) {
+    const k = `${Math.floor(p.getX(index.getX(i)) / size)}:${Math.floor(p.getZ(index.getX(i)) / size)}`;
+    let s = squares.get(k);
+    if (!s) squares.set(k, (s = { index: [], box: new THREE.Box3() }));
+    for (let j = i; j < i + 3; j++) {
+      s.index.push(index.getX(j));
+      s.box.expandByPoint(at.fromBufferAttribute(p, index.getX(j)));
+    }
+  }
+  const group = new THREE.Group();
+  for (const s of squares.values()) {
+    const geo = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(whole.attributes)) geo.setAttribute(name, a);
+    geo.setIndex(s.index);
+    geo.boundingBox = s.box;
+    geo.boundingSphere = s.box.getBoundingSphere(new THREE.Sphere());
+    const one = new THREE.Mesh(geo, sheet.material);
+    one.renderOrder = sheet.renderOrder;
+    one.receiveShadow = sheet.receiveShadow;
+    group.add(one);
+  }
+  group.position.copy(sheet.position);
+  return group;
+}
+
+/** On a tablet only what reaches this high throws a shadow (m), besides whoever walks about. */
+const SHADOW_HIGH = 1.8;
+
 export class Dungeon {
   readonly group = new THREE.Group();
   readonly room: RoomDef;
@@ -260,7 +294,7 @@ export class Dungeon {
   /** Fires low enough to shoot through: an arrow catches fire there. */
   readonly openFires: Circle[] = [];
   /** What answers a shot (hangings.ts). */
-  readonly hangings: Hangings;
+  hangings!: Hangings;
   /** Braziers, boilers, tents… that answer a blow (reacting.ts). */
   readonly reacting = new Reacting({
     flame: (x, y, z, size) => {
@@ -287,7 +321,7 @@ export class Dungeon {
   });
   private readonly lights: THREE.PointLight[] = [];
   private lightTimer = 0;
-  private readonly moon: THREE.DirectionalLight;
+  private moon!: THREE.DirectionalLight;
   private readonly surface: SurfaceUniforms;
   /** A lighter level for tablets and phones. */
   private readonly light: boolean;
@@ -367,7 +401,11 @@ export class Dungeon {
   /** Floor tiles next to a wall: [floor col, floor row, wall dc, wall dr]. */
   private readonly edges: [number, number, number, number][] = [];
 
-  constructor(scene: THREE.Scene, room: RoomDef, level: Level, shadowMapSize = 2048) {
+  /** What's left to build (null: it stands). */
+  private left: Generator<void> | null;
+
+  /** `later`: only begun; `buildOn` does the rest, a piece at a time. */
+  constructor(scene: THREE.Scene, room: RoomDef, level: Level, shadowMapSize = 2048, later = false) {
     this.room = room;
     this.level = level;
     this.map = level.map;
@@ -393,9 +431,22 @@ export class Dungeon {
     this.keep = room.feature === 'throne' ? (level.halls.find((h) => h.kind === 'boss') ?? null) : null;
     if (this.keep) this.surface.uKeep.value.set(this.keep.x, this.keep.z, this.keep.r);
     this.light = shadowMapSize <= 1024;
+    this.left = this.pieces(rng, caves, shadowMapSize);
+    while (!later && this.buildOn());
+  }
 
+  /** Builds the next piece; false once it all stands. (The land must be the one in use meanwhile: `enter`.) */
+  buildOn(): boolean {
+    if (this.left && this.left.next().done) this.left = null;
+    return !!this.left;
+  }
+
+  private *pieces(rng: () => number, caves: readonly number[], shadowMapSize: number): Generator<void> {
+    const { level, room } = this;
     this.buildFloor();
+    yield;
     this.buildWalls(rng);
+    yield;
     this.buildExit();
     this.buildGateHome();
     if (level.exit && ROOMS.includes(room)) {
@@ -404,21 +455,27 @@ export class Dungeon {
       this.group.add(this.tent.group, this.shrine.group);
     }
     this.buildOutpost();
+    yield;
     this.buildAnnexes();
+    yield;
     this.buildChests();
     this.buildBeacon();
     level.props.forEach((p, i) => this.buildProp(p, rng, i));
     this.hangings = this.buildHangings();
+    yield;
     setFloor(this.map, caves, false);
-    this.buildStorey();
+    yield* this.buildStorey();
+    yield;
     this.buildFeature(rng);
+    yield;
     this.buildRubble(rng);
     this.buildInsects();
     setFloor(this.map, caves, true);
     if (this.trees.length) {
-      this.forest = new Forest(this.trees, this.surface);
+      this.forest = new Forest(this.trees, this.surface, this.light);
       this.group.add(this.forest.group);
     }
+    yield;
     this.moon = this.buildLights(shadowMapSize, rng);
     this.fadeables = this.occluders.map((obj) => ({ obj, mats: ownMaterials(obj), opacity: 1 }));
     for (const f of this.fadeables) for (const m of f.mats) if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) keepFoot(m, 0.9, 1.6);
@@ -427,9 +484,11 @@ export class Dungeon {
       for (const o of this.group.children) if (!near.has(o) && !(o as THREE.Light).isLight && o !== this.moon.target && o.userData.annex === undefined) this.outdoors.push(o);
     }
     this.buildHorizons();
+    yield;
     this.focus.copy(this.entry);
     this.update(0, 0, this.entry);
     this.freezeStatic();
+    if (this.light) this.fewerShadows();
     if (level.outpost) setFloor(level.map, level.outpost.floor, false);
   }
 
@@ -506,6 +565,16 @@ export class Dungeon {
   /** Built ahead of time: kept aside until the party gets here. */
   leave(scene: THREE.Scene): void {
     scene.remove(this.group);
+  }
+
+  /** A tablet: small plants and props throw no shadows. */
+  private fewerShadows(): void {
+    const box = new THREE.Box3();
+    this.group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.castShadow || o.parent === this.forest?.group) return;
+      o.geometry.boundingBox ?? o.geometry.computeBoundingBox();
+      if (box.copy(o.geometry.boundingBox!).applyMatrix4(o.matrixWorld).max.y < SHADOW_HIGH) o.castShadow = false;
+    });
   }
 
   /**
@@ -1052,7 +1121,7 @@ export class Dungeon {
     }
     sheet.renderOrder = 1; // (painted last of the solid things: what they hide needn't be worked out)
     sheet.receiveShadow = true;
-    this.group.add(sheet);
+    this.group.add(inSquares(sheet));
     // An outpost's own ground lies over it, and under the road to it.
     const o = this.level.outpost;
     const own = o && OUTPOST_LAND[o.kind]?.ground;
@@ -2363,13 +2432,13 @@ export class Dungeon {
   }
 
   /** The upper storey, in chunks: its floors and stairs, painted like the ground below, and what holds them up. */
-  private buildStorey(): void {
+  private *buildStorey(): Generator<void> {
     const up = this.level.storey;
     if (!up) return;
     const m = this.map;
     const { floor, ground, outdoor, feature, wall } = this.room;
     const paint = new THREE.Color().setHSL(wall.h, wall.s, wall.l);
-    for (let r0 = 0; r0 < m.rows; r0 += CHUNK)
+    for (let r0 = 0; r0 < m.rows; r0 += CHUNK, yield)
       for (let c0 = 0; c0 < m.cols; c0 += CHUNK) {
         // (The Woodland has grassy banks instead of cliffs.)
         const grassy = feature === 'woodland';
@@ -2609,13 +2678,14 @@ export class Dungeon {
   }
 
   private buildRubble(rng: () => number): void {
-    const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), 1200);
+    const [shape, stuff] = [new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true })];
+    const squares = new Map<string, { m: THREE.Matrix4; color: THREE.Color }[]>(); // (drawn a square at a time)
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const e = new THREE.Euler();
     const c = new THREE.Color();
     const { wall } = this.room;
-    for (let i = 0; i < rocks.count; i++) {
+    for (let i = 0; i < 1200; i++) {
       // Hug the walls, where rubble would collect.
       const [col, r, dc, dr] = this.edges[Math.floor(rng() * this.edges.length)];
       const p = this.map.centre(col, r);
@@ -2625,13 +2695,23 @@ export class Dungeon {
       const s = 0.1 + rng() * rng() * 0.45;
       q.setFromEuler(e.set(rng() * 3, rng() * 3, rng() * 3));
       m4.compose(new THREE.Vector3(x, s * 0.3, z), q, new THREE.Vector3(s, s * 0.7, s));
-      rocks.setMatrixAt(i, m4);
-      rocks.setColorAt(i, c.setHSL(wall.h, wall.s * 0.6, 0.18 + rng() * 0.1));
+      const stone = { m: m4.clone(), color: c.setHSL(wall.h, wall.s * 0.6, 0.18 + rng() * 0.1).clone() };
+      const k = `${Math.floor(x / 48)}:${Math.floor(z / 48)}`;
+      const list = squares.get(k);
+      if (list) list.push(stone);
+      else squares.set(k, [stone]);
     }
-    rocks.receiveShadow = true;
-    rocks.castShadow = !this.light;
-    rocks.computeBoundingSphere();
-    this.group.add(rocks);
+    for (const list of squares.values()) {
+      const rocks = new THREE.InstancedMesh(shape, stuff, list.length);
+      list.forEach((s, i) => {
+        rocks.setMatrixAt(i, s.m);
+        rocks.setColorAt(i, s.color);
+      });
+      rocks.receiveShadow = true;
+      rocks.castShadow = !this.light;
+      rocks.computeBoundingSphere();
+      this.group.add(rocks);
+    }
   }
 
   /** Small floor dressing: drawn only near the focus. */

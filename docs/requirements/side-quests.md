@@ -50,7 +50,7 @@ finished alone; the last column is what a second player adds.
 
 Decided by the user, 2026-12-26.
 
-1. **Singing Crystals:** a mysterious shadow creature is behind it. It's a villain for a later story (user, 2026-12-30); who or what it is stays open. (Since 1.7.0 it's glimpsed once in every level, and in the lair after the Ash King has gone: `src/game/shade.ts`.)
+1. **Singing Crystals:** a mysterious shadow creature is behind it. It's a villain for a later story (user, 2026-12-30); who or what it is stays open. (Since 1.7.0 it's glimpsed once in every level, as a hooded figure in dark violet, after the guardian has fallen: `src/game/shade.ts`.)
 2. **Golem:** the same shadow creature. Nothing in the game explains it yet; something dark is seen slipping into the stone.
 3. **Star beasts:** just a spell, built into the floor. The steps are its letters; it has the energy for one use.
 4. **Stone Watcher:** the Ash King keeps part of his own fire in it. Take that fire and he is weaker.

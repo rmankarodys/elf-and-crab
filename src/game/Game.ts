@@ -2,7 +2,7 @@ import { sawTale, taleSeen } from './tale';
 import { showEnd, showTale } from '../ui/tale';
 import { comfort, endPages, type Culprit, type Deed } from './deeds';
 import { REAP_MANA } from './uniques';
-import { Shade } from './shade';
+import { SHADE, Shade } from './shade';
 import { Hung } from './parts/hung';
 import { Reacts } from './parts/reacts';
 import { starterClothes } from './starters';
@@ -57,6 +57,7 @@ import { RESOURCES, Resources, SLOT_COUNT, artifactKeys, keyLabel, showPadKeys }
 import { DIFFICULTIES, difficulty, scaledDamage, setFoeLevel, toughened } from './difficulty';
 import { DamageNumbers, NUMBER_CODES, RESISTED } from './numbers';
 import { AutoQuality } from '../ui/quality';
+import { SpeedMeter } from '../ui/speed';
 import { reachRoom, recordWin } from './progress';
 import { Saving } from './parts/saving';
 import { SEAL_RIDDLES, riddleFor, type Riddle } from './riddles';
@@ -256,6 +257,7 @@ export class Game {
   /** Floating damage numbers; how hard this frame's blows push the camera (0 … 1). */
   readonly numbers = new DamageNumbers();
   private quality!: AutoQuality;
+  private speed: SpeedMeter | null = null;
   shake = 0;
   private readonly push = new CameraPush();
   private readonly shakeOffset = new THREE.Vector3();
@@ -384,6 +386,7 @@ export class Game {
     this.elf = elf;
     this.mode = mode;
     this.shadowSize = mode === 'touch' ? 1024 : 2048;
+    this.speed = new SpeedMeter(root);
     this.level = this.makeLevel(0);
     this.dungeon = new Dungeon(this.scene, ROOMS[0], this.level, this.shadowSize);
     this.arena = { wallHeight: this.dungeon.cameraWall, obstacles: this.dungeon.obstacles, bodies: (p) => this.enemies.bodies(p), logs: this.dungeon.logs, water: (x, z) => inRiver(this.level.river, x, z), drop: (_x, z) => inRavine(this.level.outpost?.bridge, z), narrow: (x, z) => onStair(this.level.outpost, x, z) };
@@ -1216,6 +1219,7 @@ export class Game {
   }
 
   private frame(timestamp: number): void {
+    if (this.quality?.skips(timestamp)) return;
     this.timer.update(timestamp);
     const real = Math.min(this.timer.getDelta(), MAX_FRAME);
     this.accumulator += real;
@@ -1225,7 +1229,10 @@ export class Game {
       this.accumulator -= STEP;
     }
     this.numbers.update(real);
-    if (!this.headless) (this.quality ??= new AutoQuality(this.renderer)).frame(real);
+    if (!this.headless) {
+      (this.quality ??= new AutoQuality(this.renderer, 40, this.shadowSize <= 1024)).frame(real);
+      this.speed?.frame(real, this.renderer, () => this.quality.state);
+    }
     // Music: the room's while a run is on (for a boss, a fight, a quest or neither), the title's own there.
     if (this.state === 'playing') this.musicZone = this.zonePicker.step(real, this.musicMoment());
     else {
@@ -3354,16 +3361,16 @@ export class Game {
     return this.enemies.telegraphs.map((t) => (t.path ? [q(t.x), q(t.z), t.r, q(t.p), q(t.path.yaw), q(t.path.length)] : [q(t.x), q(t.z), t.r, q(t.p)]));
   }
 
-  /** The shadow creature: once in each level, somewhere on the way, while nothing else is going on; in the lair, once the Ash King is gone. */
+  /** How long ago the level's guardian fell (s). */
+  private sinceWon = 0;
+
+  /** The hooded stranger: once in each level, after its guardian has fallen (in the lair: once the Ash King is gone). */
   private updateShade(dt: number): void {
     const p = this.player.position;
     this.shade.update(dt, p, this.time);
-    if (this.shade.seen || this.practice || this.steps % 20 || this.dungeon.inside || this.dungeon.inOutpost || this.lookout || this.crossing) return;
-    const { exit } = this.level;
-    if (exit) {
-      const way = (this.dungeon.entry.z - p.z) / (this.dungeon.entry.z - exit.z);
-      if (this.phase !== 'fight' || way < 0.3 || way > 0.85) return;
-    } else if (!this.victoryPending || this.enemies.all.some((s) => s.kind === 'ashking')) return;
+    const won = this.phase === 'cleared' && !this.enemies.all.some((s) => s.kind === 'ashking');
+    this.sinceWon = won ? this.sinceWon + dt : 0;
+    if (this.sinceWon < SHADE.after || this.shade.seen || this.practice || this.steps % 20 || this.dungeon.inside || this.dungeon.inOutpost || this.lookout || this.crossing) return;
     if (this.enemies.all.some((s) => s.alive && !this.enemies.isAsleep(s) && Math.hypot(s.x - p.x, s.z - p.z) < 24)) return;
     const look = this.camera.getWorldDirection(new THREE.Vector3());
     if (this.shade.appear(p, look.x, look.z, walkMap(), (at) => !this.dungeon.obstacles.some((o) => Math.hypot(o.x - at.x, o.z - at.z) < o.radius + 1) && !this.enemies.all.some((s) => s.alive && Math.hypot(s.x - at.x, s.z - at.z) < 8))) {

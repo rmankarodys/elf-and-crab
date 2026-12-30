@@ -8,7 +8,7 @@ What's decided, and the words themselves, in one place. Short lines, to be read 
 - **Ash** falls on the land because he's awake. Udech's fields are in danger, not lost; nobody dies in the opening.
 - **The hero is always Triphonus,** whichever hero is played: Elf, Knight, Wildkeeper and so on are what he is. (The Beast Master is now called the Wildkeeper; `beastmaster` stays his key in the code and in saves.)
 - **The midnight visitor** in the opening is the familiar.
-- **The shadow creature** is someone else: a villain, kept for a later story. Until then it's only glimpsed, and nothing explains it.
+- **The shadow creature** is someone else: a villain, kept for a later story. It looks like a hooded figure in dark violet, its face never visible, mysterious but not creepy (user, 2026-12-30). Until then it's only glimpsed, after a level's guardian has fallen, and nothing explains it.
 - **The goal** is to stop him, not to kill him. At the end the dragon can get away.
 
 ## The opening

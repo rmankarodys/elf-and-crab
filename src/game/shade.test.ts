@@ -7,7 +7,7 @@ const run = (s: Shade, hero: { x: number; z: number }, seconds: number) => {
   for (let t = 0; t < seconds; t += 1 / 60) s.update(1 / 60, hero, t);
 };
 
-describe('the shadow creature', () => {
+describe('the hooded stranger', () => {
   it('stands ahead of the hero, at a distance, looks, and is gone', () => {
     const s = new Shade();
     expect(s.appear({ x: 0, z: 0 }, 0, -1, open(), () => true)).toBe(true);
@@ -21,7 +21,7 @@ describe('the shadow creature', () => {
     expect(s.seen).toBe(true);
   });
 
-  it('goes as soon as somebody comes near, and never comes up where there’s no room', () => {
+  it('goes as soon as somebody comes near, and never appears where there’s no room', () => {
     const s = new Shade();
     s.appear({ x: 0, z: 0 }, 0, -1, open(), () => true);
     run(s, { x: 0, z: 0 }, 1.5);
