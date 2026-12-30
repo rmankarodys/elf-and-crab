@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HERO_CLASSES } from './heroes';
 import { sawTale, talePages, taleSeen } from './tale';
 
 const box = (o: Record<string, string> = {}) => ({ getItem: (k: string) => o[k] ?? null, setItem: (k: string, v: string) => void (o[k] = v) });
@@ -13,17 +14,18 @@ describe('The opening', () => {
     expect(taleSeen(null)).toBe(true);
   });
 
-  it('tells of the hero who goes: only the Elf’s has his bow in it', () => {
-    const words = (h: 'elf' | 'knight' | 'barbarian') => talePages(null, h).map((p) => p.words).join(' ');
-    expect(words('elf')).toContain('The Elf');
-    expect(words('knight')).toContain('the Knight took up his sword');
-    expect(words('barbarian')).toContain('the Barbarian took up his axe');
-    for (const h of ['knight', 'barbarian'] as const) expect(words(h)).not.toMatch(/Elf|bow/);
+  it('tells of Triphonus as the hero who goes', () => {
+    const words = (h: 'elf' | 'knight' | 'barbarian') => talePages(h).map((p) => p.words).join(' ');
+    expect(words('elf')).toContain('a young Elf named Triphonus.\n\nA rather good archer');
+    expect(words('knight')).toContain('a young Knight named Triphonus.\n\nBrave');
+    expect(words('barbarian')).toContain('a young Barbarian named Triphonus.\n\nExceptionally strong');
+    for (const h of ['knight', 'barbarian'] as const) expect(words(h)).not.toMatch(/Elf|archer/);
   });
 
-  it('has four pictures, and ends with whoever came along', () => {
-    expect(talePages(null)).toHaveLength(4);
-    expect(talePages('crab').at(-1)!.words).toBe('And he didn’t go alone.');
-    expect(talePages(null).at(-1)!.words).toBe('The road begins in the Woodland.');
+  it('has five pictures, and ends on the trail, each hero ready in his own way', () => {
+    const last = HERO_CLASSES.map((h) => talePages(h).at(-1)!.words);
+    for (const h of HERO_CLASSES) expect(talePages(h).map((p) => p.look)).toEqual(['village', 'room', 'visitor', 'amulet', 'trail']);
+    expect(last[0]).toContain('packed some provisions, and followed the glowing trail');
+    expect(new Set(last).size).toBe(HERO_CLASSES.length);
   });
 });

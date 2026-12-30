@@ -20,8 +20,8 @@ export interface Save {
   v: number;
   /** When it was made (ms). */
   at: number;
-  /** The start of a level, or the door of a place, on the way in or out. */
-  where: 'start' | 'in' | 'out';
+  /** The start of a level, the door of a place, on the way in or out, or somewhere on the road. */
+  where: 'start' | 'in' | 'out' | 'road';
   place: AnnexKind | null;
   hero: HeroClass;
   difficulty: Difficulty;
@@ -49,6 +49,8 @@ export interface RunState {
   inv: Omit<InvState, 'back' | 'v'>;
   /** The merchant told about the captives. */
   hooked: boolean;
+  /** Who was helped (deeds.ts). (Older saves don't say.) */
+  deeds?: string[];
   /** The familiar's cards, its power, and what it did. */
   cards: [string, number][];
   meter: number;
@@ -111,7 +113,10 @@ export function loadSaves(s: Store | null = store()): Save[] {
 /** Keeps `save` as the newest; the oldest goes when there are more than three. False: the browser won't keep it. */
 export function keepSave(save: Save, s: Store | null = store()): boolean {
   if (!s) return false;
-  const all = [save, ...loadSaves(s)].slice(0, SAVES);
+  // (One on the road takes the place of the last one, so they don't push out the others.)
+  const old = loadSaves(s);
+  if (save.where === 'road' && old[0]?.where === 'road' && old[0].seed === save.seed) old.shift();
+  const all = [save, ...old].slice(0, SAVES);
   // (No room left in the browser: rather fewer than none.)
   for (let n = all.length; n > 0; n--) {
     try {

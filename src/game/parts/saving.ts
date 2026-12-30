@@ -1,3 +1,4 @@
+import { isDeed } from '../deeds';
 import { GEAR_SLOTS, idsAfter } from '../items';
 import { ROOMS } from '../../world/rooms';
 import type { AnnexKind } from '../../world/annexes';
@@ -23,9 +24,10 @@ export class Saving {
   begin(): void {
     this.cast = [...this.g.enemies.all];
     this.mark = levelMark(this.g.level);
+    this.g.unsaved = 0;
   }
 
-  /** Saves the run: at the start of a level, or at the door of `place` (at: where the hero comes out of it). */
+  /** Saves the run: at the start of a level, on the road, or at the door of `place` (at: where the hero comes out of it). */
   save(where: Save['where'], place: AnnexKind | null = null, at: { x: number; z: number } = this.g.player.position): void {
     const { g } = this;
     if (g.practice || g.headless || g.testing || g.state !== 'playing' || g.health <= 0) return;
@@ -33,7 +35,7 @@ export class Saving {
       v: SAVE_SHAPE, at: Date.now(), where, place, hero: g.heroClass, difficulty: difficulty(), room: g.room, seed: g.level.seed, mark: this.mark,
       score: g.score, playTime: g.playTime, run: this.run(), world: this.world(at),
     });
-    if (kept) g.hud.saved();
+    if (kept) g.hud.saved(where === 'road');
   }
 
   private run(): RunState {
@@ -41,7 +43,7 @@ export class Saving {
     const { gear, bag, g: gold, parts } = g.inv.encode();
     return {
       health: g.health, mana: g.resources.mana, hardy: g.hardy, skills: g.leveling.encode(), last: g.leveling.lastRaised, spells: g.spellbook.encode(),
-      books: [...g.magic.shelf], offer: g.magic.offer, inv: { gear, bag, g: gold, parts }, hooked: g.campHooked,
+      books: [...g.magic.shelf], offer: g.magic.offer, inv: { gear, bag, g: gold, parts }, hooked: g.campHooked, deeds: [...g.deeds],
       cards: g.growth.encode(), meter: g.meter.value, famStats: { ...g.famStats }, runStats: { ...g.runStats },
     };
   }
@@ -97,6 +99,7 @@ export class Saving {
     g.showBooks();
     g.hardy = r.hardy;
     g.campHooked = r.hooked;
+    g.deeds = new Set((r.deeds ?? []).filter(isDeed));
     g.growth.decode(r.cards);
     g.meter.value = r.meter;
     Object.assign(g.famStats, r.famStats);
@@ -121,6 +124,7 @@ export class Saving {
     g.level.chests.forEach((_, i) => w.chests & (1 << i) && g.dungeon.openChest(i));
     g.ambushed = [...w.ambushed];
     for (const i of w.ambushed) g.dungeon.openSarcophagus(i);
+    for (const o of g.dungeon.obstacles) if (o.prop !== undefined && w.ambushed.includes(o.prop)) o.shot = false;
     g.level.logs?.forEach((log, i) => w.logs & (1 << i) && g.dungeon.breakLog(log));
     g.logsBroken = w.logs;
     for (const l of w.landmarks) g.landmarksSeen.add(l);

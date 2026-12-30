@@ -259,7 +259,7 @@ export interface CampPlan {
 
 export const CAMP = {
   /** A player within this of a cage unlatches it (standing there: the familiar takes 2 s, the hero 3 s). */
-  unlatchRange: 1.8,
+  unlatchRange: 2.4,
   familiarSeconds: 2,
   heroSeconds: 3,
   /** A player within this of a cage finds the captives (the quest starts, if the merchant hasn't told you). */
@@ -294,7 +294,9 @@ export function placeCampQuest(level: Level, theme: Pick<LevelTheme, 'feature' |
     .sort((a, b) => Math.hypot(a.x - anchor.x, a.z - anchor.z) - Math.hypot(b.x - anchor.x, b.z - anchor.z));
   const boss = level.halls.find((h) => h.kind === 'boss');
   const outsideBoss = (p: Pt) => !boss || Math.hypot(p.x - boss.x, p.z - boss.z) > boss.r + 6;
-  for (const guard of guards.slice(0, 4)) {
+  // (They're solid: he walks round them, whatever else stands there.)
+  const roomy = (p: Pt) => map.clear(p.x, p.z, 2.4) && [...level.props, ...level.chests.map((c) => ({ ...c, r: 0.9 })), ...(level.quests ?? [])].every((o) => Math.hypot(o.x - p.x, o.z - p.z) > o.r + 2.6);
+  for (const guard of guards) {
     // Three cages side by side, 7–12 m from the guards, 3 m apart.
     const turn = rng() * Math.PI * 2;
     for (let k = 0; k < 8; k++) {
@@ -303,7 +305,7 @@ export function placeCampQuest(level: Level, theme: Pick<LevelTheme, 'feature' |
       const c = { x: guard.x + Math.cos(a) * d, z: guard.z + Math.sin(a) * d };
       const side = { x: -Math.sin(a), z: Math.cos(a) };
       const cages = [-1, 0, 1].map((s) => ({ x: c.x + side.x * 3 * s, z: c.z + side.z * 3 * s })) as [Pt, Pt, Pt];
-      if (!cages.every((p) => map.clear(p.x, p.z, 1.2) && outsideBoss(p))) continue;
+      if (!cages.every((p) => roomy(p) && outsideBoss(p))) continue;
       if (walkPath(map, level.start, c).length < 2) continue;
       // The war horns: round the courtyard, spread out.
       const horns: Pt[] = [];
@@ -324,6 +326,14 @@ export function placeCampQuest(level: Level, theme: Pick<LevelTheme, 'feature' |
   }
   return null;
 }
+
+/** What nobody walks through: each cage, a square of 2.3 m turned to the courtyard (cages.ts). */
+export const cageSolids = (plan: CampPlan): { x: number; z: number; radius: number }[] =>
+  plan.cages.flatMap((c) => {
+    const yaw = Math.atan2(plan.centre.x - c.x, plan.centre.z - c.z);
+    const [s, k] = [Math.sin(yaw), Math.cos(yaw)];
+    return [{ x: c.x, z: c.z, radius: 1.1 }, ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => ({ x: c.x + (a * k + b * s) * 0.85, z: c.z + (b * k - a * s) * 0.85, radius: 0.3 }))];
+  });
 
 export type CageState = 'shut' | 'open' | 'moved';
 export const CAGE_STATES: CageState[] = ['shut', 'open', 'moved']; // index = wire code
@@ -504,6 +514,10 @@ export function placeKnightQuest(level: Level, theme: Pick<LevelTheme, 'feature'
   }
   return null;
 }
+
+/** What nobody walks through: Sir Aldric's tomb, 1.6 m by 2.8 (knight.ts). Shots go over it, as over the others. */
+export const tombSolids = (plan: KnightPlan): { x: number; z: number; radius: number; low: true }[] =>
+  [-0.65, 0, 0.65].map((d) => ({ x: plan.tomb.x + Math.sin(plan.angle) * d, z: plan.tomb.z + Math.cos(plan.angle) * d, radius: 0.8, low: true }));
 
 export type KnightState = 'sleeping' | 'bound' | 'freeing' | 'freed' | 'plundered' | 'left';
 export const KNIGHT_STATES: KnightState[] = ['sleeping', 'bound', 'freeing', 'freed', 'plundered', 'left'];

@@ -339,6 +339,22 @@ export class Sfx {
     [0, 4, 7, 11, 14].forEach((semi, i) => this.tone('sine', 523 * Math.pow(2, semi / 12), 523 * Math.pow(2, semi / 12), 0.8, 0.05, i * 0.11));
   }
 
+  /** A shot finds a bell; or a rope, which snaps. */
+  hung(bell: boolean): void {
+    if (bell) {
+      for (const [f, v, s] of [[330, 0.16, 2.2], [662, 0.08, 1.6], [997, 0.05, 1], [1390, 0.03, 0.6]] as const) this.tone('sine', f, f * 0.995, s, v);
+      return;
+    }
+    this.tone('triangle', 900, 260, 0.09, 0.1);
+    this.hiss(0.06, 0.12, 2200, 'bandpass');
+  }
+
+  /** The shadow creature: a breath, low and far off. */
+  shade(): void {
+    this.tone('sine', 110, 82, 2.2, 0.07);
+    this.tone('sine', 116, 78, 2.4, 0.05, 0.15);
+  }
+
   /** Bubble Shield: a few bubbly pops. */
   bubble(): void {
     [0, 1, 2, 3].forEach((i) => this.tone('sine', 500 + i * 180, 900 + i * 220, 0.08, 0.07, i * 0.07));

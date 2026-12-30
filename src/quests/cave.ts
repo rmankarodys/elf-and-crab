@@ -1,6 +1,6 @@
 import { ico } from '../icons';
 import * as THREE from 'three';
-import { beam, box, ease, either, glow, matte, near, ownMatte, part, q2, SideQuest, thing, Treads, tube, type QuestEvent, type Spot, type Step, weld } from './kit';
+import { beam, box, ease, either, glow, matte, near, ownMatte, part, q2, SideQuest, thing, Treads, tube, type QuestEvent, type Spot, type Solid, type Step, weld } from './kit';
 import type { QuestPlot } from '../world/plots';
 
 /** Q07 The Singing Crystals: they hum a tune; touch them in the same order, and each time it grows. */
@@ -147,6 +147,8 @@ export class MineCart extends SideQuest {
   private readonly stones: THREE.Group[] = [];
   private shownWay = 0;
   private readonly beacon: THREE.Sprite;
+  /** The cart is in the way while it stands: before the ride, and after. */
+  private readonly bulk: Solid;
 
   constructor(plot: QuestPlot) {
     super(plot);
@@ -182,6 +184,7 @@ export class MineCart extends SideQuest {
     this.beacon = beam(0xffd060);
     this.cart.add(this.beacon);
     this.put(this.cart, this.place(0));
+    this.bulk = this.block(this.place(0), 0.85, true);
     this.gems.forEach((g, k) => {
       const color = [0x60e0ff, 0xffd34d, 0xff7ab0][k % 3];
       const gem = thing(part(new THREE.OctahedronGeometry(0.26), matte(color, 0.7)), glow(color, 1.3, 0.45));
@@ -208,6 +211,9 @@ export class MineCart extends SideQuest {
 
   step(i: Step): QuestEvent[] {
     const start = this.place(0);
+    const stands = this.stage === 2 ? this.place(this.length) : this.way < 0 ? start : null;
+    if (stands) [this.bulk.x, this.bulk.z] = [stands.x, stands.z];
+    else this.unblock([this.bulk]);
     if (this.stage === 0 && either(i, start, 7)) this.stage = 1;
     if (this.stage !== 1) return [];
     if (this.way < 0) {

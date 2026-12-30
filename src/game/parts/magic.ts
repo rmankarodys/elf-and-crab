@@ -8,6 +8,7 @@ import { pickAimTarget, walkMap, segmentCircleHit, type Circle } from '../combat
 import { resist } from '../resists';
 import type { HeldMana } from '../../ui/vitals';
 import { Burns, Charge, ELEMENT_COLOR, chargeTime, ENCHANT_BLOCK, ENCHANT_KEYS, MAX_ENCHANT_LEVELS, SPELLBOOK, SPELL_VALUES, liftHeight, wallRocks, Spellbook, WET, isArea, isEnchant, manaCost, type BookLevel, type AreaKey, type EnchantKey, type Letter, type SpellKey } from '../spells';
+import { engravePrice } from '../inventory';
 import { type SpellView } from '../../ui/spellpanel';
 import { KITS, SKILL_VALUES } from '../skills';
 import { PLATES } from '../../player/plates';
@@ -74,7 +75,7 @@ export class Magic {
 
   spellView(): SpellView {
     const b = this.g.spellbook;
-    return { hero: this.g.heroClass, known: b.known.map((key) => ({ key, level: b.level(key), active: b.isActive(key) })), limit: b.limit, offer: this.offer, book: this.offer ? this.shelf[0].book : null, level: (k) => b.level(k), here: this.g.gear.atShrine, artifacts: this.g.inv.artifacts, worn: b.wornSpells, artifactRoom: b.artifactRoom };
+    return { hero: this.g.heroClass, known: b.known.map((key) => ({ key, level: b.level(key), active: b.isActive(key) })), limit: b.limit, offer: this.offer, book: this.offer ? this.shelf[0].book : null, level: (k) => b.level(k), here: this.g.gear.atShrine, jeweller: this.g.gear.atJeweller ? engravePrice(this.g.room + 1) : null, gold: this.g.inv.gold, artifacts: this.g.inv.artifacts, worn: b.wornSpells, artifactRoom: b.artifactRoom };
   }
 
   /** Opens / closes the spells; a waiting book opens with them. */
@@ -936,6 +937,7 @@ export class Magic {
     if (struck) this.spellHit(struck, dirX, dirZ, amount);
     for (const s of near) this.spellHit(s, s.x - x, s.z - z, amount * V.splash);
     this.g.burnWebs(x, z, V.radius);
+    this.g.reacts.blast(x, z, 1);
     this.spellFx(x, z, 0xff7a2a, V.radius, 34);
     this.g.sfx.burst();
     this.g.shake = Math.max(this.g.shake, 0.18);
@@ -955,7 +957,7 @@ export class Magic {
 
   private ignite(s: Enemy, amount: number): void {
     const V = SPELL_VALUES.fireEnchant;
-    if (s.alive && !s.inert && s.kind !== 'runestone') this.burns.light(s, V.seconds[this.g.spellbook.power('fireEnchant') - 1], amount * V.share);
+    if (s.alive && !s.inert && s.kind !== 'runestone') this.burns.light(s, V.seconds[Math.max(1, this.g.spellbook.power('fireEnchant')) - 1], amount * V.share);
   }
 
   /** Puts a spell's enchantment out, if it's on. */

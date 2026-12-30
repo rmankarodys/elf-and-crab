@@ -12,7 +12,7 @@ const run = (pack: Pack, foes: Prey[], seconds: number) => {
   return blows;
 };
 
-describe('the Beast Master’s animals', () => {
+describe('the Wildkeeper’s animals', () => {
   it('one more wolf, and a healthier pack, with every level', () => {
     const pack = new Pack();
     [1, 2, 3, 4].forEach((rank) => {

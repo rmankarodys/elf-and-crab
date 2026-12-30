@@ -52,11 +52,11 @@ const frame = (o: Partial<Limbs> = {}): Limbs => ({
   leg: [0.1, 0.075, 0.075], arm: [0.075, 0.075, 0.07], fist: 0.1, boot: [0.105, 0.25], thigh: LEATHER_DARK, shin: SKIN, shoe: LEATHER, sleeve: SKIN, forearm: SKIN, glove: SKIN, ...o,
 });
 
-function goblinBody(s: Sculpt, o: Limbs, { apron = false, sides = [-1, 1] as readonly number[] } = {}): void {
+function goblinBody(s: Sculpt, o: Limbs, { apron = false, sides = [-1, 1] as readonly number[], cloth = MUSTARD } = {}): void {
   legs(s, o);
   arms(s, o, sides);
-  s.put('body', limb([[0, 0.5, 0, 0.18, 0.15], [0, 0.68, 0.01, 0.23, 0.19], [0, 0.88, 0, 0.23, 0.17], [0, 0.96, 0, 0.13, 0.11]], { radial: 12 }), apron ? LEATHER : MUSTARD);
-  s.put('body', skirt(0.6, 0.2, 0.36, 0.28, 6, 0.09), apron ? LEATHER : MUSTARD);
+  s.put('body', limb([[0, 0.5, 0, 0.18, 0.15], [0, 0.68, 0.01, 0.23, 0.19], [0, 0.88, 0, 0.23, 0.17], [0, 0.96, 0, 0.13, 0.11]], { radial: 12 }), apron ? LEATHER : cloth);
+  s.put('body', skirt(0.6, 0.2, 0.36, 0.28, 6, 0.09), apron ? LEATHER : cloth);
   belt(s, 0.6, 0.215, 0.07, { color: LEATHER_DARK });
   s.both((k) => {
     s.put(`shin_${k}`, drum([k * 0.22, 0.12, 0.03], [k * 0.212, 0.24, 0.04], 0.095, 0.115, 9), LEATHER_DARK);
@@ -70,6 +70,38 @@ const scarf = (s: Sculpt) => s.put('body', skirt(1.0, 0.12, 0.84, 0.25, 6, 0.06)
 const knuckles = (s: Sculpt, bone: string, at: V, size: number) => {
   for (const i of [-1, 1]) for (const j of [-1, 1]) s.put(bone, block([at[0] + i * size * 0.26, at[1] + j * size * 0.26, at[2]], [size * 0.49, size * 0.49, size * 0.42]), i * j > 0 ? STEEL : 0x82879a, { flat: true });
 };
+
+/** The one with somebody else's gold (quests/fights.ts): dark clothes, a red kerchief, and a sack bigger than he is. His rotor is fixed on above it. */
+export function thief(): Sculpt {
+  const s = new Sculpt();
+  goblinBody(s, frame({ thigh: 0x2a2734 }), { cloth: 0x39466b });
+  s.put('body', skirt(1.0, 0.12, 0.82, 0.26, 6, 0.06), PAINTED).put('body', spike([0, 0.92, 0.17], [0, 0.64, 0.26], 0.12, [0, 0, 0.03], 0.35), 0x8a2c20);
+  s.bone('head', [0, 0.94, 0.03]);
+  goblinHead(s, 'head', [0, 1.18, 0.05], 0.225, 'cap');
+  // A dark cloth tied over his cap, its ends flying.
+  s.put('head', limb([[0, 1.3, 0.03, 0.232, 0.228], [0, 1.37, 0.02, 0.21, 0.206], [0, 1.43, 0.01, 0.1, 0.1]], { radial: 12, round: 0.3 }), 0x2a2734);
+  for (const k of [-1, 1]) s.put('head', spike([0.03 * k, 1.3, -0.19], [0.13 * k, 1.16, -0.44], 0.055, [0, 0.03, 0], 0.35, 4), 0x2a2734);
+  // The sack, patched, tied, with coins showing at the neck, and its rope over his shoulders.
+  s.put('body', limb([[0, 0.5, -0.4, 0.2, 0.18], [0, 0.72, -0.46, 0.38, 0.32], [0, 1.0, -0.44, 0.34, 0.29], [0, 1.22, -0.4, 0.13, 0.12]], { radial: 12 }), (_, n) => (n.y < -0.4 ? 0x86683c : 0xb08a52));
+  s.put('body', hoop([0, 1.22, -0.4], 0.13, 0.03), LEATHER_DARK).put('body', limb([[0, 1.22, -0.4, 0.11, 0.1], [0, 1.36, -0.4, 0.2, 0.18]], { radial: 9 }), 0xb08a52);
+  for (const [x, z] of [[-0.08, -0.36], [0.07, -0.42], [0, -0.32]]) s.put('body', drum([x, 1.36, z], [x + 0.02, 1.385, z + 0.02], 0.075, 0.075, 9), 0xffd34d, { flat: true });
+  s.put('body', block([0.2, 0.74, -0.73], [0.17, 0.17, 0.05], [0, -0.35, 0.3]), 0xc9a46a, { flat: true });
+  s.both((k) => s.put('body', limb([[k * 0.2, 0.68, 0.14, 0.028], [k * 0.19, 0.95, 0.08, 0.028], [k * 0.16, 0.97, -0.16, 0.028]], { radial: 5 }), LEATHER));
+  // The pole his rotor turns on.
+  s.put('body', drum([0, 0.9, -0.2], [0, 1.78, -0.2], 0.03, 0.026, 7), STEEL_DARK);
+  return s;
+}
+
+/** The one who'll race you (quests/flood.ts): red shirt, a white bib with a stripe, his goggles pushed up. */
+export function racer(): Sculpt {
+  const s = new Sculpt();
+  goblinBody(s, frame({ thigh: 0x3a3a44, shoe: 0xe8dcc0 }), { cloth: 0xc0482c });
+  s.put('body', block([0, 0.8, 0.185], [0.26, 0.22, 0.04], [-0.12, 0, 0]), 0xf3e8cc, { flat: true }).put('body', block([0, 0.8, 0.21], [0.05, 0.15, 0.03], [-0.12, 0, 0]), INK, { flat: true, ink: false });
+  s.bone('head', [0, 0.94, 0.03]);
+  goblinHead(s, 'head', [0, 1.18, 0.05], 0.225, 'goggles');
+  s.both((k) => s.put('head', spike([k * 0.04, 1.4, -0.02], [k * 0.1, 1.66, -0.2], 0.05, [0, 0.03, 0], 0.4, 4), k > 0 ? 0xc0482c : 0xffd34d));
+  return s;
+}
 
 export function brawler(): Sculpt {
   const s = new Sculpt();

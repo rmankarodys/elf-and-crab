@@ -17,7 +17,7 @@ In this document, **Fact** means it's in the game today, **Assumption** means I 
 
 | Input | Decision |
 | --- | --- |
-| Player fantasy | **Fact:** two friends fight north through a fallen realm: a hero (elf, knight, mage, barbarian or beast master) and a familiar (crab, capybara, wolf, goldfish or iguana), played on a tablet. Quests add helping the creatures and people of the realm and seeing them helped. |
+| Player fantasy | **Fact:** two friends fight north through a fallen realm: a hero (elf, knight, mage, barbarian or Wildkeeper) and a familiar (crab, capybara, wolf, goldfish or iguana), played on a tablet. Quests add helping the creatures and people of the realm and seeing them helped. |
 | Audience, format | **Fact:** co-op, with the hero in a desktop browser and the familiar on a tablet (`?join=CODE`); solo is also supported. **Assumption:** the familiar is often played by a child. The rune riddles use single digits and sums up to 15, and the familiar UI is big tap buttons. So the guide's §16 (adult-and-child co-op) module is applied: low reading, no precise simultaneous timing, recoverable mistakes, and each player owns a visible part of every important moment. |
 | Tone | Bright storybook adventure. Danger, but no gore or cruelty on screen; captives and spirits are treated kindly. Light humour is fine. |
 | Core loop | **Fact:** explore a generated level north, wake and fight packs, gather gold, books and gear, beat the guardian, the familiar breaks the Rune Seal with riddles, then the merchant's camp and the next level. Levels and a skill tree grow the hero over the run. |

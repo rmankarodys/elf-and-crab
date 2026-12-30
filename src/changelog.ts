@@ -10,6 +10,35 @@ export interface Version {
 
 export const CHANGELOG: Version[] = [
   {
+    version: '1.7.0',
+    date: '2026-12-30',
+    news: [
+      'A jeweller has set up his bench in the camps from the Old Chapel on: he engraves spells on rings and amulets, for gold',
+      'Hard things hold spells, and the bigger the thing, the longer the spell: a breastplate or a staff can carry a Meteor. Cloth and leather bend too much, but the finest have gold thread',
+      'Spells in the things you wear have places of their own, beside the ones you type',
+      'The Knight types one spell and carries two in his gear',
+      'The Orc Shaman wears the bone amulet that keeps fire and lightning off him',
+      'The Crypt, the Orc Fort and the Flooded Hall have their own music: for walking about, for a fight, and for the guardian',
+      'Lamps, nets of stones and bells hang near the monsters: shoot them! A lamp burns, stones fall, and a bell calls everyone to come and look',
+      'Shoot over a fire, a brazier or a candle, and your arrow burns',
+      'New looks for the orc drummer, the goblin thief and the goblin who races you',
+      'No more walking through cages, powder barrels, the drummer and the cook',
+      'More of the world answers your shots: boilers burst, tents burn, spear racks fall, stalagmites crumble, and arrows leap off crystals',
+      'The story begins anew, with paintings of its own: the village of Udech, a hero called Triphonus, a strange visitor at midnight, a broken amulet and a glowing trail you can follow into the Woodland',
+      'Triphonus starts out in simple clothes of his own: a trail jerkin for the Elf, a squire’s for the Knight, a hide vest for the Barbarian',
+      'The merchant’s stall shows the monsters’ parts you have to sell as soon as you come up, so you don’t have to remember them',
+      'The Beast Master is now called the Wildkeeper',
+      'A new ending: the Ash King flies away, the ash stops, and you see what became of those you helped',
+      'Beaten? The little fox you brought home has a tip for you',
+      'The game saves by itself on the road too, about once a minute when all is quiet',
+      'Potions are worth drinking in a fight: they give stamina as well, and a health potion heals at least a third and cures poison',
+      'Seven one-of-a-kind things have a rule of their own: Snow Boots that nothing slows, a key that doubles the gold in chests…',
+      'Unplug the gamepad, and the game waits for you',
+      'The nearer the Ash King, the more ash falls in the camps',
+      'Somebody is watching you…',
+    ],
+  },
+  {
     version: '1.6.0',
     date: '2026-12-30',
     news: [

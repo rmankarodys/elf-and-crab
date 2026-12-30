@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { generateLevel } from '../world/levelgen';
 import { ROOMS } from '../world/rooms';
 import { raised } from '../world/storey';
-import { tourChests, tourStops } from './tour';
+import { tourChests, tourStops, withTrials } from './tour';
 
 it.each(ROOMS.map((r) => [r.name, r] as const))('the test run stands on solid ground everywhere in %s', (_, room) => {
   const level = generateLevel(room, 1);
@@ -23,5 +23,25 @@ it.each(ROOMS.map((r, i) => [r.name, i] as const))('the test run shows every kin
     expect(new Set(chests.map((c) => `${c.feature} ${c.wild}`)).size).toBe(12);
     if (ROOMS[room].hasExit) expect(chests.slice(0, 2).every((c) => c.feature === ROOMS[room].feature)).toBe(true);
     for (const c of chests) expect(level.map.clear(c.x, c.z, 1)).toBe(true);
+  }
+});
+
+it.each(ROOMS.map((r) => [r.name, r] as const))('the test run hangs a lamp, a net and a bell by the start of %s, and one of each thing that answers a blow', (_, room) => {
+  for (const seed of [1, 5]) {
+    const level = generateLevel(room, seed);
+    const own = level.hangings?.length ?? 0;
+    const trial = withTrials(level);
+    const extra = trial.hangings!.slice(own);
+    expect(trial.hangings!.slice(0, own)).toEqual(level.hangings ?? []);
+    expect(extra.map((h) => h.kind)).toEqual(['lamp', 'stones', 'bell']);
+    const props = trial.props.slice(level.props.length);
+    expect(props.map((p) => p.kind).sort()).toEqual(['boiler', 'brazier', 'campfire', 'candles', 'crystal', 'rack', 'sarcophagus', 'stalagmite', 'tent']);
+    expect(trial.props[trial.ambushes[trial.ambushes.length - 1]].kind).toBe('sarcophagus');
+    expect(tourChests(trial, ROOMS.indexOf(room), trial.props.map((p) => ({ x: p.x, z: p.z, radius: p.r }))).length).toBe(12);
+    for (const t of [...extra, ...props]) {
+      expect(level.map.clear(t.x, t.z, 1.5)).toBe(true);
+      expect(Math.hypot(t.x - level.start.x, t.z - level.start.z)).toBeLessThan(45);
+    }
+    expect(level.hangings?.length ?? 0).toBe(own);
   }
 });

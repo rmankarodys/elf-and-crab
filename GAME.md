@@ -30,7 +30,7 @@ Every level is generated afresh each run, so no two runs have the same map.
 
 ## A run, start to finish
 
-1. Pick a hero and type your name. A new player first sees the story: four pictures with a line or two each (any key or tap goes on, Esc or Skip ends it).
+1. Pick a hero and type your name. A new player first sees the story: five pictures with a few lines each (any key or tap goes on, Esc or Skip ends it).
    It's shown once; **The story** on the main screen shows it again.
 2. You arrive in the south of a level. **Packs** of monsters sleep around it and wake when you come into view.
 3. Kills give **experience**, and now and then a **part of the monster** to sell (orcs and goblins carry some **gold** too), gear or a potion.
@@ -39,9 +39,11 @@ Every level is generated afresh each run, so no two runs have the same map.
    runes seal the exit first: the familiar breaks the seal by solving 3 riddles.
 6. Walk on to the next level. After the last guardian, the Ash King, step through the golden gate to win.
 
-If the hero's health runs out, the run is over, but you can go on from one of your last three saves. In a new run, hero level, skills, spells and gear start fresh.
+The last picture shows what became of those you helped: the more you helped, the longer the ending.
 
-**Saves:** the game saves by itself at the start of every level after the run's first, and whenever the hero goes into a building or cave or comes out of one. The last three are kept for each player; **Continue** on the main screen lists them. A save has everything: the hero, his gear, skills and spells, the familiar's cards, and the same level with its beaten monsters, opened chests, finished quests, loot on the ground and explored map. Quests you hadn't finished start over. Saves stay in that browser: another computer or tablet has its own.
+If the hero's health runs out, the run is over, but you can go on from one of your last three saves. The little fox (if you brought him home) or the merchant has a tip about whoever beat you. In a new run, hero level, skills, spells and gear start fresh. You set out in simple clothes (armour, pants, belt, boots, and gloves for the Elf and the Knight): 2% and 1% less damage, 3 health, 1% damage, 1% speed. Anything you find is better, and the merchant gives 1 gold apiece.
+
+**Saves:** the game saves by itself at the start of every level after the run's first, and whenever the hero goes into a building or cave or comes out of one. On the road it saves about once a minute as well, when no monster is after him, until the guardian falls; each of these takes the place of the last. The last three are kept for each player; **Continue** on the main screen lists them. A save has everything: the hero, his gear, skills and spells, the familiar's cards, and the same level with its beaten monsters, opened chests, finished quests, loot on the ground and explored map. Quests you hadn't finished start over. Saves stay in that browser: another computer or tablet has its own.
 
 ## Controls
 
@@ -79,13 +81,13 @@ On touch screens, the left thumb moves, the right thumb looks around, and button
 | 🛡️ Knight | Human | 150 | 25% | One-handed | The toughest; stuns and blocks |
 | 🔮 Mage | Human | 85 | – | Staff | Fragile; lives by spells, double mana refill |
 | 🪓 Barbarian | Human | 125 | 10% | Two-handed | Leaps in; heals when close to death |
-| 🐺 Beast Master | Elf | 105 | 5% | Two-handed | Wolves and a bear fight along |
+| 🐺 Wildkeeper | Elf | 105 | 5% | Two-handed | Wolves and a bear fight along |
 | ⛰️ Gnome Warrior | Gnome | 140 | 20% | Two-handed | Gets tougher with every hit taken |
 | 🔧 Gnome Mechanic | Gnome | 110 | 5% | One-handed | Builds turrets and a walking robot |
 
 ### Adrenaline
 Use a skill that carries the hero away (Dash, Leaping Chop, Blink or Shield Charge) just as a foe strikes, or as a shot goes by: "Close one!"
-One stamina comes back, and for 3 seconds the next blow or shot is 75% stronger. Heroes without such a skill (the Beast Master and the gnomes) don't get it.
+One stamina comes back, and for 3 seconds the next blow or shot is 75% stronger. Heroes without such a skill (the Wildkeeper and the gnomes) don't get it.
 
 ### Learning by playing
 A new player is taught one thing at a time, in one line over the game: walking, shooting, the first skill, the first spell, and adrenaline. Each line goes away
@@ -93,7 +95,7 @@ once it's done, or after 40 seconds (then it comes back in the next level). The 
 whoever has been past level 1 is only told about adrenaline.
 
 ### Gamepad
-Plug it in and press any button; its buttons then show in place of the keys, until a key or the mouse is used. Aiming is helped as much as on a touch screen.
+Plug it in and press any button; its buttons then show in place of the keys, until a key or the mouse is used. Unplugged in the middle of the game, it pauses. Aiming is helped as much as on a touch screen.
 
 | Button | In the game | In a menu |
 |---|---|---|
@@ -184,7 +186,7 @@ Numbers below run from skill level 1 to 4. "Passive" skills always work and cost
 | Wild Blood | passive | | Heals up to 1 / 2 / 3 / 5% a second, more the lower your health |
 | **Rampage** | 3 | 40 s | 8 s of free leaps; every kill readies the next |
 
-**🐺 Beast Master**
+**🐺 Wildkeeper**
 
 | Skill | Stamina | Cooldown | What it does |
 | --- | --- | --- | --- |
@@ -258,28 +260,33 @@ The merchant sells one-letter spells after levels 1 and 2, up to two letters aft
 Every hero can learn every spell, but raises only its own schools above level 1, up to level 5. Only scrolls and books found on
 the way raise a spell. The god of magic sells nothing: at his statue you choose your spells and put them into artifacts, for free.
 
-| Hero | Schools it can raise | Spells active at once |
-| --- | --- | --- |
-| Mage | Fire, water, air, lightning, earth | 5 (starts with Fireball) |
-| Beast Master | Earth, water | 3 |
-| Elf Archer | Air, lightning, water | 2 |
-| Knight | Light, earth | 2 |
-| Gnome Warrior | Earth, fire | 2 |
-| Gnome Mechanic | Fire, lightning | 2 |
-| Barbarian | Fire, air, lightning | 1 |
+| Hero | Schools it can raise | Spells ready to type | Spells awake in things |
+| --- | --- | --- | --- |
+| Mage | Fire, water, air, lightning, earth | 4 (starts with Fireball) | 3 |
+| Wildkeeper | Earth, water | 3 | 1 |
+| Elf Archer | Air, lightning, water | 2 | 1 |
+| Knight | Light, earth | 1 | 2 |
+| Gnome Warrior | Earth, fire | 2 | 1 |
+| Gnome Mechanic | Fire, lightning | 1 | 2 |
+| Barbarian | Fire, air, lightning | 1 | 1 |
 
 **Choosing spells:** the top of Magic (R) shows how many spells you can have ready, which ones are, and your hero's specialities (★): the schools whose spells you can raise. Click a spell on the wheel to
 read what it does now, at the next level and at the last one. At the god of magic's statue, *Make ready* and *Put away* change your choice
 (a double click does the same); when there's no room, pick the ready spell it should replace.
 
 **Spells in artifacts:** at the god of magic's statue you can copy a spell you know into something you own: open Magic (R), and under
-*Put a spell into an artifact* press *Choose a spell and a thing*, pick both, and press *Put it in*. Everywhere else, the same place tells you to go to the statue.
+the wheel press *Put a spell into an artifact*, pick the spell and the thing, and press *Put it in*. For rings and amulets go to the **jeweller**, a dwarf
+with a silver beard at his bench in every outpost from the Old Chapel on: he engraves them for 40 gold, and 20 more for each level behind you (100 after level 3, 160 after level 6).
 
-- One object of one material holds one spell. Gloves and boots come in pairs, so they hold two. That's 14 on a fully dressed hero.
+- One thing holds one spell. A magic circle needs a hard surface, and a longer spell a bigger one:
+  - a staff, a two-handed weapon or hard armour: up to four letters
+  - a one-handed weapon, a bow, a shield or knife, a hard helmet, a metal belt: up to two
+  - metal gloves and boots, rings and amulets: one
+  - cloth and leather: none, but from gear level 9 gold thread holds up to two (gloves and boots one)
 - It's for good: a filled slot can't be changed or emptied. The spell keeps the level it had when it was copied, and you keep it in your spellbook too.
 - You have to touch it, so only what you wear counts. It gets its own icon on the bar, with a small picture of the thing; one key (5, 6, …) or a tap casts it, with no letters. Mana, aiming and charging stay the same.
 - A spell from a scroll or book always needs its letters.
-- A hero has only so many spells ready, wherever they come from: 5 for the Mage, 1 for the Barbarian. Artifact spells use the places your active ones leave, and you choose which are awake.
+- Spells in things have places of their own (the table above). Wear more than that, and you choose in Magic (R) which are awake. A spell you also have ready to type takes no place.
 
 **The spells** (ranges run from spell level 1 to 5)
 
@@ -317,9 +324,19 @@ Monsters, chests and guardians drop gear in three rarities: **common**, **rare**
 | B | 4–6 | 3–4 | 2 / 2 / 3 |
 | C | 7–10 | 5–7 | 2 / 3 / 3 |
 
-A common piece of group C beats an epic one of group A. A piece's picture shows its level, from plain to gilded. About one weapon or worn piece in seven is one of a kind instead (a Stag Helm, a Reaper’s Scythe, a Serpent Ring): its look says nothing of its level, but it always has the same bonuses, each as good as its rarity and level allow. A Reaper’s Scythe is always for critical hits, then damage, then mana; a Lion Shield for armor, then health, then damage. A common one from the first levels has only the first of its three. Among them is the **Hunter’s set**, ten pieces from circlet to quiver, made for an archer. The merchant sells
+A common piece of group C beats an epic one of group A. A piece's picture shows its level, from plain to gilded. About one weapon or worn piece in seven is one of a kind instead (a Stag Helm, a Reaper’s Scythe, a Serpent Ring): its look says nothing of its level, but it always has the same bonuses, each as good as its rarity and level allow. A Reaper’s Scythe is always for critical hits, then damage, then mana; a Lion Shield for armor, then health, then damage. A common one from the first levels has only the first of its three. Seven have a **rule** of their own besides (★ in the bag), whatever their rarity: the table below. Among them is the **Hunter’s set**, ten pieces from circlet to quiver, made for an archer. The merchant sells
 the gear of the level you've just cleared; what a quest gives is one level better, up to 10. A run started from a later level
 begins with plain gear from the level before. Chests far off the path hold more. What they look like goes by the level, and there are always two kinds: one people made (a forester's chest, a miner's tub, a stone coffer, an orc war chest, a sea chest, a smith's strongbox) and one nobody did (a hollow stump, a geode, a spiders' cocoon, a beast's skull, a giant clam, a bubble of hardened lava). They open alike and hold the same. Guardians always drop a rare or epic piece, and each but the last [a scroll or a magic book](#magic).
+
+| One of a kind | Its rule |
+| --- | --- |
+| Potion Belt | Potions give half as much again |
+| Snow Boots | Nothing slows you: no web, no ice, no acid |
+| Genie Slippers | Jumping and climbing cost no stamina |
+| Magma Gauntlets | Burning ground doesn't hurt you |
+| Dragon-Tooth Necklace | After a close dodge, two strong blows instead of one |
+| Little Gold Key | Twice the gold in every chest |
+| Reaper's Scythe | Every foe you beat gives back 5 mana |
 
 - **The hero wears** a weapon, off-hand, helmet, armour, cape, belt, gloves, pants, boots, amulet and two rings.
 - **The familiar wears** a collar and a charm.
@@ -328,16 +345,17 @@ begins with plain gear from the level before. Chests far off the path hold more.
 - **Weapons** have a list of their own in the bag: the one in hand first, then the strongest, with damage a second and the change from the one you hold. *Use* takes one in hand.
 - **Monsters' parts:** about 4 kills in 10 leave one: a wolf's fang, a beetle's horn, a goblin's cog. Every guardian but the Ash King leaves a
   trophy. They fly to you like coins and go into a pouch, the *Parts* half of the bag, ten to a square; it never fills up. They're only for selling:
-  the merchant buys them one by one or all at once. Both players can sell them.
+  the merchant buys them one by one or all at once. Both players can sell them. The sign at his stall says how many you have, and
+  they lie on the parchment in the middle as the trade opens.
 - **Gold** comes from chests, quests, selling, and orcs and goblins (half of them have some). Other monsters carry none; the Ash King guards a hoard.
-- **Potions:** health gives back 40, mana 50. Up to 10 of a kind share one square of the bag.
+- **Potions:** health gives back 40, or a third of the hero's health if that's more, and cures poison; mana gives 50. Drunk in a fight, either gives a charge of stamina as well. Up to 10 of a kind share one square of the bag.
 
 | Level | Parts, and what the merchant pays for each |
 | --- | --- |
 | 1 | Beetle Horn 7 · Vine Thorn 7 · Snake Fang 9 · Wolf Fang 10 · Boar Tusk 13 · Heartwood 14 · Queen's Horn 55 · Bear's Crystal 55 |
 | 2 | Slime Jelly 8 · Spider Silk 10 · Spore Cap 11 · Mold Clump 14 · Worm's Tooth 75 |
 | 3 | Old Bone 12 · Ghost Dust 15 · Zombie Tooth 18 · Fallen Crest 40 · Soul Gem 95 |
-| 4 | Orc Tusk 8 · Shaman's Charm 14 · Broken Shield 25 · Chieftain's Tusk 60 |
+| 4 | Orc Tusk 8 · Shaman's Amulet 14 · Broken Shield 25 · Chieftain's Tusk 60 |
 | 5 | Brass Cog 10 · Rivets 10 · Rotor Blade 11 · Water Pearl 20 · Golden Cog 70 |
 | 6 | Wind Feather 18 · Living Ember 22 · Golem Stone 60 · Inferno's Heart 155 |
 
@@ -438,7 +456,32 @@ over, and your familiar scrambles across.
 
 The Woodland's boulders and the Crypt's tombs are about half the hero's height. Run straight at one and he vaults it on one hand, for 1 stamina; nothing can hurt him on the
 way. A tomb can be vaulted from its long sides only. With no stamina left, or with something in the way behind it, he stays on his side and can walk round. His arrows fly
-over them, but they still stop the shots of monsters.
+over them, but they still stop the shots of monsters. (A tomb with somebody in it stops his shots too, and opens.)
+
+### Lamps, nets and bells
+
+In every level but the last, things hang from posts near the monsters. A shot (or a blow) sets them off; the aim helps a little.
+
+- **Lamp:** falls and bursts. Everyone within 2.8 m takes twice a plain shot in fire and burns for 4 s. The ground burns too, for the hero as well. Webs go up in flames.
+- **Net of stones:** falls on everyone within 2.5 m, for four times a plain shot, and dazes them for 1.6 s.
+- **Bell:** wakes monsters within 26 m (not bosses, nor those in the guardian's hall), and they come to see who rang, for 7 s. It always hangs beside a lamp or a net. It rings at every hit, but they only fall for it once in 9 s.
+
+**Fires light arrows:** a plain arrow or spear shot over a campfire, a brazier, candles, a lava pit or burning ground catches fire, and sets its mark burning. Arrows with a spell on them already don't.
+
+### What stands about, and what a shot or a blow does to it
+
+The same on both screens. What is struck down stays down until the level starts over. "Times a plain shot" is the hero's own arrow or blow, without extras.
+
+| Thing | Where | What happens |
+| --- | --- | --- |
+| Brazier | Crypt, a few in the Orc Fort | Shots fly through the flames and burn (monsters' shots fly through too). A blow with a weapon tips it over: 1.5 times a plain shot in fire within 2.2 m of where the coals land, then burning for 3 s. Where they lie, the ground burns |
+| Candles | Crypt | A shot through them burns |
+| Tomb | Crypt | If somebody lies in it, a shot wakes the two skeletons early, from as far as you like. Shots fly over the others |
+| Boiler | Flooded Hall | Any hit: it hisses for 0.9 s, then bursts. Within 3.6 m: three times a plain shot, and thrown back 3 m. It hurts the hero too (14) |
+| Crystal | Crystal Cave | A shot leaps off it at the nearest monster in sight within 14 m, once |
+| Stalagmite | Crystal Cave | The third hit brings it down: 2.5 times a plain shot within 2.4 m, and dazed for 1 s. The way is clear afterwards |
+| Tent | Orc Fort | Fire sets it alight for 5 s (a burning arrow, a fireball, a falling lamp). Monsters within 10 m wake; those within 3.4 m burn. Then the way is clear. It never lights the next tent |
+| Spear rack | Orc Fort | It falls the way it was pushed: twice a plain shot to those in front of it |
 
 ### In the outposts
 
@@ -471,6 +514,8 @@ you go), then it's too deep. Arrows fly on over it. The brook runs into it, and 
 peak to the north, wooded hills all round, and the village of Udech to the south (`src/world/horizon.ts`; a view only: the Old Chapel, the Orc Fort, the River Dock and the Last Watch have theirs, too). Sunbeams, flowers, reeds and lilies. Gusts of wind run through the wood and bow
 the trees, ferns and grass one after another. Butterflies, bees at the flowers, dragonflies over the brook, beetles and ladybirds; little birds fly
 up, grasshoppers leap aside and deer bolt when you come near. (Elsewhere: moths round the lamps, dragonflies over the Flooded Hall.)
+
+The glowing trail from the story, blue and violet, winds along the footpath for the first 15 metres and ends. It only shows the way: it does nothing else.
 
 *Landmarks:* from south to north, the Ember Oak (red), the Hollow Oak (gold), the Great Oak (white). *Quests:* the Lantern Fox, and one in each of its three places.
 
@@ -567,7 +612,7 @@ the pot stays in. Run into a hanging pan and he goes to see who's there; each si
 | Orc Scout | 40 | 12 | Fast: stabs, then backs off; throws a bola round your legs that slows you for 1.6 s (a ring warns you) | Air 20% |
 | Orc Archer | 50 | 13 | Keeps its distance and shoots arrows, now and then three at once | Air 20% |
 | Orc Warrior | 70 | 20 | Swings an axe; when another falls near it, it's furious for 5 s and half as fast again | Weapons 20%, fire 30% |
-| Orc Shaman | 55 | 12 | Throws magic and heals the orcs around it. Hit it, and it can't heal for 2.5 s | Fire 40%, lightning 40% |
+| Orc Shaman | 55 | 12 | Throws magic and heals the orcs around it. Hit it, and it can't heal for 2.5 s. The bone amulet on its chest keeps heat and lightning off | Fire 40%, lightning 40% |
 | Orc Shield Guard | 170 | 22 | Its shield stops 85% of damage from the front, and it bashes with it. A strong push knocks the shield aside for 3 s | Weapons 30%, fire 30% |
 
 **🪓 The Orc Chieftain** · 745 health · resists weapons 30%, fire 40%  
@@ -632,7 +677,7 @@ A long approach to one vast round hall, with black glass spires, pools and falls
 monsters wait here.
 
 **🐉 The Ash King** · 2600 health · resists fire 80%, earth 40%  
-A volcanic dragon, and the end of the run. He slams his wings, swoops across the hall, breathes wide fans of fire, bites, and
+A volcanic dragon, and the end of the run. Beaten, he isn't killed: he flies away over the mountains, and the ash stops. He slams his wings, swoops across the hall, breathes wide fans of fire, bites, and
 brings down four meteors in a row that leave the ground burning. Calls 3 fire elementals at two thirds and at one third of his health. *At half health*
 he gets faster, swoops three times in a row and adds rings of fire. After those swoops, or when he hits a wall, he lies worn out for 3 s:
 no armour, and half as much damage again.
@@ -641,7 +686,10 @@ no armour, and half as much damage again.
 
 Safe places on the road between levels, reached on foot without a loading screen. In each, a great fire heals whoever
 stands near it, the merchant and the god of magic wait, and soldiers guard both gates. The next level shows
-through the way out. The gate closes behind you, so there's no going back.
+through the way out. The gate closes behind you, so there's no going back. The nearer the Ash King, the more ash: a few flakes at the
+Hunters' Camp, drifts and thick flakes at the Last Watch. (In the two outposts under rock it only lies.)
+
+Once in every level a dark, hooded figure stands some way off, looks at you, and sinks into the ground. Nobody knows who it is.
 
 - 🏕️ **The Hunters' Camp**, between the Woodland and the Crystal Cave: log cabins and hide tents in a forest clearing, at the
   mouth of the cave. A painted map of the whole land stands by the road in: F to look at it closely.

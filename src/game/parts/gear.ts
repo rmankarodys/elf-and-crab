@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { TRADE_REACH, tentSpot } from '../../world/merchant';
+import { JEWELLER_REACH } from '../../world/outpostKit';
 import { PRAY_REACH } from '../../world/shrine';
 import { ROOMS } from '../../world/rooms';
 import { FAMILIARS } from '../familiars';
 import { ELEMENT_COLOR, SPELLBOOK, bookLevel, type SpellKey } from '../spells';
-import { isMagic, makeStock, type InvOp, type Magic, type StockEntry } from '../inventory';
+import { engravePrice, isMagic, makeStock, type InvOp, type Magic, type StockEntry } from '../inventory';
 import { artifactKeys, keyLabel } from '../abilities';
 import { HEROES } from '../heroes';
 import { CAMP } from '../quests';
-import { POTIONS, artifactLevel, countOf, makeItem, makePotion, type PotionKind } from '../items';
+import { pouchCount } from '../spoils';
+import { HERO_SLOTS, POTION_SHARE, POTIONS, artifactLevel, countOf, isJewel, makeItem, makePotion, type PotionKind } from '../items';
+import { SIP, ruleOf, type GearRule } from '../uniques';
 import { q, type Snapshot } from '../../net/snapshot';
 import type { Game } from '../Game';
 
@@ -34,6 +37,8 @@ export class Gear {
   private sentShop = '';
 
   wornKey = '';
+  /** The rules of what the hero wears (uniques.ts). */
+  rules: ReadonlySet<GearRule> = new Set();
 
   /** Gear changed (or the gold): recompute stats and pass them on to everything that uses them. */
   refreshGear(): void {
@@ -41,6 +46,9 @@ export class Gear {
     this.g.heroGear = this.g.inv.heroStats();
     this.g.famGear = this.g.inv.familiarStats();
     this.g.player.speedScale = 1 + this.g.heroGear.moveSpeed;
+    this.rules = new Set(HERO_SLOTS.flatMap((s) => ruleOf(this.g.inv.gear[s]?.name ?? '')?.rule ?? []));
+    this.g.player.sure = this.rules.has('sure');
+    this.g.adrenaline.blows = this.rules.has('twice') ? 2 : 1;
     this.wearSpells();
     this.g.elf.setGear(this.g.inv.gear);
     this.g.elf.setWeapon(this.g.weaponType());
@@ -77,12 +85,14 @@ export class Gear {
     if (this.g.spellPanel.isOpen) this.g.spellPanel.update(this.g.magic.spellView());
   }
 
-  /** Before the statue: a known spell is copied onto an artifact, for good. (The statue stands in the outposts.) */
+  /** Before the statue, or at the jeweller's for rings and amulets: a known spell is copied onto an artifact, for good. */
   inscribe(id: number, k: SpellKey): void {
     const l = this.g.spellbook.level(k);
-    if (this.g.state !== 'playing' || !this.atShrine || !l) return;
-    const name = this.g.inv.artifacts.find((a) => a.item.id === id)?.item.name;
-    if (!this.g.inv.inscribe(id, k, l)) return;
+    if (this.g.state !== 'playing' || !l) return;
+    const it = this.g.inv.artifacts.find((a) => a.item.id === id)?.item;
+    if (!it || !(isJewel(it) ? this.atJeweller : this.atShrine)) return;
+    const { name } = it;
+    if (!this.g.inv.inscribe(id, k, l, isJewel(it) ? engravePrice(this.g.room + 1) : 0)) return;
     const p = this.g.player.position;
     const d = SPELLBOOK[k];
     this.g.magic.spellFx(p.x, p.z, ELEMENT_COLOR[d.element], 2, 30);
@@ -97,7 +107,7 @@ export class Gear {
     const { spellbook, hud, touch } = this.g;
     if (!this.g.inv.wornSpells.some((s) => s.k === k)) return 'Wear it to cast it';
     const at = spellbook.touchable.indexOf(k);
-    if (at < 0) return 'It’s asleep: put away a ready spell to make room for it';
+    if (at < 0) return 'It’s asleep: wake it in Magic';
     const key = artifactKeys(hud.actionBar.keys)[at];
     return touch || !key ? 'Tap it on the bar to cast it' : `Press ${keyLabel(key)} to cast it`;
   }
@@ -139,8 +149,13 @@ export class Gear {
   private drink(potion: 'health' | 'mana'): void {
     const p = this.g.player.position;
     const def = POTIONS[potion];
-    if (potion === 'health') this.g.heal(def.amount);
-    else this.g.resources.addMana(def.amount);
+    const more = this.rules.has('sip') ? SIP : 1;
+    if (potion === 'health') {
+      this.g.heal(Math.round(Math.max(def.amount, this.g.maxHealth * POTION_SHARE) * more));
+      this.g.cure();
+    } else this.g.resources.addMana(def.amount * more);
+    // (In a fight it's worth more than waiting: a charge to get away with.)
+    if (this.g.inFight) this.g.resources.addStamina(1);
     this.g.magic.showMana();
     this.g.effects.burst(p.x, 1.2, p.z, new THREE.Color(def.color), 20, 4, 0.12);
     this.g.events.push({ e: 'burst', x: q(p.x), z: q(p.z), c: def.color, n: 20 });
@@ -217,6 +232,13 @@ export class Gear {
     return !!at && Math.hypot(p.x - at.x, p.z - at.z - 0.6) < PRAY_REACH;
   }
 
+  /** At the jeweller's bench: he engraves rings and amulets. */
+  get atJeweller(): boolean {
+    const at = this.g.dungeon.inOutpost && this.g.dungeon.jewellerAt;
+    const p = this.g.player.position;
+    return !!at && Math.hypot(p.x - at.x, p.z - at.z - 0.8) < JEWELLER_REACH;
+  }
+
   /** Spells the hero doesn't know yet. */
   private get fresh(): SpellKey[] {
     return this.g.spellbook.learnable.filter((k) => !this.g.spellbook.level(k));
@@ -279,11 +301,13 @@ export class Gear {
     const p = this.g.player.position;
     const near = Math.hypot(p.x - at.x, p.z - at.z - 1) < TRADE_REACH;
     const pray = !near && this.atShrine;
+    const gems = !near && !pray && this.atJeweller;
     const rope = this.g.atRope;
     const map = this.atMap;
-    if (!this.g.quests.sidePrompt) this.g.hud.actionBar.setPrompt(near ? 'Trade with the merchant' : pray ? 'Choose your spells' : rope ? 'Climb down the rope' : map ? 'Look at the map' : null);
+    const lot = near ? pouchCount(this.g.inv.parts) : 0;
+    if (!this.g.quests.sidePrompt) this.g.hud.actionBar.setPrompt(near ? `Trade with the merchant${lot ? ` · ${lot} ${lot > 1 ? 'parts' : 'part'} to sell` : ''}` : pray ? 'Choose your spells' : gems ? 'Talk to the jeweller' : rope ? 'Climb down the rope' : map ? 'Look at the map' : null);
     if (!this.g.interactHeld) this.tradeReady = true;
-    else if ((near || pray || rope || map) && this.tradeReady && !this.g.panelOpen) {
+    else if ((near || pray || gems || rope || map) && this.tradeReady && !this.g.panelOpen) {
       if (near) this.enterShop();
       else if (rope) {
         this.tradeReady = false;

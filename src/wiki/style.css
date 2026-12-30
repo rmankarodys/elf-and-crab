@@ -1,0 +1,31 @@
+/* The wiki: the game's colours (frame.css), on a page that scrolls. */
+html { scroll-padding-top: 84px; background: #0a212b; }
+body.ec { margin: 0; min-height: 100vh; background: #0a212b; cursor: auto; }
+[hidden] { display: none !important; }
+header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 12px max(20px, calc(50vw - 640px)); background: var(--panel); border-bottom: 3px solid #d0853a; }
+h1 { margin: 0; font: 400 24px/1.2 var(--title); } h1 span { color: var(--gold); }
+nav { display: flex; gap: 6px; flex: 1; }
+nav a, .jump a { padding: 6px 14px; border-radius: 9px; color: var(--cream); text-decoration: none; font: 400 17px/1.3 var(--title); }
+nav a:hover, .jump a:hover { background: var(--raised); }
+nav a[aria-current] { background: var(--gold); color: var(--ink); }
+.ec input[type='search'] { flex: 0 1 260px; min-height: 40px; border-radius: 9px; border: 2px solid var(--line); background: #0a212b; color: var(--cream); font: inherit; text-align: left; text-transform: none; letter-spacing: 0; }
+.ec input::placeholder { color: var(--cream); opacity: 0.75; }
+main { max-width: 1280px; margin: 0 auto; padding: 24px 20px 80px; }
+main.none::after { content: 'Nothing by that name here. Try another page.'; }
+.ec main h2 { margin: 36px 0 14px; font: 400 28px/1.2 var(--title); color: var(--gold); } h2 small { font-size: 17px; color: var(--cream); }
+.ec main h3 { font: 400 19px/1.25 var(--title); }
+.lede { max-width: 70ch; }
+.jump { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px !important; } .jump a { font-size: 15px; padding: 4px 10px; border: 1px solid var(--line); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 14px; }
+.grid.wide { grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); } .lede + .grid { margin-top: 14px; }
+.card { padding: 14px; border-radius: 14px; background: var(--panel); border: 2px solid var(--line); font-size: 15px; }
+.item { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; align-items: start; } .item > img { width: 84px; height: 84px; object-fit: contain; } .item p { margin-top: 5px; }
+.dim { opacity: 0.78; }
+.chip { display: inline-block; margin-top: 5px; padding: 2px 10px; border-radius: 9px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 28%, #0a212b); color: var(--cream); text-decoration: none; font-size: 14px; }
+.chip:hover { background: color-mix(in srgb, var(--c) 55%, #0a212b); }
+.material { border-top: 10px solid var(--c); } .material p { margin-top: 8px; } .material:target { border-color: var(--gold); }
+.made { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; } .made a { width: 48px; height: 48px; padding: 3px; box-sizing: border-box; border-radius: 9px; background: var(--raised); } .made a:hover { background: var(--line); } .made img { width: 100%; height: 100%; object-fit: contain; }
+.monster canvas { display: block; width: 100%; aspect-ratio: 440 / 380; margin-bottom: 12px; border-radius: 10px; background: radial-gradient(#5d7d86, #24505e); }
+.monster p { margin-top: 6px; }
+dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 14px; margin: 12px 0 0; } dt { color: var(--gold); } dd { margin: 0; } .part { display: flex; align-items: center; gap: 6px; } .part img { width: 30px; height: 30px; }
+@media (max-width: 560px) { body.ec input[type='search'] { flex: 1 0 100%; } html { scroll-padding-top: 150px; } }

@@ -4,7 +4,7 @@ import { fallenKing, kingsWake } from './fallenKing';
 import { boardwalk, stores } from './minersPost';
 import { sluiceGate } from './outpostGates';
 import {
-  BARK, BARK_DARK, IRON, PLANK, PLANK_DARK, RED, ROCK, ROCK_DARK, barrel, beam, boulder, cyl, greatFire, guards, lanterns, log, lump, pine, plot, solidBox,
+  BARK, BARK_DARK, IRON, PLANK, PLANK_DARK, RED, ROCK, ROCK_DARK, barrel, beam, boulder, cyl, greatFire, guards, jeweller, lanterns, log, lump, pine, plot, solidBox,
   yard, type OutpostWorks, type Yard,
 } from './outpostKit';
 import { CLIMB, SHORE, type Outpost } from './outposts';
@@ -304,6 +304,7 @@ export function riverDock(o: Outpost, seed: number): OutpostWorks {
   fire(0, 2.6, gz + 2, 0, 26, 17, 0, 0x8fe0ea);
   w.dark = { geo: gate.dark, x: o.x, z: o.gate.z - 0.2 };
 
+  jeweller(y);
   guards(y, [2.3, o.r - 1.9, 0.12], [3.7, gz + 3.8, 0.3]);
   person('fisher', 'stand', -12.2, -11, 0.7);
   person('fisher', 'stand', 15.4, -7.4, 1.3);

@@ -265,7 +265,7 @@ export function runLabel(room: number, foes: number, phase: RunPhase, bossName: 
   if (camp && outpost && phase === 'cleared') return `${OUTPOST_ICONS[camp]} ${OUTPOST_NAMES[camp]} · rest and trade, then ${camp === 'chapel' ? 'cross the Great Bridge' : 'take the road'} north ↑`;
   if (hidden && phase === 'cleared') return `${name} cleared, but no gate opened. Search the throne room for a hidden way out`;
   if (camp && phase === 'cleared') return camp === 'dock' ? `${name} cleared — a secret passage climbs north ↑` : `${name} cleared — the gate north is open ↑`;
-  if (phase === 'cleared') return ROOMS[room]?.hasExit ? `${name} cleared — the exit door is open ↑` : '👑 The Ash King is slain! Gather the spoils, then step through the golden gate';
+  if (phase === 'cleared') return ROOMS[room]?.hasExit ? `${name} cleared — the exit door is open ↑` : '👑 The Ash King flies away! Gather the spoils, then step through the golden gate';
   if (phase === 'transition') return 'Onward…';
   if (phase === 'shop') return '🛒 The merchant’s tent';
   if (phase === 'ready') return `${name} · ready when you are`;

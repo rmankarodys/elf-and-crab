@@ -3,9 +3,9 @@
  * shared by both, a pouch for monsters' parts, and the gold purse. Plus the merchant's stock between levels. Pure rules, unit
  * tested; the hero's game owns the one true inventory and the familiar's tablet sends requests.
  */
-import { bookLevel, rollSpell, type BookLevel, type Inscribed, type SpellKey } from './spells';
+import { SPELLBOOK, bookLevel, rollSpell, type BookLevel, type Inscribed, type SpellKey } from './spells';
 import { PARTS, PART_KINDS, type PartKind, type Pouch } from './spoils';
-import { FAM_SLOTS, HERO_SLOTS, ITEM_SLOTS, RARITIES, gearLevel, SPELL_ROOM, STACK, WEAPON_TYPES, countOf, fits, itemScore, makeItem, makePotion, rollRarity, sellPrice, totalStats, type BagEntry, type GearSlot, type Item, type ItemSlot, type Potion, type Stats } from './items';
+import { FAM_SLOTS, HERO_SLOTS, ITEM_SLOTS, RARITIES, gearLevel, spellLetters, STACK, WEAPON_TYPES, countOf, fits, itemScore, makeItem, makePotion, rollRarity, sellPrice, totalStats, type BagEntry, type GearSlot, type Item, type ItemSlot, type Potion, type Stats } from './items';
 
 export const BAG_SIZE = 16;
 /** How many of the things sold to him the merchant keeps aside, to be bought back. */
@@ -31,7 +31,9 @@ export const isMagic = (e: { kind: string }): e is Magic => e.kind === 'book' ||
 export type StockEntry = { what: BagEntry | Magic; price: number; sold: boolean };
 
 /** Has it room for `k`? (Never the same spell twice.) */
-export const canCarry = (it: Item, k: SpellKey): boolean => (it.spells?.length ?? 0) < SPELL_ROOM[it.slot] && !it.spells?.some((s) => s.k === k);
+export const canCarry = (it: Item, k: SpellKey): boolean => !it.spells?.length && SPELLBOOK[k].letters.length <= spellLetters(it);
+/** What the jeweller asks, after level `level`, to engrave a spell on a ring or an amulet. */
+export const engravePrice = (level: number): number => 40 + level * 20;
 
 export class Inventory {
   readonly gear: Record<GearSlot, Item | null> = Object.fromEntries([...HERO_SLOTS, ...FAM_SLOTS].map((s) => [s, null])) as Record<GearSlot, Item | null>;
@@ -100,7 +102,7 @@ export class Inventory {
   /** Everything that can carry spells, what's worn first. */
   get artifacts(): { item: Item; worn: boolean }[] {
     const worn = HERO_SLOTS.map((s) => this.gear[s]).filter((it): it is Item => !!it);
-    const kept = this.bag.filter((e): e is Item => e?.kind === 'item' && SPELL_ROOM[e.slot] > 0);
+    const kept = this.bag.filter((e): e is Item => e?.kind === 'item' && spellLetters(e) > 0);
     return [...worn.map((item) => ({ item, worn: true })), ...kept.map((item) => ({ item, worn: false }))];
   }
 
@@ -109,10 +111,11 @@ export class Inventory {
     return HERO_SLOTS.flatMap((s) => this.gear[s]?.spells ?? []);
   }
 
-  /** Copies spell `k` (at level `l`) onto item `id`, for good. False if it has no room, or has that spell already. */
-  inscribe(id: number, k: SpellKey, l: number): boolean {
+  /** Copies spell `k` (at level `l`) onto item `id`, for good and for `price` gold. False if it can't hold it, or there isn't the gold. */
+  inscribe(id: number, k: SpellKey, l: number, price = 0): boolean {
     const it = this.artifacts.find((a) => a.item.id === id)?.item;
-    if (!it || !canCarry(it, k)) return false;
+    if (!it || !canCarry(it, k) || this.gold < price) return false;
+    this.gold -= price;
     it.spells = [...(it.spells ?? []), { k, l }];
     this.version++;
     return true;

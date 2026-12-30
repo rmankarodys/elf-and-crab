@@ -319,15 +319,15 @@ export const SPELLBOOK: Record<SpellKey, SpellDef> = {
   },
 };
 
-/** A hero's specialities (the schools whose spells it can raise; of others it only learns level 1), how many spells it can have active, and what it starts with. */
-export const HERO_MAGIC: Record<HeroClass, { schools: School[]; active: number; start: SpellKey[] }> = {
-  mage: { schools: ['fire', 'water', 'air', 'lightning', 'earth'], active: 5, start: ['fireball'] },
-  beastmaster: { schools: ['earth', 'water'], active: 3, start: [] },
-  elf: { schools: ['air', 'lightning', 'water'], active: 2, start: [] },
-  knight: { schools: ['light', 'earth'], active: 2, start: [] },
-  barbarian: { schools: ['fire', 'air', 'lightning'], active: 1, start: [] },
-  gnomewarrior: { schools: ['earth', 'fire'], active: 2, start: [] },
-  gnomemechanic: { schools: ['fire', 'lightning'], active: 2, start: [] },
+/** A hero's specialities (the schools whose spells it can raise; of others it only learns level 1), how many spells it can have ready to type (`active`) and to touch, in artifacts (`touch`), and what it starts with. */
+export const HERO_MAGIC: Record<HeroClass, { schools: School[]; active: number; touch: number; start: SpellKey[] }> = {
+  mage: { schools: ['fire', 'water', 'air', 'lightning', 'earth'], active: 4, touch: 3, start: ['fireball'] },
+  beastmaster: { schools: ['earth', 'water'], active: 3, touch: 1, start: [] },
+  elf: { schools: ['air', 'lightning', 'water'], active: 2, touch: 1, start: [] },
+  knight: { schools: ['light', 'earth'], active: 1, touch: 2, start: [] },
+  barbarian: { schools: ['fire', 'air', 'lightning'], active: 1, touch: 1, start: [] },
+  gnomewarrior: { schools: ['earth', 'fire'], active: 2, touch: 1, start: [] },
+  gnomemechanic: { schools: ['fire', 'lightning'], active: 1, touch: 2, start: [] },
 };
 
 /** How far a hero can take a spell: all the way in its specialities, else only learn it. */
@@ -474,11 +474,11 @@ export class Spellbook {
     }
   }
 
-  // Artifacts: worn (touching them), the spells they carry can be cast too, in the places the active ones leave.
+  // Artifacts: worn (touching them), the spells they carry can be cast too. They have places of their own.
 
-  /** Places left for artifact spells: a hero has only so many spells ready, wherever they come from. */
+  /** How many artifact spells can be awake at once. */
   get artifactRoom(): number {
-    return Math.max(0, this.limit - this.actives.length);
+    return this.all ? SPELL_KEYS.length : HERO_MAGIC[this.hero].touch;
   }
 
   /** The spells in what's worn now. New ones wake up while there's room. */
@@ -491,7 +491,7 @@ export class Spellbook {
 
   private settle(): void {
     this.woken = this.woken.filter((k) => this.worn.has(k) && !this.isActive(k));
-    this.woken.splice(0, this.woken.length - this.artifactRoom); // (a spell just lit takes the place of the one longest awake)
+    this.woken.splice(0, this.woken.length - this.artifactRoom);
     for (const k of this.worn.keys()) if (this.woken.length < this.artifactRoom && !this.isActive(k) && !this.woken.includes(k) && !this.asleep.has(k)) this.woken.push(k);
   }
 
@@ -504,7 +504,7 @@ export class Spellbook {
     return this.woken;
   }
 
-  /** Wakes an artifact's spell (with no room left, the one longest awake makes way), or puts it to sleep. False if the active spells take every place. */
+  /** Wakes an artifact's spell (with no room left, the one longest awake makes way), or puts it to sleep. False if it's among the active ones already. */
   toggleAwake(k: SpellKey): boolean {
     if (!this.worn.has(k) || this.isActive(k)) return false;
     if (this.woken.includes(k)) {
@@ -512,7 +512,6 @@ export class Spellbook {
       this.asleep.add(k);
       return true;
     }
-    if (!this.artifactRoom) return false;
     if (this.woken.length >= this.artifactRoom) this.asleep.add(this.woken.shift()!);
     this.asleep.delete(k);
     this.woken.push(k);

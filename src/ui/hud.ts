@@ -1,3 +1,4 @@
+import type { Comfort } from '../game/deeds';
 import { glyph } from './frame';
 import { ico } from '../icons';
 import { GOLD, pics, write } from './icon';
@@ -16,6 +17,9 @@ import type { ConnStatus } from '../net/client';
 import QRCode from 'qrcode';
 import { FAMILIARS, type FamiliarKind } from '../game/familiars';
 
+
+const comfortHtml = ({ who, words }: Comfort): string =>
+  `<span class="comfort">${who === 'fox' ? pics(ico('quests/fox')) : `<img src="${import.meta.env.BASE_URL}art/merchant.webp" alt="" />`}<span>“${words}”</span></span>`;
 
 /** DOM overlay: health and mana, wave and score, wave banners, hurt flash, and the title / pause / game-over screen. */
 export class Hud {
@@ -198,8 +202,10 @@ export class Hud {
   }
 
   /** The run has just been saved. */
-  saved(): void {
+  /** `quietly`: no need to say so. */
+  saved(quietly = false): void {
     this.menu.savesChanged();
+    if (quietly) return;
     this.toast('Saved', 0xbfe6c8);
   }
 
@@ -307,11 +313,12 @@ export class Hud {
     this.overlay.hidden = false; // (first: what's hidden can't take the focus)
     const m = Math.floor(seconds / 60);
     const s = Math.floor(seconds % 60).toString().padStart(2, '0');
-    this.menu.card('Victory!', `The Ash King has fallen. You cleared all seven rooms in <strong>${m}:${s}</strong> with <strong>${score}</strong> points${isBest ? ' — a new best!' : '.'}`, 'Play again');
+    this.menu.card('Victory!', `The Ash King has flown away, and the ash has stopped. You cleared all seven rooms in <strong>${m}:${s}</strong> with <strong>${score}</strong> points${isBest ? ' — a new best!' : '.'}`, 'Play again');
   }
 
-  showGameOver(wave: number, score: number, isBest: boolean): void {
+  /** `friend`: who has a word about it. */
+  showGameOver(level: number, place: string, score: number, isBest: boolean, friend: Comfort): void {
     this.overlay.hidden = false;
-    this.menu.card(isBest && score > 0 ? 'New best!' : 'Overwhelmed', `You held out until wave <strong>${wave}</strong> with <strong>${score}</strong> points.`, 'Try again');
+    this.menu.card(isBest && score > 0 ? 'New best!' : 'Overwhelmed', `You reached level <strong>${level}</strong>, ${place}, with <strong>${score}</strong> points.${comfortHtml(friend)}`, 'Try again');
   }
 }

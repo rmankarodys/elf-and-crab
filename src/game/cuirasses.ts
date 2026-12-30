@@ -235,6 +235,234 @@ const HUNTER: Cuirass = {
   },
 };
 
+
+// ── Starting clothes: plain leather over a linen shirt (the Elf's Trail Jerkin, the Knight's Squire's Jerkin). ──
+const LINEN = 0xefe3c8, TAN = 0x9a6535, TAN_DARK = 0x6b4122, CORD = 0xe0c08a, MOSS = 0x4c7a4a, HIDE = 0x74482a, HIDE_DARK = 0x4a2c1a, SQUIRE = 0x3a63ad;
+/** On the belly, as breast() is on the chest. */
+const belly = (x: number, y: number, up: number): P => {
+  const [w, d, z] = ringAt(WAIST, y);
+  const a = Math.asin(Math.max(-1, Math.min(1, x / (w + up))));
+  return [x, y, z + Math.cos(a) * (d + up) + 20 * Math.max(0, 1 - Math.abs(a) / 0.8)];
+};
+/** Short stitches along a line on the breast. */
+const stitches = (t: Cutter, color: number, on: typeof breast, x: (y: number) => number, ys: readonly number[], up: number) => {
+  for (const y of ys) t.panel(color, [on(x(y) - 4, y - 11, up), on(x(y) + 4, y - 11, up), on(x(y) + 4, y + 11, up), on(x(y) - 4, y + 11, up)], 6, 0);
+};
+/** A short leather skirt: a flap over each thigh, and one at each side. */
+const skirt = (f: Cutter, side: Cutter, s: number, color: number, trim: number, low: number, top = 20) => {
+const half = (c: number, k: number, up: number, line: number) => f.panel(c, [[s * 1, top, 104 + up], [s * 168, top, 68 + up], [s * (200 - k), low + 30 + k, 104 + up], [s * 100, low + 6 + k, 130 + up], [s * 1, low - 6 + k, 140 + up]], 12, line);
+  half(trim, 0, 0, 4);
+  half(s < 0 ? lit(color) : shaded(lit(color)), 14, 8, 0);
+  side.shape(color, [[low + 24, 32, 102, -5, 56 * s, 8], [36, 36, 98, 0, 0]], 5, 8);
+  side.shape(trim, [[low + 12, 34, 105, -5, 59 * s, 8], [low + 28, 34, 104, -5, 55 * s, 8]], 3, 8);
+};
+const TRAIL_JERKIN: Cuirass = {
+  cloth: LINEN, hose: 0x59603a, sleeves: LINEN,
+  body: (c, w) => {
+    shell(c, CHEST, [TAN_DARK]);
+    shell(w, WAIST, [TAN_DARK]);
+    plate(w, WAIST, TAN, BELLY_W);
+    plate(c, CHEST, TAN, BELLY_C, { line: 0 });
+    plate(c, CHEST, TAN, BREAST, { lift: 12 });
+    // Open at the neck over the shirt, bound with moss green and laced with a cord.
+    const ys = [-30, 26, 82, 138, 196], half = (y: number) => 7 + ((y + 30) / 226) * 66;
+    c.sheet(LINEN, ys.map((y) => [-1, -0.5, 0, 0.5, 1].map((u) => breast(u * half(y), y, 17))), [0, 0, 1], 10, 0);
+    for (const s of [-1, 1]) c.sheet(s < 0 ? MOSS : shaded(lit(MOSS)), ys.map((y) => [-6, 5, 17].map((d) => breast(s * (half(y) + d), y, 25))), [0, 0, 1], 10, 3);
+    for (const y of [4, 50, 96]) for (const t of [-1, 1]) { const h = half(y + 14) + 4; c.panel(CORD, [breast(-h * t, y - 5, 34), breast(h * t, y + 25, 34), breast(h * t, y + 35, 34), breast(-h * t, y + 5, 34)], 7, 0); }
+    // A seam down each side of the breast, and a patch.
+    for (const s of [-1, 1]) { stitches(c, CORD, breast, (y) => s * (128 - (y < 0 ? 0 : y * 0.1)), [-20, 14, 48, 82, 116], 22); stitches(w, CORD, belly, () => s * 112, [-52, -18, 16, 50, 84], 16); }
+    w.panel(TAN_DARK, [belly(34, 6, 16), belly(92, 0, 16), belly(96, 66, 16), belly(38, 70, 16)], 10, 3);
+    for (const [x, y] of [[44, 16], [84, 12], [86, 56], [48, 60]]) w.panel(CORD, [belly(x - 6, y - 6, 27), belly(x + 6, y - 6, 27), belly(x + 6, y + 6, 27), belly(x - 6, y + 6, 27)], 5, 0);
+    neck(c, TAN_DARK, MOSS, false);
+  },
+  shoulder: (t, s) => {
+    t.shape(TAN_DARK, [[14, 114, 108, 0, 10 * s, 26], [32, 112, 106, 0, 5 * s, 20]], 4);
+    t.shape(TAN, [[28, 108, 102, 0, 5 * s, 20], [64, 80, 88, 0, -26 * s, 4], [86, 40, 56, 0, -40 * s]], 5);
+  },
+  hips: (f, side, s) => skirt(f, side, s, TAN, MOSS, -130),
+};
+const SQUIRE_JERKIN: Cuirass = {
+  cloth: LINEN, hose: 0x39424f, sleeves: LINEN,
+  body: (c, w) => {
+    shell(c, CHEST, [HIDE_DARK]);
+    shell(w, WAIST, [HIDE_DARK]);
+    plate(w, WAIST, HIDE, BELLY_W);
+    plate(c, CHEST, HIDE, BELLY_C, { line: 0 });
+    plate(c, CHEST, HIDE, BREAST, { lift: 12 });
+    // Padded: quilted in long channels.
+    for (const x of [-150, -100, 100, 150]) { c.sheet(HIDE_DARK, [-40, 40, 120, 168].map((y) => [x - 5, x + 5].map((q) => breast(q, y, 21))), [0, 0, 1], 6, 0); w.sheet(HIDE_DARK, [-90, -20, 60, 120].map((y) => [x - 5, x + 5].map((q) => belly(q * 0.86, y, 13))), [0, 0, 1], 6, 0); }
+    // It closes over the breast with a broad flap, bound in his blue, on three buckled straps.
+    const flap = (inset: number, up: number, color: number, line: number) => { c.sheet(color, [-150, -60, 40, 120, 190].map((y, i) => [-1, 0, 1].map((u) => breast(u * ([56, 62, 70, 76, 66][i] - inset), y, up))), [0, 0, 1], 12, line); w.sheet(color, [-18, 30, 78, 124].map((y) => [-1, 0, 1].map((u) => belly(u * (54 - inset), y, up - 6))), [0, 0, 1], 12, line); };
+    flap(0, 24, SQUIRE, 4);
+    flap(12, 30, lit(HIDE), 0);
+    for (const y of [-84, 6, 96]) {
+      c.sheet(HIDE_DARK, [y, y + 26].map((h) => [-104, -52, 0, 52, 104].map((x) => breast(x, h, 40))), [0, 0, 1], 10, 3);
+      buckle(c, [0, y + 13, breast(0, y + 13, 52)[2]], 23, STEEL);
+    }
+    neck(c, HIDE, SQUIRE, true);
+  },
+  shoulder: (t, s) => pauldron(t, s, [HIDE, HIDE_DARK], SQUIRE, -7),
+  hips: (f, side, s) => skirt(f, side, s, HIDE, SQUIRE, -150),
+};
+// The Mage's Apprentice's Robe: plain wool, wrapped over the shirt, to the shin.
+const WOOL = 0x67588c, WOOL_DARK = 0x4a3f68, FUR = [0x9c866e, 0xb7a288, 0x7c6652];
+/** A pleat of a long skirt, from angle 'a' to 'b' (rad from the front, towards 's'), on a joint at (x, z). */
+const pleat = (t: Cutter, s: number, a: number, b: number, [x, z]: readonly [number, number], color: number, long: number, up = 0, from = 0, line = 3) => {
+  const mid = (a + b) / 2;
+  t.sheet(color, [1, 0.66, 0.33, 0].map((k) => from + (1 - from) * k).map((k) => [0, 0.5, 1].map((u): P => { const q = a + (b - a) * u, out = up + (u === 0.5 ? 22 * k : 0) + 34 * Math.sin(Math.min(1, k * 3) * Math.PI / 2); return [s * Math.sin(q) * (200 + 92 * k + out) - x, 34 - long * k, Math.cos(q) * (140 + 124 * k + out) - z]; })), [s * Math.sin(mid), 0, Math.cos(mid)], 12, line);
+};
+const APPRENTICE_ROBE: Cuirass = {
+  cloth: WOOL, hose: 0x4a4550, sleeves: LINEN,
+  body: (c, w) => {
+    shell(c, CHEST, [WOOL_DARK]);
+    shell(w, WAIST, [WOOL_DARK]);
+    plate(w, WAIST, WOOL, BELLY_W);
+    plate(c, CHEST, WOOL, BELLY_C, { line: 0 });
+    plate(c, CHEST, WOOL, BREAST, { lift: 12, line: 0 });
+    // Wrapped over, left on right: the shirt in the opening, and a darker edge running down to the hip.
+    const ys = [40, 92, 144, 196], half = (y: number) => 4 + ((y - 40) / 156) * 70;
+    c.sheet(LINEN, ys.map((y) => [-1, -0.5, 0, 0.5, 1].map((u) => breast(u * half(y), y, 18))), [0, 0, 1], 10, 0);
+    const edge = (at: Cutter, on: typeof breast, line: readonly (readonly [number, number])[], up: number) => at.sheet(WOOL_DARK, line.map(([x, y]) => [-12, 0, 12].map((d) => on(x + d, y, up))), [0, 0, 1], 10, 3);
+    edge(c, breast, [[4, 40], [half(92), 92], [half(144), 144], [half(196), 196]], 26);
+    edge(c, breast, [[104, -190], [74, -110], [38, -30], [4, 40], [-half(92), 92], [-half(144), 144], [-half(196), 196]], 30);
+    edge(w, belly, [[138, -40], [122, 20], [106, 80]], 20);
+    neck(c, WOOL_DARK, WOOL_DARK, false);
+  },
+  // Wide sleeves to the elbow.
+  shoulder: (t, s) => {
+    t.shape(WOOL_DARK, [[-254, 130, 124, -24, 60 * s], [-228, 125, 119, -22, 56 * s]], 4, 10);
+    t.shape(WOOL, [[-234, 126, 120, -22, 57 * s], [-120, 112, 108, -14, 34 * s], [20, 110, 106, 0, 5 * s], [48, 108, 102, 0, -1 * s], [72, 80, 86, 0, -24 * s], [92, 38, 54, 0, -40 * s]], 4, 10);
+  },
+  hips: (f, side, s) => {
+    const [front, hip, long] = [[0, 100], [175 * s, 0], 640] as const;
+    pleat(f, s, -0.03, 0.36, front, WOOL, long, s > 0 ? 8 : 2);
+    pleat(f, s, 0.33, 0.72, front, WOOL, long, 4);
+    pleat(f, s, -0.03, 0.36, front, WOOL_DARK, long, s > 0 ? 15 : 9, 0.94, 0);
+    pleat(f, s, 0.33, 0.72, front, WOOL_DARK, long, 11, 0.94, 0);
+    for (const [i, a] of [0.66, 1.3, 1.94, 2.56].entries()) { pleat(side, s, a, a + 0.68, hip, WOOL, long, i % 2 ? 4 : 0); pleat(side, s, a, a + 0.68, hip, WOOL_DARK, long, i % 2 ? 11 : 7, 0.94, 0); }
+  },
+};
+/** A tuft of fur hanging from (x, y, z), facing 'a' (rad, 0 = front). */
+const tuft = (t: Cutter, [x, y, z]: P, a: number, long: number, wide: number, out: number, color: number, line = 3) => {
+  const [sx, cz] = [Math.sin(a), Math.cos(a)], at = (u: number, d: number, o: number): P => [x + cz * u + sx * o, y - d, z - sx * u + cz * o];
+  t.sheet(color, [[at(-1, long, out), at(0, long + 2, out), at(1, long, out)], [at(-wide, long * 0.45, out * 0.6), at(0, long * 0.45, out * 0.6 + 14), at(wide, long * 0.45, out * 0.6)], [at(-wide * 0.7, -10, -4), at(0, -10, 4), at(wide * 0.7, -10, -4)]], [sx, 0, cz], 12, line);
+};
+// The Barbarian's Hillfolk Vest: rough hide laced over the shirt, with a collar of fur.
+const RUST = 0x8a4e30, RUST_DARK = 0x57301e;
+const HILLFOLK_VEST: Cuirass = {
+  cloth: LINEN, hose: 0x54402f,
+  body: (c, w) => {
+    shell(c, CHEST, [RUST_DARK]);
+    shell(w, WAIST, [RUST_DARK]);
+    plate(w, WAIST, RUST, BELLY_W);
+    plate(c, CHEST, RUST, BELLY_C, { line: 0 });
+    plate(c, CHEST, RUST, BREAST, { lift: 12 });
+    const ys = [-60, 4, 68, 132, 196], half = (y: number) => 8 + ((y + 60) / 256) * 62;
+    c.sheet(LINEN, ys.map((y) => [-1, -0.5, 0, 0.5, 1].map((u) => breast(u * half(y), y, 17))), [0, 0, 1], 10, 0);
+    for (const s of [-1, 1]) c.sheet(RUST_DARK, ys.map((y) => [-5, 5, 15].map((d) => breast(s * (half(y) + d), y, 25))), [0, 0, 1], 10, 3);
+    for (const y of [-36, 14, 64]) { const h = half(y) + 14; c.panel(CORD, [breast(-h, y - 6, 34), breast(0, y - 6, 34), breast(h, y - 6, 34), breast(h, y + 6, 34), breast(0, y + 6, 34), breast(-h, y + 6, 34)], 7, 0); }
+    neck(c, RUST_DARK, RUST_DARK, false);
+    for (let i = 0; i < 10; i++) { const a = 0.6 + (i / 9) * (Math.PI * 2 - 1.2); tuft(c, [Math.sin(a) * 150, 222, Math.cos(a) * 106 - 8], a, 78 + (i % 2) * 12, 54, 84, FUR[i % 3]); }
+  },
+  shoulder: (t, s) => t.shape(RUST_DARK, [[8, 114, 108, 0, 12 * s, 28], [48, 100, 100, 0, -8 * s, 10], [86, 44, 58, 0, -40 * s]], 4, 10),
+  hips: (f, side, s) => {
+    f.panel(s < 0 ? lit(RUST) : RUST, [[s * 2, 20, 106], [s * 168, 20, 70], [s * 196, -104, 104], [s * 150, -136, 124], [s * 100, -112, 132], [s * 50, -146, 140], [s * 2, -124, 138]], 12, 4);
+    side.shape(RUST_DARK, [[-112, 34, 104, -5, 56 * s, 8], [36, 36, 98, 0, 0]], 5, 8);
+  },
+};
+
+// The Wildkeeper's Drover's Jerkin: buckskin over the shirt, fringed at the shoulders and the hem.
+const BUCK = 0xb58a52, BUCK_DARK = 0x7d5a34, EARTH = 0x6e3a2a;
+/** Narrow strips hanging in a row round a joint: angles 'a' to 'b', on an ellipse (w, d) about (x, z). */
+const fringe = (t: Cutter, color: number, n: number, [a, b]: readonly [number, number], [w, d, x, z]: readonly [number, number, number, number], y: number, long: number) => {
+  for (let i = 0; i < n; i++) {
+    const [p, q] = [a + ((b - a) * i) / n, a + ((b - a) * (i + 0.8)) / n], m = (p + q) / 2, low = y - long + (i % 2) * 9;
+    const at = (r: number, h: number, out: number): P => [x + Math.sin(r) * (w + out), h, z + Math.cos(r) * (d + out)];
+    t.sheet(i % 2 ? shaded(lit(color)) : color, [[at(p, low, 9), at(q, low, 9)], [at(p, y, 0), at(q, y, 0)]], [Math.sin(m), 0, Math.cos(m)], 8, 2);
+  }
+};
+const DROVER_JERKIN: Cuirass = {
+  cloth: LINEN, hose: 0x4a3a2e, sleeves: LINEN,
+  body: (c, w) => {
+    shell(c, CHEST, [BUCK_DARK]);
+    shell(w, WAIST, [BUCK_DARK]);
+    plate(w, WAIST, BUCK, BELLY_W);
+    plate(c, CHEST, BUCK, BELLY_C, { line: 0 });
+    plate(c, CHEST, BUCK, BREAST, { lift: 12, line: 0 });
+    // A short slit at the neck, tied with one cord; an earth-red band across the breast.
+    const ys = [70, 112, 154, 196], half = (y: number) => 5 + ((y - 70) / 126) * 52;
+    c.sheet(EARTH, [18, 46].map((y) => [-1.12, -0.75, -0.4, 0, 0.4, 0.75, 1.12].map((a): P => { const [rw, rd, rz] = ringAt(CHEST, y); return [Math.sin(a) * (rw + 21), y, rz + Math.cos(a) * (rd + 21) + 20 * Math.max(0, 1 - Math.abs(a) / 0.8)]; })), [0, 0, 1], 8, 3);
+    c.sheet(LINEN, ys.map((y) => [-1, 0, 1].map((u) => breast(u * half(y), y, 18))), [0, 0, 1], 10, 0);
+    for (const s of [-1, 1]) c.sheet(EARTH, ys.map((y) => [-4, 5, 14].map((d) => breast(s * (half(y) + d), y, 25))), [0, 0, 1], 10, 3);
+    c.panel(CORD, [breast(-38, 120, 34), breast(38, 120, 34), breast(38, 131, 34), breast(-38, 131, 34)], 7, 0);
+    neck(c, BUCK_DARK, EARTH, false);
+  },
+  shoulder: (t, s) => {
+    fringe(t, BUCK, 9, [s * 0.1, s * 3.0], [114, 108, 14 * s, 0], 22, 78);
+    t.shape(BUCK_DARK, [[10, 116, 110, 0, 12 * s, 28], [50, 102, 100, 0, -8 * s, 10], [86, 44, 58, 0, -40 * s]], 4, 10);
+  },
+  hips: (f, side, s) => {
+    skirt(f, side, s, BUCK, EARTH, -84);
+    for (let i = 0; i < 5; i++) { const x = 16 + i * 35; f.panel(i % 2 ? BUCK_DARK : BUCK, [[s * x, -64, 124 - i * 5], [s * (x + 27), -64, 120 - i * 5], [s * (x + 27), -146 + (i % 2) * 10, 136 - i * 6], [s * x, -146 + (i % 2) * 10, 140 - i * 6]], 8, 2); }
+    fringe(side, BUCK, 6, [s * 0.35, s * 2.8], [36, 104, 56 * s, -5], -64, 76);
+  },
+};
+// The Gnome Warrior's Burrow Jerkin: thick leather, crossed over the belly on a buckled strap, edged in red wool.
+const BARK = 0x7a4c2e, BARK_DARK = 0x4d2e1c, MADDER = 0x9a332c;
+const BURROW_JERKIN: Cuirass = {
+  cloth: LINEN, hose: 0x57504a, sleeves: LINEN,
+  body: (c, w) => {
+    shell(c, CHEST, [BARK_DARK]);
+    shell(w, WAIST, [BARK_DARK]);
+    plate(w, WAIST, BARK, BELLY_W);
+    plate(c, CHEST, BARK, BELLY_C, { line: 0 });
+    plate(c, CHEST, BARK, BREAST, { lift: 12, line: 0 });
+    // (In short steps, to follow a round belly.)
+    const line = (at: Cutter, on: typeof breast, [x0, y0]: readonly [number, number], [x1, y1]: readonly [number, number], up: number) => at.sheet(MADDER, Array.from({ length: 9 }, (_, i) => [-11, 0, 11].map((d) => on(x0 + ((x1 - x0) * i) / 8 + d, y0 + ((y1 - y0) * i) / 8, up))), [0, 0, 1], 10, 3);
+    line(c, breast, [70, -210], [34, 196], 28);
+    line(w, belly, [66, -150], [68, 130], 22);
+    for (const y of [62]) {
+      w.sheet(BARK_DARK, [y, y + 14, y + 28].map((h) => [-10, 24, 58, 92, 122].map((x) => belly(x, h, 30))), [0, 0, 1], 10, 3);
+      buckle(w, [66, y + 14, belly(66, y + 14, 44)[2]], 24, STEEL);
+    }
+    neck(c, BARK_DARK, MADDER, false);
+  },
+  shoulder: (t, s) => {
+    t.shape(MADDER, [[-10, 116, 112, 0, 16 * s, 28], [8, 114, 110, 0, 12 * s, 26]], 4, 10);
+    t.shape(BARK, [[4, 112, 108, 0, 12 * s, 26], [48, 100, 100, 0, -8 * s, 10], [86, 44, 58, 0, -40 * s]], 4, 10);
+  },
+  hips: (f, side, s) => skirt(f, side, s, BARK, MADDER, -190, -14),
+};
+// The Gnome Mechanic's Tinker's Apron: leather over the shirt, on two straps, with a pocket and a spanner in it.
+const APRON = 0x9c6a3c, APRON_DARK = 0x66401f, TEAL = 0x2f7472;
+const TINKER_APRON: Cuirass = {
+  cloth: LINEN, hose: 0x2f5a5c, sleeves: LINEN,
+  body: (c, w) => {
+    const back = shaded(lit(LINEN));
+    shell(c, CHEST, [back]);
+    shell(w, WAIST, [back]);
+    plate(w, WAIST, LINEN, BELLY_W);
+    plate(c, CHEST, LINEN, BELLY_C, { line: 0 });
+    plate(c, CHEST, LINEN, BREAST, { lift: 10, line: 0 });
+    plate(w, WAIST, APRON, [[-160, 1.2], [-114, 1.18], [-68, 1.15], [-25, 1.13], [20, 1.11], [61, 1.1], [130, 1.06]], { lift: 22 });
+    plate(c, CHEST, APRON, [[-215, 1.06], [-160, 1.04], [-105, 0.98], [-55, 0.88], [-10, 0.78], [25, 0.71], [59, 0.63], [92, 0.56]], { rim: APRON_DARK, edge: 10, lift: 22 });
+    // Straps to the shoulders, and one round the back.
+    for (const s of [-1, 1]) { c.sheet(APRON_DARK, [[96, 84], [142, 88], [178, 104], [206, 118]].map(([y, x]) => [0, 30].map((d) => breast(s * (x + d), y, 24))), [0, 0, 1], 10, 3); stud(c, CHEST, 74, s * 0.42, GOLD, 12); }
+    w.shape(APRON_DARK, [[-20, 178, 138], [14, 174, 137]], 3);
+    // The pocket, and what's in it.
+    c.panel(STEEL, [breast(28, -40, 42), breast(44, -40, 42), breast(44, 26, 42), breast(58, 40, 42), breast(54, 66, 42), breast(42, 48, 42), breast(30, 48, 42), breast(18, 66, 42), breast(14, 40, 42), breast(28, 26, 42)], 10, 3);
+    c.sheet(APRON_DARK, [-112, -36].map((y) => [-10, 34, 78].map((x) => breast(x, y, 48))), [0, 0, 1], 10, 3);
+    neck(c, LINEN, TEAL, false);
+  },
+  shoulder: (t, s) => t.shape(LINEN, [[-30, 108, 104, 0, 14 * s, 26], [40, 102, 100, 0, 0], [72, 80, 86, 0, -26 * s], [92, 36, 52, 0, -42 * s]], 4, 10),
+  hips: (f, side, s) => {
+    side.shape(APRON_DARK, [[6, 12, 70, 0, -20 * s], [30, 12, 70, 0, -20 * s]], 0, 8); // its strings
+    const half = (c: number, k: number, up: number, line: number) => f.panel(c, [[s, 40, 118 + up], [s * 160, 40, 84 + up], [s * (182 - k), -230, 124 + up], [s * (150 - k), -272 + k, 134 + up], [s, -280 + k, 150 + up]], 12, line);
+    half(APRON_DARK, 0, 0, 4);
+    half(s < 0 ? lit(APRON) : APRON, 13, 8, 0);
+  },
+};
+
 export const CUIRASSES: Cuirass[] = [
   { cloth: 0x26593b, hose: 0x474d29, body: (c, w) => (plain(c, w, STEEL, SILVER, IRON), neck(c, STEEL, IRON, false), braces(c, LEATHER, GOLD, 26)) },
   {
@@ -461,6 +689,13 @@ export const CUIRASSES: Cuirass[] = [
     },
   },
   HUNTER,
+  TRAIL_JERKIN,
+  SQUIRE_JERKIN,
+  APPRENTICE_ROBE,
+  HILLFOLK_VEST,
+  DROVER_JERKIN,
+  BURROW_JERKIN,
+  TINKER_APRON,
 ];
 
 export { capSleeve };

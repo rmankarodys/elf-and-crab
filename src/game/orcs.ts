@@ -99,6 +99,31 @@ export function orcwarrior(): Sculpt {
   return s;
 }
 
+/** The one who beats the war drum (quests/fights.ts): broad, bare-chested, a stick in each fist, pointing on from the forearm. */
+export function drummer(): Sculpt {
+  const s = new Sculpt();
+  const o = frame(1.02, 1.25);
+  orcBody(s, o, 1.02, 1.25, { cloth: SKIN, dark: SHADE, collar: false });
+  s.put('body', skirt(0.92, 0.42, 0.5, 0.55, 7, 0.1), (q) => (Math.floor(Math.atan2(q.x, q.z) * 1.9 + 9) % 2 ? PLUM : PLUM_DARK));
+  strap(s, 1.02, 1.25, 1);
+  strap(s, 1.02, 1.25, -1);
+  s.put('body', drum([0, 1.26, 0.36], [0, 1.27, 0.45], 0.11, 0.1, 8), 0xc79a3a);
+  s.both((k) => pelt(s, k, 0.56, 1.5, 0.95, 0x7a5a3c, 0x553c28));
+  s.bone('head', [0, 1.56, 0.06]);
+  orcHead(s, [0, 1.84, 0.1], 0.28);
+  // A studded cap with horns, and a stripe of war paint down each cheek.
+  s.put('head', limb([[0, 1.97, 0.07, 0.29, 0.29], [0, 2.1, 0.05, 0.25, 0.25], [0, 2.2, 0.03, 0.1, 0.1]], { radial: 10 }), STEEL_DARK);
+  s.put('head', hoop([0, 1.98, 0.07], 0.29, 0.035, { turn: [0, 0, 0] }), LEATHER);
+  s.both((k) => {
+    s.put('head', limb([[k * 0.24, 2.05, 0.05, 0.085], [k * 0.46, 2.12, 0.05, 0.07], [k * 0.58, 2.36, 0.08, 0.01]], { radial: 7 }), IVORY);
+    s.put('head', limb([[k * 0.21, 1.8, 0.37, 0.024], [k * 0.24, 1.69, 0.34, 0.012]], { radial: 5 }), PAINT, { ink: false });
+    const [x, y, z] = [k * o.hand[0], o.hand[1], o.hand[2]];
+    s.put(`forearm_${k}`, drum([x, y + 0.16, z - 0.02], [x * 0.9, y - 0.62, z + 0.05], 0.04, 0.035, 7), WOOD);
+    s.put(`forearm_${k}`, ball([x * 0.89, y - 0.66, z + 0.05], 0.12, [0, 0, 0], 9), 0xe8dcc0);
+  });
+  return s;
+}
+
 export function orcscout(): Sculpt {
   const s = new Sculpt();
   const o = frame(0.9, 0.85);
@@ -173,6 +198,12 @@ export function shaman(): Sculpt {
     s.put('tool', limb([[r[0] + k * 0.08, 1.74, r[2], 0.012], [r[0] + k * 0.14, 1.5, r[2], 0.012]], { radial: 4, steps: 1 }), LEATHER_DARK).put('tool', spike([r[0] + k * 0.14, 1.52, r[2]], [r[0] + k * 0.17, 1.24, r[2]], 0.045, [0, 0, 0], 0.4, 4), k > 0 ? PAINT : 0xe8dcc0);
   });
   teeth(s, 1.32, 0.22, 0.44);
+  // Over the beard, the amulet that keeps fire and lightning off him: a disc of bone with a violet stone, and three feathers (part-shaman-charm.webp).
+  s.both((k) => s.put('body', limb([[k * 0.27, 1.6, 0.16, 0.022], [k * 0.23, 1.45, 0.45, 0.022], [0, 1.33, 0.55, 0.022]], { radial: 5 }), INK));
+  s.put('body', block([0, 1.31, 0.55], [0.09, 0.09, 0.06]), 0xc98a3c, { flat: true });
+  s.put('body', drum([0, 1.13, 0.5], [0, 1.13, 0.58], 0.17, 0.17, 9), IVORY, { flat: true });
+  s.put('body', ball([0, 1.13, 0.58], [0.05, 0.1, 0.035], [0, 0, 0], 8), 0x8f4df0, { ink: false });
+  [[-0.1, PAINT], [0, 0xe8b030], [0.1, 0x4f9a5a]].forEach(([x, color]) => s.put('body', spike([x, 1.0, 0.54], [x * 1.7, 0.76, 0.56], 0.05, [0, 0, 0], 0.4, 4), color));
   [[0.95, 1.36, 0.36], [1.12, 1.12, 0.1], [0.74, 1.5, 0.5]].forEach(([x, y, z], i) => s.bone(`bob_${i}`, [x, y, z]).put(`bob_${i}`, crystal([x, y - 0.09, z], [x, y + 0.13, z], 0.06), 0xb98cff, { flat: true }));
   return s;
 }

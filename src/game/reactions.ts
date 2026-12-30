@@ -9,6 +9,8 @@ import * as THREE from 'three';
 /** Seconds a death takes (guardians go down slower). */
 export const DEATH_SECONDS = 1.35;
 export const BOSS_DEATH_SECONDS = 2.4;
+/** The Ash King doesn't die: he gathers himself and flies away. */
+export const FLIGHT_SECONDS = 8.5;
 
 /**
  * topple: buckle, keel over sideways and lie there (walkers and four-legged beasts)

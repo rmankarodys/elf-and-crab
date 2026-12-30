@@ -3,7 +3,7 @@ import { mulberry32 } from '../util/rng';
 import { stores } from './minersPost';
 import { dragonGate } from './outpostGates';
 import {
-  BARK, BARK_DARK, BONE, IRON, PLANK, PLANK_DARK, RED, bareTree, beam, cyl, fieldTent, greatFire, guards, lanterns, lump, pavedRing, paving, plot, solidBox,
+  BARK, BARK_DARK, BONE, IRON, PLANK, PLANK_DARK, RED, bareTree, beam, cyl, fieldTent, greatFire, guards, jeweller, lanterns, lump, pavedRing, paving, plot, solidBox,
   yard, type OutpostWorks,
 } from './outpostKit';
 import type { Outpost } from './outposts';
@@ -153,7 +153,6 @@ export function lastWatch(o: Outpost, seed: number): OutpostWorks {
   const y = yard(o);
   const { works: w, put, light, fire, person } = y;
   const gz = o.gate.z - o.z;
-  w.ash = { x: o.x, z: o.z, r: o.r + 4 };
 
   greatFire(y, rng, CHAR);
   put(pavedRing(rng, STONE), 0, 0);
@@ -225,6 +224,7 @@ export function lastWatch(o: Outpost, seed: number): OutpostWorks {
   fire(0, 2.8, gz + 2.2, 0, 32, 18, 0, 0xff6a28);
   w.dark = { geo: gate.dark, x: o.x, z: o.gate.z - 0.2 };
 
+  jeweller(y);
   guards(y, [2.3, o.r - 1.9, 0.12], [3.7, gz + 4, 0.3]);
   person('captain', 'stand', -15.4, 0.7, -1.1);
   person('soldier', 'stand', -15, 3.6, -2.2);

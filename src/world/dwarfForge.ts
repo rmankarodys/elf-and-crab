@@ -3,7 +3,7 @@ import { mulberry32 } from '../util/rng';
 import { rails, stores, table } from './minersPost';
 import { deepDoor } from './outpostGates';
 import {
-  BARK, BARK_DARK, BONE, IRON, PLANK, PLANK_DARK, barrel, beam, cyl, greatFire, guards, lanterns, lump, pavedRing, paving, plot, solidBox, yard,
+  BARK, BARK_DARK, BONE, IRON, PLANK, PLANK_DARK, barrel, beam, cyl, greatFire, guards, jeweller, lanterns, lump, pavedRing, paving, plot, solidBox, yard,
   type OutpostWorks,
 } from './outpostKit';
 import type { Outpost } from './outposts';
@@ -218,6 +218,7 @@ export function dwarfForge(o: Outpost, seed: number): OutpostWorks {
   fire(0, 2.6, gz + 2, 0, 30, 18, 0, 0xff7a30);
   w.dark = { geo: gate.dark, x: o.x, z: o.gate.z - 0.2 };
 
+  jeweller(y);
   guards(y, [2.3, o.r - 1.9, 0.12], [3.6, gz + 4, 0.3]);
   person('smith', 'chop', -6.2, -10.8, Math.PI + 0.25);
   person('smith', 'chop', -13.9, 4.1, -1.95);

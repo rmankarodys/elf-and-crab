@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mulberry32 } from '../util/rng';
 import { greatBridge } from './greatBridge';
 import {
-  BARK, BARK_DARK, HIDE, HIDE_DARK, HIDE_LIGHT, IRON, MOSS, PLANK, PLANK_DARK, bareTree, beam, boulder, cyl, fieldTent, greatFire, guards, lanterns, lump,
+  BARK, BARK_DARK, HIDE, HIDE_DARK, HIDE_LIGHT, IRON, MOSS, PLANK, PLANK_DARK, bareTree, beam, boulder, cyl, fieldTent, greatFire, guards, jeweller, lanterns, lump,
   pavedRing, paving, plot, solidBox, yard, type OutpostWorks,
 } from './outpostKit';
 import type { Outpost } from './outposts';
@@ -203,6 +203,7 @@ export function oldChapel(o: Outpost, seed: number): OutpostWorks {
   greatBridge(bridge, o, y, mulberry32(seed ^ 0xb21d));
   dockAfar(y, mulberry32(seed ^ 0xfa4), bridge.to - o.z);
 
+  jeweller(y);
   guards(y, [2.3, o.r - 1.9, 0.12], [3.7, rim + 3.6, 0.3]);
   person('monk', 'stand', -7.4, -8.6, 0.5);
   person('monk', 'walk', 8.6, -3, 0, [8.4, 8]);

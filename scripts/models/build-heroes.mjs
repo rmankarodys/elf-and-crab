@@ -3,7 +3,7 @@
  * tabard, a visored helm, a kite shield with a white tree), the Mage (purple robe with gold trim,
  * a long white beard, a pointed hat, a crystal staff, a lavender flame in the other hand) and the
  * Barbarian (red hair and braided beard, a fur mantle, crossed straps, a blue kilt, fur boots,
- * a great axe) and the Beast Master (dark hair and beard, a fur mantle over one shoulder, a
+ * a great axe) and the Wildkeeper (dark hair and beard, a fur mantle over one shoulder, a
  * mustard tunic, a torn sash, fur boot tops, a long spear-staff).
  *
  * Every hero shares the elf's skeleton (src/player/elf.ts): the same joints and the same
@@ -387,7 +387,7 @@ const write = (m, file) => {
   write(m, 'public/models/barbarian.glb');
 }
 
-// ── The Beast Master ──────────────────────────────────────────────────────────────────────────
+// ── The Wildkeeper ──────────────────────────────────────────────────────────────────────────
 {
   const c = {
     skin: 0xeab088,

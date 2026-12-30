@@ -80,13 +80,16 @@ export interface Line {
   done: boolean;
 }
 
+/** What nobody walks through; `low`: shots go over it. */
+export type Solid = Spot & { radius: number; low?: boolean };
+
 export abstract class SideQuest {
   readonly plot: QuestPlot;
   readonly group = new THREE.Group();
   /** 0 not found yet, 1 under way, 2 won. */
   stage = 0;
   /** What stands in the way there. */
-  readonly solids: (Spot & { radius: number })[] = [];
+  readonly solids: Solid[] = [];
   /** Where the hero is carried right now (the mine cart). */
   carry: (Spot & { yaw: number }) | null = null;
   /** What the hero chose to be given (else its usual reward, index.ts). */
@@ -133,6 +136,13 @@ export abstract class SideQuest {
     o.position.set(p.x, y, p.z);
     this.group.add(o);
     return o;
+  }
+
+  /** Something nobody walks through, at `p`. It can be moved, or unblocked. */
+  protected block(p: Spot, radius: number, low = false): Solid {
+    const s: Solid = { x: p.x, z: p.z, radius, ...(low ? { low } : {}) };
+    this.solids.push(s);
+    return s;
   }
 
   /** What stood in the way at these is gone: they block nobody any more. */

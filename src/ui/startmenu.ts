@@ -645,7 +645,7 @@ export class StartMenu {
   private drawSaves(): void {
     this.q('[data-saves]').innerHTML = `<div class="ec-rows">${this.saves
       .map((s, i) => {
-        const spot = s.where === 'start' || !s.place ? 'The start of the level' : `${s.where === 'in' ? 'Going into' : 'Coming out of'} ${ANNEX_NAMES[s.place].replace(/^The /, 'the ')}`;
+        const spot = s.where === 'road' ? 'On the road' : s.where === 'start' || !s.place ? 'The start of the level' : `${s.where === 'in' ? 'Going into' : 'Coming out of'} ${ANNEX_NAMES[s.place].replace(/^The /, 'the ')}`;
         const who = `${PLAYED.length > 1 ? `${HEROES[s.hero].name} · ` : ''}Hero level ${levelFor(s.run.skills[0])} · ${s.run.inv.g} gold · ${DIFFICULTIES[s.difficulty].label}`;
         const pic = s.where !== 'start' && s.place ? pics(ANNEX_ICONS[s.place]) : `<span class="num">${s.room + 1}</span>`;
         return `<div class="ec-row"><span class="ic">${pic}</span><div><b>Level ${s.room + 1} · ${ROOMS[s.room].name}</b><p>${spot}</p><p>${who}</p><p class="when">${whenWords(s.at)}</p></div><span class="end">${btn(`data-save="${i}" aria-label="Play from ${ROOMS[s.room].name}, ${spot}"`, `${glyph('play')}<span>Play</span>`, i ? 'small' : 'small primary')}</span></div>`;

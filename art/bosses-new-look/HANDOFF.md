@@ -9,7 +9,7 @@ No model files: the bosses are sculpted in code, so hero screen and tablet both 
 | Boss | File | What changed |
 |---|---|---|
 | Beetle Queen | `woodland.ts` | Own function `beetlequeen()` (was a flag inside the beetle's). One forked horn, crown of spines, pincers, ringed tail end |
-| Crystal Bear | `woodland.ts` | Fewer, bigger crystals (still `gems_0..2`), hump, warmer fur, smaller fiercer eyes. The Beast Master's bear is untouched |
+| Crystal Bear | `woodland.ts` | Fewer, bigger crystals (still `gems_0..2`), hump, warmer fur, smaller fiercer eyes. The Wildkeeper's bear is untouched |
 | Cave Worm | `underworld.ts` | Indigo as in the art, open maw tilted so it shows from the game camera, crystals; the loose spike behind it is gone |
 | Necromancer | `undead.ts` | Scowling skull (`dreadSkull`), collar of bone and cloth (`fan`), torn gown, soul fire on the staff (`bob_0`, `bob_1`, children of `tool`) |
 | Orc Chieftain | `orcs.ts` | Fur mantle as on the title picture, wide cloak, bigger hammer, clear crown. Back banners, face paint and earring removed |

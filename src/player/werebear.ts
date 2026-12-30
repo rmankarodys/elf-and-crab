@@ -7,7 +7,7 @@ import type { ElfMotion } from './elf';
 const [FUR, DARK, TAN, IVORY] = [0x7c4e36, 0x573424, 0xd9a878, 0xf0e2c0];
 const [OCHRE, OCHRE_DARK, LEATHER, STEEL, PELT, PELT_LIGHT, HAIR] = [0xa06a34, 0x774a22, 0x6b4532, 0xd6dcea, 0xab9a8c, 0xc2b3a5, 0x3f251e];
 
-/** The Beast Master as a bear on two legs, 2.9 m tall, with what's left of the tunic and the grey pelt. Joints: head, jaw, arm_, fore_, thigh_, shin_<side>. */
+/** The Wildkeeper as a bear on two legs, 2.9 m tall, with what's left of the tunic and the grey pelt. Joints: head, jaw, arm_, fore_, thigh_, shin_<side>. */
 function sculpt(): Bone[] {
   const s = new Sculpt();
   const coat: Paint = (_, n) => (n.y < -0.5 ? DARK : FUR);

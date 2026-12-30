@@ -6,7 +6,7 @@ A third-person WebGL dungeon crawler built with [Three.js](https://threejs.org),
 An elf archer fights through a forest and five dungeon levels of cave dwellers, undead, orcs, goblins and elementals — solo, or with a friend
 playing his crab familiar on a tablet.
 
-**Play:** https://elf-and-crab.onrender.com (also mirrored at https://sydorakroman-dev.github.io/elf-and-crab/)
+**Play:** https://elf-and-crab.onrender.com
 
 ## Controls
 
@@ -31,7 +31,7 @@ Aim assist is wider on touch.
 - **Difficulty:** 🌱 Easy, ⚔️ Normal, 🔥 Hard: monsters' health and damage, how much they gain with every level (`GROWTH`:
   health, damage, armour, resistance, haste, speed) and how clever they get (`wits`; what they do with it: `CLEVER` in `habits.ts`),
   all in `src/game/difficulty.ts` — picked on the title screen and remembered.
-- **Saves:** the run is saved at the start of each level (but the run's first) and at the door of every place to go into, both ways; the last three are kept per
+- **Saves:** the run is saved at the start of each level (but the run's first) and at the door of every place to go into, both ways, and about once a minute on the road (`ROAD_SAVE`, `saveOnTheRoad` in `Game.ts`: only with nobody hunting and the guardian alive; it replaces the last one of its kind); the last three are kept per
   profile (`src/game/saves.ts`: their shape and the store; `src/game/parts/saving.ts`: writing a run down and taking it up again). The level is built again from its seed, and only what
   changed in it is saved. If an update lays a level out differently (`levelMark`), the run goes on at that level's start. **Continue** on the main screen and on a finished run's card lists them.
   Changed the shape of a save? Raise `SAVE_SHAPE`: older ones are then ignored.
@@ -39,7 +39,7 @@ Aim assist is wider on touch.
 - **Start in:** the furthest level you've reached is remembered; the title screen then lets you **start in** any level up
   to it. Beating the Ash King on a difficulty earns a trophy shown on the title screen.
 - **Music:** every level can have four songs: normal, fight, boss and quest. Drop them into `src/music/` as
-  `<level>-<zone>.mp3` (`1-normal.mp3`, `1-fight.mp3`…; the Woodland and the Crystal Cave have three each: no fight song in the Woodland, no quest song in the Cave), and `menu.mp3` for the title screen; silence at the ends is skipped, they loop, and all play equally
+  `<level>-<zone>.mp3` (`1-normal.mp3`, `1-fight.mp3`…; the Woodland, the Crystal Cave and the Crypt have three each: no fight song in the Woodland, no quest song in the other two), and `menu.mp3` for the title screen; silence at the ends is skipped, they loop, and all play equally
   loud. Without a fight or quest song the normal one plays on; without a boss song, or any, the level keeps its theme
   composed in code. **U** silences everything.
 - **Settings:** music and sound on or off, and the volume of each, on both screens, and camera shake and full screen on the hero's (`src/game/settings.ts`, `src/ui/settings.ts`, `src/ui/fullscreen.ts`);
@@ -87,11 +87,11 @@ built-in-code versions, `scripts/models/build-heroes.mjs`, are the fallback).
 | 🛡️ Knight | 🗡️ one-handed | Sword Sweep, Shield Bash, Shield Block, Shield Charge | 150 health, 25% armour |
 | 🔮 Mage | 🔮 staff | Blink, Spell in Reserve, Mana Blast | 85 health, +1 mana/s |
 | 🪓 Barbarian | 🪓 two-handed | Leaping Chop, Battle Roar, Wild Blood, Rampage | 125 health, 10% armour |
-| 🐺 Beast Master | 🪓 two-handed, and animals that fight beside you | Summon Bear, Wild Roar, Wolf Pack (passive), Werebear (ultimate) | 105 health |
+| 🐺 Wildkeeper | 🪓 two-handed, and animals that fight beside you | Summon Bear, Wild Roar, Wolf Pack (passive), Werebear (ultimate) | 105 health |
 | ⛰️ Gnome Warrior | 🪓 two-handed, in one hand, with a shield | Ground Slam, Thick Armour (passive), Mountain King (ultimate) | 140 health, 20% armour |
 | 🔧 Gnome Mechanic | 🗡️ one-handed (a wrench) | Turret, Steam Blast, Spare Parts (passive), Steam Robot (ultimate) | 110 health, 5% armour |
 
-Each hero belongs to a **race**: humans (Knight, Mage, Barbarian) have 1 more stamina, elves (Archer, Beast Master)
+Each hero belongs to a **race**: humans (Knight, Mage, Barbarian) have 1 more stamina, elves (Archer, Wildkeeper)
 dodge 1 hit in 10, and gnomes (Warrior, Mechanic) find 15% more gold but can't climb cliffs.
 
 ### Weapons and attack types
@@ -99,6 +99,9 @@ dodge 1 hit in 10, and gnomes (Warrior, Mechanic) find 15% more gold but can't c
 **The weapon in hand decides how a hero attacks**, whoever the hero is. Each run starts with a common weapon of
 the hero's preferred type, which also deals **+15% damage** in that hero's hands. Any hero can wear any weapon
 found later (in the **Weapon** slot); with none, it's fists. An enchantment (fire, ice, electric) works with any weapon.
+
+A run from the Woodland also starts with the hero's **starting clothes** on (`src/game/starters.ts`): armor and pants 16 to 22 in the gear tables, one pair for each of the
+seven heroes, never found as loot (the numbers are in saved games: never renumber). Only the three heroes who can be played get theirs.
 
 | Type | Attack | Damage | Every |
 | --- | --- | --- | --- |
@@ -185,14 +188,14 @@ and its key. At the **merchant's tent** they can be reset for gold (40 × level)
 | 💠 Spell in Reserve | 1 | 12 / 10 / 8 / 6 s | with letters typed: pays for that spell now (15% less mana at 2, 30% from 3) and keeps it; with none: casts it, free. At 4 it keeps two. Not for enchantments; what's kept is lost at the end of the level |
 | 🔮 Mana Blast | 3 | 35 s | all the mana at once, 25 at least: 1 / 1.5 / 2 / 2.5 damage a point to everyone in sight within 4 m + 1 m for every 25 mana (10 m at most), thrown back 3 m (not bosses); nothing resists it; kept spells stay |
 
-| Beast Master | Stamina | Cooldown | |
+| Wildkeeper | Stamina | Cooldown | |
 | --- | --- | --- | --- |
 | 🐻 Summon Bear | 2 | 40 / 36 / 32 / 28 s | a bear for 20 s: 150 / 200 / 250 / 300 health, paw 100 / 125 / 150 / 175%; from level 3 it slashes everyone in front, at 4 a half circle. Monsters within 9 m go for it, bosses don't |
 | 📣 Wild Roar | 1 | 20 / 18 / 16 / 14 s | your animals (and you, as a werebear) attack 20 / 30 / 40 / 50% faster for 6 s and get that share of their health back |
 | 🐺 Wolf Pack | – | always on | 1 / 2 / 3 / 4 wolves with 40 / 50 / 60 / 70 health; a bite is 25% of a normal hit; a fallen wolf is back after 15 s |
 | 🐾 Werebear | 3 | 45 s | 12 s as a bear: claws 200% at everyone in front, 40% less damage taken, no spells |
 
-The Mage has only two skills, spells being its main thing; its ultimate has 4 levels instead. The Beast Master's animals are in `src/game/pack.ts`. The rules are in
+The Mage has only two skills, spells being its main thing; its ultimate has 4 levels instead. The Wildkeeper's animals are in `src/game/pack.ts`. The rules are in
 `src/game/skills.ts` and `src/game/progression.ts` (unit tested), the animations in `src/player/moves.ts`, the panel in
 `src/ui/skillpanel.ts`.
 
@@ -204,9 +207,10 @@ sends it there. Left click always attacks, also with letters typed. You can cast
 fingers manage. Letters that make no spell fizzle. On touch screens there are buttons for them. Every spell has 5 levels.
 
 **Artifacts** carry spells too: at the god of magic's statue a known spell can be copied into a piece of gear, for good, at the
-level it has (`SPELL_ROOM` in `src/game/items.ts`: one each, gloves and boots two). What's worn is cast from with one key, no letters (`touchArtifact` in `src/game/parts/magic.ts`), in the
-places the active spells leave: the hero's limit covers both (`Spellbook.setWorn`). In development `/?camp&artifacts` starts with every spell known
-and a bag of empty artifacts.
+level it has (`spellLetters` in `src/game/items.ts`: whether its material (`src/game/materials.ts`) is hard, and it's big enough, and for how long a spell; rings and
+amulets are the jeweller's work, `jeweller` in `src/world/outpostKit.ts`, for `engravePrice`). What's worn is cast from with one key, no letters (`touchArtifact` in `src/game/parts/magic.ts`), in the
+places of their own beside the typed ones (`touch` in `HERO_MAGIC`, `Spellbook.setWorn`). In development `/?camp&artifacts` starts with every spell known
+and a bag of empty artifacts; `/?camp=3&artifacts` leads to the first jeweller.
 
 The four-letter spells **charge** first (0.6–2 s; `chargeTime` in `src/game/spells.ts`): a circle fills up around the hero while the
 mana flows in. Walking, Dash and Blink are fine meanwhile; attacks, other skills and other spells wait. A blow of `HEAVY_BLOW` or
@@ -245,8 +249,8 @@ elementals fire, golems earth, ghosts weapons, the undead cold (and dark, later)
 a boss's resists stand beside its name. Resisting water also weakens the Ice Enchant's slow.
 
 Every hero can learn **every** spell, but raises only those of its **specialities** above level 1: Mage fire, water,
-air, lightning and earth; Beast Master earth and water; Archer air, lightning and water; Knight light and earth; Barbarian fire, air and lightning. How many can be **active** at
-once differs too: Mage 5 (starts with Fireball), Beast Master 3, Archer 2, Knight 2, Barbarian 1. The rules are in `src/game/spells.ts`.
+air, lightning and earth; Wildkeeper earth and water; Archer air, lightning and water; Knight light and earth; Barbarian fire, air and lightning. How many can be **active** at
+once differs too: Mage 5 (starts with Fireball), Wildkeeper 3, Archer 2, Knight 2, Barbarian 1. The rules are in `src/game/spells.ts`.
 
 ### The god of magic
 
@@ -262,13 +266,15 @@ Beyond the Woodland's exit gate lies the **Hunters' Camp**, a safe place in the 
 behind the party (nothing follows, and there's no going back), the great **fire heals** whoever stands by it, soldiers
 guard both ends, a glimpse of the next level shows through the way on, and the
 **merchant** and the **god of magic** wait there. The next level is built meanwhile, so walking into the cave takes a moment.
+How much ash falls and lies in each is the `ASH` table in `src/world/outposts.ts`.
 The others are made the same way: the **Miners' Post** (Cave → Crypt), the **Old Chapel** (→ Orc Fort), the **River Dock**
 (→ Flooded Hall), the **Dwarf Forge** (→ Lava Chamber) and the **Last Watch** (→ the Ash King).
 (`src/world/outposts.ts`: the ground plan; `huntersCamp.ts`, `minersPost.ts`, `oldChapel.ts`, `riverDock.ts`, `dwarfForge.ts`,
 `lastWatch.ts`: what stands there, made with `outpostKit.ts` (the map on its stand in the Hunters' Camp is `public/art/world-map.webp`; F opens it whole, `src/ui/mapview.ts`); `outpostGates.ts`: the later ways on;
 `bridge.ts` and `greatBridge.ts`: the broken Great Bridge after the Old Chapel, its ground plan and its stones; `rope.ts`: the climb down from it; `OUTPOST_LAND` in
 `dungeon.ts`: their own ground, walls and air; `src/player/folk.ts`: its people;
-`ahead.ts`: the next level made ready. For trying it out in development: `/?camp` starts at the open gate, `/?camp=2` … `/?camp=6` at the later levels'.)
+`ahead.ts`: the next level made ready. For trying it out in development: `/?camp` starts at the open gate, `/?camp=2` … `/?camp=6` at the later levels'. `/?hung` (`/?hung=5`: level 5)
+starts before the first lamp, net or bell; **0** leads to the next one, then to the open fires; nothing is saved.)
 
 ### Gear, the bag and the merchant
 
@@ -277,6 +283,7 @@ bigger bonuses the rarer it is and the later the level — and **potions**. Ever
 **16-slot bag** (**I**, or its button beside the gem; on the tablet too). Tap an item to see it (compared with what's
 worn), then equip it, drink it or drop it — or drag it: onto a slot on the paper doll to wear it, back into the
 bag, onto the merchant to sell, onto the bin to drop. **Q** / **E** drink a health / mana potion.
+What a few one-of-a-kind things do besides their bonuses: `GEAR_RULES` in `src/game/uniques.ts`; `Gear.rules` has those worn.
 
 | Slot | Can roll |
 | --- | --- |
@@ -355,6 +362,13 @@ level label on both screens. They're placed from the level's seed, so the tablet
   `plates`, `watcher`.
 - 🏹 **Shots over hills** (`src/game/flight.ts`): arrows, bolts, rivets and enemy shots fly straight for their mark, up
   or down, whatever the ground does below; over a rise in a shallow arc; with nobody to aim at, into the hillside.
+- 🔔 **A world that answers arrows** (`src/world/hangings.ts`: where; `hangingVisual.ts`: how it looks; `HUNG` in `src/game/parts/hung.ts`: what it does): lamps, nets of
+  stones and bells near the packs of levels 1–6, for a shot or a blow. Arrows also catch fire over open fires (`Dungeon.openFires`, burning ground).
+- 🛢️ **Things that answer a blow** (`src/world/reacting.ts`: which; `reactVisual.ts`: how they come down, on both screens; `REACTS` in
+  `src/game/parts/reacts.ts`: what they do): braziers, candles, tombs, boilers, crystals, stalagmites, tents, spear racks. Cheap on purpose: no
+  new lights, `BLAZES` tents at once, no fire that spreads. `/?tour` (test level) has one of each by the start.
+- 🕯️ **Deeds** (`src/game/deeds.ts`): the few big things done for others, kept with the run. They choose the closing pictures (`endPages`, shown by `src/ui/tale.ts`) and who has a word after a loss (`comfort`).
+- 🌑 **The shadow creature** (`src/game/shade.ts`): one glimpse in each level; in the lair, once the Ash King has gone.
 - 👑 **Boss areas** (`Enemies.hold`, or a pack's own `area`; numbers in `AWAY`, `src/game/enemies.ts`): a boss stays in its hall. With the hero out of it, it walks back and heals (`recover`), and doesn't wake.
 - 🪜 **Two storeys** (`src/world/storey.ts`: the rules, no three.js; `storeyPlan.ts`: where; `storeyWork.ts`: how it looks): 12–31% of levels 1–6 lies 3 m up.
   The planner raises whole regions of a finished level, then adds shelves and passages through the rock. It puts stairs where there's room, lowers whatever
@@ -413,7 +427,7 @@ the camera and the elf turn see-through, but keep a solid foot, so you can alway
 The run waits in the Woodland until you're ready — press **Enter** (or tap **Start**) and the monsters stir; handy
 while a friend joins as your familiar. Every level opens with an intro card — its foes' illustration
 (`public/art/`), name and guardian — and a random one shows while the game loads. The last level ends with **the
-Ash King**, a volcanic dragon; beat him and a golden gate rises in his hall: walk through it to win.
+Ash King**, a volcanic dragon; beat him, he flies away, and a golden gate rises in his hall: walk through it to win.
 
 | Level | Who lives there | Guardian |
 | --- | --- | --- |
@@ -589,6 +603,13 @@ npm run deploy   # build and publish to GitHub Pages (gh-pages branch)
 npm run stats    # regenerate docs/enemies.csv and docs/levels.csv from the code
 npm run balance  # difficulty simulator: bots play headlessly (needs `npm run dev` + Chrome)
 ```
+
+### The wiki
+
+http://localhost:5173/wiki.html while the game runs from the source: every piece of gear, every material and every monster.
+For ourselves only: nothing in the game links to it, and the build leaves it out. The numbers, pictures and names come from
+the game's own lists; only the words are written by hand (`src/game/materials.ts`, `src/wiki/monsterNotes.ts`). A new piece of
+gear needs its material in `MADE_OF`, and a new monster a note: the tests say so when one is missing.
 
 ## Hosting
 

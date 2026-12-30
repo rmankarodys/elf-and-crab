@@ -12,6 +12,14 @@ export type OutpostKind = 'hunters' | 'miners' | 'chapel' | 'dock' | 'forge' | '
 
 export const OUTPOST_NAMES: Record<OutpostKind, string> = { hunters: 'The Hunters’ Camp', miners: 'The Miners’ Post', chapel: 'The Old Chapel', dock: 'The River Dock', forge: 'The Dwarf Forge', watch: 'The Last Watch' };
 export const OUTPOST_ICONS: Record<OutpostKind, string> = { hunters: '🏕️', miners: '⛏️', chapel: '⛪', dock: '⚓', forge: '⚒️', watch: '🏰' };
+/**
+ * The Ash King's ash: more of it the nearer he is (user, 2026-12-30). How thick it falls, where there's sky above, and
+ * how much lies about (0 … 1): into the two under the mountain it's only carried in on people's boots.
+ */
+export const ASH: Record<OutpostKind, { falls: number; lies: number }> = {
+  hunters: { falls: 0.1, lies: 0.14 }, miners: { falls: 0, lies: 0.22 }, chapel: { falls: 0.28, lies: 0.36 },
+  dock: { falls: 0.5, lies: 0.55 }, forge: { falls: 0, lies: 0.6 }, watch: { falls: 1, lies: 1 },
+};
 /** Told as its gate opens. */
 export const OUTPOST_CALLS: Record<OutpostKind, string> = {
   hunters: 'there’s a camp up the road',

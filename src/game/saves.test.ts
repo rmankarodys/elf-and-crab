@@ -46,6 +46,15 @@ describe('saves', () => {
     expect(loadSaves()).toEqual([]);
   });
 
+  it('one made on the road replaces the last one of that level, and nothing else', () => {
+    const road = (at: number, seed = 5) => ({ ...save(at), where: 'road', seed }) as Save;
+    keepSave(save(1));
+    for (const at of [2, 3, 4]) keepSave(road(at));
+    expect(loadSaves().map((s) => s.at)).toEqual([4, 1]);
+    keepSave(road(5, 6));
+    expect(loadSaves().map((s) => s.at)).toEqual([5, 4, 1]);
+  });
+
   it('takes no junk, nor saves of another shape', () => {
     kept.set('elf-and-crab:saves', '{oops');
     expect(loadSaves()).toEqual([]);

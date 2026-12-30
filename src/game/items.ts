@@ -3,6 +3,7 @@
  * the totals the elf and the familiar get from what they wear. Pure rules, unit tested.
  */
 
+import { MADE_OF, MATERIALS, type Material } from './materials';
 import { ico } from '../icons';
 import type { Inscribed } from './spells';
 import { UNIQUE_STATS } from './uniques';
@@ -34,11 +35,21 @@ export const WEAPON_INFO: Record<WeaponType, { label: string; icon: string; noun
   staff: { label: 'Staff', icon: ico('items/staff'), nouns: ['Oak Staff', 'Crystal Staff', 'Rune Staff', 'Gnarled Staff', 'Star Rod', 'Ember Wand'] },
 };
 
+/** Cloth and leather of this level on have the circle stitched in with gold thread. */
+export const GOLD_THREAD = 9;
+
 /**
- * How many spells a piece can carry: one for each object of one material (gloves and boots are two). The
- * hero has to be touching it, so only what's worn counts; the familiar's things carry none.
+ * The longest spell a thing can hold (letters; 0: none). A circle needs a surface that keeps its shape, and a
+ * bigger spell a bigger circle. Each thing holds one; the familiar's hold none.
  */
-export const SPELL_ROOM: Record<ItemSlot, number> = { weapon: 1, offhand: 1, helmet: 1, armor: 1, cape: 1, belt: 1, gloves: 2, pants: 1, boots: 2, amulet: 1, ring: 1, collar: 0, charm: 0 };
+export function spellLetters(it: Pick<Item, 'slot' | 'weapon' | 'art' | 'level' | 'name'>): 0 | 1 | 2 | 4 {
+  const { hard } = MATERIALS[materialOf(it)];
+  if (it.slot === 'collar' || it.slot === 'charm' || (!hard && it.level < GOLD_THREAD)) return 0;
+  if (isJewel(it) || it.slot === 'gloves' || it.slot === 'boots') return 1;
+  return it.weapon === 'staff' || it.weapon === 'twohand' || (hard && it.slot === 'armor') ? 4 : 2;
+}
+/** Too small for anyone but the jeweller to put a circle on. */
+export const isJewel = (it: { slot: ItemSlot }): boolean => it.slot === 'ring' || it.slot === 'amulet';
 
 /** Can gear of kind `item` be worn in place `place`? (A ring fits either ring finger.) */
 export function fits(item: ItemSlot, place: GearSlot): boolean {
@@ -82,7 +93,7 @@ export interface Item {
   stats: Stats;
   /** Painted icon (1–10, public/art/items/<slot>-<art>.webp) for kinds that have them. */
   art?: number;
-  /** The spells copied onto it, for good (at most SPELL_ROOM). */
+  /** The spells copied onto it, for good (one; things from older saves may have two). */
   spells?: Inscribed[];
   /** Gold it's worth (the merchant's price; sells for a share of it). */
   value: number;
@@ -111,6 +122,9 @@ export const POTIONS: Record<PotionKind, { name: string; icon: string; amount: n
   health: { name: 'Health Potion', icon: ico('items/potion-health'), amount: 40, value: 18, color: 0xff2436 },
   mana: { name: 'Mana Potion', icon: ico('items/potion-mana'), amount: 50, value: 18, color: 0x3a78ff },
 };
+
+/** A health potion gives at least this share of the hero's health: it still counts on the last levels. */
+export const POTION_SHARE = 1 / 3;
 
 export const SLOT_INFO: Record<ItemSlot | 'ring2', { label: string; icon: string; nouns: string[]; stats: StatKey[]; familiar: boolean }> = {
   weapon: { label: 'Weapon', icon: '⚔️', nouns: [], stats: ['damage', 'attackSpeed', 'crit'], familiar: false },
@@ -141,13 +155,16 @@ export const ITEM_ART: Partial<Record<ItemSlot | WeaponType, { names: string[]; 
     unique: [11, 12, 13, 14],
   },
   armor: {
-    names: ['Steel Breastplate', 'Bronze Cuirass', 'Ironclad Vest', 'Gilded White Plate', 'Banded Bluemail', 'Copper Lamellar', 'Riveted Ranger Coat', 'Plum Knight Plate', 'Sky Knight Armor', 'Black-and-Gold Armor', 'Dragonscale Vest', 'Living-Bark Cuirass', 'Rib-Bone Armor', 'Harlequin Jerkin', 'Hunter’s Vest'],
+    names: ['Steel Breastplate', 'Bronze Cuirass', 'Ironclad Vest', 'Gilded White Plate', 'Banded Bluemail', 'Copper Lamellar', 'Riveted Ranger Coat', 'Plum Knight Plate', 'Sky Knight Armor', 'Black-and-Gold Armor', 'Dragonscale Vest', 'Living-Bark Cuirass', 'Rib-Bone Armor', 'Harlequin Jerkin', 'Hunter’s Vest',
+      // Starting clothes, one for each hero (never found: in neither list below).
+      'Trail Jerkin', 'Squire’s Jerkin', 'Apprentice’s Robe', 'Hillfolk Vest', 'Drover’s Jerkin', 'Burrow Jerkin', 'Tinker’s Apron'],
     byRarity: { common: [1, 2, 6, 7], rare: [3, 4, 5, 8], epic: [9, 10] },
     unique: [11, 12, 13, 14, 15],
   },
   // (A pair for each armour, in the same order and of the same level.)
   pants: {
-    names: ['Steel-Knee Breeches', 'Bronze-Laced Trousers', 'Crimson Breeches', 'Gilded White Leggings', 'Banded Blue Hose', 'Copper Lamellar Leggings', 'Riveted Ranger Trousers', 'Plum Quilted Leggings', 'Sky Knight Cuisses', 'Black-and-Gold Legplates', 'Starry Pantaloons', 'Patched Work Trousers', 'Tiger-Stripe Leggings', 'Shaggy Faun Breeches', 'Hunter’s Trousers'],
+    names: ['Steel-Knee Breeches', 'Bronze-Laced Trousers', 'Crimson Breeches', 'Gilded White Leggings', 'Banded Blue Hose', 'Copper Lamellar Leggings', 'Riveted Ranger Trousers', 'Plum Quilted Leggings', 'Sky Knight Cuisses', 'Black-and-Gold Legplates', 'Starry Pantaloons', 'Patched Work Trousers', 'Tiger-Stripe Leggings', 'Shaggy Faun Breeches', 'Hunter’s Trousers',
+      'Trail Trousers', 'Squire’s Trousers', 'Apprentice’s Trousers', 'Hillfolk Trousers', 'Drover’s Trousers', 'Burrow Trousers', 'Tinker’s Trousers'],
     byRarity: { common: [1, 2, 6, 7], rare: [3, 4, 5, 8], epic: [9, 10] },
     unique: [11, 12, 13, 14, 15],
   },
@@ -262,6 +279,22 @@ export function newId(): number {
 export function artKey(it: { slot: ItemSlot; weapon?: WeaponType }): ItemSlot | WeaponType {
   return it.slot === 'weapon' ? (it.weapon ?? 'onehand') : it.slot;
 }
+
+/** The names of a kind's models, in order. */
+export function modelNames(key: Exclude<ItemSlot, 'weapon'> | WeaponType): string[] {
+  if (key === 'charm') return [...SLOT_INFO.charm.nouns, 'Lantern Charm']; // (the fox's present)
+  return ITEM_ART[key]?.names ?? [...(key in WEAPON_INFO ? WEAPON_INFO[key as WeaponType].nouns : SLOT_INFO[key as ItemSlot].nouns), ...(UNIQUE_NOUNS[key] ?? [])];
+}
+/** Which of its kind's models a thing is (from 1): its picture's number, or its name's place among them. */
+export function modelNumber(it: Pick<Item, 'slot' | 'weapon' | 'art' | 'name'>): number {
+  if (it.art) return it.art;
+  // (The longest name that fits: "Leather Belt" isn't "Belt".)
+  const names = modelNames(artKey(it) as Exclude<ItemSlot, 'weapon'> | WeaponType);
+  const best = names.reduce((b, name, i) => (it.name.startsWith(name) && (b < 0 || name.length > names[b].length) ? i : b), -1);
+  return best + 1 || 1;
+}
+/** What it's made of. */
+export const materialOf = (it: Pick<Item, 'slot' | 'weapon' | 'art' | 'name'>): Material => MADE_OF[artKey(it) as Exclude<ItemSlot, 'weapon'> | WeaponType][modelNumber(it) - 1];
 
 /** The icon and label an item shows for its kind (weapons: by type). */
 export function kindInfo(it: { slot: ItemSlot; weapon?: WeaponType }): { label: string; icon: string } {

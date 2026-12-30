@@ -43,7 +43,7 @@ export const RESISTS: Record<EnemyKind, Resists> = {
   zombie: { water: 0.3, dark: 0.5 },
   knight: { water: 0.4, dark: 0.5 },
   necromancer: { water: 0.4, dark: 0.8 },
-  // The orcs: tough, and the shaman knows some magic.
+  // The orcs: tough. The shaman's amulet is a thick disc of bone, which heat and lightning hardly pass through (orcs.ts).
   orcscout: { air: 0.2 },
   orcwarrior: { physical: 0.2, fire: 0.3 },
   orcarcher: { air: 0.2 },

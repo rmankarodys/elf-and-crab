@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ITEM_ART, SLOT_INFO, UNIQUE_NOUNS, WEAPON_INFO, artKey, type Item, type ItemSlot, type PotionKind, type Rarity, type WeaponType } from './items';
+import { ITEM_ART, UNIQUE_NOUNS, artKey, modelNames, modelNumber, type Item, type ItemSlot, type PotionKind, type Rarity, type WeaponType } from './items';
 import { Sculpt, ball, block, drum, hoop, limb, spike, type LimbPoint, type Paint, type V } from './sculpt';
 import { CUIRASSES, capSleeve, cutter, slab, type Cuirass, type Cutter } from './cuirasses';
 import { LEGGINGS, hemOf, kneeOf, thighOf, waistOf, type Leggings } from './leggings';
@@ -20,21 +20,11 @@ export interface GearLook {
   n: number;
 }
 
-/** The names of a kind's models, in order. */
-function namesOf(key: GearKey): string[] {
-  if (key === 'charm') return [...SLOT_INFO.charm.nouns, 'Lantern Charm']; // (the fox's present)
-  return ITEM_ART[key]?.names ?? [...(key in WEAPON_INFO ? WEAPON_INFO[key as WeaponType].nouns : SLOT_INFO[key as ItemSlot].nouns), ...(UNIQUE_NOUNS[key] ?? [])];
-}
-export const gearCount = (key: GearKey) => namesOf(key).length;
-export const gearName = (look: GearLook) => namesOf(look.key)[look.n - 1] ?? '';
+export const gearCount = (key: GearKey) => modelNames(key).length;
+export const gearName = (look: GearLook) => modelNames(look.key)[look.n - 1] ?? '';
 
 export function lookOf(it: Pick<Item, 'slot' | 'weapon' | 'art' | 'name'>): GearLook {
-  const key = artKey(it) as GearKey;
-  if (it.art) return { key, n: it.art };
-  // (The longest name that fits: "Leather Belt" isn't "Belt".)
-  const names = namesOf(key);
-  const best = names.reduce((b, name, i) => (it.name.startsWith(name) && (b < 0 || name.length > names[b].length) ? i : b), -1);
-  return { key, n: best + 1 || 1 };
+  return { key: artKey(it) as GearKey, n: modelNumber(it) };
 }
 
 /**

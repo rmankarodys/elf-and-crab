@@ -113,7 +113,7 @@ export const HEROES: Record<HeroClass, HeroDef> = {
     colors: [0x9a2a24, 0x6a4a30],
   },
   beastmaster: {
-    name: 'Beast Master',
+    name: 'Wildkeeper',
     race: 'elf',
     icon: ico('heroes/beastmaster'),
     blurb: 'Wolves and a bear fight beside you; best with two-handed weapons.',

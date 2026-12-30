@@ -1,24 +1,32 @@
-import type { FamiliarKind } from './familiars';
 import type { HeroClass } from './heroes';
 import { profileKey } from './profiles';
 import { loadProgress } from './progress';
 
-/** The opening (docs/requirements/story.md): four pictures, once for each new player. */
+/** The opening (docs/requirements/story.md): pictures with words, once for each new player. A blank line in the words starts a new paragraph. */
 export interface TalePage {
-  look: 'king' | 'udech' | 'elf' | 'road';
+  look: 'village' | 'room' | 'visitor' | 'amulet' | 'trail';
   words: string;
 }
 
-/** Who else can go, and what they take along. (The Elf's own page is about how he came to Udech.) */
-const GOES: Partial<Record<HeroClass, string>> = { knight: 'So the Knight took up his sword', barbarian: 'So the Barbarian took up his axe' };
+/** What Triphonus is, and what he's like, in the user's words; and how he gets ready (`ready`: drafts, for the user to correct). */
+const TRIPHONUS: Record<HeroClass, { type: string; like?: string; ready: string }> = {
+  elf: { type: 'Elf', like: 'A rather good archer, a terrible fisherman, and far too curious for his own good.', ready: 'strung his bow' },
+  knight: { type: 'Knight', like: 'Brave, honourable, and still waiting for something worth fighting.', ready: 'polished his shield' },
+  mage: { type: 'Mage', like: 'A talented student of magic with a remarkable ability to set things on fire accidentally.', ready: 'put out a small fire' },
+  barbarian: { type: 'Barbarian', like: 'Exceptionally strong, surprisingly gentle, and always hungry.', ready: 'ate a second breakfast' },
+  beastmaster: { type: 'Wildkeeper', like: 'More comfortable talking to animals than to most villagers.', ready: 'said goodbye to the chickens' },
+  gnomewarrior: { type: 'Gnome Warrior', ready: 'sharpened his axe' },
+  gnomemechanic: { type: 'Gnome Mechanic', like: 'A brilliant inventor whose inventions occasionally worked as intended.', ready: 'tightened a few loose screws' },
+};
 
-export function talePages(familiar: FamiliarKind | null, hero: HeroClass = 'elf'): TalePage[] {
-  const goes = GOES[hero];
+export function talePages(hero: HeroClass = 'elf'): TalePage[] {
+  const { type, like, ready } = TRIPHONUS[hero];
   return [
-    { look: 'king', words: 'Far in the north, under the burning mountain, the Ash King slept for a hundred years. Now he is awake.' },
-    { look: 'udech', words: 'Ash began to fall on Udech. It fell on the wheat, and on the apple trees. If it doesn’t stop, nothing will grow.' },
-    goes ? { look: 'road', words: `${goes}, and went north to stop it.` } : { look: 'elf', words: 'The Elf wasn’t born in Udech. But they had given him a home. So he took his bow, and went north to stop it.' },
-    { look: 'road', words: familiar ? 'And he didn’t go alone.' : 'The road begins in the Woodland.' },
+    { look: 'village', words: 'Nestled between the mountains and the ancient forests lay the little village of Udech.\n\nLife here was peaceful, predictable, and, according to some, terribly boring.' },
+    { look: 'room', words: `Among its villagers was a young ${type} named Triphonus.${like ? `\n\n${like}` : ''}` },
+    { look: 'visitor', words: 'That night, while Triphonus slept, a strange little creature appeared beside his bed. Wrapped in magical flames, it stood there silently.\n\nThen, somewhere deep within his dreams, Triphonus heard a sound…' },
+    { look: 'amulet', words: 'When Triphonus awoke, the creature was gone.\n\nHe would have dismissed it all as a dream, if not for the broken amulet lying on his windowsill.\n\nA faint trail of magic led from it, deep into the forest.' },
+    { look: 'trail', words: `Triphonus ${ready}, packed some provisions, and followed the glowing trail into the woods.\n\nHe had no idea how far this journey would take him.\n\nOr how much depended on it.` },
   ];
 }
 

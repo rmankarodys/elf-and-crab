@@ -23,12 +23,12 @@ export interface OutpostWorks {
   fires: { x: number; y: number; z: number; size: number; intensity: number; reach: number; loud: number; color?: number }[];
   smoke: { x: number; y: number; z: number }[];
   folk: FolkPlan[];
+  /** Where the jeweller stands. */
+  jeweller?: { x: number; z: number };
   /** A painted picture (a file in public/art) on something standing there: `y` its middle, `out` how far before the thing's own middle; it clears away as that does (`wide`). */
   picture?: { file: string; x: number; y: number; z: number; out: number; turn: number; w: number; h: number; wide: number };
   /** A river, level with the shore, flowing south. */
   water?: { x0: number; x1: number; z0: number; z1: number };
-  /** Ash falling all round. */
-  ash?: { x: number; z: number; r: number };
   /** Mist lying deep in a ravine. */
   mist?: { x0: number; x1: number; z0: number; z1: number };
 }
@@ -159,6 +159,32 @@ export function greatFire({ works, put, light, fire }: Yard, rng: () => number, 
     works.logs.push(lying);
     works.blocks.push(...logBlocks(lying));
   }
+}
+
+/** How close to the front of his bench he can be talked to (m). */
+export const JEWELLER_REACH = 2.6;
+
+/** The jeweller at his bench: a dwarf of the forge who travels with his tools. The same open spot is kept for him in every outpost from the Old Chapel on. */
+export function jeweller({ works, put, light, fire, person }: Yard): void {
+  const [x, z] = [-8, 7.5];
+  const GOLD = 0xe0b04a;
+  const bench = new Kit().box(1.9, 0.1, 0.72, PLANK, 0, 0.72, 0).box(1.7, 0.42, 0.06, PLANK_DARK, 0, 0.46, 0.27);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) bench.box(0.1, 0.7, 0.1, BARK_DARK, a * 0.85, 0.35, b * 0.27);
+  // A purple cloth with rings on it, a little anvil, a vice and a box of stones.
+  bench.box(0.72, 0.02, 0.5, 0x6a3a7a, 0.08, 0.78, 0.04);
+  for (const [i, c] of [0xd8323a, 0x3a78e0, 0x4fc060].entries()) bench.add(new THREE.TorusGeometry(0.055, 0.016, 5, 12), GOLD, -0.12 + i * 0.2, 0.85, 0.1).add(new THREE.OctahedronGeometry(0.036, 0), c, -0.12 + i * 0.2, 0.925, 0.1);
+  bench.box(0.12, 0.12, 0.12, IRON, -0.62, 0.83, 0.02).box(0.3, 0.07, 0.14, IRON, -0.62, 0.92, 0.02);
+  bench.box(0.3, 0.12, 0.24, BARK, 0.72, 0.83, 0.02).box(0.3, 0.02, 0.24, GOLD, 0.72, 0.95, -0.12, -1.1);
+  for (let i = 0; i < 5; i++) bench.add(new THREE.OctahedronGeometry(0.045, 0), [0xd8323a, 0x3a78e0, 0xf0c040, 0x4fc060, 0xb060e0][i], 0.63 + (i % 3) * 0.09, 0.91, -0.02 + (i > 2 ? 0.08 : 0), 0, i, 0);
+  // His sign: a great gilded ring on a post.
+  bench.add(cyl(0.06, 0.05, 2.1, 6), BARK, 1.25, 1.05, -0.1).add(new THREE.TorusGeometry(0.24, 0.05, 6, 16), GOLD, 1.25, 2.25, -0.1);
+  put(bench.build(), x, z + 0.75, 0, 0, [-0.6, 0, 0.45], [0, 0, 0.45], [0.6, 0, 0.45], [1.25, -0.1, 0.2]);
+  light(new Kit().add(new THREE.OctahedronGeometry(0.14, 0), 0xffffff, 1.25, 2.6, -0.1).build(), x, z + 0.75, 0, 0xff9ecb);
+  fire(x + 1.25, 2.6, z + 1.2, 0, 9, 8, 0, 0xffc890);
+  person('jeweller', 'stand', x, z, 0);
+  const at = works.folk[works.folk.length - 1];
+  works.blocks.push({ x: at.x, z: at.z, radius: 0.4 });
+  works.jeweller = { x: at.x, z: at.z };
 }
 
 /** Lanterns on posts along the road. */

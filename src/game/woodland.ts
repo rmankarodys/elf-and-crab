@@ -7,7 +7,7 @@ import { Sculpt, hew, ball, crystal, drum, limb, marking, spike, surface, type B
  */
 
 export type WoodlandKind = 'beetle' | 'snake' | 'direwolf' | 'boar' | 'bear' | 'vine' | 'treant' | 'beetlequeen';
-/** The wolf's model also plays the foxes, the Beast Master's wolves and the spirit wolf; the bear's, the Beast Master's bear. */
+/** The wolf's model also plays the foxes, the Wildkeeper's wolves and the spirit wolf; the bear's, the Wildkeeper's bear. */
 export type Coat = 'wild' | 'fox' | 'pet' | 'spirit';
 
 const IVORY = 0xefdfb8;
@@ -295,7 +295,7 @@ function boar(): Sculpt {
 
 // ── Crystal Bear: 3.3 m ─────────────────────────────────────────────────────────────────────────
 
-/** `pet`: the Beast Master's, without the crystals and the scowl. */
+/** `pet`: the Wildkeeper's, without the crystals and the scowl. */
 function bear(coat: Coat): Sculpt {
   const s = new Sculpt();
   const tame = coat === 'pet';

@@ -23,6 +23,7 @@ const MARKS = {
   quest: ['M10 1A9 9 0 1 0 10 19A9 9 0 1 0 10 1Z', '#ffae2e', 'Quest'],
   merchant: ['M10 1L20 18H0Z', '#ffc24a', 'Merchant'],
   shrine: ['M10 0L12.6 7H20L14 11.6L16.2 19L10 14.6L3.8 19L6 11.6L0 7H7.4Z', '#c58bff', 'God of magic'],
+  jeweller: ['M5 3H15L19 8L10 18L1 8Z', '#ff9ecb', 'Jeweller'],
 } as const;
 type Mark = keyof typeof MARKS;
 const PATHS = new Map<Mark, Path2D>();
@@ -52,6 +53,8 @@ export interface MinimapMarks {
   tent?: { x: number; z: number } | null;
   /** The god of magic's statue, once it has risen. */
   shrine?: { x: number; z: number } | null;
+  /** The jeweller, once the party is in his outpost. */
+  jeweller?: { x: number; z: number } | null;
   /** Landmarks (shown once seen). */
   landmarks?: readonly { x: number; z: number }[];
   /** Where to head (the guardian, then the exit): an arrow on the map's edge while it's off the map. */
@@ -294,6 +297,7 @@ export class Minimap {
     if (marks.exit && (marks.exit.open || this.explored(marks.exit.x, marks.exit.z + 2))) put('exit', marks.exit.x, marks.exit.z, 5, marks.exit.open ? undefined : '#8a7a5a');
     if (marks.tent) put('merchant', marks.tent.x, marks.tent.z, 5);
     if (marks.shrine) put('shrine', marks.shrine.x, marks.shrine.z, 5.5);
+    if (marks.jeweller) put('jeweller', marks.jeweller.x, marks.jeweller.z, 5);
     if (marks.boss && this.explored(marks.boss.x, marks.boss.z)) put('boss', marks.boss.x, marks.boss.z, 6);
     if (marks.familiar) put('familiar', marks.familiar.x, marks.familiar.z, 4.4);
     for (const ping of marks.pings ?? []) {

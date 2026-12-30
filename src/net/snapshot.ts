@@ -133,6 +133,11 @@ export type GameEvent =
   /** Loot picked up: k 0 gold (n coins), 1 a spell scroll or book (t: what it taught), 2 gear or a potion (t: what), 3 a monster's part (t: its name). */
   | { e: 'loot'; k: number; x: number; z: number; n: number; t?: string }
   /** Sarcophagus prop `i` burst open (the dead rise). */
+  | { e: 'shade' }
+  /** Lamp, net or bell `i` of the level's was struck (hangings.ts). */
+  | { e: 'hang'; i: number }
+  /** A brazier, a boiler, a tent… was struck: which, and which way (strikeCode, reacting.ts). */
+  | { e: 'prop'; i: number }
   | { e: 'ambush'; i: number; x: number; z: number }
   /** Something worth a note on the tablet too (a landmark seen). */
   | { e: 'note'; t: string }
@@ -255,7 +260,7 @@ export interface Snapshot {
   seal?: number;
   /** Sarcophagi that have burst open (prop indices). */
   amb?: number[];
-  /** The Beast Master's animals (pack.ts, Animal.tuple). */
+  /** The Wildkeeper's animals (pack.ts, Animal.tuple). */
   pack?: number[][];
   /** The Mechanic's turrets (turrets.ts, Turret.tuple). */
   tu?: number[][];
@@ -269,6 +274,14 @@ export interface Snapshot {
   /** The level's places (annexes.ts), in order: [state (PLACE_STATES), foes left, chest opened, view seen] each, then the whole clutches of eggs (bits). */
   sq?: number[][]; // the side quests (src/quests), in the level's order: [stage, …what each needs]
   an?: number[];
+  /** The shadow creature, while it's there: [x, z, yaw, how far up]. */
+  sd?: number[];
+  /** Which of the level's lamps and nets are down (bits). */
+  hg?: number;
+  /** Which of its props have been struck down (strikeCode, reacting.ts). */
+  pb?: readonly number[];
+  /** The ash has stopped (the Ash King is gone). */
+  ns?: 1;
   /** Going through a doorway: dark for a moment. */
   cx?: 1;
   /** Q03 Cages of the Orc Fort: [status (CAMP_STATUSES), alarm seconds left, horns down, 3 × cage state (CAGE_STATES), 3 × unlatch progress]. */
@@ -374,7 +387,7 @@ export function interpolate(a: Snapshot, b: Snapshot, t: number): Snapshot {
     };
   }
 
-  // The Beast Master's animals glide too (unless one was put somewhere else).
+  // The Wildkeeper's animals glide too (unless one was put somewhere else).
   const pack = b.pack?.map((n) => {
     const o = a.pack?.find((m) => m[0] === n[0]);
     return o && Math.hypot(o[1] - n[1], o[2] - n[2]) <= TELEPORT ? [n[0], lerp(o[1], n[1], k), lerp(o[2], n[2], k), lerpAngle(o[3], n[3], k), ...n.slice(4)] : n;

@@ -68,7 +68,7 @@ Tidal Wave (spell) / Tidal Wave (goldfish) · Meteor / Fireball · Thunderbolt /
 | [x] | `reserve` | Spell in Reserve | button | Keeps a spell ready for later | Glowing spell inside a crystal or bottle |
 | [x] | `manablast` | Mana Blast | ultimate | All mana bursts out | Blue orb exploding in a ring |
 
-### Beast Master: brown `#6a5030` and green `#4a7a3a`
+### Wildkeeper: brown `#6a5030` and green `#4a7a3a`
 | Done | File | Name | Kind | What it does | Picture idea |
 | --- | --- | --- | --- | --- | --- |
 | [x] | `bear` | Summon Bear | button | A bear fights for you for 20 s | Friendly, strong bear's head |
@@ -212,7 +212,7 @@ The familiar's player sends these to the hero.
 | [x] | `knight` | Knight | Shield and sword |
 | [x] | `mage` | Mage | Staff with a glowing crystal |
 | [x] | `barbarian` | Barbarian | Two-handed axe |
-| [x] | `beastmaster` | Beast Master | Wolf's head and a paw |
+| [x] | `beastmaster` | Wildkeeper | Wolf's head and a paw |
 | [x] | `gnomewarrior` | Gnome Warrior | Axe before a mountain |
 | [x] | `gnomemechanic` | Gnome Mechanic | Wrench across a cog |
 

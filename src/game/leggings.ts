@@ -96,6 +96,43 @@ const HUNTER: Leggings = {
   knee: (t, s) => cop(t, s, 0x7a8456, 0x353c22, 30, 14),
 };
 
+
+/** Starting clothes (cuirasses.ts): cloth trousers with leather sewn on. */
+const patch = (t: Cutter, s: number, color: number, y0: number, y1: number, a: number, b: number, up: number) => {
+  lay(t, THIGH, s, color, [[y0, a, b], [y1, a, b]], up);
+  for (const y of [y0 + 10, (y0 + y1) / 2, y1 - 10]) for (const e of [a + 0.08, b - 0.08]) stud(t, THIGH, s, 0xe0c08a, y, e, 5, up + 5);
+};
+const TRAIL_TROUSERS: Leggings = {
+  cloth: 0x59603a, band: 0x6b4122, metal: BRONZE, loose: [2, 10, 6],
+  thigh: (t, s) => {
+    if (s > 0) patch(t, s, 0x9a6535, -330, -240, 0.05, 0.85, 17);
+    ring(t, THIGH, s, 0x6b4122, -424, -396, 13);
+  },
+  knee: (t, s) => cop(t, s, 0x9a6535, 0x6b4122, 18, 12),
+};
+const SQUIRE_TROUSERS: Leggings = {
+  cloth: 0x39424f, band: 0x4a2c1a, metal: STEEL, loose: [2, 10, 8],
+  // Leather down the front of the thigh, as a rider has, on two straps.
+  thigh: (t, s) => {
+    guard(t, THIGH, s, 0x74482a, 0x4a2c1a, [[-385, 0.8, 24], [-240, 1.0], [-90, 0.95]], 12, 10);
+    for (const y of [-330, -190]) { ring(t, THIGH, s, 0x4a2c1a, y, y + 26, 24); buckle(t, THIGH, s, STEEL, y + 13, 0.35, 36); }
+  },
+  knee: (t, s) => cop(t, s, 0x74482a, 0x4a2c1a, 26, 16),
+};
+const APPRENTICE_TROUSERS: Leggings = { cloth: 0x4a4550, band: 0x6b4122, metal: BRONZE, loose: [0, 2, 4] };
+const HILLFOLK_TROUSERS: Leggings = {
+  cloth: 0x54402f, band: 0x4a2c1a, metal: BRONZE, loose: [2, 14, 12],
+  thigh: (t, s) => { if (s < 0) patch(t, s, 0x8a4e30, -300, -200, 0.1, 0.9, 21); },
+  knee: (t, s) => cop(t, s, 0x8a4e30, 0x57301e, 18, 14),
+};
+const DROVER_TROUSERS: Leggings = {
+  cloth: 0x4a3a2e, band: 0x6b4122, metal: BRONZE, loose: [2, 10, 8],
+  // A strip of buckskin down the outside.
+  thigh: (t, s) => { lay(t, THIGH, s, 0xb58a52, [[-430, 1.15, 1.6], [-200, 1.15, 1.6], [20, 1.15, 1.6]], 15, 3); for (let y = -390; y < 0; y += 65) stud(t, THIGH, s, 0x6e3a2a, y, 1.37, 8, 19); },
+};
+const BURROW_TROUSERS: Leggings = { cloth: 0x57504a, band: 0x4d2e1c, metal: STEEL, loose: [2, 10, 8], knee: (t, s) => cop(t, s, 0x7a4c2e, 0x4d2e1c, 14, 14) };
+const TINKER_TROUSERS: Leggings = { cloth: 0x2f6466, band: 0x66401f, metal: BRONZE, loose: [2, 10, 8], thigh: (t, s) => { if (s > 0) patch(t, s, 0x9c6a3c, -330, -190, 0.2, 1.0, 17); } };
+
 export const LEGGINGS: Leggings[] = [
   // Steel Breastplate: plain cloth, a steel cop on each knee.
   { cloth: 0x4f5a38, band: LEATHER, metal: STEEL, loose: [2, 10, 4], thigh: (t, s) => ring(t, THIGH, s, LEATHER, -372, -340, 12), knee: (t, s) => cop(t, s, STEEL, 0x6d778a) },
@@ -224,6 +261,13 @@ export const LEGGINGS: Leggings[] = [
     knee: (t, s) => { for (const [i, a] of [-0.75, -0.25, 0.25].entries()) lay(t, KNEE, s, i % 2 ? 0xb58a5e : 0x8a6240, [[-84, a + 0.22, a + 0.27], [-30, a, a + 0.5], [36, a, a + 0.5]], 12, 2); },
   },
   HUNTER,
+  TRAIL_TROUSERS,
+  SQUIRE_TROUSERS,
+  APPRENTICE_TROUSERS,
+  HILLFOLK_TROUSERS,
+  DROVER_TROUSERS,
+  BURROW_TROUSERS,
+  TINKER_TROUSERS,
 ];
 
 /** The leg down to the knee, and what's on it. */

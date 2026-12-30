@@ -9,7 +9,7 @@ import type { HeroClass } from '../game/heroes';
 import type { WeaponType } from '../game/items';
 
 /**
- * The Knight, Mage, Barbarian, Beast Master and the two Gnomes, sculpted after their concept art and hung on the
+ * The Knight, Mage, Barbarian, Wildkeeper and the two Gnomes, sculpted after their concept art and hung on the
  * joints of the delivered models (which supply the skeleton and the clips), and the heroes' weapons.
  * The Elf Archer has a file of his own (archer.ts); every hero's face is drawn by archerPortrait.ts.
  * Metres, feet on y = 0, facing +Z; the right hand (side −1) holds the weapon.
@@ -205,7 +205,7 @@ function mage(): Sculpt {
   return s;
 }
 
-// ── The Barbarian and the Beast Master ──────────────────────────────────────────────────────────
+// ── The Barbarian and the Wildkeeper ──────────────────────────────────────────────────────────
 
 /** Bare, muscled arms with leather bracers. */
 export function bareArms(s: Sculpt, sx: number, k: number, r: number, skin: Paint = flesh, bracer = LEATHER, band = LEATHER_DARK): void {
@@ -243,7 +243,7 @@ export function beard(s: Sculpt, [base, light, dark]: readonly [number, number, 
   });
 }
 
-// ── The Beast Master ────────────────────────────────────────────────────────────────────────────
+// ── The Wildkeeper ────────────────────────────────────────────────────────────────────────────
 
 const ELF_SKIN = 0xf8bd84;
 const ELF_SKIN_DARK = 0xd48f58;

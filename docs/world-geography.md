@@ -322,7 +322,7 @@ The game doesn't answer these. They matter for any future story, map screen or n
 2. **Is it one mountain or two?** The cave mouth is at "the mountain's foot", and the Ash King is volcanic. Nothing says whether
    it's the same mountain.
 3. **What was the Flooded Hall?** Its beacons and lamp tower suggest a drowned harbour or waterway, but nothing says who built it.
-4. **What woke the Ash King?** A mystery on purpose; not the shadow creature. (Decided: he's awake, and his ash falls as far as Udech, [story](requirements/story.md).)
+4. **What woke the Ash King?** A mystery on purpose; not the shadow creature. (Decided: he's awake, and his ash falls as far as Udech, [story](requirements/story.md). It's seen in the outposts: a trace in the Hunters' Camp, more at each stop, thick at the Last Watch.)
 5. **What time is it?** The Woodland is in daylight and the Chapel at night. The Dock has a warm, low light that could be dawn.
    It would fit a journey of one day and one night, if you want that.
 6. **Where does the river run between the Woodland and the Dock?** Decided: from the Dock it falls

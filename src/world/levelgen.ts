@@ -14,6 +14,7 @@ import { withAnnexes, type Annex } from './annexes';
 import { raised, type Storey } from './storey';
 import { withLogs } from './logPlan';
 import type { Log } from './logs';
+import { withHangings, type Hanging } from './hangings';
 import { withStorey } from './storeyPlan';
 import { withOutpost, type Outpost, type OutpostKind } from './outposts';
 import { FLOOR, TILE, WALL, WalkMap, insideShape, type Shape } from '../game/walkmap';
@@ -131,6 +132,8 @@ export interface Level {
   storey?: Storey;
   /** Fallen trees to jump over (logs.ts). */
   logs?: Log[];
+  /** Lamps, nets of stones and bells that answer a shot (hangings.ts). */
+  hangings?: Hanging[];
   /** The Orc Fort: the watchtower that can be climbed (watch.ts). */
   watch?: Spot;
 }
@@ -143,7 +146,7 @@ interface Spot {
 /** Tiles across and from south to north: a tall rectangle, 200 m × 400 m. */
 const COLS = 100;
 const ROWS = 200;
-const BLOCKING: Record<PropKind, number> = { tree: 0.7, ancient: 1.7, boulder: 1.2, crystal: 1.4, pillar: 1.3, brazier: 1.3, lavapit: 3.6, spire: 1.6, pool: 3.3, throne: 3, landmark: 2.4, stalagmite: 0.9, sarcophagus: 1.3, candles: 0.5, tent: 2.6, campfire: 1.1, rack: 0.9, boiler: 1.7 };
+export const BLOCKING: Record<PropKind, number> = { tree: 0.7, ancient: 1.7, boulder: 1.2, crystal: 1.4, pillar: 1.3, brazier: 1.3, lavapit: 3.6, spire: 1.6, pool: 3.3, throne: 3, landmark: 2.4, stalagmite: 0.9, sarcophagus: 1.3, candles: 0.5, tent: 2.6, campfire: 1.1, rack: 0.9, boiler: 1.7 };
 
 export function generateLevel(theme: LevelTheme, seed: number): Level {
   let level = withPlots(layOut(theme, seed), theme);
@@ -152,10 +155,12 @@ export function generateLevel(theme: LevelTheme, seed: number): Level {
   openShallows(level);
   if (!theme.flat) level = withStorey(level, theme.layout);
   if (theme.layout === 'forest') level = withLogs(level);
-  if (theme.layout !== 'fortress') return level;
-  level = withCaptains(level);
-  const watch = watchSpot(level, theme);
-  return watch ? { ...level, watch } : level;
+  if (theme.layout === 'fortress') {
+    level = withCaptains(level);
+    const watch = watchSpot(level, theme);
+    if (watch) level = { ...level, watch };
+  }
+  return withHangings(level);
 }
 
 /** In each of the fort's great yards one orc stands out: a warrior if there is one, in the pack nearest its middle (on the ground, if there's one there). */

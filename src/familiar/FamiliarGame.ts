@@ -1,3 +1,4 @@
+import { FUSE, readStrike } from '../world/reacting';
 import { sendAgain } from '../util/redraw';
 import { CLINGS } from '../world/rope';
 import { ico } from '../icons';
@@ -28,6 +29,7 @@ import { CageSite } from '../game/cages';
 import { annexAt, foxDoors, hasChest, inSight, partAt } from '../world/annexes';
 import { LastFlame } from '../quests/crypt';
 import { FoxKit, FoxSite } from '../game/fox';
+import { Shade } from '../game/shade';
 import { HeroPortrait } from '../ui/heroPortrait';
 import { PLACE_STATES, placeLine } from '../game/places';
 import { inView, makeQuests, questLine, type SideQuest } from '../quests';
@@ -283,7 +285,7 @@ export class FamiliarGame {
     else if (s === 'joined' || s === 'open') {
       if (!latest || latest.state === 'ready') rest = 'Ready! The hero starts the game.';
       else if (latest.state === 'paused') rest = 'Shh… a little rest';
-      else if (latest.state === 'over') text = `Game over — wave ${latest.wave}, ${latest.score} points. Waiting for the hero…`;
+      else if (latest.state === 'over') text = `Game over on level ${latest.wave}, with ${latest.score} points. Waiting for the hero…`;
       else if (latest.state === 'won') text = `👑 Victory! ${latest.score} points. Waiting for the hero…`;
     }
     this.hud.setStatus(text);
@@ -307,10 +309,31 @@ export class FamiliarGame {
     this.refreshStatusPill(s);
   }
 
+  private propSound(code: number): void {
+    const kind = this.dungeon.level.props[readStrike(code).i]?.kind;
+    if (kind === 'boiler') {
+      this.sfx.steam();
+      window.setTimeout(() => this.sfx.burst(), FUSE * 1000);
+    } else if (kind === 'tent') this.sfx.burst();
+    else if (kind === 'stalagmite') this.sfx.rocks();
+    else this.sfx.clang();
+  }
+
   private playEvents(events: GameEvent[]): void {
     const famColor = new THREE.Color(this.shownKind ? FAMILIARS[this.shownKind].color : 0xffffff);
     for (const ev of events) {
       switch (ev.e) {
+        case 'hang':
+          this.dungeon.hangings.strike(ev.i);
+          this.sfx.hung(this.dungeon.hangings.all[ev.i]?.h.kind === 'bell');
+          break;
+        case 'prop':
+          this.dungeon.reacting.strike(ev.i);
+          this.propSound(ev.i);
+          break;
+        case 'shade':
+          this.sfx.shade();
+          break;
         case 'splat':
           this.effects.burst(ev.x, ev.big ? 1.25 : 0.7, ev.z, new THREE.Color(ev.c), ev.big ? 40 : 22, ev.big ? 8 : 6);
           this.sfx.splat(ev.big);
@@ -776,9 +799,10 @@ export class FamiliarGame {
   }
 
   private heroPose: 'none' | 'dead' | 'victory' = 'none';
+  private readonly shade = new Shade();
 
   private apply(s: Snapshot, dt: number): void {
-    // The hero's look (which hero), and the Beast Master's animals.
+    // The hero's look (which hero), and the Wildkeeper's animals.
     const hero = HERO_CLASSES[s.hero.c ?? 0] ?? 'elf';
     if (hero !== this.elf.hero) {
       this.elf.setHeroClass(hero);
@@ -818,6 +842,11 @@ export class FamiliarGame {
       }
     // Quests: the fox kit and its places, and the tracker.
     const lines: { text: string; done: boolean }[] = [];
+    if (!this.shade.group.parent) this.scene.add(this.shade.group);
+    this.shade.showFrom(s.sd, this.time);
+    this.dungeon.ashStops = !!s.ns;
+    this.dungeon.hangings.showFallen(s.hg ?? 0);
+    if (s.pb) this.dungeon.reacting.show(s.pb);
     const fs = s.fox && this.fox ? FOX_STATES[s.fox[0]] : null;
     if (this.fox && fs) {
       this.fox.kit.showFrom(s.fox!.slice(1), fs, dt, this.time);
@@ -887,6 +916,7 @@ export class FamiliarGame {
       landmarks: [...this.dungeon.level.landmarks, ...(this.dungeon.level.annexes ?? []).filter((a) => inSight(a.kind)).flatMap((a) => a.doors.map((d) => d.out)), ...this.sides.map((q) => q.plot)],
       tent: this.dungeon.hidden ? null : this.dungeon.tentAt,
       shrine: this.dungeon.hidden ? null : this.dungeon.shrineAt,
+      jeweller: this.dungeon.inOutpost && !this.dungeon.hidden ? this.dungeon.jewellerAt : null,
       goal: beaten && e ? e : bossHall ?? null,
       pings: this.pings.list(),
     });

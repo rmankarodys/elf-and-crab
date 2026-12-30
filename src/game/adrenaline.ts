@@ -16,6 +16,9 @@ export class Adrenaline {
   private since = Infinity;
   /** How much longer the next shot is a strong one (s; 0: it isn't). */
   left = 0;
+  /** How many strong blows a close dodge gives (the Dragon-Tooth Necklace: two), and how many are left. */
+  blows = 1;
+  private more = 0;
 
   /** A roll or a dash begins here. */
   dodge(x: number, z: number): void {
@@ -42,13 +45,14 @@ export class Adrenaline {
   private start(): boolean {
     this.since = Infinity;
     this.left = RUSH.seconds;
+    this.more = this.blows;
     return true;
   }
 
   /** The next shot takes it: whether there was any. */
   use(): boolean {
     const had = this.left > 0;
-    this.left = 0;
+    if (had && --this.more <= 0) this.left = 0;
     return had;
   }
 

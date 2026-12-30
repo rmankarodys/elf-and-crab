@@ -74,6 +74,8 @@ export interface PadUser {
   pause(): void;
   /** Back to a paused game. */
   resume(): void;
+  /** It was unplugged while in use. */
+  lost(): void;
   /** The gamepad is in use now, or no longer. */
   used(on: boolean): void;
 }
@@ -105,7 +107,10 @@ export class Gamepads {
   update(dt: number, pads: readonly (Gamepad | null)[] = navigator.getGamepads?.() ?? []): void {
     const pad = pads.find((p) => p?.connected && p.mapping === 'standard');
     if (!pad) {
-      if (this.on) this.letGo();
+      if (this.on) {
+        this.letGo();
+        this.user.lost();
+      }
       return;
     }
     const left = stick(pad.axes[0] ?? 0, pad.axes[1] ?? 0);

@@ -1,7 +1,11 @@
 import * as THREE from 'three';
+import { thief } from '../game/goblins';
+import { drummer } from '../game/orcs';
+import { assemble, moodTint, type Bone } from '../game/sculpt';
 import { ico } from '../icons';
 import type { QuestPlot } from '../world/plots';
-import { beam, box, ease, either, glow, matte, near, ownMatte, part, q2, ring, sign, SideQuest, thing, tube, weld, type Foe, type QuestEvent, type Spot, type Step } from './kit';
+import { Runner } from './runner';
+import { beam, box, ease, either, glow, near, ownMatte, part, q2, ring, sign, SideQuest, thing, tube, weld, type Foe, type QuestEvent, type Spot, type Step } from './kit';
 
 /**
  * Fights with a goal (docs/requirements/fights-with-a-goal.md): one on each level but the last, won by doing
@@ -369,7 +373,9 @@ export class GhostLantern extends SideQuest {
 
 // ── 4 · The Orc Fort: stop ──────────────────────────────────────────────────────────────────────
 
-export const DRUM = { sees: 24, hears: 34, hp: 170, beat: 0.62, by: 1.4, guards: ['orcwarrior', 'orcwarrior', 'orcarcher'] as const, grabs: 2, reach: 2.4 };
+export const DRUM = { sees: 24, hears: 34, hp: 170, beat: 0.62, by: 1.4, guards: ['orcwarrior', 'orcwarrior', 'orcarcher'] as const, grabs: 2, reach: 2.4, tall: 1.2 };
+const STAND = 0.3;
+let drummerModel: Bone[] | null = null;
 
 /** An orc beats a great drum, and everyone in hearing is faster for it. Stop him, or take his sticks from behind. */
 export class Drummer extends SideQuest {
@@ -379,7 +385,12 @@ export class Drummer extends SideQuest {
   private mark: Foe | null = null;
   private beat = 0;
   private readonly him: THREE.Group;
-  private readonly arms: THREE.Group[];
+  private readonly body = new THREE.Group();
+  private readonly joints: Map<string, THREE.Group>;
+  private readonly hide: THREE.MeshToonMaterial;
+  /** The drum as last drawn, and how brightly he still flashes from a hit. */
+  private was = 1;
+  private flash = 0;
   private readonly skin = ownMatte(0xe8d2a4, 0.05);
   private readonly torn: THREE.Object3D;
   private readonly waves: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>[] = [];
@@ -395,27 +406,23 @@ export class Drummer extends SideQuest {
         part(tube(1.35, 1.05, 1.4, 14), 0x7a3b24, 0, 0.8, 0), part(new THREE.TorusGeometry(1.33, 0.1, 6, 20).rotateX(Math.PI / 2), 0xd8b040, 0, 1.48, 0), part(new THREE.TorusGeometry(1.1, 0.08, 6, 20).rotateX(Math.PI / 2), 0x4a2a18, 0, 0.2, 0),
         ...Array.from({ length: 7 }, (_, k) => part(new THREE.ConeGeometry(0.13, 0.4, 5).rotateX(Math.PI / 2).rotateY((k * Math.PI * 2) / 7), 0xf0e6cc, Math.sin((k * Math.PI * 2) / 7) * 1.35, 0.85, Math.cos((k * Math.PI * 2) / 7) * 1.35)),
         ...[-1, 1].flatMap((s) => [part(tube(0.1, 0.14, 3.6, 6), 0x55371f, s * 2.1, 1.8, -1.6), part(box(0.9, 1.5, 0.06), 0xa02a20, s * 2.1, 2.7, -1.5)]),
+        // What he stands on, to be seen over it.
+        ...[-1, 0, 1].map((k) => part(box(0.62, 0.3, 1.3), k ? 0x6a4a30 : 0x7a5638, k * 0.64, 0.15, -1.95)),
       ),
       part(tube(1.27, 1.27, 0.06, 18), this.skin, 0, 1.52, 0), this.torn,
     ), plot);
-    const green = 0x7f9a4a;
-    this.arms = [-1, 1].map((s) => {
-      const arm = new THREE.Group();
-      arm.position.set(s * 0.72, 1.85, 0.15);
-      arm.add(...weld(part(tube(0.17, 0.2, 0.8, 7).rotateX(Math.PI / 2), green, 0, 0, 0.36), part(tube(0.05, 0.05, 0.9, 6).rotateX(Math.PI / 2), 0xcaa06a, 0, 0.04, 1.1), part(new THREE.SphereGeometry(0.19, 8, 6), 0xe8dcc0, 0, 0.04, 1.55)));
-      return arm;
-    });
-    this.him = thing(
-      ...weld(
-        part(box(0.42, 0.8, 0.44), 0x4a3524, -0.3, 0.4, 0), part(box(0.42, 0.8, 0.44), 0x4a3524, 0.3, 0.4, 0), part(new THREE.SphereGeometry(0.78, 12, 9).scale(1, 1, 0.82), green, 0, 1.4, 0), part(tube(0.8, 0.74, 0.3, 12), 0x6a3a22, 0, 0.95, 0),
-        part(new THREE.SphereGeometry(0.44, 11, 8), green, 0, 2.4, 0.08), part(box(0.52, 0.22, 0.3), green, 0, 2.2, 0.34), part(new THREE.SphereGeometry(0.46, 10, 6, 0, 7, 0, 1.3), 0x55505c, 0, 2.48, 0.04),
-        ...[-1, 1].flatMap((e) => [part(new THREE.ConeGeometry(0.08, 0.26, 6), 0xf4ecd8, e * 0.18, 2.36, 0.48), part(new THREE.SphereGeometry(0.06, 7, 6), 0x1c1410, e * 0.17, 2.48, 0.46), part(new THREE.ConeGeometry(0.12, 0.5, 6).rotateZ(-e * 0.9), 0xf0e6cc, e * 0.5, 2.78, 0)]),
-      ),
-      ...this.arms, this.dizzy, this.note,
-    );
-    this.dizzy.position.y = 3.4;
-    this.note.position.y = 3.6;
-    this.put(this.him, this.at(0, -1.75));
+    const { joints, material } = assemble((drummerModel ??= drummer().build()), this.body);
+    this.joints = joints;
+    this.hide = material;
+    this.body.scale.setScalar(DRUM.tall);
+    this.him = thing(this.body, this.dizzy, this.note);
+    this.dizzy.position.y = 3.2;
+    this.note.position.y = 3.5;
+    this.put(this.him, this.at(0, -1.9), STAND);
+    // (Low: he and his drum are struck through the mark, which stands between them.)
+    this.block(plot, 1.4, true);
+    this.block(this.at(0, -1.95), 0.85, true);
+    for (const s of [-1, 1]) this.block(this.at(s * 2.1, -1.6), 0.2, true);
     for (let k = 0; k < 3; k++) this.waves.push(this.put(ring(1, 0xffb040, 0.08, 0.5), plot, 0.08));
     this.behind = this.put(ring(1.1, 0x8fe8f5, 0.14, 0.8), this.at(0, -3.4), 0.07);
   }
@@ -458,12 +465,24 @@ export class Drummer extends SideQuest {
   read(t: readonly number[]): void {
     [this.left, this.grab] = t;
   }
-  draw(_dt: number, time: number): void {
+  draw(dt: number, time: number): void {
     const [on, over] = [this.stage === 1, this.stage === 2];
-    const t = (time / DRUM.beat) % 2;
-    this.arms.forEach((a, k) => (a.rotation.x = over ? 0.9 : on ? -0.75 + Math.abs(((t + k) % 2) - 1) * 1.05 : -0.2));
-    this.him.rotation.x = over ? -0.16 : 0;
-    this.him.position.y = over ? -0.35 : on ? Math.abs(Math.sin((time * Math.PI) / DRUM.beat)) * 0.07 : 0;
+    const t = time / DRUM.beat;
+    const turn = (name: string, x: number, y = 0, z = 0) => this.joints.get(name)?.rotation.set(x, y, z);
+    // Each stick comes down on its own beat: up slowly, down fast.
+    for (const k of [-1, 1]) {
+      const at = (t + (k > 0 ? 1 : 0)) % 2;
+      const up = on ? (at < 1.6 ? Math.sin((at / 1.6) * (Math.PI / 2)) : 1 - ((at - 1.6) / 0.4) ** 2) : 0;
+      turn(`arm_${k}`, over ? -0.1 : -0.42 - up * 0.95, 0, over ? k * 0.12 : k * -0.12);
+      turn(`forearm_${k}`, over ? -0.2 : -0.62 - up * 0.75, 0, over ? 0 : k * -0.22);
+    }
+    const nod = on ? Math.max(0, Math.cos(t * Math.PI * 2)) : 0;
+    turn('head', over ? 0.45 : nod * 0.2, on ? Math.sin(t * Math.PI) * 0.16 : 0);
+    this.body.rotation.set(over ? 0.12 : nod * 0.05, on ? Math.sin(t * Math.PI) * 0.09 : 0, over ? Math.sin(time * 2) * 0.05 : 0);
+    if (this.left < this.was - 0.001) this.flash = 1;
+    this.was = this.left;
+    this.flash = Math.max(0, this.flash - dt * 6);
+    moodTint(this.hide, false, false, this.flash);
     this.torn.visible = over && this.left <= 0;
     this.dizzy.visible = over;
     this.note.visible = on;
@@ -487,7 +506,7 @@ export class Drummer extends SideQuest {
 
 // ── 5 · The Flooded Hall: chase ─────────────────────────────────────────────────────────────────
 
-export const THIEF = { sees: 13, speed: 6.9, catch: 1.7, stumble: 0.9, again: 2.4, drops: 6, coin: 4, scared: 4.5, winds: 2.2, back: 18, easier: 0.07 };
+export const THIEF = { sees: 13, speed: 6.9, catch: 1.7, stumble: 0.9, again: 2.4, drops: 6, coin: 4, scared: 4.5, winds: 2.2, back: 18, easier: 0.07, tall: 1.12 };
 
 /** A goblin runs off with a sack of gold: catch him before his rotor takes him away. He's back soon, if it does. */
 export class Thief extends SideQuest {
@@ -503,7 +522,7 @@ export class Thief extends SideQuest {
   private readonly way: (Spot & { d: number })[] = [];
   readonly length: number;
   private readonly body: THREE.Group;
-  private readonly legs: THREE.Mesh[] = [];
+  private readonly runner: Runner;
   private readonly blades: THREE.Object3D;
   private readonly here: THREE.Sprite;
   private readonly oof = sign('💢', 0.8);
@@ -518,26 +537,12 @@ export class Thief extends SideQuest {
       this.way.push({ ...p, d });
     });
     this.length = d;
-    const skin = 0x7cb84a;
+    this.runner = new Runner(thief, THIEF.tall);
+    this.body = this.runner.body;
     this.blades = new THREE.Group();
-    this.blades.add(...weld(part(box(2.1, 0.04, 0.2), 0x9aa0a8), part(box(0.2, 0.04, 2.1), 0x9aa0a8), part(tube(0.07, 0.07, 0.3, 6), 0x5a4632, 0, -0.12, 0)));
-    this.blades.position.set(0, 2.1, -0.3);
-    this.body = new THREE.Group();
-    this.body.add(
-      ...weld(
-        part(new THREE.SphereGeometry(0.32, 10, 8).scale(1, 1.1, 0.8), 0x3a4a6a, 0, 0.75, 0), part(new THREE.SphereGeometry(0.29, 12, 9), skin, 0, 1.28, 0.02), part(box(0.6, 0.15, 0.32), 0x22202a, 0, 1.34, 0.12),
-        part(new THREE.SphereGeometry(0.05, 7, 6), 0xfff2a0, -0.1, 1.35, 0.27), part(new THREE.SphereGeometry(0.05, 7, 6), 0xfff2a0, 0.1, 1.35, 0.27), part(new THREE.ConeGeometry(0.06, 0.24, 5).rotateX(Math.PI / 2), 0x5a9630, 0, 1.22, 0.36),
-        part(new THREE.ConeGeometry(0.09, 0.45, 5).rotateZ(Math.PI / 2 - 0.2), skin, -0.42, 1.36, 0), part(new THREE.ConeGeometry(0.09, 0.45, 5).rotateZ(-Math.PI / 2 + 0.2), skin, 0.42, 1.36, 0),
-        // His sack.
-        part(new THREE.SphereGeometry(0.55, 10, 8).scale(1, 1.1, 0.9), 0xb08a52, 0, 1.15, -0.62), part(tube(0.24, 0.1, 0.3, 7), 0x94703e, 0, 1.8, -0.62), part(tube(0.14, 0.14, 0.05, 9), matte(0xffd34d, 0.4), 0.3, 1.66, -0.5),
-      ),
-      this.blades,
-    );
-    for (const s of [-1, 1]) {
-      const leg = part(tube(0.08, 0.1, 0.5, 6).translate(0, -0.25, 0), skin, s * 0.14, 0.5, 0);
-      this.legs.push(leg);
-      this.body.add(leg);
-    }
+    this.blades.add(...weld(part(box(1.9, 0.04, 0.18), 0x9aa0a8), part(box(0.18, 0.04, 1.9), 0x9aa0a8), part(tube(0.08, 0.08, 0.12, 8), 0xb0714a)));
+    this.blades.position.set(0, 1.78, -0.2);
+    this.body.add(this.blades);
     this.here = beam(0xffd34d);
     this.oof.position.y = 2.6;
     this.put(thing(this.body, this.here, this.oof), plot);
@@ -651,7 +656,7 @@ export class Thief extends SideQuest {
     this.blades.rotation.y = time * (this.does === 'winds' || this.does === 'gone' ? 26 : 0);
     this.here.visible = this.stage < 2;
     this.oof.visible = !!this.down || won;
-    legsAt(this.legs, time, runs, 15);
+    this.runner.pose(time, runs ? 15 : 0, won || !!this.down);
   }
   line(): string {
     if (this.stage === 2) return 'Caught! The gold is yours';

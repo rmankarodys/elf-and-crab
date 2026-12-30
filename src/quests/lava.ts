@@ -29,6 +29,7 @@ export class LavaFloor extends SideQuest {
       this.tiles.push({ mesh: this.put(thing(part(tube(0.98, 1.06, 0.24, 7).rotateY(k * 1.7), mat, 0, 0.1, 0)), this.centre(k)), mat });
     }
     this.chest = this.put(thing(part(tube(0.7, 0.85, 0.5, 8), 0x4a3c3a, 0, 0.25, 0), part(new THREE.OctahedronGeometry(0.34), matte(0xffc040, 1), 0, 1.1, 0), glow(0xffa030, 2.4, 0.5)), this.at(0, -h / 2 - 0.9));
+    this.block(this.at(0, -h / 2 - 0.9), 0.8, true);
   }
 
   centre(k: number): Spot {
@@ -349,6 +350,7 @@ export class Embers extends SideQuest {
     this.fire.position.y = 0.8;
     this.flames = part(new THREE.ConeGeometry(0.5, 1.5, 8), matte(0xff9a30, 1.2), 0, 0.75, 0);
     this.put(thing(...weld(part(tube(1.5, 1.6, 0.08, 16), 0x2c2322, 0, 0.05, 0), ...stones), this.flames, this.fire), this.hearth);
+    this.block(this.hearth, 0.6, true);
   }
 
   get count(): number {

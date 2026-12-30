@@ -32,4 +32,12 @@ describe('Adrenaline', () => {
     a.tick(RUSH.seconds);
     expect(a.use()).toBe(false);
   });
+
+  it('is for two with the right necklace', () => {
+    const a = new Adrenaline();
+    a.blows = 2;
+    a.dodge(0, 0);
+    a.missed(0, 0, 1);
+    expect([a.use(), a.use(), a.use()]).toEqual([true, true, false]);
+  });
 });

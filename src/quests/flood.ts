@@ -1,6 +1,8 @@
 import { ico } from '../icons';
 import * as THREE from 'three';
-import { beam, box, ease, either, near, ownMatte, part, q2, ring, SideQuest, thing, Treads, tube, type QuestEvent, type Spot, type Step, weld } from './kit';
+import { racer } from '../game/goblins';
+import { beam, box, ease, either, near, ownMatte, part, q2, ring, SideQuest, thing, Treads, tube, type QuestEvent, type Spot, type Solid, type Step, weld } from './kit';
+import { Runner } from './runner';
 import type { QuestPlot } from '../world/plots';
 
 /** Q14 The Goblin's Race: through the gates in order, any way you like, before the goblin. Lose, and it only laughs: again! */
@@ -17,7 +19,9 @@ export class Race extends SideQuest {
   private readonly way: { x: number; z: number; d: number }[] = [];
   private readonly length: number;
   private readonly goblin: THREE.Group;
-  private readonly legs: THREE.Mesh[] = [];
+  private readonly runner: Runner;
+  /** He's in the way while he waits. */
+  private readonly bulk: Solid;
   private readonly posts: { group: THREE.Group; light: THREE.Sprite; mat: THREE.MeshStandardMaterial }[] = [];
   private shown = 0;
 
@@ -43,21 +47,11 @@ export class Race extends SideQuest {
       ), light);
       group.rotation.y = Math.atan2(g.x - before.x, g.z - before.z);
       this.posts.push({ group: this.put(group, g), light, mat });
+      for (const s of [-2.1, 2.1]) this.block({ x: g.x + Math.cos(group.rotation.y) * s, z: g.z - Math.sin(group.rotation.y) * s }, 0.16, true);
     });
-    const skin = 0x6fae3e;
-    const body = new THREE.Group();
-    body.add(...weld(
-      part(new THREE.SphereGeometry(0.3, 10, 8).scale(1, 1.1, 0.8), 0xc0482c, 0, 0.75, 0), part(new THREE.SphereGeometry(0.28, 12, 9), skin, 0, 1.25, 0.02),
-      part(new THREE.ConeGeometry(0.09, 0.45, 5).rotateZ(Math.PI / 2 - 0.2), skin, -0.42, 1.32, 0), part(new THREE.ConeGeometry(0.09, 0.45, 5).rotateZ(-Math.PI / 2 + 0.2), skin, 0.42, 1.32, 0),
-      part(new THREE.ConeGeometry(0.06, 0.22, 5).rotateX(Math.PI / 2), 0x5a9630, 0, 1.22, 0.34), part(new THREE.SphereGeometry(0.055, 7, 6), 0xfff2a0, -0.1, 1.32, 0.23), part(new THREE.SphereGeometry(0.055, 7, 6), 0xfff2a0, 0.1, 1.32, 0.23),
-      part(box(0.6, 0.12, 0.1), 0xf0e8d0, 0, 1.45, 0.16),
-    ));
-    for (const s of [-1, 1]) {
-      const leg = part(tube(0.08, 0.1, 0.5, 6).translate(0, -0.25, 0), skin, s * 0.14, 0.5, 0);
-      this.legs.push(leg);
-      body.add(leg);
-    }
-    this.goblin = this.put(thing(body), this.at(1.6, 0));
+    this.runner = new Runner(racer, 1.12);
+    this.goblin = this.put(thing(this.runner.body), this.at(1.6, 0));
+    this.bulk = this.block(this.at(1.6, 0), 0.4, true);
     this.put(ring(3, 0xffd34d, 0.25, 0.6), plot);
   }
 
@@ -70,6 +64,8 @@ export class Race extends SideQuest {
   }
 
   step(i: Step): QuestEvent[] {
+    const waits = this.stage < 2 && this.run === 0;
+    [this.bulk.x, this.bulk.z] = waits ? [this.plot.x + 1.6, this.plot.z] : [1e6, 0];
     if (this.stage === 2) return [];
     if (this.stage === 0) {
       if (near(i.hero, this.plot, this.plot.r + 2)) this.stage = 1;
@@ -125,7 +121,7 @@ export class Race extends SideQuest {
     p.z = at.z;
     if (Math.hypot(dx, dz) > 0.02 && going) this.goblin.rotation.y = Math.atan2(dx, dz);
     this.goblin.children[0].position.y = going ? Math.abs(Math.sin(time * 14)) * 0.16 : Math.abs(Math.sin(time * 4)) * 0.1;
-    this.legs.forEach((l, s) => (l.rotation.x = going ? Math.sin(time * 14 + s * Math.PI) * 0.9 : 0));
+    this.runner.pose(time, going ? 14 : 0);
     const on = this.clock > -8 && this.stage === 1;
     this.posts.forEach((g, k) => {
       g.light.visible = on && k === this.gate;

@@ -1,8 +1,10 @@
 import { btn, glyph, leafLine, Sheet } from './frame';
 import { pics, GOLD } from './icon';
 import { HEROES, PREFERRED_BONUS, WEAPON_ATTACKS, type HeroClass } from '../game/heroes';
-import { FAM_SLOTS, HERO_SLOTS, POTIONS, kindInfo, RARITIES, RARITY_INFO, SLOT_INFO, SPELL_ROOM, STACK, STAT_INFO, STAT_NAME, beats, countOf, fits, itemScore, sellPrice, statLines, statValue, type BagEntry, type GearSlot, type Item, type StatKey } from '../game/items';
+import { FAM_SLOTS, HERO_SLOTS, POTIONS, kindInfo, RARITIES, RARITY_INFO, SLOT_INFO, STACK, STAT_INFO, STAT_NAME, spellLetters, isJewel, materialOf, beats, countOf, fits, itemScore, sellPrice, statLines, statValue, type BagEntry, type GearSlot, type Item, type StatKey } from '../game/items';
 import { pictureOf } from '../game/gearModels';
+import { ruleOf } from '../game/uniques';
+import { MATERIALS } from '../game/materials';
 import { isMagic, type InvOp, type InvState, type Magic, type StockEntry } from '../game/inventory';
 import { PARTS, PART_KINDS, pouchCount, pouchWorth, type PartKind } from '../game/spoils';
 import { BOOK_LETTERS, ELEMENT_COLOR, SPELLBOOK, chargeTime, manaCost, isEnchant, type Inscribed, type SpellKey } from '../game/spells';
@@ -43,9 +45,20 @@ const rareHtml = (e: Thing): string => (e.kind === 'item' && e.rarity !== 'commo
 
 /** The slots for spells along the top of a thing's picture: filled ones show their spell. */
 export function runesHtml(e: Thing): string {
-  if (e.kind !== 'item' || !SPELL_ROOM[e.slot]) return '';
+  if (e.kind !== 'item') return '';
   const has = e.spells ?? [];
-  return `<span class="runes">${Array.from({ length: SPELL_ROOM[e.slot] }, (_, i) => (has[i] ? `<i class="rune" data-rune="${i}" style="--c:${spellColor(has[i].k)}">${pics(SPELLBOOK[has[i].k].icon)}</i>` : '<i class="rune empty"></i>')).join('')}</span>`;
+  const room = Math.max(has.length, spellLetters(e) ? 1 : 0);
+  if (!room) return '';
+  return `<span class="runes">${Array.from({ length: room }, (_, i) => (has[i] ? `<i class="rune" data-rune="${i}" style="--c:${spellColor(has[i].k)}">${pics(SPELLBOOK[has[i].k].icon)}</i>` : '<i class="rune empty"></i>')).join('')}</span>`;
+}
+
+/** What magic a thing still has room for. (`where`: and who puts it in.) */
+function roomHtml(e: Item, where: boolean): string {
+  const n = spellLetters(e);
+  if (e.spells?.length || SLOT_INFO[e.slot].familiar) return '';
+  if (!n) return where ? `<p class="small">${MATERIALS[materialOf(e)].name}: too soft for a magic circle</p>` : '';
+  const longest = n === 1 ? 'a one-letter spell' : `a spell of up to ${n === 2 ? 'two' : 'four'} letters`;
+  return `<p class="small">◌ Room for ${longest}${where ? (isJewel(e) ? ': the jeweller engraves it' : ': put one in at the god of magic’s statue') : ''}</p>`;
 }
 
 /** How many are in the square, if more than one. */
@@ -545,11 +558,21 @@ export class InventoryPanel {
     const full = st.bag.every((e) => e);
     const inParts = this.pocket === 'parts';
     const tab = (p: 'bag' | 'parts', words: string) => btn(`data-act="pocket" data-pocket="${p}" role="tab" aria-selected="${this.pocket === p}"`, words, 'small');
-    const tabs = `<div class="tabs pockets" role="tablist">${tab('bag', `Bag <small class="${full ? 'bad' : ''}">${st.bag.filter((e) => e).length} / ${st.bag.length}</small>`)}${tab('parts', `Parts <small>${pouchCount(st.parts)}</small>`)}</div>`;
+    const tabs = `<div class="tabs pockets" role="tablist">${tab('bag', `Bag <small class="${full ? 'bad' : ''}">${st.bag.filter((e) => e).length} / ${st.bag.length}</small>`)}${tab('parts', `Parts <small${this.shop && pouchCount(st.parts) ? ' class="to-sell"' : ''}>${pouchCount(st.parts)}</small>`)}</div>`;
     const sort = inParts ? '' : btn('data-act="sort"', 'Sort', 'small');
     const grid = `<div class="bag-grid">${(inParts ? this.partCells() : cells).join('')}</div>`;
     if (this.shop) return `<div class="bag-head">${tabs}${sort}</div>${grid}`;
     return `${tabs}${grid}<div class="purse"><b>${GOLD} ${st.g}</b>${sort}</div><div class="bag-trash" data-trash>Drop here to throw it away</div>`;
+  }
+
+  /** At the merchant's, before anything is picked: the parts there are to sell, so nobody has to remember them. */
+  private lotHtml(): string {
+    const { parts } = this.state!;
+    const cells = PART_KINDS.filter((part) => parts[part]).map((part) => {
+      const e: Parts = { kind: 'part', part, n: parts[part]! };
+      return `<button type="button" class="cell full" data-part="${part}" style="--rc:${colorOf(e)}" aria-label="${esc(nameOf(e))}, ${e.n}">${iconOf(e)}${many(e)}</button>`;
+    });
+    return `<h3>You have parts to sell</h3>${leafLine}<div class="lot">${cells.join('')}</div>`;
   }
 
   /** The monsters' parts, ten to a square. */
@@ -613,8 +636,7 @@ export class InventoryPanel {
     if (e.slot === 'weapon') rows.unshift(row('Damage a second', `${power(worn)}`, `${power(e)}`, power(e) - power(worn)));
     const fingers = this.places(e).length > 1 ? `<div class="pair">${(['ring', 'ring2'] as const).map((f) => btn(`data-act="finger" data-finger="${f}" aria-pressed="${place === f}"`, f === 'ring' ? 'Left ring' : 'Right ring', 'small')).join('')}</div>` : '';
     const own = e.weapon && this.hero && HEROES[this.hero].preferred === e.weapon ? `<p class="small good">★ ${HEROES[this.hero].name}’s own kind of weapon</p>` : '';
-    const free = SPELL_ROOM[e.slot] - (e.spells?.length ?? 0);
-    const spells = (e.spells ?? []).map((x) => inscribedHtml(x, false)).join('') + (free ? `<p class="small">◌ Room for ${free > 1 ? `${free} spells` : 'a spell'}</p>` : '');
+    const spells = (e.spells ?? []).map((x) => inscribedHtml(x, false)).join('') + roomHtml(e, false);
     return `<p class="small">${RARITY_INFO[e.rarity].label} · level ${e.level} · ${kindInfo(e).label}${SLOT_INFO[e.slot].familiar ? ' · for the familiar' : ''}</p>
       <div class="swap">${pic(worn, worn ? 'Equipped' : 'Nothing', 'old')}${glyph('to')}${pic(e, label, 'new')}</div>${fingers}${leafLine}
       <table>${rows.join('')}</table>${leafLine}${own}${spells}`;
@@ -691,7 +713,7 @@ export class InventoryPanel {
 
   /** What a thing is and does, against what's worn. */
   private about(e: Thing, s: NonNullable<Selection>): string {
-    if (e.kind === 'potion') return `<ul><li>Gives back ${POTIONS[e.potion].amount} ${e.potion}</li></ul>${this.role === 'hero' ? `<p class="small">Drink one in a fight with <kbd>${e.potion === 'health' ? 'Q' : 'E'}</kbd></p>` : ''}`;
+    if (e.kind === 'potion') return `<ul><li>Gives back ${POTIONS[e.potion].amount} ${e.potion}${e.potion === 'health' ? ', or a third of yours if that’s more' : ''}</li>${e.potion === 'health' ? '<li>Cures poison</li>' : ''}<li>In a fight: one stamina as well</li></ul>${this.role === 'hero' ? `<p class="small">Drink one in a fight with <kbd>${e.potion === 'health' ? 'Q' : 'E'}</kbd></p>` : ''}`;
     if (e.kind === 'part') return `<p>From ${PARTS[e.part].from}.</p><p class="small">The merchant pays ${GOLD} ${PARTS[e.part].value} for each.</p>`;
     if (e.kind === 'scroll') return `<p class="small">Teaches ${SPELLBOOK[e.spell].name}</p><p>${SPELLBOOK[e.spell].description}</p>`;
     if (e.kind === 'book') return `<p>Three new ${BOOK_LETTERS[e.book]} spells to pick one from.</p>`;
@@ -700,9 +722,9 @@ export class InventoryPanel {
     const own = e.weapon && this.hero && HEROES[this.hero].preferred === e.weapon ? `<p class="small good">★ ${HEROES[this.hero].name}’s own kind of weapon</p>` : '';
     const power = e.slot === 'weapon' ? `<p>${powerWords(weaponPower(e, g, this.hero), s.from !== 'gear' && g.weapon ? weaponPower(g.weapon, g, this.hero) : null)}</p>` : '';
     const against = s.from === 'gear' ? '' : this.places(e).map((p) => compare(e, g[p])).join('');
-    const free = SPELL_ROOM[e.slot] - (e.spells?.length ?? 0);
-    const spells = (e.spells ?? []).map((x) => inscribedHtml(x, false)).join('') + (free ? `<p class="small">◌ Room for ${free > 1 ? `${free} spells` : 'a spell'}: put one in at the god of magic’s statue</p>` : '');
-    return `<p class="small">${kind}</p>${own}<ul>${statLines(e.stats).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${power}${against}${spells}`;
+    const spells = (e.spells ?? []).map((x) => inscribedHtml(x, false)).join('') + roomHtml(e, true);
+    const rule = ruleOf(e.name);
+    return `<p class="small">${kind}</p>${own}${rule ? `<p class="good">★ ${esc(rule.words)}</p>` : ''}<ul>${statLines(e.stats).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${power}${against}${spells}`;
   }
 
   /** The card under the mouse. */
@@ -729,7 +751,7 @@ export class InventoryPanel {
     if (!e || !s) {
       return read(
         this.shop
-          ? '<p>Choose one of his things to buy it, or one of yours to sell it.</p>'
+          ? `${lot ? this.lotHtml() : ''}<p${lot ? ' class="small"' : ''}>Choose one of his things to buy it, or one of yours to sell it.</p>`
           : this.role === 'hero'
             ? '<p>Choose a thing to see what it does.</p><p class="small">Double-click wears it or drinks it. Click a place on the hero to see what fits there.</p>'
             : '<p>Tap a thing to see what it does.</p><p class="small">Tap twice to wear it or drink it, or drag it where it goes.</p>',

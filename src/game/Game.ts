@@ -1,5 +1,11 @@
 import { sawTale, taleSeen } from './tale';
-import { showTale } from '../ui/tale';
+import { showEnd, showTale } from '../ui/tale';
+import { comfort, endPages, type Culprit, type Deed } from './deeds';
+import { REAP_MANA } from './uniques';
+import { Shade } from './shade';
+import { Hung } from './parts/hung';
+import { Reacts } from './parts/reacts';
+import { starterClothes } from './starters';
 import { sendAgain } from '../util/redraw';
 import { ico } from '../icons';
 import { HeroPortrait } from '../ui/heroPortrait';
@@ -89,13 +95,15 @@ import { KnightSite } from './knight';
 import { COMBO, ComboTracker, METER, PING_KINDS, PINGS, PingLimiter, PowerMeter, SAVE_HEALTH, ULT, ULTIMATES, emptyStats, highlightTitle, type FamiliarStats, type PingKind } from './teamplay';
 import { PingMarkers, TidalWave } from './teamfx';
 import { GEAR_LEVELS, beats, HERO_SLOTS, POTIONS, RARITY_INFO, WEAPON_TYPES, gearLevel, makeItem, makePotion, type BagEntry, type WeaponType } from './items';
-import { afterFirstHit, LOOK_FIREBALL, LOOK_RIVET, type ArrowHit } from './arrows';
+import { afterFirstHit, ENCHANT_FIRE, LOOK_FIREBALL, LOOK_RIVET, type ArrowHit } from './arrows';
 import type { HeroLink } from '../net/client';
 import { POWER_CODES, q, type GameEvent, type Snapshot, WORDS } from '../net/snapshot';
 
 /** How much of the hero's speed the river takes where it's deepest. */
 const WADE_SLOW = 0.4;
 const STEP = 1 / 60; // fixed simulation step
+/** How often the run is saved on the way (s). */
+const ROAD_SAVE = 60;
 const MAX_FRAME = 0.1; // clamp long frames (tab switches) so physics doesn't explode
 const FIRE_INTERVAL = 0.36;
 const MULTISHOT_ARROWS = 3;
@@ -143,6 +151,8 @@ export class Game {
   readonly skills = new Skills(this);
   readonly gear = new Gear(this);
   readonly magic = new Magic(this);
+  readonly hung = new Hung(this);
+  readonly reacts = new Reacts(this);
   readonly saving = new Saving(this);
   private readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -185,13 +195,14 @@ export class Game {
   private readonly springPools = new SpringPools();
   /** Live Soothing Spring pools; `healed` = it already gave the elf their heart. */
   /** Ground zones; the elf's traps and arrow rain carry their damage (and root time, tick timer). */
-  zones: { id: number; kind: number; x: number; z: number; r: number; t: number; healed: boolean; heal?: number; dmg?: number; root?: number; tick?: number }[] = [];
+  zones: { id: number; kind: number; x: number; z: number; r: number; t: number; healed: boolean; by?: Culprit | null; heal?: number; dmg?: number; root?: number; tick?: number }[] = [];
   /** Burn damage owed from standing in fire (dealt in small ticks). */
   private burn = 0;
   private burnTick = 0;
   /** Poisoned (a snake's bite): seconds left, and how much it hurts. */
   private poisoned = 0;
   private poisonDps = 0;
+  private poisonBy: Culprit | null = null;
   /** When thorns last pricked the hero. */
   private prickedAt = -9;
   nextZoneId = 1;
@@ -205,8 +216,8 @@ export class Game {
   readonly landmarksSeen = new Set<string>();
   /** The hero being played, and its timed skills: Shield Wall, Rage (seconds left). */
   heroClass: HeroClass = loadHero();
-  /** The beast master's wolf. */
-  /** The Beast Master's animals, and seconds left as a werebear. */
+  /** The Wildkeeper's wolf. */
+  /** The Wildkeeper's animals, and seconds left as a werebear. */
   readonly pack = new Pack();
   bearLeft = 0;
   /** Sarcophagi burst open in this level (prop indices), and alarms already announced. */
@@ -257,6 +268,11 @@ export class Game {
   sealPending = false;
   /** The last boss is down: the run ends when the hero walks through the gate home (once they've stood clear of it). */
   private victoryPending = false;
+  /** Who was helped in this run (deeds.ts). */
+  deeds = new Set<Deed>();
+  /** Who last hurt the hero. */
+  private lastBlow: Culprit | null = null;
+  private readonly shade = new Shade();
   private gateReady = false;
   readonly cooldowns = new Cooldowns();
   /** After a mastered roll the next shot comes sooner. */
@@ -389,7 +405,7 @@ export class Game {
     this.wardRing = jadeRing(SPELLS.ward.radius);
     this.scene.add(this.wardRing, this.numbers.group, this.pings.group);
     this.scene.add(...Object.values(familiars).map((b) => b.group));
-    this.scene.add(elf.group, this.springPools.group, this.enemies.group, this.pack.group, this.turrets.group, this.arrows.group, this.globs.group, this.pickups.group, this.shieldBubble, this.effects.mesh, this.effects.rings, this.telegraph.group, this.magicFx.group);
+    this.scene.add(elf.group, this.springPools.group, this.enemies.group, this.pack.group, this.turrets.group, this.arrows.group, this.globs.group, this.pickups.group, this.shieldBubble, this.effects.mesh, this.effects.rings, this.telegraph.group, this.magicFx.group, this.shade.group);
 
     this.player = new Player(
       this.camera,
@@ -402,7 +418,7 @@ export class Game {
     this.player.canScale = () => RACES[HEROES[this.heroClass].race].cliffs;
     // Every jump costs a charge of stamina, and so does a climb.
     this.player.payJump = (ledge) => {
-      if (this.resources.spendStamina(1)) return true;
+      if (this.gear?.rules.has('light') || this.resources.spendStamina(1)) return true;
       if (ledge && this.tiredHint === 0) {
         this.tiredHint = 2.5;
         this.hud.toast(`${ico('items/stamina')} Not enough stamina to jump`, 0x9a9a9a);
@@ -424,9 +440,9 @@ export class Game {
           };
           // (Someone new hears first what it's all about.)
           if (this.state === 'playing' || this.hud.startRoom > 0 || taleSeen()) return go();
-          showTale(root, this.companion.kind, this.hud.hero, () => (sawTale(), go()));
+          showTale(root, this.hud.hero, () => (sawTale(), go()));
         },
-        tale: () => showTale(root, this.companion.kind, this.hud.hero, () => this.hud.menu.show('home')),
+        tale: () => showTale(root, this.hud.hero, () => this.hud.menu.show('home')),
         load: (save) => {
           this.sfx.unlock();
           this.saving.load(save);
@@ -489,7 +505,7 @@ export class Game {
     this.spellPanel.onInscribe = (id, k) => this.gear.inscribe(id, k);
     this.spellPanel.onWake = (k) => {
       if (!this.spellbook.toggleAwake(k)) {
-        this.hud.toast('No place for it: put out a lit spell at the god of magic’s statue first', 0xc79bff);
+        this.hud.toast('It’s among your ready spells already', 0xc79bff);
         return;
       }
       this.sfx.coin();
@@ -515,6 +531,9 @@ export class Game {
         shoot: (down) => this.player.setTouchTrigger(down),
         cast: () => this.magic.cast(),
         pause: () => this.player.deactivate(),
+        lost: () => {
+          if (this.state === 'playing' && !this.panelOpen) this.player.deactivate();
+        },
         resume: () => {
           if (this.state === 'playing' && !this.panelOpen) this.player.activate();
         },
@@ -554,6 +573,7 @@ export class Game {
       if (e.code === 'KeyM' && !e.repeat && !this.hud.actionBar.rebinding) this.minimap.toggle();
       else if (e.code === 'KeyU' && !e.repeat && !this.hud.actionBar.rebinding) toggleSilence();
       else if (e.code === 'KeyI' && !e.repeat && !this.hud.actionBar.rebinding) this.gear.toggleBag();
+      else if (import.meta.env.DEV && e.code === 'Digit0' && !e.repeat && new URLSearchParams(location.search).has('hung')) this.hung.hop();
       else if (e.code === 'KeyJ' && !e.repeat && !this.hud.actionBar.rebinding) this.toggleQuests();
       else if (e.code === 'KeyT' && !e.repeat && !this.hud.actionBar.rebinding) this.toggleSkills();
       else if (e.code === 'KeyR' && !e.repeat && !e.metaKey && !e.ctrlKey && !this.hud.actionBar.rebinding) this.magic.toggleSpells();
@@ -652,6 +672,7 @@ export class Game {
     this.turrets.clear();
     this.companion.reset(e.x + 2.5, e.z + 0.5);
     this.telegraph.sync([], 0);
+    this.shade.reset();
     this.enemies.cull(e, 50);
     this.hud.bossBar.set(null);
     this.zones = [];
@@ -663,7 +684,8 @@ export class Game {
 
   /** Starts a run in room `start` (0: the Woodland; later rooms once reached), laid out as `seed` has it (a save's). */
   newGame(start = 0, seed: number | null = null): void {
-    const trial = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('camp')) : 0; // (/?camp=2: the one after level 2)
+    const asked = new URLSearchParams(import.meta.env.DEV ? location.search : '');
+    const trial = Number(asked.get('camp') || asked.get('hung')); // (/?camp=2: the one after level 2)
     const room = Math.max(0, Math.min(ROOMS.length - 1, trial ? trial - 1 : start));
     this.campHooked = false; // the merchant hasn't told this run's party anything yet
     this.meter.reset();
@@ -685,10 +707,11 @@ export class Game {
     this.leveling.addXp(this.practice ? 0 : XP_AT_ROOM[room] ?? 0);
     this.offerSkill = !this.practice;
     this.inv.clear();
-    // Every run starts with the hero's own kind of weapon in hand.
+    // Every run starts with the hero's own kind of weapon in hand, and simple clothes on.
     const plain = GEAR_LEVELS[Math.max(0, room - 1)][1]; // (from a later level on: plain things from the one before)
     this.inv.gear.weapon = makeItem(Math.random, 'common', room && !this.practice ? plain : 1, 'weapon', HEROES[this.hud.hero].preferred);
     if (room && !this.practice) for (const slot of HERO_SLOTS) if (slot !== 'weapon') this.inv.gear[slot] = makeItem(Math.random, 'common', plain, slot === 'ring2' ? 'ring' : slot);
+    if (!room || this.practice) for (const it of starterClothes(this.hud.hero)) this.inv.gear[it.slot as 'armor'] = it;
     this.inv.version++;
     this.setHero(this.hud.hero);
     this.spellbook.reset(this.heroClass);
@@ -699,7 +722,9 @@ export class Game {
     // /?artifacts: every spell known (as many active as usual), and a bag of things to put them in.
     if (import.meta.env.DEV && new URLSearchParams(location.search).has('artifacts')) {
       this.spellbook.learnAll(3, false);
-      for (const slot of ['ring', 'ring', 'amulet', 'gloves', 'boots', 'helmet', 'offhand', 'cape'] as const) this.inv.add(makeItem(Math.random, 'rare', 1, slot));
+      for (const slot of ['ring', 'ring', 'amulet', 'gloves', 'boots', 'helmet', 'armor', 'cape'] as const) this.inv.add(makeItem(Math.random, 'rare', 9, slot));
+      this.inv.add(makeItem(Math.random, 'common', 1, 'cape')); // (cloth: holds none)
+      this.inv.addGold(1000);
     }
     if (trying !== null) this.learnForTrying(Number(trying) || 1);
     this.magic.shelf.length = 0;
@@ -715,6 +740,8 @@ export class Game {
     this.riddle = null;
     this.sealPending = false;
     this.victoryPending = false;
+    this.deeds.clear();
+    this.lastBlow = null;
     this.elf.setPose('none');
     this.score = 0;
     this.hardy = 0;
@@ -727,6 +754,7 @@ export class Game {
     this.onward = false;
     this.hud.fade.set(true, room);
     if (import.meta.env.DEV && new URLSearchParams(location.search).has('camp')) this.skipToGate();
+    if (import.meta.env.DEV && new URLSearchParams(location.search).has('hung')) this.hung.hop();
     if (import.meta.env.DEV) this.quests.skipToQuest(new URLSearchParams(location.search).get('quest'));
     if (import.meta.env.DEV) for (const kind of Object.keys(ANNEX_NAMES) as AnnexKind[]) if (new URLSearchParams(location.search).has(kind)) this.quests.skipToPlace(kind);
     this.invulnerable = 0;
@@ -756,7 +784,7 @@ export class Game {
   private wanted: number | null = null;
   /** The test run: nothing is saved. */
   get testing(): boolean {
-    return !!this.trying;
+    return !!this.trying || (import.meta.env.DEV && new URLSearchParams(location.search).has('hung'));
   }
 
   /** A new level `index` with a fresh seed (the practice room: one plain hall). */
@@ -797,6 +825,8 @@ export class Game {
     this.inv.back = [];
     this.gear.highlighted = false;
     this.ambushed = [];
+    this.hung.reset();
+    this.reacts.reset();
     this.alarmsShown = 0;
     this.enemies.alarmRadius = ROOMS[index].alarm ?? 0;
     // Every guardian keeps to its own hall.
@@ -1343,7 +1373,9 @@ export class Game {
     // Nothing stirs before the hero starts, or while walking between levels.
     const still = !this.practice && (this.phase === 'ready' || this.phase === 'transition' || this.phase === 'shop');
     this.updateOutpost(dt);
-    this.enemies.lure = this.pack.wolves.length || this.pack.bear || this.turrets.all.length || this.companion.able || this.quests.sides.some((s) => s.stage === 1) ? (s) => this.lured(s) : null;
+    this.hung.update(dt);
+    this.reacts.update(dt);
+    this.enemies.lure = this.hung.calling || this.pack.wolves.length || this.pack.bear || this.turrets.all.length || this.companion.able || this.quests.sides.some((s) => s.stage === 1) ? (s) => this.lured(s) : null;
     this.enemies.shots = this.arrows.flying();
     this.enemies.heroRadius = this.player.dashing || this.player.rope ? 0 : PLAYER_RADIUS;
     const { spits, strikes } = still ? { spits: [], strikes: [] } : this.enemies.update(dt, this.player.position, this.dungeon.obstacles);
@@ -1366,12 +1398,18 @@ export class Game {
     }
     this.showHealPulses();
     this.syncBoss();
+    this.updateShade(dt);
     this.updateGlobs(dt);
 
+    this.arrows.hung = this.hung.marks();
+    this.arrows.leap = this.reacts.leap;
+    this.arrows.fires = [...this.dungeon.openFires, ...this.zones.filter((z) => z.kind === ZONE_FIRE).map((z) => ({ x: z.x, z: z.z, radius: z.r }))];
     for (const hit of this.arrows.update(dt, this.enemies.all, this.magic.rockWalls.length ? this.dungeon.obstacles.filter((o) => !o.own) : this.dungeon.obstacles)) {
       if (hit.look === LOOK_FIREBALL) this.magic.fireballBurst(hit.slime.x, hit.slime.z, hit.dirX, hit.dirZ, hit.power, hit.slime);
       else this.arrowHit(hit);
     }
+    for (const i of this.arrows.struck) this.hung.strike(i);
+    for (const k of this.arrows.knocked) this.reacts.knock(k);
     for (const f of this.arrows.fizzled) this.magic.fireballBurst(f.x, f.z, f.dirX, f.dirZ, f.power, null);
 
     this.updateFamiliar(dt);
@@ -1382,6 +1420,7 @@ export class Game {
     // The King Crab: the familiar grows giant while it lasts.
     this.companion.body?.group.scale.setScalar(this.crabScale);
     this.rest(dt);
+    this.saveOnTheRoad(dt);
     this.player.speedScale = (1 + this.heroGear.moveSpeed) * (this.powers.has('swift') ? 1.35 : 1) * (1 + this.magic.haste) * (1 + this.quests.fleet) * (this.trying?.pace ?? 1); // gear, Swiftness, Haste
     this.player.wade = 1 - WADE_SLOW * wading(this.level.river, this.player.position.x, this.player.position.z);
     this.skills.updatePack(dt);
@@ -1437,7 +1476,7 @@ export class Game {
       return;
     }
     // Gentle aim assist: snap to an enemy near the crosshair line.
-    const alive = this.enemies.all.filter((s) => s.alive && !s.hidden);
+    const alive = [...this.enemies.all.filter((s) => s.alive && !s.hidden), ...this.hung.marks()];
     const assist = this.byThumb ? TOUCH_AIM_ASSIST_ANGLE : AIM_ASSIST_ANGLE;
     const i = pickAimTarget(p, dir.x, dir.z, alive, assist, AIM_ASSIST_RANGE);
     if (i >= 0) dir.set(alive[i].x - p.x, 0, alive[i].z - p.z).normalize();
@@ -1521,7 +1560,9 @@ export class Game {
     const struck = this.enemies.all
       .filter((s) => s.alive && !s.hidden && inSwing(p.x, p.z, dir.x, dir.z, range, arc, s) && !outOfReach(p, s))
       .sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
+    for (const h of this.hung.marks()) if (inSwing(p.x, p.z, dir.x, dir.z, range, arc, h)) this.hung.strike(h.i);
     let enchant = this.magic.enchantBits;
+    this.reacts.swing(p.x, p.z, dir.x, dir.z, range, arc, !!(enchant & ENCHANT_FIRE));
     for (const s of struck) {
       if (!s.alive) continue; // the lightning already got it
       this.enemies.wake(s);
@@ -1853,6 +1894,7 @@ export class Game {
   private updateZones(dt: number): void {
     const p = this.player.position;
     let burning = 0; // damage per second from fire / poison underfoot
+    let by: Culprit | null = null;
     for (const z of this.zones) {
       z.t -= dt;
       if (z.kind === ZONE_LIGHT) continue; // (updateLight)
@@ -1861,7 +1903,9 @@ export class Game {
         continue;
       }
       if (z.kind !== ZONE_SPRING) {
-        if (Math.hypot(p.x - z.x, p.z - z.z) <= z.r + PLAYER_RADIUS * 0.5) burning = Math.max(burning, z.kind === ZONE_FIRE ? ELEMENTAL_ATTACKS.fire.burnDps : POISON.dps);
+        if (z.kind === ZONE_FIRE && this.gear.rules.has('fireproof')) continue;
+        const dps = z.kind === ZONE_FIRE ? ELEMENTAL_ATTACKS.fire.burnDps : POISON.dps;
+        if (dps > burning && Math.hypot(p.x - z.x, p.z - z.z) <= z.r + PLAYER_RADIUS * 0.5) [burning, by] = [dps, z.by ?? null];
         continue;
       }
       for (const s of this.enemies.all) {
@@ -1885,11 +1929,11 @@ export class Game {
     if (this.player.dashing) burning = 0;
     this.poisoned = Math.max(0, this.poisoned - dt);
     const poison = this.poisoned > 0 ? this.poisonDps : 0;
-    this.updateBurn(dt, Math.max(burning, poison), poison > burning ? 0x9bf03c : PROJECTILES.fire.color);
+    this.updateBurn(dt, Math.max(burning, poison), poison > burning ? 0x9bf03c : PROJECTILES.fire.color, poison > burning ? this.poisonBy : by);
   }
 
   /** Standing in fire or poison: a few HP every half second (no knockback, no invulnerability). */
-  private updateBurn(dt: number, dps: number, color: number): void {
+  private updateBurn(dt: number, dps: number, color: number, by: Culprit | null): void {
     this.burnTick = Math.max(0, this.burnTick - dt);
     if (!dps) return;
     this.burn += dps * dt;
@@ -1897,7 +1941,7 @@ export class Game {
     this.burnTick = 0.5;
     const amount = Math.floor(this.burn);
     this.burn -= amount;
-    this.sting(amount, color);
+    this.sting(amount, color, by);
   }
 
   /** Its thorns prick whoever hits it with something in their hands (not an arrow). */
@@ -1906,16 +1950,17 @@ export class Game {
     if (this.time - this.prickedAt < 0.8 || this.robotLeft > 0 || Math.hypot(p.x - s.x, p.z - s.z) > s.radius + 3.2) return;
     if (this.attack().kind === 'arrow' && this.bearLeft <= 0) return;
     this.prickedAt = this.time;
-    this.sting(BOAR.prick, 0xefdfb8);
+    this.sting(BOAR.prick, 0xefdfb8, 'boar');
   }
 
   /** Hurts the hero a little, without knocking them back. */
-  private sting(amount: number, color: number): void {
+  private sting(amount: number, color: number, by: Culprit | null): void {
     this.sinceHurt = 0; // (no resting meanwhile)
     if (this.powers.has('shield') || this.skills.risen > 0) return; // the shield keeps the flames off
     const hurt = this.magic.soakUp(scaledDamage(amount));
     if (!hurt) return;
     this.health -= hurt;
+    this.lastBlow = by;
     this.hud.setHealth(Math.max(0, this.health));
     this.hud.flashHurt();
     const p = this.player.position;
@@ -2102,6 +2147,10 @@ export class Game {
       ...(this.quests.places.length ? { an: this.quests.places.flatMap((p) => [...p.quest.tuple(), p.eggs.bits]) } : {}),
       ...(this.quests.sides.length ? { sq: this.quests.sides.map((s) => [s.stage, ...s.tuple()]) } : {}),
       ...(this.crossing ? { cx: 1 as const } : {}),
+      ...(this.shade.tuple() ? { sd: this.shade.tuple()! } : {}),
+      ...(this.hung.fallen ? { hg: this.hung.fallen } : {}),
+      ...(this.reacts.struck.length ? { pb: this.reacts.struck } : {}),
+      ...(this.dungeon.ashStops ? { ns: 1 as const } : {}),
       ...(this.quests.camp ? { camp: this.quests.campTuple() } : {}),
       ...(this.dungeon.tentAt ? { mt: [q(this.dungeon.tentAt.x), q(this.dungeon.tentAt.z)] as [number, number] } : {}),
       ...(this.dungeon.shrineAt ? { sh: [q(this.dungeon.shrineAt.x), q(this.dungeon.shrineAt.z)] as [number, number] } : {}),
@@ -2116,12 +2165,39 @@ export class Game {
     return snap;
   }
 
+  /** Somebody awake is close by. */
+  private get foesNear(): boolean {
+    const p = this.player.position;
+    return this.enemies.all.some((s) => s.alive && !this.enemies.isAsleep(s) && Math.hypot(s.x - p.x, s.z - p.z) < 24);
+  }
+
+  /** In a fight: hurt just now, or a foe awake close by. */
+  get inFight(): boolean {
+    return this.sinceHurt < HEALING.restAfter || this.foesNear;
+  }
+
+  /** The poison is out of him. */
+  cure(): void {
+    this.poisoned = 0;
+  }
+
+  /** Seconds since the run was last saved on the way. */
+  unsaved = 0;
+
+  /** Now and then the run is saved on the way as well, when all is quiet (so a closed tab costs a minute or two, not a level). */
+  private saveOnTheRoad(dt: number): void {
+    this.unsaved += dt;
+    if (this.unsaved < ROAD_SAVE || this.steps % 30 || this.phase !== 'fight' || !this.enemies.guardianAlive || this.enemies.hunting) return;
+    if (this.dungeon.inside || this.dungeon.inOutpost || this.lookout || this.crossing || this.climb || this.fall !== null || this.player.gliding || this.player.dashing || this.inFight) return;
+    this.unsaved = 0;
+    this.saving.save('road');
+  }
+
   /** Out of a fight for a few seconds (nobody hunting nearby), the elf gets health back. */
   private rest(dt: number): void {
     this.sinceHurt += dt;
     if (this.sinceHurt < HEALING.restAfter || this.health >= this.maxHealth || this.health <= 0) return;
-    const p = this.player.position;
-    if (this.enemies.all.some((s) => s.alive && !this.enemies.isAsleep(s) && Math.hypot(s.x - p.x, s.z - p.z) < 24)) return;
+    if (this.foesNear) return;
     const before = Math.floor(this.health);
     this.health = Math.min(this.maxHealth, this.health + HEALING.rest * dt);
     if (Math.floor(this.health) !== before) this.hud.setHealth(this.health);
@@ -2156,6 +2232,7 @@ export class Game {
       landmarks: [...this.level.landmarks, ...this.quests.places.filter((pl) => inSight(pl.annex.kind)).flatMap((pl) => pl.annex.doors.map((d) => d.out)), ...this.quests.sides.map((s) => s.plot)],
       tent: this.dungeon.hidden ? null : this.dungeon.tentAt,
       shrine: this.dungeon.hidden ? null : this.dungeon.shrineAt,
+      jeweller: this.dungeon.inOutpost && !this.dungeon.hidden ? this.dungeon.jewellerAt : null,
       quests: this.questMarks,
       goal: race?.goal ?? (this.phase === 'cleared' && e ? e : bossHall ?? null),
       pings: this.pings.list(),
@@ -2170,15 +2247,23 @@ export class Game {
       if (this.ambushed.includes(i)) continue;
       const s = this.level.props[i];
       if (Math.hypot(s.x - p.x, s.z - p.z) > 6) continue;
-      this.ambushed.push(i);
-      this.dungeon.openSarcophagus(i);
-      const risen: EnemyKind[] = ['skeleton', 'skeleton'];
-      this.enemies.spawnAwake(risen, s.x, s.z, this.dungeon.obstacles);
-      this.effects.burst(s.x, 1.2, s.z, new THREE.Color(0xcfe8d8), 30, 5, 0.14);
-      this.events.push({ e: 'ambush', i, x: q(s.x), z: q(s.z) });
-      this.hud.toast('⚰️ The dead rise!', 0xcfe8d8);
-      this.sfx.land();
+      this.openTomb(i);
     }
+  }
+
+  /** The dead in tomb `i` get up. */
+  openTomb(i: number): void {
+    if (this.ambushed.includes(i)) return;
+    const s = this.level.props[i];
+    this.ambushed.push(i);
+    this.dungeon.openSarcophagus(i);
+    for (const o of this.dungeon.obstacles) if (o.prop === i) o.shot = false;
+    const risen: EnemyKind[] = ['skeleton', 'skeleton'];
+    this.enemies.spawnAwake(risen, s.x, s.z, this.dungeon.obstacles);
+    this.effects.burst(s.x, 1.2, s.z, new THREE.Color(0xcfe8d8), 30, 5, 0.14);
+    this.events.push({ e: 'ambush', i, x: q(s.x), z: q(s.z) });
+    this.hud.toast('⚰️ The dead rise!', 0xcfe8d8);
+    this.sfx.land();
   }
 
   /** A landmark comes into view for the first time: name it. */
@@ -2253,6 +2338,7 @@ export class Game {
       this.hud.setScore(this.score);
       if (!this.practice) this.gainXp(slime.score);
       if (!slime.inert) this.skills.dropScrap(slime.x, slime.z);
+      if (!slime.inert && this.gear.rules.has('reap')) this.resources.addMana(REAP_MANA);
       if (this.skills.rampage > 0) this.cooldowns.cut('leap'); // Rampage: on to the next one
       this.effects.burst(slime.x, y, slime.z, slime.color, big ? 40 : 22, big ? 8 : 6);
       this.sfx.splat(big);
@@ -2281,7 +2367,7 @@ export class Game {
       const d = Math.hypot(dx, dz);
       if (d > s.radius + PLAYER_RADIUS || outOfReach(s, p)) continue;
 
-      if (this.hurtPlayer(s.touchDamage * this.enemies.power(s), dx / (d || 1), dz / (d || 1), s.touchKnock) && s.chill) this.player.slow(s.chill.seconds, s.chill.factor);
+      if (this.hurtPlayer(s.touchDamage * this.enemies.power(s), dx / (d || 1), dz / (d || 1), s.touchKnock, s.kind) && s.chill) this.player.slow(s.chill.seconds, s.chill.factor);
       s.onHitTarget();
       return;
     }
@@ -2357,7 +2443,7 @@ export class Game {
   /** Where a monster heads that goes for one of the hero's animals: its near flank (null: it's after the hero). */
   private lured(s: Enemy): { x: number; z: number } | null {
     const seen = (u: { x: number; z: number }, v: { x: number; z: number }) => walkMap().lineOfSight(u, v);
-    const a = this.quests.lure(s) ?? this.pack.lure(s, seen) ?? this.turrets.lure(s, seen) ?? this.famLure(s);
+    const a = this.hung.lure(s) ?? this.quests.lure(s) ?? this.pack.lure(s, seen) ?? this.turrets.lure(s, seen) ?? this.famLure(s);
     if (!a) return null;
     const d = Math.hypot(s.x - a.x, s.z - a.z) || 1;
     const out = Math.max(0, Math.min(a.radius + 0.15, d - 0.1));
@@ -2386,30 +2472,41 @@ export class Game {
     }
   }
 
+  /** Whose shot it was: the guardian's while one is fighting, or whoever shoots such things here. */
+  private whoShot(kind: GlobImpact['kind']): EnemyKind | null {
+    return this.enemies.boss?.kind ?? ({ acid: 'ooze', rivet: 'riveter', arrow: this.room === 2 ? 'skelarcher' : 'orcarcher', soul: 'necromancer', magic: 'shaman', gust: 'wind', water: 'water', fire: 'fire' } as Partial<Record<GlobImpact['kind'], EnemyKind>>)[kind] ?? null;
+  }
+  /** Whose blow it was: whoever stands where it came from (or, thrown, the nearest awake). */
+  private whoStruck(s: Strike): EnemyKind | null {
+    const at = s.from ?? s;
+    const awake = this.enemies.all.filter((e) => !this.enemies.isAsleep(e));
+    return awake.reduce<Enemy | null>((b, e) => (!b || Math.hypot(e.x - at.x, e.z - at.z) < Math.hypot(b.x - at.x, b.z - at.z) ? e : b), null)?.kind ?? null;
+  }
+
   /** What each kind of bolt does when it hits the elf. */
   private projectileHit(hit: GlobImpact, dirX: number, dirZ: number): void {
     switch (hit.kind) {
       case 'acid': {
         const a = MONSTER_SHOTS.acid;
-        if (this.hurtPlayer(a.damage * hit.power, dirX, dirZ)) this.player.slow(a.slowSeconds, a.slowFactor);
+        if (this.hurtPlayer(a.damage * hit.power, dirX, dirZ, 16, this.whoShot(hit.kind))) this.player.slow(a.slowSeconds, a.slowFactor);
         break;
       }
       case 'rivet':
       case 'arrow':
       case 'soul':
       case 'magic':
-        this.hurtPlayer(MONSTER_SHOTS[hit.kind] * hit.power, dirX, dirZ);
+        this.hurtPlayer(MONSTER_SHOTS[hit.kind] * hit.power, dirX, dirZ, 16, this.whoShot(hit.kind));
         break;
       case 'gust':
-        this.hurtPlayer(ELEMENTAL_ATTACKS.gust.damage * hit.power, dirX, dirZ, ELEMENTAL_ATTACKS.gust.knock);
+        this.hurtPlayer(ELEMENTAL_ATTACKS.gust.damage * hit.power, dirX, dirZ, ELEMENTAL_ATTACKS.gust.knock, 'wind');
         break;
       case 'water': {
         const w = ELEMENTAL_ATTACKS.water;
-        if (this.hurtPlayer(w.damage * hit.power, dirX, dirZ)) this.player.slow(w.slowSeconds, w.slowFactor);
+        if (this.hurtPlayer(w.damage * hit.power, dirX, dirZ, 16, 'water')) this.player.slow(w.slowSeconds, w.slowFactor);
         break;
       }
       case 'fire':
-        this.hurtPlayer(ELEMENTAL_ATTACKS.fire.damage * hit.power, dirX, dirZ);
+        this.hurtPlayer(ELEMENTAL_ATTACKS.fire.damage * hit.power, dirX, dirZ, 16, this.whoShot('fire'));
         break;
     }
   }
@@ -2417,13 +2514,18 @@ export class Game {
   /** A fireball leaves a patch of burning ground where it bursts. */
   private igniteGround(hit: GlobImpact): void {
     const f = ELEMENTAL_ATTACKS.fire;
-    this.addHazard(ZONE_FIRE, hit.x, hit.z, f.burnRadius);
+    this.addHazard(ZONE_FIRE, hit.x, hit.z, f.burnRadius, this.whoShot('fire'));
   }
 
   /** Burning or poisonous ground that hurts while the elf stands in it. */
-  private addHazard(kind: number, x: number, z: number, r: number): void {
+  private addHazard(kind: number, x: number, z: number, r: number, by: Culprit | null): void {
     const t = kind === ZONE_FIRE ? ELEMENTAL_ATTACKS.fire.burnSeconds : kind === ZONE_WEB ? WEB.seconds : POISON.seconds;
-    this.zones.push({ id: this.nextZoneId++, kind, x, z, r, t, healed: true });
+    this.zones.push({ id: this.nextZoneId++, kind, x, z, r, t, healed: true, by });
+  }
+
+  /** Burning ground of the hero's own making (it burns him as well). */
+  burnGround(x: number, z: number, r: number): void {
+    this.addHazard(ZONE_FIRE, x, z, r, 'ownfire');
   }
 
   /** Fire at (x, z): spiders' webs within `r` go up in flames. */
@@ -2437,7 +2539,7 @@ export class Game {
   }
 
   /** A hit on the hero, travelling along (dirX, dirZ); false if it was dodged, blocked or shielded off. */
-  private hurtPlayer(amount: number, dirX: number, dirZ: number, knock = 16): boolean {
+  hurtPlayer(amount: number, dirX: number, dirZ: number, knock = 16, by: EnemyKind | null = null): boolean {
     if (this.crossing || this.climb || this.fall !== null) return false; // (halfway through a door, or off the bridge)
     const p = this.player.position;
     if (Math.random() < RACES[HEROES[this.heroClass].race].evasion) {
@@ -2483,6 +2585,7 @@ export class Game {
       return false;
     }
     this.health -= taken;
+    this.lastBlow = by;
     this.numbers.show(taken, p.x, 2.4, p.z, 'hurt');
     this.events.push({ e: 'num', x: q(p.x), y: 2.4, z: q(p.z), n: taken, k: 2 });
     // Heavy hits push the camera, and hold the hero's pose for a beat (never their feet, nor their partner).
@@ -2877,7 +2980,7 @@ export class Game {
       const first = !this.chestsOpened;
       this.chestsOpened |= 1 << i;
       this.dungeon.openChest(i);
-      this.dropLoot(c.x, c.z + 1.6, [...chestLoot(this.room + 1, Math.random, c.detour), ...(first ? spellFind(this.room + 1, 'chest') : [])]);
+      this.dropLoot(c.x, c.z + 1.6, [...chestLoot(this.room + 1, Math.random, c.detour).map((d) => (d.kind === 'gold' && this.gear.rules.has('key') ? { ...d, amount: d.amount * 2 } : d)), ...(first ? spellFind(this.room + 1, 'chest') : [])]);
       this.effects.burst(c.x, 1.2, c.z, new THREE.Color(0xffd34d), 34, 6, 0.14);
       this.events.push({ e: 'chest', i });
       this.hud.toast('🧰 A treasure chest!', 0xffd34d);
@@ -3015,7 +3118,7 @@ export class Game {
     // Guardian down: a breather, and the way on.
     this.heal(HEALING.waveClear);
     if (!ROOMS[this.room].hasExit) {
-      // The Ash King is slain: the spoils lie about — gather them, then finish when ready.
+      // The Ash King has had enough and is flying off: the spoils lie about — gather them, then finish when ready.
       this.phase = 'cleared';
       this.victoryPending = true;
       this.gateReady = false;
@@ -3023,7 +3126,9 @@ export class Game {
       this.dungeon.beaconToExit();
       this.shake = Math.max(this.shake, 0.6);
       this.events.push({ e: 'door' });
-      this.banner('👑 The Ash King is slain!');
+      this.banner('👑 The Ash King flies away!');
+      this.sfx.dragonRoar();
+      this.dungeon.ashStops = true;
       this.hud.toast('A golden gate rises — gather the spoils, then walk through it', 0xffd24a);
       this.sfx.door();
       this.sfx.wave();
@@ -3211,7 +3316,7 @@ export class Game {
     const near = !!s.from && Math.hypot(s.x - s.from.x, s.z - s.from.z) < s.from.r + 2.5;
     const clear = (q: { x: number; z: number }) => !outOfReach(near ? s.from! : s, q);
     if (s.both) for (const e of this.enemies.all) if (e.alive && !e.inert && !e.hidden && Math.hypot(e.x - s.x, e.z - s.z) <= s.r + e.radius) (this.enemies.wake(e), this.damage(e, 0, 0, s.both));
-    if (s.zone) this.addHazard(s.zone === 'fire' ? ZONE_FIRE : s.zone === 'web' ? ZONE_WEB : ZONE_POISON, s.x, s.z, s.r * (s.zone === 'web' ? 1 : 0.85));
+    if (s.zone) this.addHazard(s.zone === 'fire' ? ZONE_FIRE : s.zone === 'web' ? ZONE_WEB : ZONE_POISON, s.x, s.z, s.r * (s.zone === 'web' ? 1 : 0.85), this.whoStruck(s));
     for (const a of this.skills.helpers) if (clear(a) && Math.hypot(a.x - s.x, a.z - s.z) <= s.r + a.radius && !(s.from && this.magic.walledOff(s.from, a))) this.skills.hurtHelper(a, s.damage);
     const f = this.companion;
     if (f.able && f.kind && clear(f.position) && Math.hypot(f.position.x - s.x, f.position.z - s.z) <= s.r + FAMILIARS[f.kind].radius && !(s.from && this.magic.walledOff(s.from, f.position))) this.hurtFamiliar(s.damage);
@@ -3222,13 +3327,14 @@ export class Game {
     if (!clear(p)) return;
     if (s.from && (s.pull || Math.hypot(s.x - s.from.x, s.z - s.from.z) < s.from.r + 2.5) && this.magic.walledOff(s.from, p)) return; // a blow at arm's length, with a Rock Wall between
     if (hits) {
-      const landed = this.hurtPlayer(s.damage, (p.x - s.x) / (d || 1), (p.z - s.z) / (d || 1), s.knock);
+      const landed = this.hurtPlayer(s.damage, (p.x - s.x) / (d || 1), (p.z - s.z) / (d || 1), s.knock, this.whoStruck(s));
       if (!landed) return;
       if (s.slow) this.player.slow(s.slow.seconds, s.slow.factor);
       if (s.poison) {
         if (!this.poisoned) this.word('Poisoned!', p.x, 2.9, p.z);
         this.poisoned = Math.max(this.poisoned, s.poison.seconds);
         this.poisonDps = s.poison.dps;
+        this.poisonBy = this.whoStruck(s);
       }
       if (s.pull && s.from && this.kingLeft <= 0) {
         // Dragged to arm's length of it.
@@ -3246,6 +3352,24 @@ export class Game {
 
   private telegraphTuples(): Snapshot['tels'] {
     return this.enemies.telegraphs.map((t) => (t.path ? [q(t.x), q(t.z), t.r, q(t.p), q(t.path.yaw), q(t.path.length)] : [q(t.x), q(t.z), t.r, q(t.p)]));
+  }
+
+  /** The shadow creature: once in each level, somewhere on the way, while nothing else is going on; in the lair, once the Ash King is gone. */
+  private updateShade(dt: number): void {
+    const p = this.player.position;
+    this.shade.update(dt, p, this.time);
+    if (this.shade.seen || this.practice || this.steps % 20 || this.dungeon.inside || this.dungeon.inOutpost || this.lookout || this.crossing) return;
+    const { exit } = this.level;
+    if (exit) {
+      const way = (this.dungeon.entry.z - p.z) / (this.dungeon.entry.z - exit.z);
+      if (this.phase !== 'fight' || way < 0.3 || way > 0.85) return;
+    } else if (!this.victoryPending || this.enemies.all.some((s) => s.kind === 'ashking')) return;
+    if (this.enemies.all.some((s) => s.alive && !this.enemies.isAsleep(s) && Math.hypot(s.x - p.x, s.z - p.z) < 24)) return;
+    const look = this.camera.getWorldDirection(new THREE.Vector3());
+    if (this.shade.appear(p, look.x, look.z, walkMap(), (at) => !this.dungeon.obstacles.some((o) => Math.hypot(o.x - at.x, o.z - at.z) < o.radius + 1) && !this.enemies.all.some((s) => s.alive && Math.hypot(s.x - at.x, s.z - at.z) < 8))) {
+      this.sfx.shade();
+      this.events.push({ e: 'shade' });
+    }
   }
 
   private syncBoss(): void {
@@ -3279,8 +3403,13 @@ export class Game {
     const isBest = recordRun(run);
     this.hud.setProgress(recordWin(difficulty()));
     this.hud.bossBar.set(null);
-    this.hud.showVictory(this.score, this.playTime, isBest);
-    this.showHighlights(this.runTotals(), 'The whole run · victory!');
+    // First how it all ended, then the card.
+    const card = () => {
+      this.hud.showVictory(this.score, this.playTime, isBest);
+      this.showHighlights(this.runTotals(), 'The whole run · victory!');
+    };
+    if (this.headless) card();
+    else showEnd(document.getElementById('app') ?? document.body, endPages(this.deeds, this.heroClass, this.companion.kind), this.companion.kind, card);
     this.hud.setBest(loadBest() ?? run);
     this.sfx.wave();
     this.events.push({ e: 'banner', text: '👑 Victory!' });
@@ -3308,7 +3437,9 @@ export class Game {
     this.elf.setPose('dead');
     const run = { score: this.score, wave: this.wave };
     const isBest = recordRun(run);
-    this.hud.showGameOver(this.wave, this.score, isBest);
+    const friend = comfort(this.deeds, this.lastBlow, this.spellbook.known.map((k) => SPELLBOOK[k].school));
+    this.hud.showGameOver(this.room + 1, ROOMS[this.room].name, this.score, isBest, friend);
+    this.events.push({ e: 'toast', t: `${friend.who === 'fox' ? ico('quests/fox') : ico('items/gold')} “${friend.words}”`, c: 0xffd9a0 });
     this.showHighlights(this.runTotals(), 'The whole run');
     this.hud.setBest(loadBest() ?? run);
     this.player.deactivate();

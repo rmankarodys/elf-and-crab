@@ -19,7 +19,8 @@ describe('spells', () => {
     expect(raised('beastmaster')).toEqual(['iceEnchant', 'tidalWave', 'storm', 'stoneSkin', 'rockWall', 'petrify']);
     expect(raised('knight')).toEqual(['stoneSkin', 'rockWall', 'petrify', 'flash', 'healingCircle', 'secondChance']);
     for (const h of HERO_CLASSES) for (const k of SPELL_KEYS) expect(topLevel(h, k)).toBeGreaterThanOrEqual(1);
-    expect(HERO_CLASSES.map((h) => HERO_MAGIC[h].active)).toEqual([2, 2, 5, 1, 3, 2, 2]);
+    const places = (h: (typeof HERO_CLASSES)[number]) => [HERO_MAGIC[h].active, HERO_MAGIC[h].touch];
+    expect(HERO_CLASSES.map(places)).toEqual((['elf', 'knight', 'mage', 'barbarian', 'beastmaster', 'gnomewarrior', 'gnomemechanic'] as const).map((h) => ({ elf: [2, 1], knight: [1, 2], mage: [4, 3], barbarian: [1, 1], beastmaster: [3, 1], gnomewarrior: [2, 1], gnomemechanic: [1, 2] })[h]));
   });
 
   it('every spell has its own letters and says what each level does', () => {
@@ -63,30 +64,27 @@ describe('spells', () => {
     expect(states).toContain('dry');
   });
 
-  it('artifact spells use the places the active ones leave, at the level they were copied', () => {
-    const b = book('knight'); // two places
+  it('artifact spells have places of their own, and are cast at the level they were copied', () => {
+    const b = book('elf'); // two to type, one to touch
     b.learn('stoneSkin');
-    b.learn('stoneSkin');
+    b.learn('flash');
     b.setWorn([{ k: 'gust', l: 3 }, { k: 'haste', l: 1 }, { k: 'gust', l: 2 }]);
-    expect(b.castable).toEqual(['stoneSkin', 'gust']);
-    expect([b.power('stoneSkin'), b.power('gust'), b.match('V'), b.match('C')]).toEqual([2, 3, 'stoneSkin', null]); // (an artifact's spell has no use for letters)
+    expect(b.castable).toEqual(['stoneSkin', 'flash', 'gust']);
+    expect([b.power('stoneSkin'), b.power('gust'), b.match('V'), b.match('C')]).toEqual([1, 3, 'stoneSkin', null]); // (an artifact's spell has no use for letters)
     expect([b.touchable, b.ahead('C')]).toEqual([['gust'], []]);
     expect(b.toggleAwake('haste')).toBe(true); // no room: the one awake makes way
-    expect(b.castable).toEqual(['stoneSkin', 'haste']);
-    b.learn('flash'); // a lit spell comes first
-    expect(b.castable).toEqual(['stoneSkin', 'flash']);
-    expect(b.toggleAwake('gust')).toBe(false);
-    b.toggleActive('stoneSkin');
-    b.toggleActive('flash');
-    expect(b.castable.length).toBeLessThanOrEqual(2);
+    expect(b.castable).toEqual(['stoneSkin', 'flash', 'haste']);
+    b.toggleActive('stoneSkin'); // a free place to type doesn't wake another
+    expect(b.castable).toEqual(['flash', 'haste']);
     b.setWorn([]);
-    expect(b.castable).toEqual([]);
+    expect(b.castable).toEqual(['flash']);
     // One that's active anyway takes no second place.
-    b.toggleActive('stoneSkin');
-    b.setWorn([{ k: 'stoneSkin', l: 1 }, { k: 'gust', l: 1 }]);
-    expect(b.castable).toEqual(['stoneSkin', 'gust']);
-    expect(b.power('stoneSkin')).toBe(2);
-    expect([b.touchable, b.match('V')]).toEqual([['stoneSkin', 'gust'], 'stoneSkin']);
+    b.setWorn([{ k: 'flash', l: 1 }, { k: 'gust', l: 1 }]);
+    expect(b.castable).toEqual(['flash', 'gust']);
+    expect([b.toggleAwake('flash'), b.touchable, b.match('N')]).toEqual([false, ['flash', 'gust'], 'flash']);
+    const k = book('knight'); // one to type, two to touch
+    k.setWorn([{ k: 'gust', l: 1 }, { k: 'haste', l: 1 }, { k: 'fireball', l: 1 }]);
+    expect(k.awake).toEqual(['gust', 'haste']);
   });
 
   it('wet foes take more from lightning, less from fire', () => {

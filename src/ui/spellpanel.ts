@@ -2,7 +2,7 @@ import { btn, glyph, leafLine, Sheet } from './frame';
 import { pics } from './icon';
 import { HEROES, type HeroClass } from '../game/heroes';
 import { canCarry } from '../game/inventory';
-import { RARITY_INFO, type Item } from '../game/items';
+import { RARITY_INFO, isJewel, spellLetters, type Item } from '../game/items';
 import { iconOf, runesHtml } from './inventory';
 import { BOOK_LETTERS, ELEMENT_COLOR, HERO_MAGIC, LETTER_COLOR, MAX_SPELL_LEVEL, SCHOOLS, SPELLBOOK, SPELL_KEYS, chargeTime, isEnchant, manaCost, topLevel, type BookLevel, type Letter, type School, type SpellKey } from '../game/spells';
 
@@ -18,9 +18,12 @@ export interface SpellView {
   level: (k: SpellKey) => number;
   /** Before the god of magic's statue: active spells can be changed. */
   here: boolean;
+  /** At the jeweller's: what he asks for engraving a ring or an amulet. */
+  jeweller: number | null;
+  gold: number;
   /** What can carry spells, worn and in the bag. */
   artifacts: { item: Item; worn: boolean }[];
-  /** The spells in what's worn, and the places the lit ones leave for them. */
+  /** The spells in what's worn, and how many of them can be awake. */
   worn: { key: SpellKey; level: number; awake: boolean; active: boolean }[];
   artifactRoom: number;
 }
@@ -127,6 +130,7 @@ export class SpellPanel {
     this.onto = null;
     this.sel = view.known.find((k) => k.active)?.key ?? view.known[0]?.key ?? this.sel;
     this.sheet.open();
+    if (view.jeweller !== null && !view.offer) this.fill();
     this.render(true);
   }
 
@@ -183,27 +187,29 @@ export class SpellPanel {
     this.render(false);
   }
 
-  /** Opens the choice of a spell and the thing to hold it (starting with the spell that's picked, if anything can take it). */
+  /** Opens the choice of a spell and the thing to hold it (starting with the spell that's picked, if it isn't ready already and anything can take it). */
   private fill(): void {
-    const k = [this.sel, ...this.view!.known.map((s) => s.key)].find((q) => this.view!.level(q) && this.carriers(q).length);
+    // (One that isn't ready to type comes first: a copy of one that is adds nothing new.)
+    const others = this.view!.known.map((s) => s.key).filter((q) => !this.isActive(q));
+    const k = [...(this.isActive(this.sel) ? others : []), this.sel, ...others, ...this.active].find((q) => this.view!.level(q) && this.carriers(q).length);
     if (k) this.copy((this.sel = k));
   }
 
-  /** What could still take spell `k`. */
+  /** What could still take spell `k` here: rings and amulets at the jeweller's, the rest at the statue. */
   private carriers(k: SpellKey): { item: Item; worn: boolean }[] {
-    return this.view!.artifacts.filter((a) => canCarry(a.item, k));
+    return this.view!.artifacts.filter((a) => (isJewel(a.item) ? this.view!.jeweller !== null : this.view!.here) && canCarry(a.item, k));
   }
 
   private render(force: boolean): void {
     const v = this.view!;
-    const key = JSON.stringify([v.hero, v.known, v.offer, v.here, this.sel, this.out, this.chosen, this.copying, this.onto, v.worn, v.artifacts.map((a) => [a.item.id, a.worn, a.item.spells])]);
+    const key = JSON.stringify([v.hero, v.known, v.offer, v.here, this.sel, this.out, this.chosen, this.copying, this.onto, v.worn, v.jeweller, v.gold, v.artifacts.map((a) => [a.item.id, a.worn, a.item.spells])]);
     if (!force && key === this.key) return;
     this.key = key;
     if (v.offer) this.drawOffer(v.offer);
-    else if (this.copying && v.here) this.drawCopy(this.copying);
+    else if (this.copying && (v.here || v.jeweller !== null)) this.drawCopy(this.copying);
     else {
       const foot = this.artifacts();
-      this.sheet.draw(v.here ? 'The God of Magic' : 'Magic', `${this.top()}<div class="magic-grid">${this.wheel()}${this.list()}<div class="paper inspect">${this.details(this.sel)}</div></div>`, foot);
+      this.sheet.draw(v.here ? 'The God of Magic' : v.jeweller !== null ? 'The Jeweller' : 'Magic', `${this.top()}<div class="magic-grid">${this.wheel()}${this.list()}<div class="paper inspect">${this.details(this.sel)}</div></div>`, foot);
     }
   }
 
@@ -213,9 +219,11 @@ export class SpellPanel {
     const v = this.view!;
     const n = `<b>${v.limit} ${v.limit === 1 ? 'spell' : 'spells'}</b>`;
     const say = v.here ? `Choose up to ${n} to have ready. You can only change them at a statue like this one.` : `You can have up to ${n} ready. Change them at the god of magic’s statue.`;
-    const ready = [...new Set([...this.active, ...v.worn.filter((s) => s.awake).map((s) => s.key)])];
-    const places = Array.from({ length: v.limit }, (_, i) => (ready[i] ? `<i class="f" style="--c:${colorOf(ready[i])}">${pics(SPELLBOOK[ready[i]].icon)}</i>` : '<i></i>')).join('');
-    return `<div class="magic-top"><div class="say"><span class="places" role="img" aria-label="${this.count}">${places}</span><p>${say}${v.worn.length ? ' Artifact spells that are awake count too.' : ''}</p></div>${this.specialities()}</div>`;
+    const row = (keys: SpellKey[], n: number, cls = '') => Array.from({ length: n }, (_, i) => (keys[i] ? `<i class="f${cls}" style="--c:${colorOf(keys[i])}">${pics(SPELLBOOK[keys[i]].icon)}</i>` : `<i class="${cls}"></i>`)).join('');
+    const awake = v.worn.filter((s) => s.awake).map((s) => s.key);
+    const places = row(this.active, v.limit) + row(awake, v.artifactRoom, ' thing');
+    const things = ` And <b>${v.artifactRoom}</b> in the things you wear, cast with one key.`;
+    return `<div class="magic-top"><div class="say"><span class="places" role="img" aria-label="${this.count}">${places}</span><p>${say}${things}</p></div>${this.specialities()}</div>`;
   }
 
   /** The schools whose spells the hero can raise, and what becomes of the others. */
@@ -230,7 +238,7 @@ export class SpellPanel {
 
   private get count(): string {
     const v = this.view!;
-    return `${this.active.length + v.worn.filter((s) => s.awake && !this.isActive(s.key)).length} of ${v.limit} ready`;
+    return `${this.active.length} of ${v.limit} ready`;
   }
 
   private wheel(): string {
@@ -305,10 +313,10 @@ export class SpellPanel {
         return btn(`data-wake="${k}" aria-pressed="${awake || own}" title="${own ? 'Among your ready spells already' : awake ? 'Awake: click to put it to sleep' : 'Asleep: click to wake it'}"`, `${pics(SPELLBOOK[k].icon)} ${SPELLBOOK[k].name}`, 'small', own);
       })
       .join('');
-    const worn = chips ? `<div class="worn-spells"><small>In your artifacts: one key, no letters</small>${chips}</div>` : '';
-    if (!v.here) return `${worn}<p class="small">Gear can hold spells too: put one in at the god of magic’s statue.</p>`;
+    const worn = chips ? `<div class="worn-spells"><small>In your artifacts: one key, no letters. Up to ${v.artifactRoom} awake</small>${chips}</div>` : '';
+    if (!v.here && v.jeweller === null) return `${worn}<p class="small">Hard things can hold a spell too: the god of magic puts one into weapons and armour, the jeweller into rings and amulets.</p>`;
     const room = v.known.some((s) => this.carriers(s.key).length);
-    const fill = room ? btn('data-fill', 'Put a spell into an artifact', 'small') : `<p class="small">${v.known.length ? 'Nothing you have has room for a spell. Find or buy some gear.' : 'Learn a spell, and you can put it into your gear here.'}</p>`;
+    const fill = room ? btn('data-fill', v.here ? 'Put a spell into an artifact' : 'Engrave a ring or an amulet', 'small') : `<p class="small">${v.known.length ? v.here ? 'Nothing you have can hold a spell you know. Cloth and leather bend, and long spells need big things.' : 'Bring a ring or an amulet with nothing on it, and know a one-letter spell.' : 'Learn a spell, and you can put it into your gear here.'}</p>`;
     return `${worn}${fill}`;
   }
 
@@ -323,15 +331,18 @@ export class SpellPanel {
       .map((s) => btn(`data-copyspell="${s.key}" aria-pressed="${s.key === k}"`, `${pics(SPELLBOOK[s.key].icon)} ${SPELLBOOK[s.key].name}`, 'small'))
       .join('');
     const cells = to
-      .map(({ item, worn }) => `<button type="button" class="carrier${item.id === this.onto ? ' sel' : ''}" data-onto="${item.id}" style="--rc:${RARITY_INFO[item.rarity].color}" aria-pressed="${item.id === this.onto}"><span class="cell full">${iconOf(item)}${runesHtml(item)}</span><span><b>${item.name}</b><small>${worn ? 'worn' : 'in the bag'}</small></span></button>`)
+      .map(({ item, worn }) => `<button type="button" class="carrier${item.id === this.onto ? ' sel' : ''}" data-onto="${item.id}" style="--rc:${RARITY_INFO[item.rarity].color}" aria-pressed="${item.id === this.onto}"><span class="cell full">${iconOf(item)}${runesHtml(item)}</span><span><b>${item.name}</b><small>${worn ? 'worn' : 'in the bag'} · up to ${spellLetters(item)} ${spellLetters(item) === 1 ? 'letter' : 'letters'}</small></span></button>`)
       .join('');
-    const ask = picked
-      ? `Put <b>${d.name}</b>, level ${v.level(k)}, into <b>${picked.item.name}</b>? It stays there for good: it can’t be changed or taken out.`
+    const [price, poor] = [v.jeweller, v.jeweller !== null && v.gold < v.jeweller];
+    const ask = poor
+      ? `The jeweller asks <b>${price} gold</b> for his work, and you have ${v.gold}.`
+      : picked
+      ? `Put <b>${d.name}</b>, level ${v.level(k)}, into <b>${picked.item.name}</b>? It stays there for good: it can’t be changed or taken out.${this.isActive(k) ? ' You have it ready to type already.' : ''}${price !== null ? ` He asks <b>${price} gold</b>.` : ''}`
       : `Which thing should hold <b>${d.name}</b>, level ${v.level(k)}? Wear it, and one key casts the spell, with no letters. You keep the spell too.`;
     this.sheet.draw(
-      'Fill an Artifact',
+      price !== null ? 'The Jeweller' : 'Fill an Artifact',
       `<div class="copying"><h3>1. The spell</h3><div class="tabs">${spells}</div><h3>2. The thing that holds it</h3><div class="carriers">${cells}</div></div>`,
-      `<p class="ask">${ask}</p>${btn('data-uncopy', 'Back')}${btn('data-inscribe', 'Put it in', 'primary', !picked)}`,
+      `<p class="ask">${ask}</p>${btn('data-uncopy', 'Back')}${btn('data-inscribe', price !== null ? `Engrave it: ${price} gold` : 'Put it in', 'primary', !picked || poor)}`,
     );
   }
 

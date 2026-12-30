@@ -109,7 +109,12 @@ export class DragonVisual {
   /** Turned to stone: the moment it stands still in. */
   private still: number | null = null;
 
-  apply(p: BeastPose, dt: number, time: number): void {
+  apply(at: BeastPose, dt: number, time: number): void {
+    // Beaten, he doesn't die: he turns north, crouches, and flies away (`off`: how far along that is).
+    const off = at.death;
+    const up = THREE.MathUtils.clamp((off - 0.5) / 0.5, 0, 1); // (first a few great beats, just off the ground)
+    const lift = 1.8 * THREE.MathUtils.smoothstep(off, 0.26, 0.5);
+    const p = off === 0 ? at : { ...at, death: 0, stun: 0, calm: 0, trait: 0, flash: 0, mode: 0, act: 0, speed: 0, yaw: at.yaw + Math.atan2(Math.sin(Math.PI - at.yaw), Math.cos(Math.PI - at.yaw)) * THREE.MathUtils.smoothstep(off, 0.05, 0.4), y: at.y + lift + 26 * up ** 2.2, z: at.z - 50 * up ** 1.7 };
     const stone = p.stun > 1.5 && p.death === 0;
     if (stone) {
       time = this.still ??= time;
@@ -124,8 +129,8 @@ export class DragonVisual {
     const move = Math.min(1, p.speed / 4);
     const stunned = p.stun > 0.5 && p.death === 0;
     if (!stunned) this.phase += dt * (1.6 + Math.min(p.speed, 18) * 0.9);
-    const up = p.mode === 1 ? p.act : 0;
-    this.wind = up > this.wind ? up : THREE.MathUtils.damp(this.wind, up, 14, dt);
+    const charge = p.mode === 1 ? p.act : 0;
+    this.wind = charge > this.wind ? charge : THREE.MathUtils.damp(this.wind, charge, 14, dt);
     this.hit = THREE.MathUtils.damp(this.hit, p.mode === 2 ? 1 : 0, p.mode === 2 ? 20 : 6, dt);
     // From one side to the other as he strikes; straight ahead when he swoops.
     const swoop = p.move === MOVE.charge;
@@ -186,6 +191,23 @@ export class DragonVisual {
         this.turn('neck', -0.5 * w + 0.4 * hit);
         this.turn('head', 0.3 * w - 0.1 * hit);
       }
+    }
+
+    if (off > 0) {
+      // Down on his haunches, wings high; then great slow beats, legs folded, neck stretched out ahead.
+      const crouch = THREE.MathUtils.smoothstep(off, 0.05, 0.22) * (1 - THREE.MathUtils.smoothstep(off, 0.24, 0.32));
+      const air = THREE.MathUtils.smoothstep(off, 0.24, 0.34);
+      for (const side of [-1, 1]) for (const i of [0, 1]) {
+        this.turn(`leg_${side}_${i}`, -0.9 * crouch + 0.9 * air * (i ? 1 : -0.6));
+        this.turn(`shin_${side}_${i}`, 1.1 * crouch + 0.8 * air);
+      }
+      const beatNow = Math.sin(time * 7.5);
+      for (const k of [-1, 1]) this.turn(`wing_${k}`, 0, k * 0.1 * air, k * (0.95 * crouch + air * (0.15 + 0.75 * beatNow)));
+      this.turn('neck', -0.4 * crouch + 0.35 * air);
+      this.turn('head', 0.3 * crouch - 0.25 * air);
+      this.turn('jaw', 0.1 + 0.6 * crouch);
+      this.body.rotation.x = -0.12 * crouch - 0.22 * air;
+      this.body.position.y = air > 0 ? -beatNow * 0.35 * air : this.body.position.y;
     }
 
     // Worn out after his swoops: neck and head on the ground, wings spread, panting.

@@ -2,7 +2,7 @@ import { UNIQUE_STATS } from './uniques';
 import { describe, expect, it } from 'vitest';
 import { BAG_SIZE, BUYBACK, Inventory, isMagic, makeStock } from './inventory';
 import { SPELL_KEYS, bookLevel, type SpellKey } from './spells';
-import { HERO_SLOTS, ITEM_SLOTS, SPELL_ROOM, STACK, countOf, kindFor, itemScore, GEAR_LEVELS, MAX_GEAR_LEVEL, SLOT_INFO, artifact, artifactLevel, gearLevel, statCount, STAT_INFO, makeItem, makePotion, rollRarity, sellPrice, statLines, totalStats, type StatKey } from './items';
+import { ITEM_SLOTS, ITEM_ART, spellLetters, isJewel, STACK, countOf, itemScore, GEAR_LEVELS, MAX_GEAR_LEVEL, SLOT_INFO, artifact, artifactLevel, gearLevel, statCount, STAT_INFO, makeItem, makePotion, rollRarity, sellPrice, statLines, totalStats, type StatKey } from './items';
 import { PARTS } from './spoils';
 import { mulberry32 } from '../util/rng';
 
@@ -339,24 +339,35 @@ describe('inventory', () => {
 describe('spells in artifacts', () => {
   const rng = mulberry32(8);
 
-  it('one spell for each object of one material: 14 on a fully dressed hero, none on the familiar', () => {
-    expect(HERO_SLOTS.reduce((n, s) => n + SPELL_ROOM[kindFor(s)], 0)).toBe(14);
-    expect([SPELL_ROOM.gloves, SPELL_ROOM.boots, SPELL_ROOM.offhand, SPELL_ROOM.collar, SPELL_ROOM.charm]).toEqual([2, 2, 1, 0, 0]);
+  const named = (slot: 'armor' | 'helmet' | 'gloves' | 'boots' | 'cape' | 'pants' | 'belt', art: number, level: number) => spellLetters({ slot, art, level, name: ITEM_ART[slot]!.names[art - 1] });
+
+  it('what is hard holds a spell, the bigger the longer; cloth and leather only with gold thread', () => {
+    expect((['onehand', 'bow', 'twohand', 'staff'] as const).map((w) => spellLetters(makeItem(rng, 'common', 1, 'weapon', w)))).toEqual([2, 2, 4, 4]);
+    expect([named('armor', 1, 1), named('armor', 7, 4), named('helmet', 1, 1), named('helmet', 3, 3), named('gloves', 1, 1), named('gloves', 9, 9), named('boots', 8, 8)]).toEqual([4, 0, 0, 2, 0, 1, 1]);
+    expect([named('cape', 8, 8), named('cape', 9, 9), named('pants', 9, 9), named('belt', 10, 10), named('boots', 11, 9)]).toEqual([0, 2, 2, 2, 1]);
+    expect([named('belt', 1, 1), named('belt', 8, 8), named('belt', 13, 1), named('armor', 13, 1)]).toEqual([0, 2, 2, 4]); // bronze, gold, bone
+    const other = (name: string) => spellLetters({ slot: 'offhand', level: 1, name });
+    expect([other('Wooden Buckler'), other('Fletcher’s Quiver of Might')]).toEqual([2, 0]);
+    for (const slot of ['ring', 'amulet', 'collar', 'charm'] as const) {
+      const it = makeItem(rng, 'epic', 10, slot);
+      expect([spellLetters(it), isJewel(it)]).toEqual(slot === 'ring' || slot === 'amulet' ? [1, true] : [0, false]);
+    }
   });
 
-  it('a slot is filled once, for good, and never with the same spell twice on one thing', () => {
+  it('each thing holds one, for good, no longer than it has room for, and only what is worn counts', () => {
     const inv = new Inventory();
-    const [ring, gloves, collar] = (['ring', 'gloves', 'collar'] as const).map((s) => makeItem(rng, 'common', 1, s));
-    for (const it of [ring, gloves, collar]) inv.add(it);
-    expect(inv.inscribe(ring.id, 'fireball', 2)).toBe(true);
-    expect(inv.inscribe(ring.id, 'gust', 1)).toBe(false);
-    expect(ring.spells).toEqual([{ k: 'fireball', l: 2 }]);
-    expect([inv.inscribe(gloves.id, 'gust', 1), inv.inscribe(gloves.id, 'gust', 1), inv.inscribe(gloves.id, 'storm', 1), inv.inscribe(gloves.id, 'haste', 1)]).toEqual([true, false, true, false]);
-    expect(inv.inscribe(collar.id, 'gust', 1)).toBe(false);
-    // Only what's worn counts (it has to be touched).
+    const [ring, sword, cloak] = [makeItem(rng, 'common', 1, 'ring'), makeItem(rng, 'common', 1, 'weapon', 'onehand'), makeItem(rng, 'common', 1, 'cape')];
+    for (const it of [ring, sword, cloak]) inv.add(it);
+    expect([inv.inscribe(ring.id, 'fireball', 1), inv.inscribe(cloak.id, 'gust', 1), inv.inscribe(sword.id, 'meteor', 1)]).toEqual([false, false, false]);
+    // The jeweller wants his gold first.
+    inv.addGold(100);
+    expect([inv.inscribe(ring.id, 'gust', 1, 101), inv.gold]).toEqual([false, 100]);
+    expect([inv.inscribe(ring.id, 'gust', 1, 100), inv.gold]).toEqual([true, 0]);
+    expect([inv.inscribe(sword.id, 'fireball', 2), inv.inscribe(sword.id, 'gust', 1)]).toEqual([true, false]);
+    expect(sword.spells).toEqual([{ k: 'fireball', l: 2 }]);
     expect(inv.wornSpells).toEqual([]);
     inv.apply({ op: 'equip', i: 1 }, null);
-    expect(inv.wornSpells.map((s) => s.k)).toEqual(['gust', 'storm']);
-    expect(inv.encode().gear.gloves?.spells).toHaveLength(2); // (the tablet sees them too)
+    expect(inv.wornSpells.map((s) => s.k)).toEqual(['fireball']);
+    expect(inv.encode().gear.weapon?.spells).toHaveLength(1); // (the tablet sees them too)
   });
 });

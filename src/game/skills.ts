@@ -96,7 +96,7 @@ export const SKILLS: Record<SkillId, HeroSkill> = {
   roll: {
     id: 'roll', name: 'Dash', icon: ico('skills/roll'), kind: 'active', cost: 1, cooldown: [5, 4, 3, 2],
     description: 'Roll out of trouble; nothing hits you on the way.',
-    levels: ['A 4 m roll, every 5 s', 'A 5.5 m roll, every 4 s', 'Every 3 s', 'Every 2 s, and your next shot comes at once'],
+    levels: ['A 4 m roll that nothing can hit, every 5 s', 'A 5.5 m roll, every 4 s', 'Every 3 s', 'Every 2 s, and your next shot comes at once'],
   },
   doubleshot: {
     id: 'doubleshot', name: 'Double Shot', icon: ico('skills/doubleshot'), kind: 'active', cost: 1, cooldown: [10, 9, 8, 7],

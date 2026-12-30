@@ -1,3 +1,4 @@
+import { isDeed } from '../deeds';
 import { ico } from '../../icons';
 import * as THREE from 'three';
 import { generateLevel } from '../../world/levelgen';
@@ -13,7 +14,7 @@ import { type Enemy, type EnemyKind, SIDE_BOSSES } from '../enemies';
 import { Monster } from '../monsters';
 import { walkMap } from '../combat';
 import { Ally } from '../ally';
-import { CAGE_STATES, CAMP, CAMP_STATUSES, CampQuest, FOX, FoxQuest, KNIGHT, KnightQuest, campTrackerLine, foxTrackerLine, knightTrackerLine, placeCampQuest, placeFoxQuest, placeKnightQuest, type CampPlan, type FoxPlan } from '../quests';
+import { CAGE_STATES, CAMP, CAMP_STATUSES, CampQuest, FOX, FoxQuest, KNIGHT, KnightQuest, cageSolids, campTrackerLine, foxTrackerLine, knightTrackerLine, tombSolids, placeCampQuest, placeFoxQuest, placeKnightQuest, type CampPlan, type FoxPlan } from '../quests';
 import { plainTask, type QuestEntry } from '../questLog';
 import { KnightSite } from '../knight';
 import { CageSite } from '../cages';
@@ -126,6 +127,7 @@ export class Quests {
     const camp = this.g.practice ? null : placeCampQuest(this.g.level, ROOMS[this.g.room], this.g.level.seed);
     if (camp) {
       const site = new CageSite(camp);
+      this.g.dungeon.obstacles.push(...cageSolids(camp));
       this.g.scene.add(site.group);
       // The war horns: things that can be broken (inert "monsters": arrows, swings and aim-assist work on them).
       const horns = camp.horns.map((h) => {
@@ -148,6 +150,7 @@ export class Quests {
     const knight = this.g.practice ? null : placeKnightQuest(this.g.level, ROOMS[this.g.room], this.g.level.seed);
     if (knight) {
       const site = new KnightSite(knight);
+      this.g.dungeon.obstacles.push(...tombSolids(knight));
       this.g.scene.add(site.group);
       const stones = knight.stones.map((p) => {
         const [stone] = this.g.enemies.spawnAwake(['runestone'], p.x, p.z, []);
@@ -390,6 +393,7 @@ export class Quests {
         break;
       case 'won': {
         const i = QUESTS[s.plot.kind];
+        if (isDeed(s.plot.kind)) this.g.deeds.add(s.plot.kind);
         const item = s.prize ?? i.item;
         this.g.banner(`${i.icon} ${i.won}`);
         this.g.gainXp(i.xp);
@@ -665,6 +669,7 @@ export class Quests {
         case 'done': {
           const xp = c.quest.claimXp();
           if (xp) {
+            this.g.deeds.add('captives');
             this.g.gainXp(xp);
             this.g.hud.toast(`${ico('quests/cages')} ${c.quest.freedDirect + c.quest.freedLate} caravan folk free · +${xp} XP`, 0xffd36b);
           }
@@ -685,6 +690,7 @@ export class Quests {
   private foxHome(): void {
     const f = this.fox!;
     if (!f.quest.claimReward()) return;
+    this.g.deeds.add('fox');
     this.g.banner(`${ico('quests/fox')} Home safe! The foxes open their burrow for you`);
     this.g.gainXp(FOX.xp);
     this.g.effects.burst(f.plan.den.x, 1, f.plan.den.z, new THREE.Color(0xffc45a), 40, 5, 0.14);
@@ -726,6 +732,7 @@ export class Quests {
         break;
       }
       case 'freed': {
+        this.g.deeds.add('aldric');
         this.raiseSkeletons();
         const r = k.quest.claim();
         if (r) this.g.gainXp(r.xp);

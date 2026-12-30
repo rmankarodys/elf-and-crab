@@ -1,6 +1,7 @@
 import { ROOMS, type RoomFeature } from '../world/rooms';
-import type { Level } from '../world/levelgen';
+import { BLOCKING, type Level, type Prop, type PropKind } from '../world/levelgen';
 import { raised, SIDES } from '../world/storey';
+import { postOf, type Hanging } from '../world/hangings';
 import { ANNEX_NAMES } from '../world/annexes';
 import { OUTPOST_NAMES } from '../world/outposts';
 import { QUESTS } from '../quests';
@@ -112,6 +113,57 @@ export function tourChests(level: Level, room: number, blocks: readonly { x: num
   return spots.map((p, i) => ({ ...p, ...kinds[i] }));
 }
 
+/** One of each thing that stands there to be struck (world/reacting.ts), and a fire to light an arrow at. */
+const TRIALS: readonly PropKind[] = ['campfire', 'boiler', 'tent', 'crystal', 'brazier', 'rack', 'stalagmite', 'candles', 'sarcophagus'];
+
+/**
+ * A lamp, a net of stones, a bell and one of each of TRIALS by the start, among the chests, whatever the level has of its own; and with
+ * monsters on, one of the level's own asleep by each that hurts. (They come after the level's own, so its numbers stay.)
+ */
+export function withTrials(level: Level): Level {
+  const { map, start, storey } = level;
+  const taken = [...level.props.map((p) => ({ x: p.x, z: p.z, r: p.r + 2.4 })), ...(level.logs ?? []).map((l) => ({ x: l.x, z: l.z, r: 5 })), ...level.landmarks.map((l) => ({ x: l.x, z: l.z, r: 6 }))];
+  const free: { x: number; z: number; far: number }[] = [];
+  map.distanceField(start.x, start.z).forEach((d, i) => {
+    if (d < 0) return;
+    const p = map.centre(i % map.cols, Math.floor(i / map.cols));
+    const far = Math.hypot(p.x - start.x, p.z - start.z);
+    // (Before him as he starts, if there's room.)
+    if (far > 5 && far < 45 && Math.abs(p.x - start.x) > 2.4 && map.clear(p.x, p.z, 2.4) && raised(storey, p.x, p.z) <= 0) free.push({ ...p, far: far + (p.z > start.z - 3 ? 12 : 0) });
+  });
+  free.sort((a, b) => a.far - b.far);
+  const next = (from = 0) => {
+    const at = free.find((p) => p.far > from && !taken.some((t) => Math.hypot(t.x - p.x, t.z - p.z) < t.r));
+    if (at) taken.push({ x: at.x, z: at.z, r: 5.6 });
+    return at;
+  };
+  const hangings: Hanging[] = [];
+  for (const kind of ['lamp', 'stones', 'bell'] as const) {
+    const at = next();
+    // (The post on the far side of it.)
+    if (at) hangings.push({ kind, x: at.x, z: at.z, yaw: Math.atan2(at.x - start.x, at.z - start.z) });
+  }
+  // (The tomb isn't so near that he wakes the dead by standing there.)
+  const props = TRIALS.flatMap((kind): Prop[] => {
+    const at = next(kind === 'sarcophagus' ? 9 : 0);
+    return at ? [{ kind, x: at.x, z: at.z, r: BLOCKING[kind], ...(kind === 'sarcophagus' ? { angle: Math.PI / 2 } : {}) }] : [];
+  });
+  const tomb = props.findIndex((p) => p.kind === 'sarcophagus');
+  const beside = props.filter((p) => ['boiler', 'tent', 'crystal', 'rack', 'stalagmite'].includes(p.kind)).map((p) => ({ x: p.x, z: p.z - p.r - 1.2 }));
+  // (Whoever is commonest there.)
+  const all = level.packs.filter((p) => !p.boss).flatMap((p) => p.kinds);
+  const count = (k: string) => all.filter((o) => o === k).length;
+  const who = all.reduce((best, k) => (count(k) > count(best) ? k : best), all[0] ?? 'beetle');
+  const targets = [...hangings.filter((h) => h.kind !== 'bell'), ...beside.filter((p) => map.clear(p.x, p.z, 1))].map(({ x, z }) => ({ x, z, kinds: [who], boss: false, deep: true }));
+  return {
+    ...level,
+    hangings: [...(level.hangings ?? []), ...hangings],
+    packs: [...level.packs, ...targets],
+    props: [...level.props, ...props],
+    ambushes: tomb < 0 ? level.ambushes : [...level.ambushes, level.props.length + tomb],
+  };
+}
+
 /** What the test run needs of the game (much of it nobody else's business). */
 interface Host {
   trying: { seed: number; pace: number } | null;
@@ -126,6 +178,7 @@ interface Host {
   onward: boolean;
   wave: number;
   offerSkill: boolean;
+  makeLevel(index: number): Level;
   dungeon: { inOutpost: boolean; obstacles: readonly { x: number; z: number; radius: number }[]; showChests(at: ReturnType<typeof tourChests>): void };
   enemies: { all: readonly unknown[]; clear(): void };
   player: { position: { x: number; z: number }; spawn(x: number, z: number, yaw: number): void };
@@ -147,6 +200,8 @@ export function startTour(game: unknown): void {
   const tour = { room: Math.min(room, ROOMS.length - 1), stop: first ?? 0, foes: params.has('foes'), busy: false };
   g.trying = { seed: Number(params.get('seed')) || 1, pace: FAST };
   let stops: Stop[] = [];
+  const make = g.makeLevel.bind(g);
+  g.makeLevel = (index) => withTrials(make(index));
 
   const box = document.createElement('div');
   box.className = 'tour';
@@ -196,7 +251,7 @@ export function startTour(game: unknown): void {
     g.hud.fade.set(false);
     tour.busy = false;
     stops = tourStops(g.level);
-    g.dungeon.showChests(tourChests(g.level, tour.room, g.dungeon.obstacles));
+    g.dungeon.showChests(tourChests(g.level, tour.room, [...g.dungeon.obstacles, ...(g.level.hangings ?? []).flatMap((h) => [postOf(h), { x: h.x, z: h.z, radius: 0.6 }])]));
     visit(stop);
   };
 

@@ -461,9 +461,13 @@ export class Player {
 
   /** Slowed (e.g. by a water bolt): walk at `factor` of normal speed for `seconds`. */
   slow(seconds: number, factor: number): void {
+    if (this.sure) return;
     this.slowTimer = Math.max(this.slowTimer, seconds);
     this.slowFactor = Math.min(this.slowTimer > 0 ? this.slowFactor : 1, factor);
   }
+
+  /** Nothing slows him (the Snow Boots). */
+  sure = false;
 
   /** Share of the speed left when wading (1 on land). */
   wade = 1;

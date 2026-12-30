@@ -4,7 +4,7 @@ import { solid } from '../world/hills';
 import { arm, bareArms, beard, belt, boots, furCuffs, hand, rig, shaded, sheet, strap, strappedBoots, suffix, thighs, tufts } from './heroLooks';
 
 /** The people of the outposts: ordinary folk, built like the heroes and going about their day. */
-export type FolkLook = 'miner' | 'hauler' | 'foreman' | 'soldier' | 'guard' | 'huntress' | 'elder' | 'cook' | 'woodcutter' | 'monk' | 'fisher' | 'smith' | 'captain';
+export type FolkLook = 'miner' | 'hauler' | 'foreman' | 'soldier' | 'guard' | 'huntress' | 'elder' | 'cook' | 'woodcutter' | 'monk' | 'fisher' | 'smith' | 'jeweller' | 'captain';
 export type FolkTask = 'guard' | 'stand' | 'walk' | 'sit' | 'stir' | 'chop';
 
 const [SKIN, SKIN_DARK] = [0xe9b388, 0xc07f56];
@@ -83,6 +83,22 @@ function miner(pick: boolean): Sculpt {
     s.put('chest', ball([-0.04, 1.42, -0.29], [0.25, 0.29, 0.19], [0.2, 0, 0.15], 12), shaded(0xcbb58a, 0x9c8659)).put('chest', ball([-0.09, 1.7, -0.24], [0.08, 0.07, 0.07], [0, 0, 0], 8), 0xb59f74);
     strap(s, [0.2, 1.52, 0.1], [0, 1.36, 0.2], [-0.17, 1.22, 0.15]);
   }
+  return s;
+}
+
+/** A dwarf: leather apron, bare arms, a beard to the belt with two gold rings in it. */
+function dwarf(coatOf: [number, number], apron: [number, number], hair: [number, number, number]): Sculpt {
+  const s = rig(0.36);
+  coat(s, 0.3, coatOf[0], coatOf[1], 0.2, 0xe0b04a);
+  thighs(s, 0.122, 0x4a4650);
+  boots(s, { shin: 0x55402f, foot: 0x38291f, wide: 0.1 });
+  s.both((k) => bareArms(s, 0.36, k, 0.115, flesh, 0x5a3a26, 0xe0b04a));
+  s.put('chest', sheet([[1.45, 0.14, 0.23], [1.28, 0.2, 0.245], [1.1, 0.22, 0.245]], { curve: 0.05, thick: 0.022 }), apron[0]);
+  s.put('skirtF', sheet([[1.08, 0.21, 0.25], [0.84, 0.24, 0.28], [0.6, 0.25, 0.31]], { curve: 0.06, thick: 0.022 }), apron[1]);
+  face(s, hair[2]);
+  beard(s, [hair[0], hair[1], hair[2]], 0.3);
+  for (const y of [1.36, 1.24]) s.put('head', hoop([0, y, 0.2], 0.05, 0.016, { turn: [0.1, 0, 0] }), 0xe0b04a, { ink: false });
+  s.put('head', ball([0, 1.872, -0.02], [0.16, 0.115, 0.165], [-0.12, 0, 0], 14), hair[0]);
   return s;
 }
 
@@ -275,25 +291,25 @@ const LOOKS: Record<FolkLook, () => Sculpt> = {
     s.put('wrR', limb([[top[0], top[1] - 0.03, top[2], 0.018], [top[0], top[1] + 0.14, top[2], 0.016], [top[0] - 0.08, top[1] + 0.18, top[2], 0.015], [top[0] - 0.12, top[1] + 0.08, top[2], 0.006]], { radial: 6, steps: 3 }), STEEL);
     return s;
   },
-  // A dwarf of the forge: leather apron, bare arms, goggles pushed up, a beard to the belt, a hammer.
+  // Works the forge: goggles pushed up, a hammer.
   smith: () => {
-    const s = rig(0.36);
-    coat(s, 0.3, 0x6a4a3a, 0x4a3228, 0.2, 0xe0b04a);
-    thighs(s, 0.122, 0x4a4650);
-    boots(s, { shin: 0x55402f, foot: 0x38291f, wide: 0.1 });
-    s.both((k) => bareArms(s, 0.36, k, 0.115, flesh, 0x5a3a26, 0xe0b04a));
-    s.put('chest', sheet([[1.45, 0.14, 0.23], [1.28, 0.2, 0.245], [1.1, 0.22, 0.245]], { curve: 0.05, thick: 0.022 }), 0x8a5a34);
-    s.put('skirtF', sheet([[1.08, 0.21, 0.25], [0.84, 0.24, 0.28], [0.6, 0.25, 0.31]], { curve: 0.06, thick: 0.022 }), 0x7a4c2a);
-    face(s, 0x9a3f18);
-    beard(s, [0xb5501f, 0xd06a2c, 0x86380f], 0.3);
-    for (const y of [1.36, 1.24]) s.put('head', hoop([0, y, 0.2], 0.05, 0.016, { turn: [0.1, 0, 0] }), 0xe0b04a, { ink: false });
-    s.put('head', ball([0, 1.872, -0.02], [0.16, 0.115, 0.165], [-0.12, 0, 0], 14), 0xb5501f);
+    const s = dwarf([0x6a4a3a, 0x4a3228], [0x8a5a34, 0x7a4c2a], [0xb5501f, 0xd06a2c, 0x9a3f18]);
     s.put('head', hoop([0, 1.885, -0.012], 0.158, 0.02, { turn: [-0.12, 0, 0], squash: 1.05 }), 0x3a2a20);
     s.both((k) => s.put('head', drum([k * 0.062, 1.905, 0.13], [k * 0.066, 1.912, 0.185], 0.046, 0.05, 10), 0xc99a3e).put('head', ball([k * 0.066, 1.912, 0.185], [0.036, 0.036, 0.012], [0, 0, 0], 8), 0x7fe0e8, { ink: false }));
     // (Along the arm's forward line, so it swings over the head.)
     const [x, y, z] = arm(0.36, -1)[1];
     s.put('wrR', drum([x, y - 0.03, z - 0.14], [x, y + 0.02, z + 0.5], 0.024, 0.022, 8), WOOD);
     s.put('wrR', block([x, y + 0.01, z + 0.5], [0.075, 0.15, 0.085]), 0x747a88, { flat: true }).put('wrR', block([x, y - 0.13, z + 0.5], [0.085, 0.025, 0.095]), 0xe0b04a, { flat: true });
+    return s;
+  },
+  // The smith's cousin, who sets stones: silver beard, plum coat, a glass before one eye, a ring held up to the light.
+  jeweller: () => {
+    const s = dwarf([0x6a3a7a, 0x46264f], [0x3f4c5e, 0x323c4b], [0xb9b4ae, 0xd8d4cc, 0x8c8780]);
+    s.put('head', hoop([0, 1.885, -0.012], 0.158, 0.02, { turn: [-0.12, 0, 0], squash: 1.05 }), 0xe0b04a);
+    s.put('head', drum([0.052, 1.808, 0.14], [0.056, 1.808, 0.2], 0.036, 0.046, 10), 0xe0b04a).put('head', ball([0.056, 1.808, 0.2], [0.036, 0.036, 0.012], [0, 0, 0], 8), 0xbfefff, { ink: false });
+    const [x, y, z] = arm(0.36, -1)[1];
+    s.put('wrR', hoop([x, y + 0.02, z + 0.13], 0.055, 0.016, { turn: [Math.PI / 2, 0, 0] }), 0xe0b04a, { ink: false });
+    s.put('wrR', ball([x, y + 0.02, z + 0.205], [0.034, 0.034, 0.034], [0, 0, 0], 6), 0xd8323a, { ink: false });
     return s;
   },
   // Holds the last tower: scarred steel, a long red cloak, a circlet, grey at the temples, a tall banner.
@@ -325,7 +341,7 @@ const LOOKS: Record<FolkLook, () => Sculpt> = {
 };
 
 /** How big they are (the dwarves are short and broad). */
-const SIZES: Partial<Record<FolkLook, readonly [wide: number, high: number]>> = { smith: [0.98, 0.76] };
+const SIZES: Partial<Record<FolkLook, readonly [wide: number, high: number]>> = { smith: [0.98, 0.76], jeweller: [0.98, 0.76] };
 
 /** What each joint hangs from. */
 const PARENT: Record<string, string> = { pelvis: 'body', spine: 'pelvis', chest: 'spine', neck: 'chest', head: 'chest', skirtF: 'pelvis', skirtB: 'pelvis', skirtL: 'pelvis', skirtR: 'pelvis' };

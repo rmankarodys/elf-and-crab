@@ -14,7 +14,8 @@ The spells and their numbers are in [`GAME.md`](../../GAME.md#magic).
 5. **After release** a paid spell lives on its own.
 6. **Mana** is the hero's plus the artifacts'. It's one of an artifact's characteristics. Heroes never share it.
 7. **Cost** follows energy, complexity, distance, duration, precision and size, also as a spell grows.
-8. **Resists** need a physical reason.
+8. **Resists** need a physical reason. Each monster's is in `src/wiki/monsterNotes.ts`. The Orc Shaman's is an amulet you can see:
+   a disc of bone, which heat and lightning hardly pass through (user, 2026-12-30).
 9. **Every magical effect in the world**, quests included, needs an energy source, someone or something in control, and a reason
    it ends. Ask the user when one is unclear. Answers so far: [`side-quests.md`](side-quests.md#magic-how-each-effect-works).
    The magic round each familiar is its own: it goes out while the familiar is knocked out, and comes back when it wakes (user, 2026-12-27).
@@ -22,8 +23,30 @@ The spells and their numbers are in [`GAME.md`](../../GAME.md#magic).
 ## Artifacts and scrolls
 
 - **Artifact:** cast by touch, with one key and no letters. **Scroll:** needs the letters.
-- One material holds one spell, and the wearer must touch it. So each piece holds one; gloves and boots, being pairs, two.
-- A spell is copied in only at an outpost, once, for good.
+- One thing holds one spell, a pair of gloves or boots too, and the wearer must touch it.
+- **A circle needs a surface that keeps its shape, and a bigger spell a bigger circle** (user, 2026-12-30):
+
+  | Thing | Longest spell |
+  | --- | --- |
+  | Staff, two-handed weapon, hard armour (metal, wood, bone, scales) | four letters |
+  | One-handed weapon, bow, off-hand (not a quiver), hard helmet, metal belt | two letters |
+  | Hard gloves and boots; rings and amulets | one letter |
+  | Cloth and leather | none: they bend |
+  | Cloth and leather of gear levels 9–10, stitched with gold thread | two letters (gloves and boots one) |
+
+- What each thing is made of, and why that holds a circle or doesn't, is in `src/game/materials.ts`, and to read in the [wiki](../../README.md#the-wiki).
+- A spell is copied in only at an outpost, once, for good. The god of magic does it for free. Rings and amulets are too small
+  for him: only the **jeweller** can engrave them, for gold. He's a new character, in every outpost after level 3 on (user, 2026-12-30).
+- **A hero has places of two kinds** (user, 2026-12-30): spells ready to type, and spells awake in the things worn. One doesn't take the other's place.
+
+  | Hero | Typed | In things | Why |
+  | --- | --- | --- | --- |
+  | Mage | 4 | 3 | lives by spells |
+  | Wildkeeper | 3 | 1 | knows nature magic by heart |
+  | Elf Archer, Gnome Warrior | 2 | 1 | fighters with some magic |
+  | Knight | 1 | 2 | trusts his armour more than his memory |
+  | Gnome Mechanic | 1 | 2 | puts magic into things |
+  | Barbarian | 1 | 1 | weapons first |
 
 ## Learning and raising
 

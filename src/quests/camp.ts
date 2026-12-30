@@ -1,6 +1,6 @@
 import { ico } from '../icons';
 import * as THREE from 'three';
-import { beam, box, ease, glow, matte, near, part, q2, ring, sign, SideQuest, thing, Treads, tube, type QuestEvent, type Spot, type Step, weld } from './kit';
+import { beam, box, ease, glow, matte, near, part, q2, ring, sign, SideQuest, thing, Treads, tube, type QuestEvent, type Spot, type Solid, type Step, weld } from './kit';
 import type { QuestPlot } from '../world/plots';
 
 /**
@@ -32,6 +32,8 @@ export class Stew extends SideQuest {
   private readonly pans: THREE.Group[] = [];
   private readonly him: THREE.Group;
   private readonly legs: THREE.Mesh[];
+  /** Where he's in the way: he takes it along. */
+  private readonly bulk: Solid;
   private readonly huh: THREE.Sprite;
   private readonly plants: THREE.Group[] = [];
   private readonly broth = new THREE.MeshStandardMaterial({ color: 0x7a6a3a, roughness: 0.4, emissive: 0x000000 });
@@ -63,6 +65,7 @@ export class Stew extends SideQuest {
       const pan = thing(...weld(part(tube(0.42, 0.42, 0.1, 14).rotateX(Math.PI / 2), 0xb87a3a, 0, -0.95, 0), part(box(0.1, 0.6, 0.06), 0x3a3640, 0, -0.3, 0)));
       this.pans.push(this.put(pan, p, 2.25));
       this.put(ring(1.3, 0xffd060, 0.1, 0.45), p, 0.06);
+      for (const s of [-0.8, 0.8]) this.block({ x: p.x + s, z: p.z }, 0.15);
     });
     const [skin, cloth] = [0x7f9a4a, 0xe8e0cc];
     this.legs = [-1, 1].map((e) => part(box(0.34, 0.7, 0.38), 0x4a3524, e * 0.28, 0.35, 0));
@@ -87,6 +90,7 @@ export class Stew extends SideQuest {
     fan.position.y = 0.09;
     this.him.add(fan);
     this.put(this.him, this.cook);
+    this.bulk = this.block(this.cook, 0.75);
     plot.spots.forEach((p, k) => {
       const bits: THREE.Mesh[] = [];
       for (let j = 0; j < 3; j++) {
@@ -151,6 +155,7 @@ export class Stew extends SideQuest {
         else this.send(this.at(0, -2.8), 'stir');
       }
     }
+    [this.bulk.x, this.bulk.z] = [c.x, c.z];
     if (this.room(i.hero) !== this.room(c)) return false;
     const [dx, dz] = [i.hero.x - c.x, i.hero.z - c.z];
     const d = Math.hypot(dx, dz);
@@ -158,7 +163,10 @@ export class Stew extends SideQuest {
   }
 
   step(i: Step): QuestEvent[] {
-    if (this.stage === 2) return [];
+    if (this.stage === 2) {
+      this.unblock([this.bulk]); // (he has run for it)
+      return [];
+    }
     const out: QuestEvent[] = [];
     if (this.stage === 0 && near(i.hero, this.plot, this.plot.r + 2)) this.stage = 1;
     // A pan run into clangs: he goes to look.
@@ -278,7 +286,7 @@ export class Catapult extends SideQuest {
   private readonly arm: THREE.Group;
   private readonly stone: THREE.Group;
   private readonly mark: THREE.Mesh;
-  private readonly stores: { whole: THREE.Group; ash: THREE.Group }[] = [];
+  private readonly stores: { whole: THREE.Group; ash: THREE.Group; bulk: Solid }[] = [];
 
   constructor(plot: QuestPlot) {
     super(plot);
@@ -302,7 +310,7 @@ export class Catapult extends SideQuest {
       target.position.y = 3.6;
       const whole = this.put(thing(...weld(...barrel(-0.42, 0.43, 0), ...barrel(0.42, 0.43, 0.1), ...barrel(0, 0.43, -0.65), ...barrel(0, 1.28, -0.2)), target, beam(0xff8040)), p);
       const ash = this.put(thing(...weld(part(tube(1.1, 1.3, 0.06, 12), 0x1c1716, 0, 0.03, 0), part(box(0.5, 0.12, 0.2).rotateY(0.6), 0x33241c, 0.4, 0.1, 0.3), part(box(0.4, 0.12, 0.2).rotateY(-0.9), 0x33241c, -0.5, 0.1, -0.2))), p);
-      this.stores.push({ whole, ash });
+      this.stores.push({ whole, ash, bulk: this.block({ x: p.x, z: p.z - 0.15 }, 0.95) });
     }
   }
 
@@ -312,6 +320,7 @@ export class Catapult extends SideQuest {
 
   step(i: Step): QuestEvent[] {
     const out: QuestEvent[] = [];
+    this.unblock(this.stores.filter((_, k) => this.down & (1 << k)).map((s) => s.bulk));
     if (this.stage === 0 && near(i.hero, this.plot, this.plot.r + 3)) this.stage = 1;
     this.wait = Math.max(0, this.wait - i.dt);
     if (this.air >= 0) {

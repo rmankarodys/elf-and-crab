@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../util/rng';
 import { ITEM_ART, ITEM_SLOTS, SLOT_INFO, STAT_INFO, UNIQUE_NOUNS, WEAPON_INFO, WEAPON_TYPES, itemScore, makeItem, statCount, type Item, type ItemSlot, type Rarity, type StatKey } from './items';
-import { UNIQUE_STATS } from './uniques';
+import { GEAR_RULES, UNIQUE_STATS, ruleOf } from './uniques';
 
 const NAMES = [...Object.values(ITEM_ART).flatMap((a) => (a.unique ?? []).map((n) => a.names[n - 1])), ...Object.values(UNIQUE_NOUNS).flat()];
 
@@ -14,6 +14,14 @@ describe('one-of-a-kind gear', () => {
       expect(new Set(stats).size, name).toBe(3);
       expect(plain).not.toContain(name);
     }
+  });
+
+  it('a few have a rule of their own, each a different one, found by the thing’s name', () => {
+    for (const name of Object.keys(GEAR_RULES)) expect(NAMES, name).toContain(name);
+    const rules = Object.values(GEAR_RULES).map((r) => r.rule);
+    expect(new Set(rules).size).toBe(rules.length);
+    expect(ruleOf('Snow Boots of Vigor')?.rule).toBe('sure');
+    expect(ruleOf('Soft Boots')).toBeNull();
   });
 
   it('two of a kind are never good at the same things', () => {

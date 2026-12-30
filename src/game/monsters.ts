@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { deathShare, FLASH_FADE, HEAVY_FLASH } from './reactions';
+import { deathShare, FLASH_FADE, FLIGHT_SECONDS, HEAVY_FLASH } from './reactions';
 import { foeHaste, foeWits, scaledHp } from './difficulty';
 import { clampToArena, insideArena, pushOutOfCircles, rangeIntent, type Circle } from './combat';
 import { steerMove } from './steer';
@@ -788,7 +788,7 @@ export class Monster implements Enemy {
           this.telegraph = null;
         }
       }
-      p.death = deathShare(this.deathTimer, !!this.bossName);
+      p.death = this.kind === 'ashking' ? Math.min(1, this.deathTimer / FLIGHT_SECONDS) : deathShare(this.deathTimer, !!this.bossName);
       p.speed = 0;
       p.y = p.y > 0 ? Math.max(0, p.y - dt * 14) : Math.min(0, p.y + dt * 8); // (killed in the air, it falls)
       if (p.death === 1) this.removed = true;

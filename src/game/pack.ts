@@ -77,7 +77,7 @@ export class Bar {
   }
 }
 
-/** One of the Beast Master's animals: a wolf or the bear. */
+/** One of the Wildkeeper's animals: a wolf or the bear. */
 export class Animal {
   readonly group = solid(new THREE.Group());
   readonly kind: AnimalKind;
@@ -269,7 +269,7 @@ export class Animal {
   }
 }
 
-/** The Beast Master's animals: up to four wolves, and the bear while it's there. */
+/** The Wildkeeper's animals: up to four wolves, and the bear while it's there. */
 export class Pack {
   readonly group = new THREE.Group();
   readonly wolves: Animal[] = [];

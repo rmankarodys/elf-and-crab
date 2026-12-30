@@ -17,7 +17,7 @@ import { q } from '../../net/snapshot';
 import type { Game } from '../Game';
 import { PLAYER_RADIUS, type Volley, ONE_ARROW } from './shared';
 
-/** The heroes’ skills at work (skills.ts has their numbers): stamina and reserve moves, the Gnome Warrior’s and Mechanic’s ways, the Beast Master’s animals. */
+/** The heroes’ skills at work (skills.ts has their numbers): stamina and reserve moves, the Gnome Warrior’s and Mechanic’s ways, the Wildkeeper’s animals. */
 export class Skills {
   private readonly g: Game;
 
@@ -662,7 +662,7 @@ export class Skills {
     this.g.showDoubleShots();
   }
 
-  // ── The Beast Master's animals (pack.ts) ────────────────────────────────────────────────────
+  // ── The Wildkeeper's animals (pack.ts) ────────────────────────────────────────────────────
 
   /** A roar rolls out of (x, z), on both screens. */
   private roarAt(x: number, z: number, r: number, color: number, quiet = false): void {

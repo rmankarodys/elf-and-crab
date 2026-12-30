@@ -16,6 +16,12 @@ export interface Circle {
   log?: Log;
   /** About half the hero's height: he vaults it (vaults.ts), and his arrows go over it. */
   vault?: Vault;
+  /** The level's prop that stands here, if it answers a blow (world/reacting.ts). */
+  prop?: number;
+  /** Waist-high, but a shot finds it all the same (a tomb with somebody in it). */
+  shot?: boolean;
+  /** Shots leap off it (a crystal). */
+  leaps?: boolean;
 }
 
 export interface Point {

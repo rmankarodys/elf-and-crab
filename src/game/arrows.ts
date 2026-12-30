@@ -14,6 +14,8 @@ const LIFETIME = 1.4;
 const HIGH_GROUND = 1.3;
 const STUCK_TIME = 4;
 const HEIGHT = 1.3;
+/** What's this far over a lamp or a fire (m) flies over it. */
+const REACHES = 3;
 const POOL = 90; // rapid fire + multishot keeps a lot in the air
 
 interface Arrow {
@@ -26,12 +28,14 @@ interface Arrow {
   /** Piercing arrows fly through slimes, hitting each one once. */
   pierce: boolean;
   enchant: number;
-  /** 0 an arrow, 1 a magic bolt (the mage), 2 a spear (the beast master), 3 a fireball, 4 a turret's rivet. */
+  /** 0 an arrow, 1 a magic bolt (the mage), 2 a spear (the Wildkeeper), 3 a fireball, 4 a turret's rivet. */
   look: number;
   /** Times a normal shot's damage. */
   power: number;
   /** Chance of a headshot. */
   head: number;
+  /** The crystal it has leapt off (it does so once). */
+  off: Circle | null;
   hitSlimes: Set<Enemy>;
 }
 
@@ -71,6 +75,14 @@ function glowColor(pierce: boolean, enchant: number, i: number): number {
   return pierce ? 0xc77dff : 0xffffff;
 }
 
+/** A shot that flew into something that answers. */
+export interface Knock {
+  prop: number;
+  dirX: number;
+  dirZ: number;
+  enchant: number;
+}
+
 /** Pooled arrows: they fly straight for their mark (flight.ts), hit foes, and stick in walls, pillars and hillsides. */
 export class Arrows {
   readonly group = new THREE.Group();
@@ -81,6 +93,16 @@ export class Arrows {
   private marks: readonly Enemy[] = [];
   /** Fireballs that burst against a wall (or ran out) on the last update. */
   readonly fizzled: { x: number; z: number; dirX: number; dirZ: number; power: number }[] = [];
+
+  /** What hangs there to be hit, and which of it the last update did. */
+  hung: readonly (Circle & { i: number })[] = [];
+  readonly struck: number[] = [];
+  /** What it flew into on the last update, of the things that answer (world/reacting.ts). */
+  readonly knocked: Knock[] = [];
+  /** Off a crystal at (x, z): where to (null: it sticks). Once for each shot. */
+  leap: (x: number, z: number) => { x: number; z: number } | null = () => null;
+  /** Fires low enough to fly through: a plain arrow or spear catches fire. */
+  fires: readonly Circle[] = [];
 
   constructor() {
     const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, flatShading: true });
@@ -128,7 +150,7 @@ export class Arrows {
       inOnePiece(mesh);
       sleepHidden(mesh);
       this.group.add(mesh);
-      this.arrows.push({ mesh, dir: new THREE.Vector3(), flight: letFly(0, 0, 0, 1, HEIGHT, []), life: 0, stuck: 0, active: false, pierce: false, enchant: 0, look: 0, power: 1, head: 0, hitSlimes: new Set() });
+      this.arrows.push({ mesh, dir: new THREE.Vector3(), flight: letFly(0, 0, 0, 1, HEIGHT, []), life: 0, stuck: 0, active: false, pierce: false, enchant: 0, look: 0, power: 1, head: 0, hitSlimes: new Set(), off: null });
     }
   }
 
@@ -146,6 +168,7 @@ export class Arrows {
     a.power = power;
     a.head = head;
     a.hitSlimes.clear();
+    a.off = null;
     a.dir.set(dir.x, 0, dir.z).normalize();
     this.setLook(a.mesh, look);
     this.setGlow(a.mesh, this.arrows.indexOf(a), pierce, enchant, look);
@@ -217,7 +240,7 @@ export class Arrows {
 
   update(dt: number, slimes: readonly Enemy[], obstacles: readonly Circle[]): ArrowHit[] {
     const hits: ArrowHit[] = [];
-    this.fizzled.length = 0;
+    this.fizzled.length = this.struck.length = this.knocked.length = 0;
     this.marks = slimes;
     for (const a of this.arrows) {
       if (!a.active) continue;
@@ -246,20 +269,38 @@ export class Arrows {
         }
       }
       let solid = false;
+      let into: Circle | null = null;
+      let hung: number | null = null;
+      for (const h of this.hung) {
+        const t = segmentCircleHit(p.x, p.z, bx, bz, h);
+        if (t === null || t >= bestT || above(a.flight, h.x, h.z) > REACHES) continue;
+        bestT = t;
+        hitSlime = null;
+        hung = h.i;
+      }
       for (const o of obstacles) {
-        if (o.low || o.vault) continue; // arrows fly over pits, and what's only waist-high
+        if (o.low || (o.vault && !o.shot) || o === a.off) continue; // arrows fly over pits, and what's only waist-high
         const t = segmentCircleHit(p.x, p.z, bx, bz, o);
         if (t !== null && t < bestT) {
           bestT = t;
           hitSlime = null;
+          hung = null;
           solid = true;
+          into = o;
         }
       }
       const wallT = arenaExit(p.x, p.z, bx, bz);
       if (wallT !== null && wallT < bestT && !this.openAir(bx, bz)) {
         bestT = wallT;
         hitSlime = null;
+        hung = null;
         solid = true;
+        into = null;
+      }
+      if (hung !== null) this.struck.push(hung);
+      if (!a.enchant && a.look !== 1 && a.look < LOOK_FIREBALL) {
+        const lit = this.fires.some((f) => above(a.flight, f.x, f.z) < REACHES && (segmentCircleHit(p.x, p.z, bx, bz, f) ?? Infinity) <= Math.min(1, bestT));
+        if (lit) this.setGlow(a.mesh, this.arrows.indexOf(a), a.pierce, (a.enchant = ENCHANT_FIRE), a.look);
       }
 
       // The ground: a hillside it flies into.
@@ -279,12 +320,18 @@ export class Arrows {
         hits.push({ slime: hitSlime, dirX: a.dir.x, dirZ: a.dir.z, enchant: a.enchant, power: a.power, head: a.head, look: a.look });
         a.active = false;
         a.mesh.visible = false;
-      } else if (a.look === LOOK_FIREBALL && (solid || a.life <= 0)) {
-        const t = solid ? bestT : 1;
+      } else if (a.look === LOOK_FIREBALL && (solid || hung !== null || a.life <= 0)) {
+        const t = solid || hung !== null ? bestT : 1;
         this.fizzled.push({ x: p.x + (bx - p.x) * t, z: p.z + (bz - p.z) * t, dirX: a.dir.x, dirZ: a.dir.z, power: a.power });
         a.active = false;
         a.mesh.visible = false;
+      } else if (hung !== null && !a.pierce) {
+        a.active = false;
+        a.mesh.visible = false;
+      } else if (solid && into?.leaps && !a.off && this.leapOff(a, into, p.x + (bx - p.x) * bestT, p.z + (bz - p.z) * bestT)) {
+        // (Off to somebody else.)
       } else if (solid) {
+        if (into?.prop !== undefined) this.knocked.push({ prop: into.prop, dirX: a.dir.x, dirZ: a.dir.z, enchant: a.enchant });
         // Embed the tip a little way into whatever it hit.
         p.x += (bx - p.x) * bestT + a.dir.x * 0.35;
         p.z += (bz - p.z) * bestT + a.dir.z * 0.35;
@@ -301,6 +348,21 @@ export class Arrows {
       a.mesh.rotation.x = -pitch(a.flight, p.x, p.z);
     }
     return hits;
+  }
+
+  /** From (x, z) on `crystal`, the arrow turns to a new mark, if there is one. */
+  private leapOff(a: Arrow, crystal: Circle, x: number, z: number): boolean {
+    const to = this.leap(x, z);
+    if (!to) return false;
+    const d = Math.hypot(to.x - x, to.z - z) || 1;
+    a.off = crystal;
+    a.dir.set((to.x - x) / d, 0, (to.z - z) / d);
+    a.life = Math.max(a.life, LIFETIME / 2);
+    a.hitSlimes.clear();
+    a.flight = letFly(x, z, a.dir.x, a.dir.z, HEIGHT, this.marks.filter((s) => s.alive && !s.hidden), { range: SPEED * a.life });
+    a.mesh.position.set(x, a.mesh.position.y, z);
+    a.mesh.rotation.y = Math.atan2(a.dir.x, a.dir.z);
+    return true;
   }
 }
 

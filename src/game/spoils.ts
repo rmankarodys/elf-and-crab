@@ -21,7 +21,7 @@ export const PARTS = {
   'zombie-tooth': { name: 'Zombie Tooth', from: 'zombie brutes', value: 18, color: 0xe0d68a },
   'knight-crest': { name: 'Fallen Crest', from: 'undead knights', value: 40, color: 0xaab4e0 },
   'orc-tusk': { name: 'Orc Tusk', from: 'orcs', value: 8, color: 0xf0e2bc },
-  'shaman-charm': { name: 'Shaman’s Charm', from: 'orc shamans', value: 14, color: 0xd6a2ff },
+  'shaman-charm': { name: 'Shaman’s Amulet', from: 'orc shamans', value: 14, color: 0xd6a2ff },
   'broken-shield': { name: 'Broken Shield', from: 'orc shield guards', value: 25, color: 0xc0c9da },
   cog: { name: 'Brass Cog', from: 'scrap brawlers and boiler tinkerers', value: 10, color: 0xeab968 },
   rivets: { name: 'Rivets', from: 'rivet shooters and bomb lobbers', value: 10, color: 0xd5dcea },

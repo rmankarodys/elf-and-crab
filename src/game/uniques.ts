@@ -1,5 +1,22 @@
 import type { StatKey } from './items';
 
+/** What a few of them do besides: a rule of their own, whatever their rarity and level. */
+export type GearRule = 'sip' | 'sure' | 'fireproof' | 'twice' | 'reap' | 'key' | 'light';
+export const GEAR_RULES: Record<string, { rule: GearRule; words: string }> = {
+  'Potion Belt': { rule: 'sip', words: 'Potions give half as much again' },
+  'Snow Boots': { rule: 'sure', words: 'Nothing slows you: no web, no ice, no acid' },
+  'Genie Slippers': { rule: 'light', words: 'Jumping and climbing cost no stamina' },
+  'Magma Gauntlets': { rule: 'fireproof', words: 'Burning ground doesn’t hurt you' },
+  'Dragon-Tooth Necklace': { rule: 'twice', words: 'After a close dodge, two strong blows instead of one' },
+  'Little Gold Key': { rule: 'key', words: 'Twice the gold in every chest' },
+  'Reaper’s Scythe': { rule: 'reap', words: 'Every foe you beat gives back 5 mana' },
+};
+/** The rule of the thing of this name (a finer one is called "… of Might" as well). */
+export const ruleOf = (name: string): { rule: GearRule; words: string } | null => Object.entries(GEAR_RULES).find(([n]) => name.startsWith(n))?.[1] ?? null;
+/** Mana for each foe beaten (`reap`), and how much more is in a potion (`sip`). */
+export const REAP_MANA = 5;
+export const SIP = 1.5;
+
 /**
  * What everything one of a kind is good at (by name: `unique` and `UNIQUE_NOUNS` in items.ts), the main thing first.
  * How many of the three it has goes by its rarity and level like any other piece's, so a common one from the first

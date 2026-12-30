@@ -1,23 +1,32 @@
 import { FAMILIARS, type FamiliarKind } from '../game/familiars';
+import type { EndPage } from '../game/deeds';
 import type { HeroClass } from '../game/heroes';
 import { talePages, type TalePage } from '../game/tale';
 import { btn } from './frame';
 
-const ART: Record<TalePage['look'], string> = { king: 'scene-ash-king.jpg', udech: 'world-map.webp', elf: 'landing.jpg', road: 'world-map.webp' };
-/** Seconds a picture stays by itself (the last one waits to be put away). */
-const STAYS = 13;
+const ART: Record<TalePage['look'], string> = { village: 'tale-village.webp', room: 'tale-room.webp', visitor: 'tale-visitor.webp', amulet: 'tale-amulet.webp', trail: 'tale-trail.webp' };
+/** Seconds a picture stays by itself: time to read its words aloud. (The last one waits to be put away.) */
+const stays = (words: string) => Math.max(13, 5 + words.split(/\s+/).length * 0.5);
 
-/** Shows the opening over everything; `done` once it's over. Any key or tap: the next picture. Esc or Skip: the end. */
-export function showTale(root: HTMLElement, familiar: FamiliarKind | null, hero: HeroClass, done: () => void): void {
+/** Shows the opening over everything; `done` once it's over. */
+export function showTale(root: HTMLElement, hero: HeroClass, done: () => void): void {
+  tell(root, talePages(hero).map((p) => ({ ...p, art: ART[p.look] })), null, 'Follow the trail', done);
+}
+
+/** Shows how it ended. */
+export function showEnd(root: HTMLElement, pages: EndPage[], familiar: FamiliarKind | null, done: () => void): void {
+  tell(root, pages, familiar, 'The end', done);
+}
+
+/** Picture after picture, with words. Any key or tap: the next one. Esc or Skip: the end. */
+function tell(root: HTMLElement, pages: { look: string; art: string; words: string }[], familiar: FamiliarKind | null, lastly: string, done: () => void): void {
   const base = import.meta.env.BASE_URL;
-  const pages = talePages(familiar, hero);
   const el = document.createElement('div');
   el.className = 'tale ec';
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-label', 'The story');
-  el.innerHTML = `${pages.map((p) => `<div class="tale-art" data-look="${p.look}"><img src="${base}art/${ART[p.look]}" alt="" /></div>`).join('')}
-    <i class="tale-ash"></i><i class="tale-ash near"></i>
+  el.innerHTML = `${pages.map((p) => `<div class="tale-art" data-look="${p.look}"><img src="${base}art/${p.art}" alt="" /></div>`).join('')}
     ${familiar ? `<div class="tale-friend"><img src="${base}${FAMILIARS[familiar].art}" alt="${FAMILIARS[familiar].name}" /></div>` : ''}
     <div class="tale-foot"><p class="tale-words" aria-live="polite"></p>
       <div class="tale-acts"><span class="tale-dots">${pages.map(() => '<i></i>').join('')}</span>${btn('data-skip', 'Skip', 'small')}${btn('data-next', 'Next', 'primary')}</div></div>`;
@@ -42,14 +51,14 @@ export function showTale(root: HTMLElement, familiar: FamiliarKind | null, hero:
     el.dataset.at = pages[at].look;
     arts.forEach((a, k) => a.classList.toggle('on', k === at));
     dots.forEach((d, k) => d.classList.toggle('on', k <= at));
-    words.textContent = pages[at].words;
+    words.replaceChildren(...pages[at].words.split('\n\n').map((t) => Object.assign(document.createElement('span'), { textContent: t })));
     words.style.animation = 'none';
     void words.offsetWidth; // (the fade starts again)
     words.style.animation = '';
     if (last) {
-      next.textContent = 'Go north';
+      next.textContent = lastly;
       skip.hidden = true;
-    } else timer = window.setTimeout(turn, STAYS * 1000);
+    } else timer = window.setTimeout(turn, stays(pages[at].words) * 1000);
   };
   // (Nothing behind it hears the keys.)
   const hush = (e: KeyboardEvent) => e.stopImmediatePropagation();

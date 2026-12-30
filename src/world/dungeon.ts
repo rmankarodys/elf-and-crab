@@ -27,16 +27,21 @@ import { ANNEX_LOOKS, annexWorks } from './annexWorks';
 import { chestShape, isWild } from './chestShapes';
 import { ANNEX_HOMES, annexAt, hasChest, type Annex, type AnnexKind } from './annexes';
 import { ForestLife } from './forestLife';
+import { magicTrail } from './magicTrail';
 import { INSECTS, insectMaterial } from './insects';
 import { scatter, type Copy } from './scatter';
 import type { OutpostWorks } from './outpostKit';
-import { inWater, onStair, setFloor, type Outpost, type OutpostKind } from './outposts';
+import { ASH, inWater, onStair, setFloor, type Outpost, type OutpostKind } from './outposts';
 import { Folk } from '../player/folk';
 import { freeze, refreeze } from '../util/matrices';
 import { SHRINE_RADIUS, Shrine } from './shrine';
 import { ROOMS, type RoomDef, type RoomFeature } from './rooms';
 import { bankGround, bankWork, onBank } from './banks';
 import { logBlocks, type Log } from './logs';
+import { Hangings } from './hangingVisual';
+import { postOf } from './hangings';
+import { isReacting } from './reacting';
+import { Reacting } from './reactVisual';
 import { logGeometry } from './logShapes';
 import { byEdge, raised } from './storey';
 import { storeyFloor, storeyWork } from './storeyWork';
@@ -252,6 +257,34 @@ export class Dungeon {
   /** 0 closed → 1 open (the door animates toward it). */
   exitTarget = 0;
   private readonly flames: Flame[] = [];
+  /** Fires low enough to shoot through: an arrow catches fire there. */
+  readonly openFires: Circle[] = [];
+  /** What answers a shot (hangings.ts). */
+  readonly hangings: Hangings;
+  /** Braziers, boilers, tents… that answer a blow (reacting.ts). */
+  readonly reacting = new Reacting({
+    flame: (x, y, z, size) => {
+      this.flame(x, y, z, size, 26, 20, 0xff8a30, 0xff8a30, 0);
+      return this.flames[this.flames.length - 1];
+    },
+    out: (f) => {
+      f.off = true;
+      f.sprite.material.opacity = 0;
+      const k = this.fireSources.findIndex((s) => s.position === f.sprite.position);
+      if (k >= 0) this.fireSources.splice(k, 1);
+      this.lightTimer = 0;
+    },
+    relight: () => (this.lightTimer = 0),
+    clear: (i) => {
+      const rest = this.obstacles.filter((o) => o.prop !== i);
+      this.obstacles.splice(0, this.obstacles.length, ...rest); // (others hold on to the list)
+    },
+    cool: (i) => {
+      for (const s of this.steam) if (s.prop === i) s.sprite.material.opacity = 0;
+      const rest = this.steam.filter((s) => s.prop !== i);
+      this.steam.splice(0, this.steam.length, ...rest);
+    },
+  });
   private readonly lights: THREE.PointLight[] = [];
   private lightTimer = 0;
   private readonly moon: THREE.DirectionalLight;
@@ -276,6 +309,8 @@ export class Dungeon {
   tentAt: { x: number; z: number } | null = null;
   /** Where one stands to look at the painted map. */
   mapAt: { x: number; z: number } | null = null;
+  /** The jeweller's place at his bench, in the outposts that have one. */
+  jewellerAt: { x: number; z: number } | null = null;
   /** The god of magic's statue (where the tent is, too), and where it stands once it has risen. */
   private shrine: Shrine | null = null;
   shrineAt: { x: number; z: number } | null = null;
@@ -303,8 +338,11 @@ export class Dungeon {
   private readonly sarcophagi = new Map<number, THREE.Object3D>();
   private readonly chestLids: { lid: THREE.Object3D; swing: number; open: number; target: number; glow: THREE.Sprite }[] = [];
   private readonly fireflies: { sprite: THREE.Sprite; base: THREE.Vector3; seed: number }[] = [];
-  /** (`falls`: ash, coming down instead of going up.) */
-  private readonly embers: { sprite: THREE.Sprite; x: number; z: number; speed: number; seed: number; falls?: true }[] = [];
+  private readonly embers: { sprite: THREE.Sprite; x: number; z: number; speed: number; seed: number }[] = [];
+  /** The Ash King is gone: what floats in the air thins out (`ashLeft`: 1 … 0). */
+  ashStops = false;
+  private ashLeft = 1;
+  private ashfall: { cloud: THREE.Points; flakes: { x: number; z: number; speed: number; seed: number }[]; x: number; z: number; far: number } | null = null;
   /** How far the air has turned from the level's to its outpost's (0 … 1). */
   private turned = 0;
   private waterSheet: THREE.Mesh | null = null;
@@ -317,7 +355,7 @@ export class Dungeon {
   /** The Old Mill runs (its wheel and gear stand still until then). */
   millRuns = false;
   /** Steam from the boilers' chimneys. */
-  private readonly steam: { sprite: THREE.Sprite; x: number; y: number; z: number; seed: number }[] = [];
+  private readonly steam: { prop: number; sprite: THREE.Sprite; x: number; y: number; z: number; seed: number }[] = [];
   /** The orc chieftain's stone hall in the camp (null in other levels). */
   private readonly keep: Hall | null;
   /** Wall already taken by banners, pipes and gantries: no torches there. */
@@ -370,6 +408,7 @@ export class Dungeon {
     this.buildChests();
     this.buildBeacon();
     level.props.forEach((p, i) => this.buildProp(p, rng, i));
+    this.hangings = this.buildHangings();
     setFloor(this.map, caves, false);
     this.buildStorey();
     this.buildFeature(rng);
@@ -489,6 +528,7 @@ export class Dungeon {
     for (const g of this.glints) top(g.sprite);
     for (const c of this.chestLids) top(c.lid);
     for (const f of this.folk) live.add(f.group);
+    for (const h of this.hangings.all) live.add(h.group);
     for (const a of this.life?.animals ?? []) live.add(a);
     for (const l of this.lights) top(l);
     top(this.waterSheet);
@@ -679,6 +719,8 @@ export class Dungeon {
       this.turnAir();
     }
     this.showHorizons(time);
+    this.hangings.update(time, dt);
+    this.reacting.update(dt);
     for (const f of this.flames) {
       f.flicker = 0.82 + Math.sin(time * 11 + f.seed) * 0.08 + Math.sin(time * 23.7 + f.seed * 3) * 0.06 + Math.sin(time * 5.3 + f.seed * 7) * 0.06;
       f.sprite.scale.setScalar(f.sprite.userData.size * (0.9 + f.flicker * 0.15));
@@ -774,11 +816,24 @@ export class Dungeon {
       r.mesh.scale.setScalar(0.3 + k * 2.2);
       (r.mesh.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - k) * Math.min(1, k * 6);
     }
+    if (this.ashStops) this.ashLeft = Math.max(0, this.ashLeft - dt / 7);
+    if (this.ashfall) {
+      const { cloud, flakes, x, z, far } = this.ashfall;
+      cloud.visible = !inside && Math.hypot(focus.x - x, focus.z - z) < far;
+      if (cloud.visible) {
+        const [p, c] = [cloud.geometry.getAttribute('position'), cloud.geometry.getAttribute('color')];
+        flakes.forEach((f, i) => {
+          const y = 13 - ((time * f.speed + f.seed * 7) % 13);
+          p.setXYZ(i, f.x + Math.sin(time * 0.8 + f.seed) * 0.8, y, f.z + Math.cos(time * 0.6 + f.seed) * 0.8);
+          c.setW(i, Math.min(1, y, (13 - y) / 3));
+        });
+        p.needsUpdate = c.needsUpdate = true;
+      }
+    }
     for (const e of this.embers) {
-      const up = (time * e.speed + e.seed * 7) % 16;
-      const y = e.falls ? 16 - up : up;
+      const y = (time * e.speed + e.seed * 7) % 16;
       e.sprite.position.set(e.x + Math.sin(time * 0.8 + e.seed) * 0.8, y, e.z + Math.cos(time * 0.6 + e.seed) * 0.8);
-      e.sprite.material.opacity = Math.min(1, y / 2) * Math.max(0, 1 - y / 16);
+      e.sprite.material.opacity = Math.min(1, y / 2) * Math.max(0, 1 - y / 16) * this.ashLeft;
     }
 
     if (this.beacon) {
@@ -1187,7 +1242,64 @@ export class Dungeon {
   /** The safe place beyond the exit gate: its buildings, fires and people. */
   private buildOutpost(): void {
     const o = this.level.outpost;
-    if (o) this.raise(OUTPOST_WORKS[o.kind](o, this.level.seed));
+    if (!o) return;
+    const works = OUTPOST_WORKS[o.kind](o, this.level.seed);
+    this.raise(works);
+    this.ashOver(o, works.blocks);
+  }
+
+  /** Ash in the air of an outpost, and lying on its ground. */
+  private ashOver(o: Outpost, blocks: readonly Circle[]): void {
+    const { falls, lies } = ASH[o.kind];
+    const dice = mulberry32(this.level.seed ^ 0xa54);
+    const count = Math.round(falls * (this.light ? 260 : 700));
+    if (count) {
+      const flakes = Array.from({ length: count }, () => {
+        const [a, d] = [dice() * 6.283, Math.sqrt(dice()) * (o.r + 4)];
+        return { x: o.x + Math.sin(a) * d, z: o.z + Math.cos(a) * d, speed: 0.7 + dice() * 0.9, seed: dice() * 10 };
+      });
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 4).fill(1), 4));
+      const cloud = new THREE.Points(geo, new THREE.PointsMaterial({ map: glowTexture(), color: 0xf4ebe4, size: 0.42, vertexColors: true, transparent: true, depthWrite: false }));
+      cloud.frustumCulled = false;
+      cloud.visible = false;
+      this.group.add(cloud);
+      this.ashfall = { cloud, flakes, x: o.x, z: o.z, far: o.r + 40 };
+    }
+    // Drifts: low pale mounds, against whatever stands there as often as not. (All one shape to draw.)
+    const at = new THREE.Object3D();
+    const mound = new THREE.CircleGeometry(0.5, 13).rotateX(-Math.PI / 2).toNonIndexed();
+    const p = mound.getAttribute('position');
+    const tone = new Float32Array(p.count * 4);
+    for (let i = 0; i < p.count; i++) {
+      const [px, pz] = [p.getX(i), p.getZ(i)];
+      const rim = Math.hypot(px, pz) > 0.1;
+      const ragged = rim ? 1 + 0.2 * Math.sin(Math.atan2(pz, px) * 3 + 1) + 0.12 * Math.sin(Math.atan2(pz, px) * 5) : 1;
+      p.setXYZ(i, px * ragged, rim ? 0 : 0.09, pz * ragged);
+      tone.set([1, 1, 1, rim ? 0.12 : 1], i * 4);
+    }
+    mound.setAttribute('color', new THREE.BufferAttribute(tone, 4));
+    mound.computeVertexNormals();
+    const drifts = new THREE.InstancedMesh(mound, new THREE.MeshLambertMaterial({ color: 0xcfc6c0, vertexColors: true, transparent: true, opacity: 0.6 + 0.4 * lies, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), Math.round(170 * lies));
+    let n = 0;
+    for (let tries = 0; n < drifts.count && tries < 900; tries++) {
+      const by = dice() < 0.5 ? blocks[Math.floor(dice() * blocks.length)] : null;
+      const [a, d] = [dice() * 6.283, by ? by.radius + 0.5 + dice() : Math.sqrt(dice()) * (o.r - 1)];
+      const [x, z] = [(by ?? o).x + Math.sin(a) * d, (by ?? o).z + Math.cos(a) * d];
+      const wide = (1.4 + dice() * 2.6) * (0.7 + 0.5 * lies);
+      if (Math.hypot(x - o.x, z - o.z) < 3.2 + wide / 2 || !this.map.clear(x, z, wide * 0.35) || inWater(o, x, z)) continue; // (the fire keeps its place clear)
+      at.position.set(x, 0.08 + n * 0.0002, z);
+      at.rotation.y = dice() * 6.283;
+      at.scale.set(wide, 1, wide * (0.5 + dice() * 0.5));
+      at.updateMatrix();
+      drifts.setMatrixAt(n++, at.matrix);
+    }
+    drifts.count = n;
+    drifts.receiveShadow = true;
+    drifts.renderOrder = 1;
+    drifts.computeBoundingSphere();
+    this.group.add(drifts);
   }
 
   /** The level's caves and buildings: their floors and walls, what stands in them, and their doors. */
@@ -1353,25 +1465,14 @@ export class Dungeon {
         this.nearOnly.push([sheet, (z1 - z0) / 2 + 45]);
       }
     }
-    if (w.ash) {
-      const flake = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xf0e4dc, depthWrite: false, transparent: true });
-      const dice = mulberry32(this.level.seed ^ 0xa54);
-      for (let i = 0; i < (this.light ? 60 : 160); i++) {
-        const sprite = new THREE.Sprite(flake.clone());
-        sprite.scale.setScalar(0.2 + dice() * 0.24);
-        const [a, d] = [dice() * 6.283, Math.sqrt(dice()) * w.ash.r];
-        this.embers.push({ sprite, x: w.ash.x + Math.sin(a) * d, z: w.ash.z + Math.cos(a) * d, speed: 0.5 + dice() * 0.7, seed: dice() * 10, falls: true });
-        this.group.add(sprite);
-        this.nearOnly.push([sprite, 36]);
-      }
-    }
     for (const s of w.smoke)
       for (let i = 0; i < 3; i++) {
         const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xd8d4cc, transparent: true, opacity: 0, depthWrite: false }));
         this.group.add(sprite);
         this.nearOnly.push([sprite, 70]);
-        this.steam.push({ sprite, x: s.x, y: s.y, z: s.z, seed: i / 3 });
+        this.steam.push({ prop: -1, sprite, x: s.x, y: s.y, z: s.z, seed: i / 3 });
       }
+    if (w.jeweller) this.jewellerAt = w.jeweller;
     for (const f of w.folk) {
       const one = new Folk(f);
       this.folk.push(one);
@@ -1705,6 +1806,7 @@ export class Dungeon {
     obj.position.set(p.x, 0, p.z);
     let blocks: Circle | null = { x: p.x, z: p.z, radius: p.r };
     let tall = true;
+    const lit = this.flames.length;
     switch (p.kind) {
       case 'tree':
       case 'ancient':
@@ -1767,10 +1869,12 @@ export class Dungeon {
         bowl.position.y = 1.35;
         const stand = new THREE.Mesh(this.once('stand', () => new THREE.CylinderGeometry(0.25, 0.5, 1.1, 8)), iron);
         stand.position.y = 0.55;
-        const coals = new THREE.Mesh(this.once('coals', () => new THREE.CircleGeometry(1.1, 10).rotateX(-Math.PI / 2)), this.once('coalsMat', () => this.glow(0x3a1206, 0xff4a10, 1.2)));
+        const coals = new THREE.Mesh(this.once('coals', () => new THREE.CircleGeometry(1.1, 10).rotateX(-Math.PI / 2)), this.once('coalsMat', () => this.glow(0x3a1206, 0xff4a10, 1.2, { side: THREE.DoubleSide })));
         coals.position.y = 1.5;
         obj.add(bowl, stand, coals);
         this.flame(p.x, 2.1, p.z, 3.2, 30, 30, room.torchLight, room.torchFlame, 2);
+        blocks.low = true; // (shots fly through the flames)
+        this.openFires.push(blocks);
         break;
       }
       case 'lavapit':
@@ -1788,6 +1892,7 @@ export class Dungeon {
         rim.position.y = 0.1;
         obj.add(lava, rim);
         blocks = { x: p.x, z: p.z, radius: p.r, low: true };
+        this.openFires.push(blocks);
         this.flame(p.x, 1.1, p.z, big ? 4.5 : 3.5, big ? 34 : 22, big ? 30 : 22, 0xff5a20, 0xff6a20, big ? 2 : 1.5);
         break;
       }
@@ -1813,7 +1918,7 @@ export class Dungeon {
           const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xdfe8ec, transparent: true, opacity: 0, depthWrite: false }));
           this.group.add(sprite);
           this.nearOnly.push([sprite, 45]);
-          this.steam.push({ sprite, x: p.x + 0.35, y: 6.2, z: p.z - 0.2, seed: i / 3 + rng() * 0.2 });
+          this.steam.push({ prop: index, sprite, x: p.x + 0.35, y: 6.2, z: p.z - 0.2, seed: i / 3 + rng() * 0.2 });
         }
         break;
       case 'landmark':
@@ -1860,6 +1965,7 @@ export class Dungeon {
           obj.add(c);
         }
         this.flame(p.x, 0.9, p.z, 0.9, 8, 10, room.torchLight, room.torchFlame, 0);
+        this.openFires.push({ x: p.x, z: p.z, radius: 0.6, low: true });
         break;
       }
       case 'tent': {
@@ -1883,6 +1989,7 @@ export class Dungeon {
         const stones = this.once('fireStones', () => new THREE.TorusGeometry(0.95, 0.22, 4, 9).rotateX(Math.PI / 2));
         obj.add(new THREE.Mesh(stones, this.once('stoneMat', () => new THREE.MeshStandardMaterial({ color: 0x555050, flatShading: true }))));
         blocks = { x: p.x, z: p.z, radius: p.r, low: true }; // (shots fly through the flames)
+        this.openFires.push(blocks);
         this.flame(p.x, 0.9, p.z, 2.6, 26, 22, 0xff9a40, 0xffa040, 1);
         break;
       }
@@ -1923,6 +2030,11 @@ export class Dungeon {
     }
     obj.traverse((o) => (o.castShadow = o.receiveShadow = true));
     this.group.add(obj);
+    if (index >= 0 && isReacting(p.kind)) {
+      this.reacting.add(index, p.kind, obj, this.flames.slice(lit));
+      if (blocks) blocks.prop = index;
+      if (blocks && p.kind === 'crystal') blocks.leaps = true;
+    }
     if (p.kind !== 'landmark') this.nearOnly.push([obj, 58]); // landmarks are seen from afar
     if (tall) this.occluders.push(obj);
     if (blocks) this.obstacles.push(blocks);
@@ -1967,6 +2079,8 @@ export class Dungeon {
         this.life = new ForestLife(this.level, this.light, this.surface);
         this.group.add(...this.life.around, ...this.life.animals, ...this.life.near.map(([o]) => o));
         this.nearOnly.push(...this.life.near);
+        const trail = magicTrail(this.level, this.surface.uTime);
+        if (trail) this.group.add(trail);
         const capMat = new THREE.MeshStandardMaterial({ color: 0xd8483a, flatShading: true });
         const stemMat = new THREE.MeshStandardMaterial({ color: 0xf2e6cc, flatShading: true });
         const petal = [0xffd34d, 0xffffff, 0xd98cff].map((col) => new THREE.MeshStandardMaterial({ color: col, flatShading: true }));
@@ -2524,6 +2638,30 @@ export class Dungeon {
   private decor(obj: THREE.Object3D): void {
     this.group.add(obj);
     this.nearOnly.push([obj, 40]);
+  }
+
+  private buildHangings(): Hangings {
+    const list = this.level.hangings ?? [];
+    const { torchLight, torchFlame } = this.room;
+    const hangings = new Hangings(list, torchFlame);
+    const lit = new Map<number, Flame>();
+    list.forEach((h, i) => {
+      const { group } = hangings.all[i];
+      this.group.add(group);
+      this.nearOnly.push([group, 58]);
+      this.obstacles.push(postOf(h));
+      if (h.kind !== 'lamp') return;
+      this.flame(h.x, 1.65, h.z, 1.5, 20, 18, torchLight, torchFlame, 0);
+      lit.set(i, this.flames[this.flames.length - 1]);
+    });
+    hangings.out = (i) => {
+      const f = lit.get(i);
+      if (!f) return;
+      f.off = true;
+      f.sprite.material.opacity = 0;
+      this.lightTimer = 0;
+    };
+    return hangings;
   }
 
   /** A flame sprite (size 0: none) that gets one of the pooled lights when it's near the focus. */
