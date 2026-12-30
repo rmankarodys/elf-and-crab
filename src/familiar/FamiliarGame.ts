@@ -32,7 +32,7 @@ import { HeroPortrait } from '../ui/heroPortrait';
 import { PLACE_STATES, placeLine } from '../game/places';
 import { inView, makeQuests, questLine, type SideQuest } from '../quests';
 import { PlaceSite } from '../game/placeSite';
-import { HERO_CLASSES } from '../game/heroes';
+import { HEROES, HERO_CLASSES } from '../game/heroes';
 import { WEAPON_TYPES } from '../game/items';
 import type { InvState, StockEntry } from '../game/inventory';
 import { TelegraphRings } from '../game/telegraph';
@@ -779,7 +779,10 @@ export class FamiliarGame {
   private apply(s: Snapshot, dt: number): void {
     // The hero's look (which hero), and the Beast Master's animals.
     const hero = HERO_CLASSES[s.hero.c ?? 0] ?? 'elf';
-    if (hero !== this.elf.hero) this.elf.setHeroClass(hero);
+    if (hero !== this.elf.hero) {
+      this.elf.setHeroClass(hero);
+      this.pointers.elf.el.innerHTML = `<span>${hero === 'elf' ? '🧝' : HEROES[hero].icon}</span>`;
+    }
     this.bagPanel.hero = hero;
     this.elf.setWeapon(WEAPON_TYPES[s.hero.wt ?? -1] ?? null);
     const pose = s.state === 'over' ? 'dead' : s.state === 'won' ? 'victory' : 'none';

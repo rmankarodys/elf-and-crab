@@ -22,6 +22,8 @@ export interface Moment {
   first: boolean;
   /** The hunt has begun. */
   fighting: boolean;
+  /** He has a bow in hand (anyone else strikes). */
+  bow: boolean;
   /** A skill learned that a button uses, and the button. */
   skill: { name: string; key: string } | null;
   /** The first spell that can be cast. */
@@ -108,6 +110,7 @@ export function lessonText(l: Lesson, way: Way, m: Moment): string {
     case 'walk':
       return by(`${kbd('W', 'A', 'S', 'D')} to walk, the mouse to look around`, 'Left thumb walks, right thumb looks around', 'Left stick walks, right stick looks around');
     case 'shoot':
+      if (!m.bow) return by('Hold the left mouse button to strike', 'Hold the big button to strike', `Hold ${kbd('RT')} to strike`);
       return by('Hold the left mouse button to shoot', 'Hold the bow to shoot', `Hold ${kbd('RT')} to shoot`);
     case 'skill':
       return by(`${kbd(m.skill?.key ?? '')} ${m.skill?.name ?? ''}: try your skill`, `Tap ${m.skill?.name ?? ''} below: try your skill`, `${kbd(m.skill?.key ?? '')} ${m.skill?.name ?? ''}: try your skill`);

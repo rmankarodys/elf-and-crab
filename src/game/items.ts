@@ -54,7 +54,7 @@ export type Rarity = 'common' | 'rare' | 'epic';
 export const RARITIES: Rarity[] = ['common', 'rare', 'epic'];
 
 export type StatKey =
-  | 'damage' // arrow damage, +%
+  | 'damage' // of the weapon, +%
   | 'attackSpeed' // shots per second, +%
   | 'crit' // chance of a double-damage shot, %
   | 'maxHp' // flat
@@ -191,7 +191,7 @@ export const ITEM_ART: Partial<Record<ItemSlot | WeaponType, { names: string[]; 
 
 /** Each stat: its size on a common level-1 item, a cap on the total, and how it reads. */
 export const STAT_INFO: Record<StatKey, { base: number; cap: number; label: (v: number) => string }> = {
-  damage: { base: 0.08, cap: 1.5, label: (v) => `+${pct(v)} arrow damage` },
+  damage: { base: 0.08, cap: 1.5, label: (v) => `+${pct(v)} damage` },
   attackSpeed: { base: 0.08, cap: 0.6, label: (v) => `+${pct(v)} attack speed` },
   crit: { base: 0.05, cap: 0.5, label: (v) => `${pct(v)} critical shots` },
   maxHp: { base: 15, cap: 150, label: (v) => `+${Math.round(v)} max health` },

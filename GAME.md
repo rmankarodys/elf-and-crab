@@ -71,7 +71,7 @@ On touch screens, the left thumb moves, the right thumb looks around, and button
 
 ## Heroes
 
-**For now only the Elf Archer can be played.** The others are on the shelf until he's finished.
+**For now the Elf Archer, the Knight and the Barbarian can be played.** The others are on the shelf until they have their new looks.
 
 | Hero | Race | Health | Armour | Best weapon | Style |
 | --- | --- | --- | --- | --- | --- |
@@ -341,7 +341,7 @@ begins with plain gear from the level before. Chests far off the path hold more.
 | 5 | Brass Cog 10 · Rivets 10 · Rotor Blade 11 · Water Pearl 20 · Golden Cog 70 |
 | 6 | Wind Feather 18 · Living Ember 22 · Golem Stone 60 · Inferno's Heart 155 |
 
-**What the Elf wears is seen on him**, on both screens: helmet, armour, cape, belt, gloves, pants, boots, amulet, rings, off-hand and weapon each look like their picture. There is a pair of pants for each armour. Weapons (but bows), off-hand things, collars and charms have a shape of their own for each rarity: plain, then a knight's, then one out of a tale. In an empty slot he wears his own forest clothes. The other heroes change only their weapon so far.
+**What the hero wears is seen on him**, on both screens: helmet, armour, cape, belt, gloves, pants, boots, amulet, rings, off-hand and weapon each look like their picture. There is a pair of pants for each armour. Weapons (but bows), off-hand things, collars and charms have a shape of their own for each rarity: plain, then a knight's, then one out of a tale. In an empty slot he wears his own clothes. The Knight keeps his shield unless he wears another; under a helmet the Barbarian's mane is tucked away, and trousers take the place of his kilt.
 
 **The Elf shows how he is doing**, on both screens: a blow throws him the way it came from; below 30% health he bends over with a hand to his ribs; poison turns him green and unsteady; slowed, he labours. Left alone, he tries his bowstring, counts his arrows or reads the ground.
 

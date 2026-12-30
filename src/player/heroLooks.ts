@@ -2,7 +2,7 @@ import * as T from 'three';
 import { Sculpt, ball, block, crystal, drum, hoop, limb, spike, type Paint, type V } from '../game/sculpt';
 import { BARBARIAN_PELT, barbarian } from './barbarianLook';
 import { KNIGHT_CLOAK, knight, shield } from './knightLook';
-import { arm, suffix } from './shapes';
+import { arm, suffix, type Dressed } from './shapes';
 import { gear } from './steamRobot';
 import { heroOutline, paintMaterial } from './toon';
 import type { HeroClass } from '../game/heroes';
@@ -569,7 +569,14 @@ export const SHIELD_RAISED = new T.Vector3(0.02, -0.36, 0.12);
 export interface Outfit {
   /** The Knight's or the Gnome Warrior's shield, on the left forearm. */
   shield: T.Object3D | null;
+  /** His own shapes on his joints, and what they're drawn with. */
+  parts: T.Object3D[];
+  fill: T.Material;
+  ink: T.Material;
 }
+
+/** The Knight's or the Barbarian's shapes, less what gear covers. */
+export const dressed = (hero: 'knight' | 'barbarian', d: Dressed) => (hero === 'knight' ? knight(rig(SHOULDERS.knight), d) : barbarian(rig(SHOULDERS.barbarian), d)).build();
 
 /** The sculpted shapes of a hero, by joint (built once). */
 export function heroModel(hero: SculptedHero) {
@@ -600,7 +607,7 @@ export function dressHero(model: T.Object3D, hero: SculptedHero): Outfit {
   }
   // One set of materials per hero, so fading one leaves any other alone.
   const [fill, ink] = [paintMaterial(), heroOutline()];
-  for (const b of heroModel(hero)) if (b.paint) hang(model.getObjectByName(b.name)!, b.paint, b.ink, fill, ink);
+  const parts = hangAll(model, heroModel(hero), fill, ink);
   let guard: T.Object3D | null = null;
   const board = SHIELDS[hero];
   if (board) {
@@ -612,10 +619,15 @@ export function dressHero(model: T.Object3D, hero: SculptedHero): Outfit {
     guard.rotation.y = SHIELD_YAW;
     model.getObjectByName('elL')!.add(guard);
   }
-  return { shield: guard };
+  return { shield: guard, parts, fill, ink };
 }
 
-function hang(joint: T.Object3D, paint: T.BufferGeometry, ink: T.BufferGeometry | null, fill: T.Material, line: T.Material): void {
+/** Hangs each joint's shapes on it. */
+export function hangAll(model: T.Object3D, bones: ReturnType<Sculpt['build']>, fill: T.Material, ink: T.Material): T.Object3D[] {
+  return bones.flatMap((b) => (b.paint ? [hang(model.getObjectByName(b.name)!, b.paint, b.ink, fill, ink)] : []));
+}
+
+function hang(joint: T.Object3D, paint: T.BufferGeometry, ink: T.BufferGeometry | null, fill: T.Material, line: T.Material): T.Object3D {
   const mesh = new T.Mesh(paint, fill);
   mesh.castShadow = true;
   if (ink) {
@@ -625,6 +637,7 @@ function hang(joint: T.Object3D, paint: T.BufferGeometry, ink: T.BufferGeometry 
     mesh.add(hull);
   }
   joint.add(mesh);
+  return mesh;
 }
 
 /** Turns added to the Idle clip's joints, for a stance with some life in it (see `stance` in archer.ts). */

@@ -397,6 +397,7 @@ export class Elf {
     this.active?.setPose('none');
     for (const [k, a] of this.animated) a.group.visible = k === h;
     this.active = this.animated.get(h) ?? null;
+    this.dress();
     this.body.visible = !this.active;
     // Its own built model where there is one; otherwise the elf's, recoloured.
     const own = this.models.has(h);
@@ -423,7 +424,19 @@ export class Elf {
   private worn: Worn = {};
   private wornKey = '';
 
-  /** Shows the gear worn on the hero (so far only the Elf has it cut to fit). */
+  /** What each model has on now, and whether it can wear gear at all (the Elf, the Knight and the Barbarian). */
+  private readonly wornBy = new Map<AnimatedHero, { key: string; fits: boolean }>();
+
+  /** Dresses the model that shows (the others when their turn comes). */
+  private dress(): boolean {
+    const model = this.active;
+    if (!model) return false;
+    let on = this.wornBy.get(model);
+    if (on?.key !== this.wornKey) this.wornBy.set(model, (on = { key: this.wornKey, fits: (on || this.wornKey) ? model.wear(this.worn) : false }));
+    return on.fits;
+  }
+
+  /** Shows the gear worn on the hero. */
   setGear(gear: Partial<Record<GearSlot, Item | null>>): void {
     const worn: Worn = {};
     for (const [slot, it] of Object.entries(gear) as [GearSlot, Item | null][]) if (it && slot !== 'collar' && slot !== 'charm') worn[slot] = { ...lookOf(it), rarity: it.rarity };
@@ -431,8 +444,7 @@ export class Elf {
     if (key === this.wornKey) return;
     this.wornKey = key;
     this.worn = worn;
-    this.animated.get('elf')?.wear(worn);
-    if (this.heroClass === 'elf') this.applyWeapon();
+    if (this.dress()) this.applyWeapon();
   }
 
   /** Puts a weapon of this type in the hero's hand (null: empty-handed). */
@@ -471,7 +483,7 @@ export class Elf {
   private buildWeapons(look: WeaponType | 'none'): void {
     if (look === 'none') return;
     const held = this.worn.weapon;
-    if (this.active && this.heroClass === 'elf' && held?.key === look) {
+    if (this.dress() && held?.key === look) {
       this.weapons.add(...heldWeapon(held, MODEL_SCALE).children); // (the string is looked for right under the weapon)
       return;
     }

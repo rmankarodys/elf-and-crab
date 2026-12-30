@@ -423,9 +423,9 @@ export class Game {
           };
           // (Someone new hears first what it's all about.)
           if (this.state === 'playing' || this.hud.startRoom > 0 || taleSeen()) return go();
-          showTale(root, this.companion.kind, () => (sawTale(), go()));
+          showTale(root, this.companion.kind, this.hud.hero, () => (sawTale(), go()));
         },
-        tale: () => showTale(root, this.companion.kind, () => this.hud.menu.show('home')),
+        tale: () => showTale(root, this.companion.kind, this.hud.hero, () => this.hud.menu.show('home')),
         load: (save) => {
           this.sfx.unlock();
           this.saving.load(save);
@@ -3179,6 +3179,7 @@ export class Game {
     const m: Moment = {
       first: this.room === 0,
       fighting: this.phase === 'fight',
+      bow: this.weaponType() === 'bow',
       skill: slot >= 0 ? { name: SKILLS[kit[slot]].name, key: keyLabel(this.hud.actionBar.keys[slot]) } : null,
       spell: this.spellbook.active[0] ?? null,
       away: away >= 0 ? { name: SKILLS[kit[away]].name, key: keyLabel(this.hud.actionBar.keys[away]) } : null,

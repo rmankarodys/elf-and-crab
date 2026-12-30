@@ -13,6 +13,14 @@ describe('The opening', () => {
     expect(taleSeen(null)).toBe(true);
   });
 
+  it('tells of the hero who goes: only the Elf’s has his bow in it', () => {
+    const words = (h: 'elf' | 'knight' | 'barbarian') => talePages(null, h).map((p) => p.words).join(' ');
+    expect(words('elf')).toContain('The Elf');
+    expect(words('knight')).toContain('the Knight took up his sword');
+    expect(words('barbarian')).toContain('the Barbarian took up his axe');
+    for (const h of ['knight', 'barbarian'] as const) expect(words(h)).not.toMatch(/Elf|bow/);
+  });
+
   it('has four pictures, and ends with whoever came along', () => {
     expect(talePages(null)).toHaveLength(4);
     expect(talePages('crab').at(-1)!.words).toBe('And he didn’t go alone.');

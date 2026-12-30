@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { heroOutline, paintMaterial, toonify } from './toon';
 import { damp } from './gait';
 import { bindBowstring, bowShot, dressArcher, fingertips, flatAt, makeCloak, rollHand, stance, stringRest, type Wardrobe } from './archer';
+import { heroWardrobe, isGeared } from './heroGear';
 import { BOILER_TOP, BUILDS, ELF_BUILD, elfin, elfinPart, CLOAKS, HERO_SCALE, SHIELD_RAISED, SHIELD_REST, SHIELD_YAW, STANCES, dressHero } from './heroLooks';
 import { kiltOver } from './barbarianLook';
 import type { HeroClass } from '../game/heroes';
@@ -96,7 +97,7 @@ export class AnimatedHero {
   /** The hero's drawn face (null: a face modelled into the head). */
   readonly face: Portrait | null = null;
   private readonly cloak: ((time: number, move: number) => void) | null = null;
-  /** The Elf's clothes, which change with his gear. */
+  /** The clothes of the Elf, the Knight or the Barbarian, which change with his gear. */
   private readonly wardrobe: Wardrobe | null = null;
   /** The Mechanic's boiler smokes. */
   private readonly smoke: Smoke | null = null;
@@ -160,9 +161,13 @@ export class AnimatedHero {
       model.position.y -= box.min.y * k;
     }
     if (look && look !== 'elf') {
-      this.shield = dressHero(model, look).shield;
+      const outfit = dressHero(model, look);
+      this.shield = outfit.shield;
       if (look === 'gnomemechanic') this.smoke = new Smoke(model.getObjectByName('chest')!, BOILER_TOP, 0.62);
-      if (look in CLOAKS) {
+      if (isGeared(look)) {
+        const wardrobe = (this.wardrobe = heroWardrobe(model, look, outfit));
+        this.cloak = (time, move) => wardrobe.sway(time, move);
+      } else if (look in CLOAKS) {
         const [fill, line] = [paintMaterial(), heroOutline()];
         const layers = CLOAKS[look as keyof typeof CLOAKS].map((c) => makeCloak(model.getObjectByName('cape')!, fill, line, c));
         this.cloak = (time, move) => layers.forEach((sway) => sway(time, move));
@@ -324,9 +329,10 @@ export class AnimatedHero {
     if (string) this.takeBow(string as THREE.Mesh);
   }
 
-  /** Dresses the hero in the gear worn (only the Elf so far). */
-  wear(gear: Worn): void {
+  /** Dresses the hero in the gear worn; false: he has nothing cut to fit. */
+  wear(gear: Worn): boolean {
     this.wardrobe?.wear(gear, elfinPart);
+    return !!this.wardrobe;
   }
 
   /** Shows the shield (put away for weapons that take both hands). */

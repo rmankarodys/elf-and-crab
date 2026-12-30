@@ -1,4 +1,5 @@
 import type { FamiliarKind } from './familiars';
+import type { HeroClass } from './heroes';
 import { profileKey } from './profiles';
 import { loadProgress } from './progress';
 
@@ -8,11 +9,15 @@ export interface TalePage {
   words: string;
 }
 
-export function talePages(familiar: FamiliarKind | null): TalePage[] {
+/** Who else can go, and what they take along. (The Elf's own page is about how he came to Udech.) */
+const GOES: Partial<Record<HeroClass, string>> = { knight: 'So the Knight took up his sword', barbarian: 'So the Barbarian took up his axe' };
+
+export function talePages(familiar: FamiliarKind | null, hero: HeroClass = 'elf'): TalePage[] {
+  const goes = GOES[hero];
   return [
     { look: 'king', words: 'Far in the north, under the burning mountain, the Ash King slept for a hundred years. Now he is awake.' },
     { look: 'udech', words: 'Ash began to fall on Udech. It fell on the wheat, and on the apple trees. If it doesn’t stop, nothing will grow.' },
-    { look: 'elf', words: 'The Elf wasn’t born in Udech. But they had given him a home. So he took his bow, and went north to stop it.' },
+    goes ? { look: 'road', words: `${goes}, and went north to stop it.` } : { look: 'elf', words: 'The Elf wasn’t born in Udech. But they had given him a home. So he took his bow, and went north to stop it.' },
     { look: 'road', words: familiar ? 'And he didn’t go alone.' : 'The road begins in the Woodland.' },
   ];
 }

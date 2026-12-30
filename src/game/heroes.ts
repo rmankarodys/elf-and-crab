@@ -10,7 +10,7 @@ import type { WeaponType } from './items';
 export type HeroClass = 'elf' | 'knight' | 'mage' | 'barbarian' | 'beastmaster' | 'gnomewarrior' | 'gnomemechanic';
 export const HERO_CLASSES: HeroClass[] = ['elf', 'knight', 'mage', 'barbarian', 'beastmaster', 'gnomewarrior', 'gnomemechanic']; // index = wire code: append only
 /** Who can be chosen now. The others are on the shelf: all of theirs is kept, add them here to bring them back. */
-export const PLAYED: readonly HeroClass[] = ['elf'];
+export const PLAYED: readonly HeroClass[] = ['elf', 'knight', 'barbarian'];
 
 /** arrow / bolt / spear: projectiles · melee: a swing that hits everything in an arc in front. */
 export type AttackKind = 'arrow' | 'bolt' | 'spear' | 'melee';

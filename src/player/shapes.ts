@@ -5,6 +5,21 @@
 import * as T from 'three';
 import { limb, surface, type Paint, type Sculpt, type V } from '../game/sculpt';
 
+/** What he wears, for a look to leave its own pieces out where gear takes their place; `cloth`, `hands`: colours that come with it. */
+export interface Dressed {
+  worn(slot: 'helmet' | 'armor' | 'cape' | 'belt' | 'gloves' | 'pants' | 'boots' | 'offhand'): boolean;
+  /** The cloth under the armour worn. */
+  cloth?: number;
+  /** Its sleeves, close round the arms. */
+  sleeves?: number;
+  /** Palms and fingers of the gloves worn. */
+  hands?: readonly [palm: number, fingers: number];
+  /** The helmet leaves his hair to be seen (a circlet), or takes all of it in (a hood). */
+  hair?: 'free' | 'hidden';
+}
+/** His own clothes, all of them. */
+export const OWN: Dressed = { worn: () => false };
+
 export const suffix = (k: number) => (k < 0 ? 'R' : 'L');
 /** Elbow and wrist at rest. `sx`: how far out the shoulders sit. */
 export const arm = (sx: number, k: number): [V, V] => [[k * (sx + 0.07), 1.2, -0.03], k < 0 ? [-(sx + 0.05), 0.97, 0.13] : [sx + 0.08, 0.95, 0.05]];

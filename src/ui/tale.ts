@@ -1,4 +1,5 @@
 import { FAMILIARS, type FamiliarKind } from '../game/familiars';
+import type { HeroClass } from '../game/heroes';
 import { talePages, type TalePage } from '../game/tale';
 import { btn } from './frame';
 
@@ -7,9 +8,9 @@ const ART: Record<TalePage['look'], string> = { king: 'scene-ash-king.jpg', udec
 const STAYS = 13;
 
 /** Shows the opening over everything; `done` once it's over. Any key or tap: the next picture. Esc or Skip: the end. */
-export function showTale(root: HTMLElement, familiar: FamiliarKind | null, done: () => void): void {
+export function showTale(root: HTMLElement, familiar: FamiliarKind | null, hero: HeroClass, done: () => void): void {
   const base = import.meta.env.BASE_URL;
-  const pages = talePages(familiar);
+  const pages = talePages(familiar, hero);
   const el = document.createElement('div');
   el.className = 'tale ec';
   el.setAttribute('role', 'dialog');

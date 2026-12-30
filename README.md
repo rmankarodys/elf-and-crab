@@ -75,7 +75,7 @@ play and the final level have no seal. In the practice room, the 🔮 button sta
 
 ## Heroes
 
-Only the Elf can be played for now: the others are on the shelf (`PLAYED` in `src/game/heroes.ts` says who can be chosen).
+The Elf, the Knight and the Barbarian can be played for now: the others are on the shelf (`PLAYED` in `src/game/heroes.ts` says who can be chosen).
 *Play* leads to the campfire, where you type your name (up to 6 players, each with their own hero, difficulty, levels and best score). Each fights differently; skills sit in slots 1–4
 (stamina), spells are cast with letters (mana). Each hero has its own animated model, delivered to the
 spec below with idle, walk, run, an attack per weapon type, skill, hit, death, victory and jump clips (older
@@ -127,7 +127,8 @@ loads it, `archerPortrait.ts` draws his expressions, and `archer.ts` cuts the re
 
 The Knight and the Barbarian are sculpted in code on their own skeletons: `src/player/knightLook.ts` and `barbarianLook.ts` (shapes
 they share: `shapes.ts`), faces in `sculptedFace.ts`, and a run each in `src/player/runs/`, which `animatedHero.ts` puts in place of
-the one in their model. The gnomes keep the Knight's old run.
+the one in their model. The gnomes keep the Knight's old run. `heroGear.ts` puts gear on these two: the Elf's cuts from `wornGear.ts`, made wider (`FITS`), while the
+look leaves out what they cover (`Dressed`). A new helmet needs a line in `HOODS` or `CIRCLETS` if it hides, or shows, all the hair.
 
 To add a place to walk into: a kind, name and icon in `src/world/annexes.ts`; a `with…` layout, picked by the level's `feature`; its look
 in `ANNEX_LOOKS` and scenery in `annexWorks`; `annexes: true` in `rooms.ts`; its line in `placeLine`; and its quest out of `WANTS` in

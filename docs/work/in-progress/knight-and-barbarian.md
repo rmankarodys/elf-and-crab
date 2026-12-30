@@ -9,13 +9,18 @@
 - [x] Frame rate as with the old looks, on both screens
 - [x] `npm test` and `npm run build` pass
 - [ ] Seen on a real tablet
-- [ ] Part 2, each if the user wants it: the sets Firguard and Thunderhide; worn gear shown on them; hair, beard and plume that move
-- [ ] The user decides whether they can be played (`PLAYED` in `src/game/heroes.ts`)
+- [x] Both can be played (`PLAYED` in `src/game/heroes.ts`), and the opening, the lessons and the tablet's pointer fit them
+- [x] Worn gear is seen on them, on both screens
+- [ ] The sets Firguard and Thunderhide
+- [ ] Hair, beard and plume that move
 
 ## Decisions
 - 2026-12-30: goes first, as a third active task; the tablet tryouts of the other two come later (user).
 - 2026-12-30: the Barbarian's kilt follows his thighs in every clip (`kiltOver`): the skill moves never turned it, so his trousers came through, in the old look too.
 
+- 2026-12-30: both are playable, and Part 2 starts with worn gear (user).
+- 2026-12-30: their opening leaves out the Elf's page: "So the Knight took up his sword, and went north to stop it." (words for the user to correct).
+
 ## Where we stopped
-Part 1 is done. For Part 2: all 15 helmet numbers are used, so the two helms need a solution first; without his helmet the Knight
-needs hair on top of his head, and the Barbarian's mohawk has to go under one.
+Part 1 and worn gear are done. Next: the two sets. All helmet numbers up to 16 are used, and a look's number has to fit 5 bits on the
+wire (`gearCode`), so there is room up to 31.

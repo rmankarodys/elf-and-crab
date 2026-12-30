@@ -66,8 +66,8 @@ function tassets(bone: Bones, mats: Mats, a: Cuirass): void {
 
 // ── Gloves ──────────────────────────────────────────────────────────────────────────────────────
 
-/** Over the forearm, whose hand is at (x, y, z) from the elbow. */
-export function cuffs(arm: Tailor, g: Glove, y: number, z: number, x: number): void {
+/** Over the forearm, whose hand is at (x, y, z) from the elbow; `under`: the shirt's colour, or his skin's. */
+export function cuffs(arm: Tailor, g: Glove, y: number, z: number, x: number, under = 0xffedcb): void {
   const top = y + 74 + (((g.long ?? 0.3) - 0.16) / 0.18) * 96;
   const flare = ((g.flare ?? 0.03) - 0.03) * 440;
   const off = (h: number) => z * (0.2 + (0.8 * (-48 - h)) / (-48 - y));
@@ -75,7 +75,7 @@ export function cuffs(arm: Tailor, g: Glove, y: number, z: number, x: number): v
     const k = (h - y) / (-48 - y);
     return [h, 46 + 34 * k + more, 54 + 32 * k + more, off(h), x * (1 - k)];
   };
-  arm.shape(0xffedcb, [row(y + 30, -8), row(-98, -8)], 3); // the shirt, down to a short cuff
+  arm.shape(under, [row(y + 30, -8), row(-98, -8)], 3); // the shirt, down to a short cuff
   arm.shape(g.main, [row(y + 4, -3), row((y + top) / 2, 2), row(top, 4 + flare)], 4, 10);
   arm.shape(g.cuff, [row(top - 34, 9 + flare * 0.8), row(top + 8, 12 + flare)], 4, 10);
   if (g.plates) {
@@ -184,7 +184,7 @@ export function shoulderCape(chest: Tailor, c: Cape): void {
 
 type Bones = (name: string) => T.Object3D;
 
-function setOn(joint: T.Object3D, shapes: WornShapes, mats: Mats, move: T.Matrix4 | ((p: T.Vector3) => void), name: string): void {
+export function setOn(joint: T.Object3D, shapes: WornShapes, mats: Mats, move: T.Matrix4 | ((p: T.Vector3) => void), name: string): void {
   const v = new T.Vector3();
   const place = (g: T.BufferGeometry) => {
     if (move instanceof T.Matrix4) return g.applyMatrix4(move);
@@ -208,7 +208,7 @@ function setOn(joint: T.Object3D, shapes: WornShapes, mats: Mats, move: T.Matrix
   joint.add(group);
 }
 
-const matrix = (to: readonly [number, number, number], size: number | readonly [number, number, number], turn: readonly [number, number, number] = [0, 0, 0]) =>
+export const matrix = (to: readonly [number, number, number], size: number | readonly [number, number, number], turn: readonly [number, number, number] = [0, 0, 0]) =>
   new T.Matrix4().compose(new T.Vector3(...to), new T.Quaternion().setFromEuler(new T.Euler(...turn)), typeof size === 'number' ? new T.Vector3(size, size, size) : new T.Vector3(...size));
 
 /** How each picture's helmet sits (height of its rim above the neck, and size). */
@@ -218,7 +218,11 @@ const HELMETS: readonly (readonly [y: number, size: number])[] = [[0.232, 0.45],
 export const QUIVERS = new Set([3, 8, 9]);
 
 /** Under a hood all his hair is tucked away; out of a closed helmet the ponytail comes below the neck guard. */
-const HOODS = new Set([2, 7]);
+export const HOODS = new Set([2, 7]);
+/** Circlets: all his hair is seen. */
+export const CIRCLETS = new Set([9, 16]);
+/** Off-hand things that are shields, held on the left arm. */
+export const BUCKLERS = new Set([4, 7]);
 const CLOSED = new Set([8, 10, 11, 12, 13, 14, 15]);
 /** How far (mm) his head reaches under either: the hair's band and the tips of his ears are pressed in. */
 const UNDER = { side: 148, back: -165 };
@@ -253,11 +257,11 @@ function hair(head: T.Object3D, helmet: number): void {
 /** Where a necklace lies: down from the nape, over the shoulder and onto the chest, (y, z) by the way along it. */
 const NECKLACE = new T.CatmullRomCurve3([new T.Vector3(0, 0.262, -0.1), new T.Vector3(0, 0.244, 0.02), new T.Vector3(0, 0.17, 0.142), new T.Vector3(0, 0.09, 0.182), new T.Vector3(0, -0.02, 0.184)]);
 
-/** Everything that isn't cut from cloth. */
-export function hangGear(bone: Bones, mats: Mats, gear: Worn): void {
+/** Everything that isn't cut from cloth. `hips`: with the armour's plates over the skirt. */
+export function hangGear(bone: Bones, mats: Mats, gear: Worn, hips = true): void {
   const put = (joint: string, look: WornLook, move: T.Matrix4 | ((p: T.Vector3) => void), name: string) => setOn(bone(joint), wornShapes(look, look.rarity), mats, move, name);
   const plate = lookFor(gear.armor, CUIRASSES);
-  if (plate?.hips) tassets(bone, mats, plate);
+  if (hips && plate?.hips) tassets(bone, mats, plate);
   hair(bone('head'), gear.helmet?.n ?? 0);
   if (gear.helmet) {
     const [y, size] = HELMETS[gear.helmet.n - 1] ?? HELMETS[0];
@@ -278,7 +282,7 @@ export function hangGear(bone: Bones, mats: Mats, gear: Worn): void {
   if (ring2) put('wrL', ring2, matrix([0.008, -0.06, 0.012], 0.1, [-Math.PI / 2, 0, 0]), 'Worn ring');
   if (!offhand) return;
   if (QUIVERS.has(offhand.n)) put('chest', offhand, matrix([-0.02, 0.05, -0.27], 0.55, [0, Math.PI, 0]), 'Worn quiver');
-  else if (offhand.n === 4 || offhand.n === 7) put('elL', offhand, matrix([0.1, -0.13, 0.02], 0.44, [0, Math.PI / 2, 0]), 'Worn buckler');
+  else if (BUCKLERS.has(offhand.n)) put('elL', offhand, matrix([0.1, -0.13, 0.02], 0.44, [0, Math.PI / 2, 0]), 'Worn buckler');
   // A knife hangs at the hip, point down.
   else put('pelvis', offhand, matrix([0.212, 0.03, 0.03], 0.6, [0.35, Math.PI / 2, Math.PI]), 'Worn knife');
 }

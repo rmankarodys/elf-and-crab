@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Lessons, lessonText, type Moment } from './lessons';
 
-const start: Moment = { first: true, fighting: false, skill: null, spell: null, away: null };
+const start: Moment = { first: true, fighting: false, bow: true, skill: null, spell: null, away: null };
 
 describe('Learning by playing', () => {
   it('teaches one thing at a time, and goes on when it has been done', () => {
@@ -33,6 +33,7 @@ describe('Learning by playing', () => {
 
   it('speaks of the buttons there are', () => {
     expect(lessonText('shoot', 'pad', start)).toContain('RT');
+    for (const way of ['keys', 'touch', 'pad'] as const) expect(lessonText('shoot', way, { ...start, bow: false })).not.toMatch(/bow|shoot/);
     expect(lessonText('walk', 'keys', start)).toContain('<kbd>W</kbd>');
     expect(lessonText('spell', 'touch', { ...start, spell: 'fireball' })).toContain('Cast');
   });
