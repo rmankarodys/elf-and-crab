@@ -30,7 +30,8 @@ Every level is generated afresh each run, so no two runs have the same map.
 
 ## A run, start to finish
 
-1. Pick a hero and type your name.
+1. Pick a hero and type your name. A new player first sees the story: four pictures with a line or two each (any key or tap goes on, Esc or Skip ends it).
+   It's shown once; **The story** on the main screen shows it again.
 2. You arrive in the south of a level. **Packs** of monsters sleep around it and wake when you come into view.
 3. Kills give **experience**, and now and then a **part of the monster** to sell (orcs and goblins carry some **gold** too), gear or a potion.
 4. The level's **guardian**, a boss, waits in the far north. You can leave other packs behind.
@@ -680,6 +681,21 @@ level's quests and their rewards, and lets you pick another to follow.
   - *Take his sword:* 100 experience and an epic sword, but the Necromancer raises him against you.
 - 🔓 **Cages of the Orc Fort** (level 4): free three captives before the guards take them away. Reward: 150 experience each
   (50 if freed after the battle), and the next merchant thanks you, with up to a quarter off.
+
+**Fights with a goal** (one on each level but the last; optional, can be tried again at once, and can't end the run by being lost). They start when you
+come near, and are won by doing something; the health and numbers are in `src/quests/fights.ts`.
+- 🦌 **The Fawn** (level 1): wolves are after a fawn, not you. Keep them off for 32 seconds, or beat all six, and its herd comes for it. Bitten too long, it bolts and is
+  back 14 seconds later. A familiar standing by it takes four fifths of the fright away. Reward: 150 experience, 30 gold.
+- 🕸️ **The Spiders' Nest** (level 2): three egg sacs hang from the roof and let a spider down every 6 seconds (at most 4 about, 10 in all). Shoot the sacs down, or
+  beat all ten. A familiar under a sac holds it shut. Reward: 180 experience, 40 gold.
+- 🏮 **The Ghost's Lantern** (level 3): skeletons that fall within 9 m of the ghost's green lantern get up again. Beat the ghost and pick up its lantern: for 45 seconds
+  the monsters within 5.5 m of whoever carries it lie stunned. The hero or the familiar can carry it. Reward: 210 experience, 50 gold.
+- 🥁 **The Drummer** (level 4): while he drums, every orc awake within 34 m is 40% faster. Shoot him or his drum, or let the familiar stand behind him for 2 seconds and take
+  his sticks; then all of them stand stunned for 2.5 seconds. Reward: 240 experience, 60 gold.
+- 👺 **Stop, Thief!** (level 5): a goblin runs off with a sack, dropping coins. A hit trips him up, and so does a familiar in his way; touch him to catch him. If he gets to
+  the end he flies off, and is back 18 seconds later, a little slower. Reward: 230 experience, 120 gold.
+- 💨 **The Great Bellows** (level 6): they blow a fire elemental to life every 9 seconds (at most 2 about, 6 in all). Turn the wheel for 20 seconds in all to shut them: hold F,
+  or let the familiar stand at it; together it takes 13. Reward: 290 experience, 70 gold.
 
 **Side quests** (levels 2–7, three to a level counting the two above; all optional, none can be lost for good). What each asks
 of you and what it changes: [`docs/requirements/side-quests.md`](docs/requirements/side-quests.md). Rewards are the same every run: 140–400 experience,

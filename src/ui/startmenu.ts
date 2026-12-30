@@ -39,6 +39,8 @@ export interface MenuEvents {
   /** Give the run up and go back to the title. */
   leave(): void;
   keys(): void;
+  /** The opening, once more. */
+  tale(): void;
   /** Another player: their best score is to be shown. */
   profile(): void;
   /** Sound off, or on again. */
@@ -152,6 +154,7 @@ export class StartMenu {
           ${btn('data-go="settings"', `${glyph('gear')}<span>Settings</span>`)}
           <p class="home-who"><span data-me></span><span data-best hidden></span><span data-trophies hidden></span></p>
         </div>
+        <button type="button" class="home-version home-tale" data-tale>The story</button>
         <button type="button" class="home-version" data-go="news">Version ${VERSION}</button>
         <button type="button" class="home-sound" data-mute></button>
         ${fullscreenSupported() ? '<button type="button" class="home-sound home-full" data-full></button>' : ''}
@@ -367,6 +370,7 @@ export class StartMenu {
     else if (has('last') !== null) this.show('saves');
     else if ((v = has('save')) !== null) this.on.load(this.saves[Number(v)]);
     else if (has('keys') !== null) this.on.keys();
+    else if (has('tale') !== null) this.on.tale();
     else if (has('mute') !== null) this.on.mute();
     else if ((v = has('help-tab')) !== null) {
       this.helpTab = v as HelpTab;

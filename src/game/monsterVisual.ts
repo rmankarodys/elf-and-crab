@@ -15,7 +15,7 @@ type Rig = 'biped' | 'crawler' | 'worm' | 'ghost' | 'blob';
 type Move = 'swing' | 'slam' | 'punch' | 'bow' | 'cast' | 'gun' | 'throw' | 'dive' | 'whirl' | 'pistons' | 'rise';
 
 /** How tall each monster stands in the world (m, to the top of its head) and how it moves. */
-export const MONSTER_MODELS: Record<Exclude<MonsterKind, 'inferno' | 'ashking' | 'horntotem' | 'runestone'>, { height: number; rig: Rig; hover?: boolean; move?: Move }> = {
+export const MONSTER_MODELS: Record<Exclude<MonsterKind, 'inferno' | 'ashking' | 'horntotem' | 'runestone' | 'mark'>, { height: number; rig: Rig; hover?: boolean; move?: Move }> = {
   // Goblins (Flooded Hall)
   brawler: { height: 1.45, rig: 'biped', move: 'punch' },
   rotor: { height: 1.45, rig: 'biped', hover: true, move: 'dive' },

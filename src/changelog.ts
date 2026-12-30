@@ -10,6 +10,21 @@ export interface Version {
 
 export const CHANGELOG: Version[] = [
   {
+    version: '1.5.0',
+    date: '2026-12-30',
+    news: [
+      'The story begins: four pictures of why the Elf goes north. New players see them first, and “The story” on the main screen shows them again',
+      'A new kind of fight on every level but the last: you win it by doing something',
+      'The Woodland: keep the wolves off a fawn until its herd is back',
+      'The Crystal Cave: shoot down the egg sacs before the spiders are all over you',
+      'The Crypt: take the ghost’s lantern, and the dead lie down in your light',
+      'The Orc Fort: stop the drummer who drives the orcs on',
+      'The Flooded Hall: catch a goblin with a sack of gold',
+      'The Lava Chamber: shut the great bellows that blow fires into life',
+      'The familiar can help in each of them, in its own way',
+    ],
+  },
+  {
     version: '1.4.0',
     date: '2026-12-30',
     news: [

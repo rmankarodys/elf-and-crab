@@ -359,6 +359,12 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
     attacks: [],
   },
 
+  // ── Not a monster: a thing in a side quest that can be shot (src/quests/fights.ts gives it its health and draws it) ──
+  mark: {
+    name: 'Target', tier: 'weak', style: 'melee', hp: 100000, speed: 0, radius: 0.9, touch: 0, push: 0, score: 0, drop: 0, inert: true,
+    attacks: [],
+  },
+
   // ── The final boss (the Ash King's Lair): a volcanic dragon ──
   ashking: {
     name: 'The Ash King', tier: 'boss', style: 'melee', hp: 2600, speed: 4.0, radius: 2.6, touch: 22, push: 0.25, score: 2500, drop: 0, bossName: 'The Ash King', crash: true, stuck: { seconds: 3, hurt: 1.5 },
@@ -396,10 +402,19 @@ const COLORS: Record<MonsterKind, number> = {
   ashking: 0xd23a2c,
   horntotem: 0x8a6a3a,
   runestone: 0x8fd8ff,
+  mark: 0xe8d8b0,
 };
 
 /** The Inferno is a giant fire elemental. */
 const INFERNO_HEIGHT = 5;
+
+/** Nothing to see. */
+class Unseen implements MonsterLook {
+  readonly group = new THREE.Group();
+  apply(p: BeastPose): void {
+    this.group.position.set(p.x, 0, p.z);
+  }
+}
 
 export interface MonsterLook {
   readonly group: THREE.Group;
@@ -413,6 +428,7 @@ export function createMonsterVisual(kind: MonsterKind): MonsterLook {
   if (kind === 'ashking') return new DragonVisual();
   if (kind === 'horntotem') return new HornTotemVisual();
   if (kind === 'runestone') return new RuneStoneVisual();
+  if (kind === 'mark') return new Unseen();
   return kind === 'inferno' ? new ElementalVisual('fire', INFERNO_HEIGHT, 'inferno') : new MonsterVisual(kind);
 }
 

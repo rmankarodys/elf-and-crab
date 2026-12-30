@@ -1,3 +1,5 @@
+import { sawTale, taleSeen } from './tale';
+import { showTale } from '../ui/tale';
 import { sendAgain } from '../util/redraw';
 import { ico } from '../icons';
 import { HeroPortrait } from '../ui/heroPortrait';
@@ -414,10 +416,16 @@ export class Game {
       {
         play: () => {
           this.sfx.unlock();
-          if (this.state !== 'playing') this.newGame(this.hud.startRoom);
-          this.banner(`${ROOMS[this.room].name}`);
-          this.player.activate();
+          const go = () => {
+            if (this.state !== 'playing') this.newGame(this.hud.startRoom);
+            this.banner(`${ROOMS[this.room].name}`);
+            this.player.activate();
+          };
+          // (Someone new hears first what it's all about.)
+          if (this.state === 'playing' || this.hud.startRoom > 0 || taleSeen()) return go();
+          showTale(root, this.companion.kind, () => (sawTale(), go()));
         },
+        tale: () => showTale(root, this.companion.kind, () => this.hud.menu.show('home')),
         load: (save) => {
           this.sfx.unlock();
           this.saving.load(save);
@@ -1333,7 +1341,7 @@ export class Game {
     // Nothing stirs before the hero starts, or while walking between levels.
     const still = !this.practice && (this.phase === 'ready' || this.phase === 'transition' || this.phase === 'shop');
     this.updateOutpost(dt);
-    this.enemies.lure = this.pack.wolves.length || this.pack.bear || this.turrets.all.length || this.companion.able ? (s) => this.lured(s) : null;
+    this.enemies.lure = this.pack.wolves.length || this.pack.bear || this.turrets.all.length || this.companion.able || this.quests.sides.some((s) => s.stage === 1) ? (s) => this.lured(s) : null;
     this.enemies.shots = this.arrows.flying();
     const { spits, strikes } = still ? { spits: [], strikes: [] } : this.enemies.update(dt, this.player.position, this.dungeon.obstacles);
     for (const spit of spits) {
@@ -2346,7 +2354,7 @@ export class Game {
   /** Where a monster heads that goes for one of the hero's animals: its near flank (null: it's after the hero). */
   private lured(s: Enemy): { x: number; z: number } | null {
     const seen = (u: { x: number; z: number }, v: { x: number; z: number }) => walkMap().lineOfSight(u, v);
-    const a = this.pack.lure(s, seen) ?? this.turrets.lure(s, seen) ?? this.famLure(s);
+    const a = this.quests.lure(s) ?? this.pack.lure(s, seen) ?? this.turrets.lure(s, seen) ?? this.famLure(s);
     if (!a) return null;
     const d = Math.hypot(s.x - a.x, s.z - a.z) || 1;
     const out = Math.max(0, Math.min(a.radius + 0.15, d - 0.1));

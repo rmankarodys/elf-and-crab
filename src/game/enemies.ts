@@ -26,6 +26,8 @@ export type MonsterKind =
   | 'ashking'
   // Not monsters: Q03's war horn totem and Q02's rune stone (quest props that can be broken).
   | 'horntotem'
+  // (Something in a side quest that can be shot: src/quests/fights.ts draws it.)
+  | 'mark'
   | 'runestone';
 export type EnemyKind = BeastKind | ElementalKind | MonsterKind;
 export const BEAST_KIND_LIST: BeastKind[] = ['beetle', 'snake', 'direwolf', 'boar', 'bear', 'beetlequeen'];

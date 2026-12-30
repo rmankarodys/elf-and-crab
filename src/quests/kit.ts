@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { EnemyKind } from '../game/enemies';
+import type { Enemy, EnemyKind } from '../game/enemies';
 import type { Item, ItemSlot, Rarity, Stats } from '../game/items';
 import { artifact, artifactLevel } from '../game/items';
 import type { QuestPlot } from '../world/plots';
@@ -18,6 +18,9 @@ export interface Spot {
   x: number;
   z: number;
 }
+
+/** What a quest needs of a foe it called up. */
+export type Foe = Pick<Enemy, 'x' | 'z' | 'radius' | 'hp' | 'maxHp' | 'alive' | 'removed' | 'stunned' | 'calmed' | 'setPosition'>;
 
 /** What a quest sees each step. */
 export interface Step {
@@ -40,9 +43,11 @@ export interface Step {
   /** Living foes near the hero, asleep or not. */
   foes: readonly (Spot & { radius: number; awake: boolean })[];
   rng: () => number;
+  /** Puts a foe there, awake (with `hp` health, not its usual). */
+  spawn?: (kind: EnemyKind, x: number, z: number, hp?: number) => Foe;
 }
 
-export type QuestSound = 'coin' | 'chest' | 'calm' | 'fizzle' | 'burst' | 'clang' | 'door' | 'pop' | 'splash' | 'whoosh' | 'land' | 'powerUp' | 'rocks';
+export type QuestSound = 'coin' | 'chest' | 'calm' | 'fizzle' | 'burst' | 'clang' | 'door' | 'pop' | 'splash' | 'whoosh' | 'land' | 'powerUp' | 'rocks' | 'howl' | 'drum';
 
 export type QuestEvent =
   | { e: 'toast'; text: string }
@@ -54,6 +59,10 @@ export type QuestEvent =
   /** The quest is won: its reward (KINDS) is due. */
   | { e: 'won' }
   | { e: 'gold'; n: number; x: number; z: number }
+  /** Coins on the ground there. */
+  | { e: 'coins'; n: number; x: number; z: number }
+  /** Everyone awake within `r` m moves `by` times as fast, this step. */
+  | { e: 'haste'; x: number; z: number; r: number; by: number }
   /** Everyone within `r` m: calmed, scared off, stunned (s seconds) or hit (n damage). */
   | { e: 'foes'; x: number; z: number; r: number; do: 'calm' | 'scare' | 'stun'; s: number }
   | { e: 'hit'; x: number; z: number; r: number; n: number }
@@ -107,6 +116,11 @@ export abstract class SideQuest {
   }
   /** What F does here, and how far along it is (0–1). */
   prompt(_hero: Spot): { text: string; progress?: number } | null {
+    return null;
+  }
+
+  /** What foe `f` goes for instead of the hero (null: the hero). */
+  lure(_f: Foe): (Spot & { radius: number }) | null {
     return null;
   }
 

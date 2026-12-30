@@ -6,11 +6,19 @@ import { Chimes, MineCart, ShyLight } from './cave';
 import { Gambler, LastFlame } from './crypt';
 import { Fishing, Pipes, Race } from './flood';
 import type { Line, QuestInfo, SideQuest } from './kit';
+import { Bellows, Drummer, Fawn, GhostLantern, Nest, Thief } from './fights';
 import { DwarfDoor, StarBeast, TREASURES, Watcher } from './lair';
 import { Embers, Golem, LavaFloor } from './lava';
 
 /** Every side quest: what it's called, what is said, and what it gives (the same every run). */
 export const QUESTS: Record<QuestKind, QuestInfo & { make: new (p: QuestPlot) => SideQuest }> = {
+  // Fights with a goal (fights.ts), one on each level but the last.
+  fawn: { make: Fawn, icon: ico('quests/fawn'), name: 'The Fawn', found: 'Wolves are after a fawn! Keep them off until its herd is back', won: 'The herd is back. The fawn is safe!', xp: 150, gold: 30 },
+  nest: { make: Nest, icon: ico('quests/nest'), name: 'The Spiders’ Nest', found: 'Egg sacs on the roof, full of spiders. Shoot them down!', won: 'The nest is closed!', xp: 180, gold: 40 },
+  lantern: { make: GhostLantern, icon: ico('quests/lantern'), name: 'The Ghost’s Lantern', found: 'In that green light the dead get up again. Take the ghost’s lantern!', won: 'The lantern is yours: in your light the dead lie down', xp: 210, gold: 50 },
+  drum: { make: Drummer, icon: ico('quests/drum'), name: 'The Drummer', found: 'The orcs move in time with a great drum', won: 'The drum is silent. What now?', xp: 240, gold: 60 },
+  thief: { make: Thief, icon: ico('quests/thief'), name: 'Stop, Thief!', found: 'A goblin is off with a sack of gold', won: 'Got him! And his sack', xp: 230, gold: 120 },
+  bellows: { make: Bellows, icon: ico('quests/bellows'), name: 'The Great Bellows', found: 'The bellows blow life into the fires. Turn the wheel to shut them', won: 'Shut! The fires gasp for air', xp: 290, gold: 70 },
   chimes: { make: Chimes, icon: ico('quests/chimes'), name: 'The Singing Crystals', found: 'The crystals are humming a tune', won: 'The whole cave sings along!', xp: 180, item: { slot: 'amulet', rarity: 'rare', name: 'Singing Crystal', art: 7, stats: { maxMana: 14, manaRegen: 1 } } },
   minecart: { make: MineCart, icon: ico('quests/minecart'), name: 'The Runaway Cart', found: 'An old mine, and rails into the dark', won: 'What a ride!', xp: 140 },
   glow: { make: ShyLight, icon: ico('quests/glow'), name: 'The Shy Light', found: 'Something small is hiding behind that rock', won: 'It likes you! It knows where treasure lies', xp: 160 },
@@ -58,7 +66,7 @@ export function away(s: SideQuest, at: { x: number; z: number }): number {
 }
 
 /** Friends that come along once their quest is won. */
-const FOLLOWS: QuestKind[] = ['glow', 'golem'];
+const FOLLOWS: QuestKind[] = ['glow', 'golem', 'lantern'];
 
 /** Is there anything of it to draw from `at`? */
 export const inView = (s: SideQuest, at: { x: number; z: number }): boolean => (s.stage === 2 && FOLLOWS.includes(s.plot.kind)) || away(s, at) < FAR;
@@ -69,4 +77,4 @@ export function questLine(s: SideQuest, at: { x: number; z: number }): Line | nu
   return { text: `${QUESTS[s.plot.kind].icon} ${s.line()}`, done: s.stage === 2 };
 }
 export { rewardItem } from './kit';
-export type { QuestEvent, SideQuest, Step } from './kit';
+export type { Foe, QuestEvent, SideQuest, Step } from './kit';

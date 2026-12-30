@@ -227,6 +227,13 @@ export class Quests {
       held: this.g.interactHeld, pressed, aim: { x: aim.x, z: aim.z }, steer: { x: this.g.player.steer.x, z: this.g.player.steer.z },
       foes: !this.sides.some((s) => inView(s, hero)) ? [] : this.g.enemies.all.filter((s) => s.alive && !s.hidden && !s.inert && Math.abs(s.x - p.x) < 25 && Math.abs(s.z - p.z) < 25).map((s) => ({ x: s.x, z: s.z, radius: s.radius, awake: !this.g.enemies.isAsleep(s) })),
       rng: Math.random,
+      spawn: (kind, x, z, hp) => {
+        const at = walkMap().nearestFloor(x, z);
+        const [foe] = this.g.enemies.spawnAwake([kind], at.x, at.z, []);
+        foe.setPosition(at.x, at.z);
+        if (hp) (foe as { maxHp: number }).maxHp = foe.hp = hp;
+        return foe;
+      },
     };
     let prompt: { text: string; progress?: number } | null = null;
     const lines: { text: string; done: boolean }[] = [];
@@ -298,6 +305,15 @@ export class Quests {
     return home && home !== here ? home.doors[0].out : { x, z };
   }
 
+  /** What a foe goes for instead of the hero, because of a quest. */
+  lure(f: Enemy): { x: number; z: number; radius: number } | null {
+    for (const s of this.sides) {
+      const at = s.stage === 1 ? s.lure(f) : null;
+      if (at) return at;
+    }
+    return null;
+  }
+
   private nearestChest(at: { x: number; z: number }): { x: number; z: number } | null {
     return this.g.level.chests.filter((_, i) => !(this.g.chestsOpened & (1 << i))).sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0] ?? null;
   }
@@ -327,6 +343,12 @@ export class Quests {
       case 'gold':
         this.g.inv.addGold(e.n);
         this.g.hud.setGold(this.g.inv.gold);
+        break;
+      case 'coins':
+        this.g.pickups.spawn('gold', e.x, e.z, undefined, e.n);
+        break;
+      case 'haste':
+        for (const f of around(e.x, e.z, e.r)) if (!f.bossName && !this.g.enemies.isAsleep(f)) f.slow *= e.by;
         break;
       case 'foes':
         // (What reaches far enough is heard, or smelt, in the level above.)

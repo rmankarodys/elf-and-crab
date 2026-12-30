@@ -11,7 +11,7 @@ const KEY = 'elf-and-crab:profiles';
 export const MAX_PROFILES = 6;
 export const MAX_NAME = 14;
 /** What's kept per profile (see `profileKey`). */
-const OWN = ['hero', 'difficulty', 'progress', 'best', 'saves', 'learned'];
+const OWN = ['hero', 'difficulty', 'progress', 'best', 'saves', 'learned', 'tale'];
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 interface Saved {

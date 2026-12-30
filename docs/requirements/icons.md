@@ -29,9 +29,9 @@ Tidal Wave (spell) / Tidal Wave (goldfish) · Meteor / Fireball · Thunderbolt /
 1. Hero skills (26) and spells (18): on screen all the time
 2. Familiar abilities (15): the big tablet buttons
 3. Schools, power-ups, potions, gear, signals, cards, counters (31)
-4. Hero emblems (7), quests (19) and places (9)
+4. Hero emblems (7), quests (25) and places (9)
 
-**125 icons in all.**
+**131 icons in all.**
 
 ## 1. Hero skills (26): folder `skills/`
 
@@ -216,7 +216,7 @@ The familiar's player sends these to the hero.
 | [x] | `gnomewarrior` | Gnome Warrior | Axe before a mountain |
 | [x] | `gnomemechanic` | Gnome Mechanic | Wrench across a cog |
 
-## 10. Quests (19): folder `quests/`
+## 10. Quests (25): folder `quests/`
 
 Shown in the quest list and on the tracker.
 
@@ -241,6 +241,12 @@ Shown in the quest list and on the tracker.
 | [x] | `stars` | Draw a Star Beast | 7 | Bear drawn in stars |
 | [x] | `plates` | The Dwarves' Door | 7 | Stone door with crossed hammers |
 | [x] | `watcher` | The Stone Watcher | 7 | One great stone eye |
+| [x] | `fawn` | The Fawn | 1 | Fawn's face |
+| [x] | `nest` | The Spiders' Nest | 2 | Hanging egg sac, small spider |
+| [x] | `lantern` | The Ghost's Lantern | 3 | Lantern with a green flame |
+| [x] | `drum` | The Drummer | 4 | Drum and two sticks |
+| [x] | `thief` | Stop, Thief! | 5 | Masked goblin with a sack |
+| [x] | `bellows` | The Great Bellows | 6 | Bellows blowing fire |
 
 ## 11. Places to enter (9): folder `places/`
 

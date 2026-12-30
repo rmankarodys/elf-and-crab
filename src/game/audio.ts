@@ -378,6 +378,13 @@ export class Sfx {
     this.tone('sine', 170, 80, 0.14, 0.14);
   }
 
+  /** One beat of a great drum. */
+  drum(): void {
+    this.tone('sine', 120, 46, 0.32, 0.3);
+    this.tone('triangle', 210, 70, 0.1, 0.1);
+    this.hiss(0.05, 0.07, 900, 'lowpass');
+  }
+
   /** Landing a pounce: a soft thump. */
   land(): void {
     this.tone('sine', 140, 50, 0.18, 0.16);

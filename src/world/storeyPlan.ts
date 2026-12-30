@@ -1,3 +1,4 @@
+import { FIGHTS } from './plots';
 import { TOWER } from './annexes';
 import type { EnemyKind } from '../game/enemies';
 import { FLOOR, WalkMap } from '../game/walkmap';
@@ -119,7 +120,7 @@ class Planner {
     l.trails?.forEach((t) => all(t, 4.5));
     all(l.river?.bank, 15.5);
     for (const q of l.quests ?? []) {
-      near(q, q.r + 5);
+      near(q, q.r + (FIGHTS.includes(q.kind) ? 2.5 : 5));
       all(q.spots, 5);
       all(q.path, 4);
     }
@@ -225,8 +226,8 @@ class Planner {
       this.reached = reached;
       this.stairs.length = this.flights.length = 0;
       this.arrange();
-      // (With only one way left to the guardian, it won't do.)
-      const share = !this.secondWay() ? at.reduce((n, k, t) => n + Number(k === 1 && m.tiles[t] > 0), 0) / reached : -1;
+      // (With only one way left to the guardian, or a ramp from one raised floor to another, it won't do.)
+      const share = this.stairs.every((s) => this.leads(s)) && !this.secondWay() ? at.reduce((n, k, t) => n + Number(k === 1 && m.tiles[t] > 0), 0) / reached : -1;
       if (!best || share > best.share) best = { share, tiles: new Uint8Array(m.tiles), at: new Uint8Array(at), stairs: [...this.stairs], flights: [...this.flights], reached: this.reached };
     }
     m.tiles.set(best!.tiles);
@@ -236,6 +237,14 @@ class Planner {
     this.reached = best!.reached;
     this.terraced = this.stairs.length;
     this.findHearts();
+  }
+
+  /** Does the stair go from the ground to the floor above? */
+  private leads(s: Stair): boolean {
+    const { x, z } = this.middle(s);
+    const half = Math.abs(s.up.x ? s.x1 - s.x0 : s.z1 - s.z0) / 2 + 1;
+    const on = (d: number) => this.at[this.i(this.m.col(x + s.up.x * d), this.m.row(z + s.up.z * d))];
+    return on(-half) === 0 && on(half) === 1;
   }
 
   /** Is there another way to the guardian, once the shortest is blocked? If not: how far one gets (-1: not there). */

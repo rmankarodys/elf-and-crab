@@ -322,10 +322,9 @@ The game doesn't answer these. They matter for any future story, map screen or n
 2. **Is it one mountain or two?** The cave mouth is at "the mountain's foot", and the Ash King is volcanic. Nothing says whether
    it's the same mountain.
 3. **What was the Flooded Hall?** Its beacons and lamp tower suggest a drowned harbour or waterway, but nothing says who built it.
-4. **What did the Ash King do to the land?** `quests.md` has his heat spreading south as he wakes, but marks that as an
-   assumption.
+4. **What woke the Ash King?** A mystery on purpose; not the shadow creature. (Decided: he's awake, and his ash falls as far as Udech, [story](requirements/story.md).)
 5. **What time is it?** The Woodland is in daylight and the Chapel at night. The Dock has a warm, low light that could be dawn.
    It would fit a journey of one day and one night, if you want that.
 6. **Where does the river run between the Woodland and the Dock?** Decided: from the Dock it falls
    through the eastern gorge and comes round the mountain to the Woodland's east side.
-7. **Who lives in Udech?** The village has a place and a look, but nothing says who its people are or how they tie into the story.
+7. **Who lives in Udech?** The village has a place and a look, but nothing says who its people are. (Decided: the Elf has been staying there for the last few years; he wasn't born there.)

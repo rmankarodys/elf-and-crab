@@ -63,6 +63,7 @@ export const RESISTS: Record<EnemyKind, Resists> = {
   // Things, not creatures.
   horntotem: {},
   runestone: {},
+  mark: {},
 };
 
 /** The share of `type` damage a foe of this kind shrugs off. */

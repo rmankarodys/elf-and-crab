@@ -7,6 +7,8 @@ Write one only for something new or changing, and add it to this list.
 - [Magic rules](magic.md): how magic must work, and what of the guide we use
 - [Story quests](quests.md): Q01–Q03 and the shared quest system
 - [Side quests](side-quests.md): the small games in each level, and how their magic works
+- [Story](story.md): what's decided about the world, and the words themselves
+- [Fights with a goal](fights-with-a-goal.md): one on each level, won by doing something
 - [Hero model spec](hero-model-spec.md): what a delivered hero model must contain
 - [Icons](icons.md): every icon the game needs, with size, style and file names
 - [Interface](interface.md): how menus and the fight screen look and behave

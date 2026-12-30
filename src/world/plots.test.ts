@@ -7,14 +7,10 @@ describe('the side quests’ plots', () => {
     it(`${room.name}: each on open ground of its own, to be walked to, away from packs and the guardian`, () => {
       for (const seed of [1, 2, 3, 77, 1234, 99991]) {
         const l = generateLevel(room, seed);
-        if (!i) {
-          expect(l.quests).toBeUndefined(); // (the Woodland's are laid out by annexes.ts and quests.ts)
-          continue;
-        }
         const indoors = l.quests!.filter((q) => l.annexes?.some((a) => a.quest === q)); // (annexes.test.ts)
         const plots = l.quests!.filter((q) => !indoors.includes(q));
         for (const p of indoors) if (p.kind === 'minecart') expect(p.path.length, `${p.kind} ${seed}`).toBeGreaterThan(80);
-        expect(indoors.length).toBe(1);
+        expect(indoors.length).toBe(i ? 1 : 0); // (the Woodland's other quests are laid out by annexes.ts and quests.ts)
         expect(plots.length).toBeGreaterThanOrEqual(1);
         const field = l.map.distanceField(l.start.x, l.start.z);
         const reach = (p: { x: number; z: number }) => field[l.map.row(p.z) * l.map.cols + l.map.col(p.x)];
@@ -26,7 +22,7 @@ describe('the side quests’ plots', () => {
           expect(d(boss), `${p.kind} ${seed} guardian`).toBeGreaterThan(boss.r + p.r);
           expect(d(l.start), `${p.kind} ${seed} start`).toBeGreaterThan(p.r + 4);
           for (const o of l.props) expect(d(o), `${p.kind} ${seed} ${o.kind}`).toBeGreaterThan(p.r + o.r);
-          for (const o of l.packs) if (!o.boss) expect(d(o), `${p.kind} ${seed} pack`).toBeGreaterThan(p.r + 8);
+          for (const o of l.packs) if (!o.boss) expect(d(o), `${p.kind} ${seed} pack`).toBeGreaterThan(p.kind === 'drum' ? 2 : p.r + 8); // (the drummer is in the thick of the camp)
           for (const o of plots) if (o !== p) expect(d(o)).toBeGreaterThan(p.r + o.r);
           for (const s of [...p.spots, ...p.path]) expect(reach(s), `${p.kind} ${seed} spot`).toBeGreaterThanOrEqual(0);
           for (const s of p.path) for (const o of l.props) expect(Math.hypot(o.x - s.x, o.z - s.z), `${p.kind} ${seed} ${o.kind} on the way`).toBeGreaterThan(o.r + 0.6);

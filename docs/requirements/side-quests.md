@@ -3,6 +3,7 @@
 Written to the side-quest guide (what players *do* comes first; no two neighbours alike). Rules, pictures and rewards:
 `src/quests/`; where they lie: `src/world/plots.ts`, or `src/world/annexes.ts` for those inside a place. The three story quests are in [`quests.md`](quests.md); the
 Woodland's places in `src/game/places.ts`. Names and lines are placeholders for the story to come.
+The fights with a goal have [a list of their own](fights-with-a-goal.md).
 
 All are optional, short, can be tried again as often as you like, and give the same reward every run. All can be
 finished alone; the last column is what a second player adds.

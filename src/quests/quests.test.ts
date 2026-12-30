@@ -94,12 +94,12 @@ describe('side quests', () => {
     for (const it of [...rewards, heartroot()]) expect(ITEM_ART[it.slot as 'ring']?.names[(it.art ?? 0) - 1], it.name).toBeTruthy();
   });
 
-  it('every level has three to five, no two of a kind', () => {
+  it('every level has three to six, no two of a kind', () => {
     const extra = [4, 0, 1, 1, 0, 0, 0]; // (the Woodland's own, Sir Aldric, the cages)
     ROOMS.forEach((r, i) => {
       const n = makeQuests(generateLevel(r, 3)).length + extra[i];
       expect(n, r.name).toBeGreaterThanOrEqual(3);
-      expect(n, r.name).toBeLessThanOrEqual(5);
+      expect(n, r.name).toBeLessThanOrEqual(6);
     });
   });
 
