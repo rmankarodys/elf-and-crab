@@ -6,7 +6,7 @@ import { damp } from './gait';
 import { bindBowstring, bowShot, dressArcher, fingertips, flatAt, makeCloak, rollHand, stance, stringRest, type Wardrobe } from './archer';
 import { heroWardrobe, isGeared } from './heroGear';
 import { BOILER_TOP, BUILDS, ELF_BUILD, elfin, elfinPart, CLOAKS, HERO_SCALE, SHIELD_RAISED, SHIELD_REST, SHIELD_YAW, STANCES, dressHero } from './heroLooks';
-import { kiltOver } from './barbarianLook';
+import { kiltOver, liftKilt } from './barbarianLook';
 import type { HeroClass } from '../game/heroes';
 import { buildElfHead, buildPortrait, type Mood, type Portrait } from './archerPortrait';
 import { loadElfLook, type ElfLook } from './elfLook';
@@ -56,6 +56,9 @@ const BOW_OUT = 0.09;
 const BOW_OVER = -1.45;
 /** Where a weapon hangs on his back, from the middle of his chest (m). */
 const SLUNG = new THREE.Vector3(0, 0.02, -0.27);
+/** His shield too, under it; and then the weapon hangs this much further out. */
+const SHIELD_SLUNG = new THREE.Vector3(0, -0.06, -0.42);
+const OVER_SHIELD = 0.2;
 /** The middle of the Elf's right fist, from the wrist (m): the bow is made for it, other weapons are moved there (their guards clear of the thumb). */
 const FIST = new THREE.Vector3(0.004, 0.03, 0.042);
 
@@ -122,6 +125,8 @@ export class AnimatedHero {
   private sinceShot = 10;
   /** How his body moves on top of the clips (so far only the Elf). */
   private readonly alive: Alive | null = null;
+  /** What every hero needs of that: hands and feet that hold on when he climbs. */
+  private readonly body: Alive | null = null;
   /** What he's doing to pass the time, how long he has had nothing to do, and until when he'll stand it. */
   private fidget: { name: string; action: THREE.AnimationAction; out: boolean } | null = null;
   private bored = 0;
@@ -216,6 +221,7 @@ export class AnimatedHero {
       this.addClip(keyClip('Victory', ELF_CHEER, hips.position, tall));
       this.alive = new Alive(model);
     }
+    if (hips) this.body = this.alive ?? new Alive(model);
     this.playLocomotion();
   }
 
@@ -344,14 +350,16 @@ export class AnimatedHero {
   private animate(dt: number): void {
     for (const [o, q] of this.armWas) o.quaternion.copy(q);
     this.armWas.length = 0;
-    this.alive?.restore();
+    this.body?.restore();
     this.mixer.update(dt);
+    // (The Elf's body moves later, with all the rest it does: update.)
+    if (this.body && !this.alive && this.body.hold(dt) && this.kilt) liftKilt((n) => this.body!.turnOf(n), (n, q) => this.body!.place(n, q));
     if (!this.shield) return;
     // Out for the skills that use it, even with both hands on the weapon.
     const raised = !!this.move && !!MOVE_DEFS[this.move.name].shield;
     this.shield.visible = this.shieldOn || raised;
     this.squared = damp(this.squared, raised ? 1 : 0, raised ? 30 : 10, dt);
-    if (!this.shield.visible) return;
+    if (!this.shield.visible || this.slung) return;
     // Ahead of the fist, which comes forward as the elbow bends (or as the arm is thrust out).
     const bend = 2 * Math.acos(Math.min(1, Math.abs(this.shield.parent!.quaternion.w)));
     this.shield.position.lerpVectors(SHIELD_REST, SHIELD_RAISED, Math.max(this.squared, Math.min(1, bend / 1.1)));
@@ -508,13 +516,15 @@ export class AnimatedHero {
 
   /** Climbing a rope or a ladder, or stepping over something (climb.ts). */
   setClimb(hold: number, at: number, on: ClimbKind = 'rope', high = 0): void {
-    if (!this.alive) return;
-    this.alive.climb = { hold, at, on, high };
+    if (!this.body) return;
+    this.body.climb = { hold, at, on, high };
     this.sling(hold > 0.35 && (on === 'rope' || on === 'ladder' || on === 'wall'));
   }
 
   /** The weapon goes on his back while he needs both hands. */
   private slung = false;
+  /** Whose shield is on his back: the arm it goes back on. */
+  private shieldArm: THREE.Object3D | null = null;
   private readonly inHand = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3() };
   private sling(on: boolean): void {
     if (on === this.slung || !this.weapon || !this.wrist) return;
@@ -528,8 +538,17 @@ export class AnimatedHero {
       this.inHand.scale.copy(w.scale);
       this.model.getObjectByName('chest')!.add(w);
       w.position.copy(SLUNG);
+      if (this.shield?.visible) {
+        this.shieldArm = this.shield.parent;
+        this.model.getObjectByName('chest')!.add(this.shield);
+        this.shield.position.copy(SHIELD_SLUNG);
+        this.shield.rotation.set(0.32, Math.PI, 0); // (along the cape)
+        w.position.z -= OVER_SHIELD;
+      }
       w.quaternion.setFromEuler(new THREE.Euler(0.08, Math.PI / 2, 0.5, 'ZXY'));
     } else {
+      if (this.shieldArm) this.shieldArm.add(this.shield!);
+      this.shieldArm = null;
       this.wrist.add(w);
       w.position.copy(this.inHand.position);
       w.quaternion.copy(this.inHand.quaternion);
@@ -554,7 +573,7 @@ export class AnimatedHero {
     this.poseT = 0;
     this.stopMove();
     this.stopFidget();
-    this.alive?.restore();
+    this.body?.restore();
     this.alive?.calm();
     this.group.rotation.set(0, 0, 0);
     this.group.position.set(0, 0, 0);

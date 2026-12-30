@@ -220,7 +220,7 @@ export class BeastVisual {
     const longest = crawls ? this.legs[0].out * 0.5 : kind === 'snake' ? 1 : (this.legs[0].shape.hip.y - this.legs[0].shape.foot.y) * 0.55;
     const rate = stepRate(own, duty, longest);
     const half = stride(own, duty, rate);
-    if (!stunned) this.phase += dt * rate;
+    if (!stunned) this.phase += dt * rate * (kind === 'direwolf' && p.mode === 3 && pace > 3 ? -1 : 1); // (springing back)
     // Rises with the wind-up, comes down fast.
     const wind = p.mode === 1 ? p.act : 0;
     this.wind = wind > this.wind ? wind : THREE.MathUtils.damp(this.wind, wind, 16, dt);

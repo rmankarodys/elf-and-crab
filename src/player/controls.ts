@@ -5,7 +5,7 @@ import { OVER, overAt, VAULT, vaultAt, WALL, wallAt } from './climb';
 import { AIL } from './alive';
 import { landAt, riverAt } from '../world/hills';
 import * as THREE from 'three';
-import { clampToArena, insideArena, keepSide, pushOutOfCircles, walkMap, type Circle } from '../game/combat';
+import { clampToArena, insideArena, keepSide, partBodies, pushOutOfCircles, walkMap, type Circle } from '../game/combat';
 import { aloft, climbsUp, FACE, JUMP, raised, stepsOff } from '../world/storey';
 import type { Elf, ElfMotion } from './elf';
 import { angleDelta } from './crab';
@@ -37,6 +37,8 @@ const NO_KEYS = new Set<string>();
 export interface Arena {
   wallHeight: number;
   obstacles: readonly Circle[];
+  /** The foes about, who can't be walked through (only dashed or leapt past). */
+  bodies?: (p: { x: number; z: number }) => readonly Circle[];
   /** Fallen trees to jump over. */
   logs?: readonly Log[];
   /** Is it a passage too narrow for the camera to stand back in? */
@@ -599,6 +601,7 @@ export class Player {
       this.velocity.multiplyScalar(0.3);
     }
     this.overLogs();
+    if (!this.thrust) for (const o of this.arena.bodies?.(pos) ?? []) partBodies(pos, RADIUS, o, dt);
     if (!this.thrust?.hop) pushOutOfCircles(pos, RADIUS, this.arena.obstacles); // (a leap clears rocks and pits)
     const over = !!thrust?.drop;
     clampToArena(pos, RADIUS, over);

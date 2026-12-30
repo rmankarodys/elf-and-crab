@@ -458,3 +458,4 @@ Results without playtest evidence are marked *design-checked*. **Nothing has bee
   - **Q02 taking the blade:** hold **F**, or hold the prompt that appears over the action bar (touch). Letting go starts the 1.5 s over; being knocked briefly out of reach only pauses it.
   - **Tracker:** finished lines show for 10 s, then go. The tracker moves below the boss bar during a boss fight.
 - 0.4 (2026-12-26): three optional places in the Woodland, each with a short quest: Under the Great Oak (Q04), the Old Mill (Q05) and the Fox Den (Q06). The rules are in `src/game/places.ts`. The Lantern Charm moved from the den's door to the foxes' nest, and the burrow is now a place to walk through.
+- 0.5 (2026-12-30, the user's playtest): the foxes' burrow comes out by the Old Mill, not by the guardian. The Great Oak and its beetles moved from the first third of the way to the last (it changed places with the Ember Oak).

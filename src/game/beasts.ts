@@ -43,10 +43,10 @@ export const BEASTS: Record<BeastKind, BeastDef> = {
 export const BEETLE = { push: 2, seconds: 3, hurt: 2 };
 // Snake: coils, then lunges; its bite is poisonous.
 export const SNAKE = { range: 3.4, coil: 0.45, lungeTime: 0.18, lungeDistance: 3.2, damage: 12, cooldown: 1.8, poison: { seconds: 4, dps: 2 } };
-// Dire wolf: leaps at the hero to bite, then backs off before coming again. With others of its pack
+// Dire wolf: leaps at the hero to bite, springs back a step or two, and prowls there, eyes on them, before coming again. With others of its pack
 // about it stops to howl, and they all run faster.
 export const DIREWOLF = {
-  retreat: 0.9, retreatSpeed: 6.5,
+  retreat: 1.1, spring: 0.32, springSpeed: 6, prowlSpeed: 2.4,
   leapMin: 3.4, leapMax: 6.5, leapWindup: 0.4, leapTime: 0.34, leapSpeed: 15, leapHeight: 1, leapReach: 1.1, leapEvery: 3.4,
   howl: 0.9, howlEvery: 11, howlFirst: 0.2, howlRadius: 14, haste: 1.35, hasteSeconds: 4.5,
 };
@@ -552,10 +552,12 @@ export class Beast implements Enemy {
         return 0;
       }
       case 'retreat': {
-        // Back off away from the hero, then come again.
-        const speed = DIREWOLF.retreatSpeed * this.slow;
-        this.move(-tx + this.side * tz * 0.6, -tz - this.side * tx * 0.6, speed, dt, others, obstacles);
-        face(-tx, -tz);
+        // Springs back, then goes sideways round the hero, always facing them.
+        const back = this.timer > DIREWOLF.retreat - DIREWOLF.spring;
+        const speed = (back ? DIREWOLF.springSpeed : DIREWOLF.prowlSpeed) * this.slow;
+        const [away, aside] = back ? [1, 0.2] : [0, 1];
+        this.move(-tx * away + this.side * tz * aside, -tz * away - this.side * tx * aside, speed, dt, others, obstacles);
+        face(tx, tz);
         if (this.timer <= 0) this.setMode('chase', 0);
         return speed;
       }

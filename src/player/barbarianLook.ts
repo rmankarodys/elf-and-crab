@@ -203,39 +203,49 @@ const THIGH = [[0.12, 0.108, 0.008], [0.24, 0.102, 0.015], [0.34, 0.096, 0.024],
 const WAIST = 0.06; // the kilt hangs from this far above the hip joints
 const HEM = 0.44;
 
+/** How panel `p` hangs over his thighs, turned as `thighs` are (his right, his left), when it hung as `had`. */
+function overThighs({ way, sign, from, out, flare, limit }: (typeof PANELS)[number], had: T.Quaternion, thighs: readonly [T.Quaternion, T.Quaternion]): T.Quaternion {
+  const axis = way === 'z' ? new T.Vector3(-sign, 0, 0) : new T.Vector3(0, 0, sign);
+  const now = 2 * Math.atan2(axis.x * had.x + axis.z * had.z, had.w);
+  let most = now;
+  for (const [i, k] of [[0, -1], [1, 1]] as const) {
+    if (way === 'x' && k !== sign) continue;
+    for (const [down, thick, ahead] of THIGH) {
+      const p = new T.Vector3(k * 0.02 * (down / 0.41), -down, ahead).applyQuaternion(thighs[i]);
+      p.x += k * 0.12;
+      if (way === 'x' && Math.abs(p.z) > 0.2) continue; // (ahead of the side panel, or behind it)
+      const [reach, drop] = [p[way] * sign + thick - from, WAIST - p.y];
+      const r = Math.hypot(reach, drop);
+      if (r < HEM) most = Math.max(most, Math.atan2(reach, drop) - Math.atan2(out + flare * r, r));
+    }
+  }
+  return had.clone().premultiply(new T.Quaternion().setFromAxisAngle(axis, Math.min(most, limit) - now));
+}
+
+/** Lays the kilt over his thighs as they are now (climbing, when no clip has them). */
+export function liftKilt(turnOf: (joint: string) => T.Quaternion | null, place: (joint: string, q: T.Quaternion) => void): void {
+  const [right, left] = [turnOf('hipR'), turnOf('hipL')];
+  if (!right || !left) return;
+  for (const p of PANELS) {
+    const had = turnOf(p.bone);
+    if (had) place(p.bone, overThighs(p, had, [right, left]));
+  }
+}
+
 /** The clip with his kilt lying over his thighs, wherever they push it: without this they come through the cloth. */
 export function kiltOver(clip: T.AnimationClip): T.AnimationClip {
   const track = (name: string) => clip.tracks.find((t) => t.name === `${name}.quaternion`);
-  const legs = ([-1, 1] as const).map((k) => ({ k, turn: track(`hip${suffix(k)}`) }));
-  if (!legs.some((l) => l.turn)) return clip;
+  if (!track('hipR') && !track('hipL')) return clip;
   const frames = Math.max(2, Math.ceil(clip.duration * 30) + 1);
   const times = Array.from({ length: frames }, (_, i) => (i / (frames - 1)) * clip.duration);
   const read = (t: T.KeyframeTrack | undefined) => {
     const at = t && (t as T.QuaternionKeyframeTrack).InterpolantFactoryMethodLinear(new Float32Array(4));
     return (time: number) => new T.Quaternion().fromArray(at ? at.evaluate(time) : [0, 0, 0, 1]);
   };
-  const thighs = legs.map(({ k, turn }) => ({ k, turn: read(turn) }));
-  const made = PANELS.map(({ bone, way, sign, from, out, flare, limit }) => {
-    const [had, axis] = [read(track(bone)), way === 'z' ? new T.Vector3(-sign, 0, 0) : new T.Vector3(0, 0, sign)];
-    const values = times.flatMap((time) => {
-      const q = had(time);
-      const now = 2 * Math.atan2(axis.x * q.x + axis.z * q.z, q.w);
-      let most = now;
-      for (const { k, turn } of thighs) {
-        if (way === 'x' && k !== sign) continue;
-        const t = turn(time);
-        for (const [down, thick, ahead] of THIGH) {
-          const p = new T.Vector3(k * 0.02 * (down / 0.41), -down, ahead).applyQuaternion(t);
-          p.x += k * 0.12;
-          if (way === 'x' && Math.abs(p.z) > 0.2) continue; // (ahead of the side panel, or behind it)
-          const [reach, drop] = [p[way] * sign + thick - from, WAIST - p.y];
-          const r = Math.hypot(reach, drop);
-          if (r < HEM) most = Math.max(most, Math.atan2(reach, drop) - Math.atan2(out + flare * r, r));
-        }
-      }
-      return q.premultiply(new T.Quaternion().setFromAxisAngle(axis, Math.min(most, limit) - now)).toArray();
-    });
-    return new T.QuaternionKeyframeTrack(`${bone}.quaternion`, times, values);
+  const [right, left] = [read(track('hipR')), read(track('hipL'))];
+  const made = PANELS.map((p) => {
+    const had = read(track(p.bone));
+    return new T.QuaternionKeyframeTrack(`${p.bone}.quaternion`, times, times.flatMap((time) => overThighs(p, had(time), [right(time), left(time)]).toArray()));
   });
   return new T.AnimationClip(clip.name, clip.duration, [...clip.tracks.filter((t) => !made.some((m) => m.name === t.name)), ...made]);
 }

@@ -31,6 +31,8 @@ export interface Spot {
 export interface AnnexDoor {
   out: Spot;
   outTo: Spot;
+  /** Which way you look, come out by it (the way you came, if it isn't given). */
+  yaw?: number;
   in: Spot;
   inTo: Spot;
 }
@@ -73,6 +75,14 @@ export function annexAt(level: Level, x: number, z: number): Annex | null {
   return null;
 }
 
+/** Both ends of the foxes' burrow, outside. */
+export const foxDoors = (level: Level): Spot[] => level.annexes?.find((a) => a.kind === 'den')?.doors.map((d) => d.out) ?? [];
+
+/** The part of the level (x, z) is in, for the map: one of its places, or all that's outside them. */
+export function partAt(level: Level, x: number, z: number): Annex['box'] {
+  return annexAt(level, x, z)?.box ?? { x0: -Infinity, x1: Infinity, z0: -Infinity, z1: level.annexes?.[0]?.box.z0 ?? Infinity };
+}
+
 /** The spot on the brook with the most room round it for a mill. */
 function millSite(level: Level, foxPath: readonly Spot[]): Spot | null {
   const { brook, trails, halls, chests, packs, landmarks } = level;
@@ -93,6 +103,40 @@ function millSite(level: Level, foxPath: readonly Spot[]): Spot | null {
     if (free > room) [room, best] = [free, p];
   }
   return best;
+}
+
+type Exit = Pick<AnnexDoor, 'out' | 'outTo' | 'yaw'>;
+
+/** Where the foxes' burrow comes out: a little way from the mill (its middle) and turned to it, on its own bank, clear of the wolves and all else. */
+function besideMill(level: Level, mill: Spot): Exit | null {
+  const least = (list: readonly Spot[], p: Spot) => list.reduce((d, q) => Math.min(d, Math.hypot(q.x - p.x, q.z - p.z)), Infinity);
+  let best: Exit | null = null;
+  let most = -Infinity;
+  for (let far = 13; far <= 24; far++)
+    for (let i = 0; i < 48; i++) {
+      const t = (i / 48) * Math.PI * 2;
+      const [dx, dz] = [Math.sin(t), Math.cos(t)];
+      const out = { x: mill.x + dx * far, z: mill.z + dz * far };
+      const outTo = { x: out.x - dx * 2.6, z: out.z - dz * 2.6 };
+      if (!level.map.clear(out.x, out.z, 2.5) || !level.map.clear(outTo.x, outTo.z, 1.5)) continue;
+      // (Not over the brook from it: the wolves prowl there.)
+      const by = level.brook!.reduce((a, b) => (Math.abs(b.x - out.x) < Math.abs(a.x - out.x) ? b : a));
+      if (out.z > by.z - 4) continue;
+      const free = Math.min(
+        least(level.packs, out) - 17, least(level.chests, out) - 7, least(level.landmarks, out) - 14, least(level.trails!.flat(), out) - 3.5,
+        ...(level.quests ?? []).map((q) => Math.hypot(q.x - out.x, q.z - out.z) - q.r - 5),
+      );
+      const score = Math.min(0, free) * 10 - far;
+      if (score > most) [most, best] = [score, { out, outTo, yaw: Math.atan2(dx, dz) }];
+    }
+  return best;
+}
+
+/** …or, with no mill, just south of the guardian's glade. */
+function besideGuardian(level: Level): Exit {
+  const boss = level.halls.find((h) => h.kind === 'boss')!;
+  const out = level.map.nearestFloor(boss.x, boss.z + boss.r + 5);
+  return { out, outTo: { x: out.x, z: out.z - 2.6 } };
 }
 
 /** Lays the level's places out south of it. */
@@ -201,11 +245,12 @@ function withWoodlandPlaces(level: Level, theme: Pick<LevelTheme, 'feature' | 'l
     });
   }
 
-  // ── The Fox Den: a long dark burrow to the guardian's glade, snakes asleep in it.
+  // ── The Fox Den: a long dark burrow to the Old Mill, snakes asleep in it.
   const fox = placeFoxQuest(level, theme, level.seed);
 
   // ── The Old Mill on the brook, taken by wolves.
   const site = millSite(level, fox ? [fox.kit, ...fox.trail, fox.den] : []);
+  let far: Exit | null = null;
   if (site) {
     const { box, at, hall } = plot('mill');
     // The same plan as outside, 2.75 times as large: the door to the right in the front, the stones behind the wheel, the tower off the west wall.
@@ -225,9 +270,13 @@ function withWoodlandPlaces(level: Level, theme: Pick<LevelTheme, 'feature' | 'l
       eggs: [], window: at(-16, 72.2),
       blocks: [{ ...at(-4.7, 77), r: 2.1 }, { ...at(9.4, 76), r: 1.3 }, { ...at(9.4, 79), r: 1.1 }, { ...at(-9.6, 67.4), r: 1 }, { ...at(-6.6, 67.5), r: 1.1 }, { ...at(9.8, 73.2), r: 1 }, { ...at(1.5, 68.2), r: 1.1 }],
     });
+    far = besideMill(level, middle);
   }
 
   if (fox) {
+    far ??= besideGuardian(level);
+    const { out: exit, outTo } = far;
+    props = props.filter((p) => p.kind === 'landmark' || (Math.hypot(p.x - exit.x, p.z - exit.z) > 2.6 + p.r && Math.hypot(p.x - outTo.x, p.z - outTo.z) > 2.2 + p.r));
     const { box, at, dig, tunnel } = plot('den');
     const s = rng() < 0.5 ? -1 : 1;
     const rooms = [
@@ -245,7 +294,7 @@ function withWoodlandPlaces(level: Level, theme: Pick<LevelTheme, 'feature' | 'l
     const inside = mouth(first);
     let r = map.row(last.z);
     while (map.isFloor(map.col(last.x), r - 1)) r--;
-    const far = { x: map.centre(map.col(last.x), r).x, z: map.originZ + r * TILE + 0.5 };
+    const end = { x: map.centre(map.col(last.x), r).x, z: map.originZ + r * TILE + 0.5 };
     /** Snakes round the sides of `p`, off the way through from room to room. */
     const asleep = (p: Spot & { r: number }, n: number, next: Spot[]) => {
       const ring = (turn: number) => Array.from({ length: n }, (_, i) => {
@@ -264,7 +313,7 @@ function withWoodlandPlaces(level: Level, theme: Pick<LevelTheme, 'feature' | 'l
       kind: 'den', box, rooms,
       doors: [
         { out: fox.den, outTo: { x: fox.den.x, z: fox.den.z + 2.6 }, in: inside, inTo: { x: inside.x, z: inside.z - 3.6 } },
-        { out: fox.exit, outTo: { x: fox.exit.x, z: fox.exit.z - 2.6 }, in: far, inTo: { x: far.x, z: far.z + 3.6 } },
+        { ...far, in: end, inTo: { x: end.x, z: end.z + 3.6 } },
       ],
       packs: [...asleep(a, 3, [first, rooms[2]]), ...asleep(b, 4, [rooms[2], last])],
       prize: nest, eggs: [], window: null, blocks: [],

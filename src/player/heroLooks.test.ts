@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { HERO_CLASSES } from '../game/heroes';
-import { kiltOver } from './barbarianLook';
+import { kiltOver, liftKilt } from './barbarianLook';
 import { MOVES, moveClip } from './moves';
 import barbarianRun from './runs/barbarian.json';
 import knightRun from './runs/knight.json';
@@ -92,5 +92,15 @@ describe('the sculpted heroes', () => {
       // (It flares, so the thigh has about 0.3 of a radian to itself before it meets the cloth.)
       else expect(lift(clip, 'skirtF'), m).toBeGreaterThan(Math.min(thigh, 1.6) - 0.35);
     }
+  });
+
+  it('the Barbarian’s kilt goes along when he climbs, too, and only on the side that lifts', () => {
+    const joints = new Map(['hipL', 'hipR', 'skirtF', 'skirtB', 'skirtL', 'skirtR'].map((n) => [n, new THREE.Quaternion()]));
+    joints.get('hipL')!.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -1.2);
+    liftKilt((n) => joints.get(n) ?? null, (n, q) => joints.get(n)!.copy(q));
+    const turned = (n: string) => joints.get(n)!.angleTo(new THREE.Quaternion());
+    expect(turned('skirtF')).toBeGreaterThan(0.85);
+    expect(turned('skirtB')).toBeLessThan(0.1);
+    expect(turned('hipR')).toBe(0);
   });
 });

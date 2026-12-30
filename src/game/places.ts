@@ -150,7 +150,7 @@ export class Eggs {
 export function placeLine(kind: AnnexKind, state: PlaceState, foes: number, prize: boolean, eggs: number, inside: boolean): { text: string; done: boolean } | null {
   if (state === 'unknown' || (kind !== 'den' && !hasChest(kind))) return null; // (its side quest has a line of its own)
   // (Done, it stays up while you're there, not all level.)
-  if (state === 'done') return inside ? { text: { oak: `${ico('places/oak')} The Great Oak can heal now`, mill: `${ico('places/mill')} The mill is yours, and the whole forest with it`, den: `${ico('places/den')} The foxes’ way leads to the guardian`, mine: `${ico('places/mine')} The miner’s chest is yours` }[kind as 'mine'], done: true } : null;
+  if (state === 'done') return inside ? { text: { oak: `${ico('places/oak')} The Great Oak can heal now`, mill: `${ico('places/mill')} The mill is yours, and the whole forest with it`, den: `${ico('places/den')} The foxes’ way leads to the Old Mill`, mine: `${ico('places/mine')} The miner’s chest is yours` }[kind as 'mine'], done: true } : null;
   switch (kind) {
     case 'oak':
       if (state === 'open') return { text: `${ico('places/oak')} Open the chest in the oak’s heart`, done: false };

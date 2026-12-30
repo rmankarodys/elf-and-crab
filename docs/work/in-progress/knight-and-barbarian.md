@@ -11,7 +11,7 @@
 - [ ] Seen on a real tablet
 - [x] Both can be played (`PLAYED` in `src/game/heroes.ts`), and the opening, the lessons and the tablet's pointer fit them
 - [x] Worn gear is seen on them, on both screens
-- [ ] The sets Firguard and Thunderhide
+- The sets Firguard and Thunderhide: moved to the backlog ("A basic set for every hero")
 - [ ] Hair, beard and plume that move
 
 ## Decisions

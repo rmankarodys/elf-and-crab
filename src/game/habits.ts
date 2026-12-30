@@ -47,8 +47,8 @@ export const HABITS: Partial<Record<EnemyKind, Habit>> = {
   wind: { tactic: 'swarm', nimble: true },
 };
 
-/** Wolves: how far off they circle, how long they all do as they please first (to howl), how long one's turn lasts, and how long the last one runs. */
-export const PACK = { ring: 8.5, greet: 2.2, turn: 5, flee: 7, away: 32 };
+/** Wolves: how far off they circle, how long they all do as they please first (to howl), how long one's turn lasts, how long the last one shies away before it fights on, and how long one runs who goes for help. */
+export const PACK = { ring: 6.5, greet: 2.2, turn: 5, shy: 1.2, flee: 7, away: 32 };
 /** A swarm: how near its own side of the hero one must be to go in (radians), and how long it tries (s). */
 export const SWARM = { near: 0.4, tries: 5 };
 /** A leashed one hurt this lately (s) comes after the hero all the same. */

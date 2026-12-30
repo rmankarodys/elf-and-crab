@@ -93,7 +93,7 @@ export interface Prop {
 
 /** Named landmarks per level look (feature): unique, tall and lit, to find your way by. */
 export const LANDMARK_NAMES: Record<string, string[]> = {
-  woodland: ['the Great Oak', 'the Hollow Oak', 'the Ember Oak'],
+  woodland: ['the Ember Oak', 'the Hollow Oak', 'the Great Oak'], // (the beetles live under the last: not for beginners),
   crystals: ['the Violet Geode', 'the Singing Crystal', 'the Moon Geode'],
   brazier: ['the Grave Obelisk', 'the Weeping Obelisk', 'the Bone Obelisk'],
   throne: ['the War Banner', 'the Chieftain’s Standard', 'the Blood Banner'],
@@ -1184,7 +1184,7 @@ class Gen {
     const landmarks = this.landmarks(theme, halls, keepClear);
     // Room to fight the guardian (the lair keeps its spires and lava pools: the Ash King flies).
     if (bossHall) keepClear.push({ x: bossHall.x, z: bossHall.z, r: theme.layout === 'lair' ? 6 : bossHall.r * 0.7 });
-    // (The fox's burrow comes out just south of the guardian's glade.)
+    // (Open ground before the guardian's glade.)
     if (bossHall && theme.layout === 'forest') keepClear.push({ x: bossHall.x, z: bossHall.z + bossHall.r + 5, r: 3 });
     this.decorate(theme, halls, keepClear);
     const packs = this.populate(theme, halls, start);

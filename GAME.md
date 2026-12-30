@@ -451,7 +451,7 @@ Dwarf Forge; the sandbags at the Last Watch. Everything taller, spiked, hot or s
 Monsters live with their own kind, and each group has its own way of fighting:
 
 - **Beetles** (5 to 7), **spiders** (4 to 6) and **ghosts** (2 to 3) spread out and come from all sides.
-- **Wolves** (3 to 4) howl and circle you while one or two go in. The last one left runs away.
+- **Wolves** (3 to 4) howl and circle you while one or two go in. The last one left shies away for a moment, then fights on.
 - **Snakes** (1 to 2) lie still until you're close, and don't chase you far.
 - **Boars** (1 to 2) leave you alone until you come close or hurt one.
 - **A treant with 2 or 3 vines** guards its spot; so do **a mushroom and its spore crawlers**.
@@ -472,20 +472,20 @@ peak to the north, wooded hills all round, and the village of Udech to the south
 the trees, ferns and grass one after another. Butterflies, bees at the flowers, dragonflies over the brook, beetles and ladybirds; little birds fly
 up, grasshoppers leap aside and deer bolt when you come near. (Elsewhere: moths round the lamps, dragonflies over the Flooded Hall.)
 
-*Landmarks:* the Great Oak (white), the Hollow Oak (gold), the Ember Oak (red). *Quests:* the Lantern Fox, and one in each of its three places.
+*Landmarks:* from south to north, the Ember Oak (red), the Hollow Oak (gold), the Great Oak (white). *Quests:* the Lantern Fox, and one in each of its three places.
 
 **Places to go into** (optional; step into the doorway and everyone comes along, and the forest stays as you left it):
 
 - 🌳 **Under the Great Oak:** burrows eaten into the roots by beetles, with their queen at the end.
 - 🐺 **The Old Mill:** a mill on the brook, taken over by wolves.
-- 🦊 **The Fox Den:** dark burrows full of sleeping snakes. Opens once the fox kit is home; the far end comes out by the guardian.
+- 🦊 **The Fox Den:** dark burrows full of sleeping snakes. Opens once the fox kit is home; the far end comes out by the Old Mill, looking at it.
 
 | Monster | Health | Damage | How it fights | Resists |
 | --- | --- | --- | --- | --- |
 | Armored Beetle | 10 | 8 | Comes in swarms. A strong push turns it on its back for 3 s: no armour there, and double damage | Weapons 40% |
 | Venomous Snake | 30 | 12, then 2 a second for 4 s | Coils up, then strikes; its bite is poisonous | Earth 30% |
 | Thorn Vine | 22 | 10 | Lashes up close; from up to 7.5 m it grabs you and drags you in (5 damage; a ring warns you) | Water 50%, earth 50% |
-| Dire Wolf | 50 | 15 | Very fast: gets right down, leaps to bite (a ring shows where it will land), backs off, comes again. In a pack it howls, and they all run a third faster for 4.5 s | Water 40% |
+| Dire Wolf | 50 | 15 | Very fast: gets right down, leaps to bite (a ring shows where it will land), springs back a step or two, prowls there facing you, comes again. In a pack it howls, and they all run a third faster for 4.5 s | Water 40% |
 | Thorn Boar | 90 | 30 | Paws the ground (a red lane shows the way it will come), then charges. Hitting it up close pricks you (4). If it hits a tree or a wall it's dazed and its thorns break | Earth 40% |
 | Treant | 90 | 16 | Roots burst up where you stand and slow you; a ring on the ground warns you. Below half health it takes root and heals, twice at most; fire stops it | Water 50%, earth 60% |
 
@@ -715,6 +715,7 @@ Monsters grow with every level. From the first level to the last:
 
 They also get cleverer with every level, sooner on Hard, and not at all on Easy:
 
+- **All of them are solid:** nobody walks through a foe, and they don't walk into you. A dash, a jump or a leap still goes past them.
 - **Quick ones** (wolves, spiders, scouts, archers, rivet shooters, rotors, wind elementals) jump aside from arrows.
 - **Archers** aim where you're going to be, not where you are.
 - **Runners** cut you off instead of following you.

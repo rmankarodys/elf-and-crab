@@ -89,7 +89,7 @@ export class Alive {
 
   constructor(model: THREE.Object3D) {
     this.model = model;
-    for (const n of ['pelvis', 'spine', 'chest', 'neck', 'head', 'cape', 'shL', 'shR', 'elL', 'elR', 'wrL', 'wrR', 'hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR']) {
+    for (const n of ['pelvis', 'spine', 'chest', 'neck', 'head', 'cape', 'shL', 'shR', 'elL', 'elR', 'wrL', 'wrR', 'hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'skirtF', 'skirtB', 'skirtL', 'skirtR']) {
       const o = model.getObjectByName(n);
       if (o) this.joints.set(n, o);
     }
@@ -160,6 +160,17 @@ export class Alive {
     if (!o || k < 0.01) return;
     if (!this.was.has(o)) this.was.set(o, o.quaternion.clone());
     o.quaternion.slerp(turn.setFromEuler(euler.set(x * RAD, y * RAD, z * RAD, 'YXZ')), k);
+  }
+
+  /** A joint's own turn now. */
+  turnOf(name: string): THREE.Quaternion | null {
+    return this.joints.get(name)?.quaternion ?? null;
+  }
+
+  /** Gives a joint a turn of its own, till the clips move on. */
+  place(name: string, q: THREE.Quaternion): void {
+    const o = this.joints.get(name);
+    if (o) this.set(o, q, 1);
   }
 
   /** Remembers where the clips left the hips (once), before they're moved. */
@@ -358,15 +369,7 @@ export class Alive {
 
     this.crouch(clamp(this.dip.update(0, dt) * 0.3, 0, 0.16) * legs + (brace * 0.45 + low * 0.045 + ill * 0.02 + mud * 0.03) * legs);
 
-    const { hold: grasp, at, on, high } = this.climb;
-    if (grasp > 0.01) {
-      this.grip(on === 'over' ? overIt(at, high) : on === 'vault' ? vaultIt(at, high) : on === 'wall' ? wallIt(at, high) : on === 'ladder' ? onLadder(at, high) : onRope(at), grasp, on);
-      // He looks where he's going: up, down past his arm, or at his feet.
-      const going = dt > 0 && (on === 'rope' || on === 'ladder') ? clamp(((at - this.climbed) / dt) * 3, -1, 1) : -0.5;
-      this.looks = damp(this.looks, going, 6, dt);
-      if (on !== 'vault' && on !== 'wall') this.bring('head', grasp, this.looks > 0 ? -20 * this.looks : -30 * this.looks, this.looks < 0 && on !== 'over' ? -24 * this.looks : 0);
-    } else this.looks = 0;
-    this.climbed = at;
+    this.hold(dt);
 
     // Hair: left behind by a run, swung out by a turn, thrown by a blow.
     const step = Math.sin(t * 13) * run;
@@ -385,5 +388,19 @@ export class Alive {
       if (this.sick < 0.005) this.sick = 0;
       this.tint();
     }
+  }
+
+  /** Climbing, on top of whatever the clips are doing: all a hero needs who has nothing else of this. Returns whether he is. */
+  hold(dt: number): boolean {
+    const { hold: grasp, at, on, high } = this.climb;
+    if (grasp > 0.01) {
+      this.grip(on === 'over' ? overIt(at, high) : on === 'vault' ? vaultIt(at, high) : on === 'wall' ? wallIt(at, high) : on === 'ladder' ? onLadder(at, high) : onRope(at), grasp, on);
+      // He looks where he's going: up, down past his arm, or at his feet.
+      const going = dt > 0 && (on === 'rope' || on === 'ladder') ? clamp(((at - this.climbed) / dt) * 3, -1, 1) : -0.5;
+      this.looks = damp(this.looks, going, 6, dt);
+      if (on !== 'vault' && on !== 'wall') this.bring('head', grasp, this.looks > 0 ? -20 * this.looks : -30 * this.looks, this.looks < 0 && on !== 'over' ? -24 * this.looks : 0);
+    } else this.looks = 0;
+    this.climbed = at;
+    return grasp > 0.01;
   }
 }

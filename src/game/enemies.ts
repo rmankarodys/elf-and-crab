@@ -3,7 +3,7 @@ import { foeSpeed, foeWits } from './difficulty';
 import { ANGRY, CLEVER, HABITS, PACK, SWARM } from './habits';
 import { sleepHidden } from '../util/matrices';
 import * as THREE from 'three';
-import { clampToArena, keepSide, outOfReach, pushOutOfCircles, walkMap, type Circle } from './combat';
+import { clampToArena, keepSide, partBodies, outOfReach, pushOutOfCircles, walkMap, type Circle } from './combat';
 import { BEASTS, Beast } from './beasts';
 import { ELEMENTALS, Elemental } from './elementals';
 import { CAPTAIN, MONSTERS, Monster } from './monsters';
@@ -285,6 +285,9 @@ interface Hunt {
   last: Map<Enemy, number>;
 }
 
+/** Not under the ground. */
+const bodily = (s: Enemy): boolean => !s.hidden;
+
 /**
  * The level's monsters: packs placed by the generator wait asleep until the hero comes close
  * (or hits one), then hunt — straight at the hero when in sight, otherwise round the walls along
@@ -531,7 +534,7 @@ export class Enemies {
     if (habit.tactic === 'pack' && b.mates > 1) {
       const pack = [...this.brains].filter(([o, ob]) => ob.pack === b.pack && o.alive && o.kind === s.kind).map(([o]) => o);
       if (pack.length === 1) {
-        if (!b.fled) [b.fled, b.flee] = [true, PACK.flee];
+        if (!b.fled) [b.fled, b.flee] = [true, habit.fetch ? PACK.flee : PACK.shy];
         return b.flee > 0 ? toward(bearing, d + 50) : null;
       }
       let hunt = this.hunts.get(b.pack);
@@ -549,6 +552,14 @@ export class Enemies {
       return toward(bearing + (b.pack % 2 ? 0.5 : -0.5), PACK.ring);
     }
     return null;
+  }
+
+  /** How big the hero is (0: goes through foes just now, in a dash or a leap; Game sets it before every update). */
+  heroRadius = 0;
+
+  /** The foes in the hero's way at `p`. */
+  bodies(p: { x: number; z: number }): Circle[] {
+    return this.all.filter((s) => s.alive && bodily(s) && Math.abs(s.x - p.x) < 6 && Math.abs(s.z - p.z) < 6 && !outOfReach(s, p));
   }
 
   /** The hero's shots in the air (Game sets it before every update). */
@@ -932,6 +943,15 @@ export class Enemies {
         if (Math.abs(off) < s.radius + l.high / 2 + 0.1 && Math.abs(along) < l.long / 2 + s.radius) this.onBreak?.(l);
       }
       for (const spit of s.update(dt, goal, this.all, heavy ? obstacles.filter((o) => !o.log) : obstacles)) spits.push(power !== 1 || s.blind ? { ...spit, power, wild: s.blind } : spit);
+      if (this.heroRadius && s.alive && !b.climb && bodily(s) && !outOfReach(s, hero)) {
+        // It doesn't walk into the hero, either.
+        const at = { x: s.x, z: s.z };
+        if (partBodies(at, s.radius, { x: hero.x, z: hero.z, radius: this.heroRadius }, dt)) {
+          pushOutOfCircles(at, s.radius, obstacles);
+          clampToArena(at, s.radius);
+          s.setPosition(at.x, at.z);
+        }
+      }
       const now = { x: s.x, z: s.z };
       if (map.storey && !b.climb && Math.hypot(now.x - was.x, now.z - was.z) < 2 && keepSide(now, was)) s.setPosition(now.x, now.z);
       if (area && s.alive && !within(area, s)) {

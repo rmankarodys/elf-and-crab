@@ -44,7 +44,8 @@ for (const room of ROOMS.filter((r) => r.hasExit)) describe(`the upper storey of
           ways++;
           expect(up.far).toBeCloseTo(TILE / 2);
           expect(raised(s, below.x + up.x * (up.far + 0.55), below.z + up.z * (up.far + 0.55))).toBe(HIGH);
-          expect(climbsUp(s, below, dc, dr, 1.5)).toBeNull();
+          // (Turned away from it there's nothing to climb, but in a gully with another bank right behind.)
+          if (s!.at[(f.r + 2 * dr) * m.cols + f.c + 2 * dc] !== 1) expect(climbsUp(s, below, dc, dr, 1.5)).toBeNull();
           expect(climbsUp(s, below, -dc, -dr, 0.5)).toBeNull();
         }
       // (The Crypt's rooms have walls all round their upper floor: only its few ledges can be climbed.)

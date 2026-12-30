@@ -42,6 +42,22 @@ export function pushOutOfCircles(p: Point, radius: number, circles: readonly Cir
   return moved;
 }
 
+/** Bodies are solid from this share of the way to where they touch: near enough to be hit by a touch, not to walk into. */
+const SOLID = 0.9;
+/** They're parted at most this fast (m/s), when one lands on another. */
+const PARTING = 14;
+
+/** Moves `p` out of the body `o`. */
+export function partBodies(p: Point, radius: number, o: Circle, dt: number): boolean {
+  const [dx, dz] = [p.x - o.x, p.z - o.z];
+  const d = Math.hypot(dx, dz);
+  const by = Math.min((radius + o.radius) * SOLID - d, PARTING * dt);
+  if (by <= 0) return false;
+  p.x += (d ? dx / d : 1) * by;
+  p.z += (d ? dz / d : 0) * by;
+  return true;
+}
+
 /** Hall floor plans (the generator stamps halls in these shapes). */
 export type ArenaShape = Shape;
 

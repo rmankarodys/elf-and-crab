@@ -123,7 +123,7 @@ export class Minimap {
     this.canvas.width = this.canvas.height = VIEW * PX;
     this.base.getContext('2d')!.clearRect(0, 0, this.base.width, this.base.height);
     this.bounds = [map.cols, map.rows, 0, 0];
-    this.rows = [0, Infinity];
+    this.part = [0, 0, map.cols, map.rows];
     this.timer = 0;
   }
 
@@ -151,21 +151,24 @@ export class Minimap {
       }
   }
 
-  /** The big map shows only the rows from `from` to `to` (a cave, or the level without its caves). */
-  setRows(from: number, to: number): void {
-    if (this.rows[0] === from && this.rows[1] === to) return;
-    this.rows = [from, to];
-    this.bounds = [Infinity, Infinity, -Infinity, -Infinity];
+  /** The maps show only what lies in `box` (m): one cave or building, or the level without them. */
+  setPart(box: { x0: number; x1: number; z0: number; z1: number }): void {
     const m = this.map;
     if (!m) return;
-    for (let r = Math.max(0, from); r < Math.min(m.rows, to); r++) for (let c = 0; c < m.cols; c++) if (this.seen[r * m.cols + c]) this.grow(c, r);
-    if (this.bounds[0] > this.bounds[2]) this.bounds = [m.cols, m.rows, 0, 0];
+    const part = [Math.max(0, m.col(box.x0)), Math.max(0, m.row(box.z0)), Math.min(m.cols, m.col(box.x1)), Math.min(m.rows, m.row(box.z1))] as const;
+    if (part.every((v, i) => v === this.part[i])) return;
+    this.part = part;
+    this.bounds = [m.cols, m.rows, 0, 0];
+    const [c0, r0, c1, r1] = part;
+    for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) if (this.seen[r * m.cols + c]) this.grow(c, r);
     this.timer = 0;
   }
-  private rows: [number, number] = [0, Infinity];
+  /** In tiles: left, top, and up to right and bottom. */
+  private part: readonly [number, number, number, number] = [0, 0, 0, 0];
 
   private grow(c: number, r: number): void {
-    if (r < this.rows[0] || r >= this.rows[1]) return;
+    const [c0, r0, c1, r1] = this.part;
+    if (c < c0 || r < r0 || c >= c1 || r >= r1) return;
     const b = this.bounds;
     this.bounds = [Math.min(b[0], c), Math.min(b[1], r), Math.max(b[2], c), Math.max(b[3], r)];
   }
@@ -222,7 +225,9 @@ export class Minimap {
   private draw({ ctx, w, h: high, c0, r0, px, mark, round }: View, m: WalkMap, marks: MinimapMarks): void {
     ctx.clearRect(0, 0, w, high);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(this.base, -c0 * px, -r0 * px, m.cols * px, m.rows * px);
+    const [left, top, right, bottom] = this.part;
+    const [cols, rows] = [right - left, bottom - top];
+    ctx.drawImage(this.base, left * PX, top * PX, cols * PX, rows * PX, (left - c0) * px, (top - r0) * px, cols * px, rows * px);
     const sx = (x: number) => ((x - m.originX) / TILE - c0) * px;
     const sz = (z: number) => ((z - m.originZ) / TILE - r0) * px;
     /** A mark, `r` from its middle to its edge. */

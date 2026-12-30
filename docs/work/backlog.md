@@ -23,6 +23,7 @@ One thread through what's already there, in this order. The words are written fi
 - [ ] **Fewer, better things:** less gear dropped, and more of it worth stopping for: one-of-a-kind pieces that change how you play, not only the numbers (to design with the user first; the idea of a Hunter's set bonus was dropped for this)
 - [ ] **A world that answers arrows:** hanging lamps, ropes, bells and fires that react to a shot; the first step to a fully interactive world
 - [ ] **Magic that mixes:** wet and ice freeze, fire and water make steam, fire sets off poison clouds. Waits: the user has more to come about the magic system ([magic rules](../requirements/magic.md))
+- [ ] **A basic set for every hero:** Firguard for the Knight, Thunderhide for the Barbarian, and one for each of the others: ten pieces each (the first two are drawn: `artifacts-blender/hero-tools/set`). To decide: how players come by them
 - [ ] **Heroes off the shelf:** the Mage, Beast Master and the two Gnomes can be chosen again (`PLAYED` in `src/game/heroes.ts`; everything of theirs is kept)
 - [ ] **Art still missing:** a sleeping capybara, wolf, goldfish and iguana (for the pause card); a main-menu picture with a clear middle; 15 spell paintings
 - [ ] **Item icons match the items:** weapons, off-hand, collars, charms and pants are done; next compare the painted gear with its 3D view and fix what doesn't match (`docs/requirements/icons.md`)

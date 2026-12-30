@@ -203,9 +203,11 @@ function foxHole(rng: () => number): THREE.BufferGeometry {
 
 function foxDen(a: Annex, map: WalkMap, rng: () => number): OutpostWorks {
   const y = yard({ x: 0, z: 0 });
-  // (The far one lets you out to the north, toward the guardian; it's turned a little, to be seen from the south as well.)
   const dig = mulberry32(a.box.x0 * 7 + a.box.z1);
-  a.doors.forEach((d, i) => y.put(foxHole(dig), d.out.x, d.out.z + (i ? 0.45 : -0.6), i ? 2.1 : 0, 0, [0, -1.15, 1.2], [-1.2, -0.5, 0.6], [1.2, -0.5, 0.6]));
+  for (const { out, outTo } of a.doors) {
+    const turn = Math.atan2(outTo.x - out.x, outTo.z - out.z);
+    y.put(foxHole(dig), out.x - Math.sin(turn) * 0.6, out.z - Math.cos(turn) * 0.6, turn, 0, [0, -1.15, 1.2], [-1.2, -0.5, 0.6], [1.2, -0.5, 0.6]);
+  }
   wayOut(y, rng, a.doors[0].in, false);
   wayOut(y, rng, a.doors[1].in, true);
   burrow(y, rng, map, a, 3, 0.15, [0x2266d8, 0x4a48e0], 0.045);

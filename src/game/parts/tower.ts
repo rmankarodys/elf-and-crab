@@ -116,12 +116,11 @@ export class Tower {
       g.lookLean = tower.lean;
       g.player.yaw = tower.yaw;
       g.player.pitch = 0.45;
-      if (g.level.annexes?.length) g.minimap?.setRows(0, g.level.map.row(g.level.annexes[0].box.z0));
     } else {
       g.lookout = null;
       g.player.yaw = 0.4;
     }
     g.dungeon.update(g.time, 0, g.lookout ?? g.player.position);
-    if (!tower) g.quests.showWhere();
+    g.quests.showWhere();
   }
 }

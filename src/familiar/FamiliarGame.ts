@@ -25,7 +25,7 @@ import { KnightSite } from '../game/knight';
 import { PING_KINDS, ULTIMATES } from '../game/teamplay';
 import { PingMarkers, TidalWave } from '../game/teamfx';
 import { CageSite } from '../game/cages';
-import { annexAt, hasChest, inSight } from '../world/annexes';
+import { annexAt, foxDoors, hasChest, inSight, partAt } from '../world/annexes';
 import { LastFlame } from '../quests/crypt';
 import { FoxKit, FoxSite } from '../game/fox';
 import { HeroPortrait } from '../ui/heroPortrait';
@@ -642,7 +642,7 @@ export class FamiliarGame {
     if (!an || !level.annexes || s.lvl !== level.seed) return [];
     const cave = map.row(level.annexes[0].box.z0);
     const here = annexAt(level, s.hero.x, s.hero.z);
-    this.minimap.setRows(here ? cave : 0, here ? map.rows : cave);
+    this.minimap.setPart(partAt(level, s.hero.x, s.hero.z));
     return level.annexes.flatMap((a, i) => {
       const [code, foes, prize, seen, eggs] = an.slice(i * 5, i * 5 + 5);
       const view = seen & 1;
@@ -720,7 +720,7 @@ export class FamiliarGame {
     if (plan) {
       const kit = new FoxKit(plan.kit.x, plan.kit.z);
       kit.setDen(plan.den);
-      const site = new FoxSite(plan);
+      const site = new FoxSite(plan, foxDoors(level));
       this.scene.add(kit.group, site.group);
       this.fox = { plan, kit, site };
     }

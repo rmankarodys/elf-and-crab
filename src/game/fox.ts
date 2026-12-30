@@ -126,7 +126,7 @@ export class FoxKit {
 
 /**
  * Q01's places: lantern paw prints along the way home (brighter while the kit is being led), the den
- * at the Hollow Oak's foot and the burrow's far end by the guardian's hall (both glowing once the
+ * at the Hollow Oak's foot and the burrow's far end by the Old Mill (both glowing once the
  * family opens them), and the mother fox, who comes out when her kit is home.
  */
 export class FoxSite {
@@ -139,7 +139,8 @@ export class FoxSite {
   private readonly motherPose: BeastPose = { x: 0, z: 0, yaw: 0, y: 0, speed: 0, act: 0, mode: 0, flash: 0, stun: 0, death: 0, calm: 0 };
   private open = 0;
 
-  constructor(plan: FoxPlan) {
+  /** `burrows`: both ends of the den, outside. */
+  constructor(plan: FoxPlan, burrows: readonly { x: number; z: number }[]) {
     // Paw prints: pairs of little ovals, facing along the trail.
     const paw = new THREE.CircleGeometry(0.11, 10).scale(1, 1.4, 1).rotateX(-Math.PI / 2);
     this.printMat = new THREE.MeshBasicMaterial({ color: LANTERN, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -159,7 +160,7 @@ export class FoxSite {
     });
     this.group.add(this.prints);
     // The glow of a lantern in both burrows once they're open. (The burrows themselves: world/annexWorks.ts.)
-    for (const at of [plan.den, plan.exit]) {
+    for (const at of burrows) {
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: LANTERN, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
       glow.scale.setScalar(3);
       glow.position.set(at.x, 0.8, at.z);

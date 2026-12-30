@@ -44,21 +44,24 @@ describe('groups', () => {
     expect(quarters.size).toBeGreaterThanOrEqual(3);
   });
 
-  it('wolves take turns: most keep off while one or two go in; the last one runs', () => {
+  it('wolves take turns: most keep off while one or two go in; the last one shies away, and fights on', () => {
     const { e, pack } = field(Array<EnemyKind>(4).fill('direwolf'), 0, 14);
     const hero = at(0, 0);
     run(e, hero, 5);
     let [close, looks] = [0, 0];
     run(e, hero, 6, () => {
-      close += pack.filter((s) => far(s, hero) < 4).length;
+      close += pack.filter((s) => far(s, hero) < 2.5).length; // (near enough to bite)
       looks++;
     });
     expect(close / looks).toBeLessThan(2.4);
     expect(close / looks).toBeGreaterThan(0.2);
     for (const s of pack.slice(1)) s.hurt(1000, 0, 0);
     const from = far(pack[0], hero);
-    run(e, hero, 2.5);
-    expect(far(pack[0], hero)).toBeGreaterThan(from + 5);
+    run(e, hero, 1.1);
+    expect(far(pack[0], hero)).toBeGreaterThan(from + 2);
+    run(e, hero, 4);
+    expect(asleep(e, pack.slice(0, 1))).toBe(0);
+    expect(far(pack[0], hero)).toBeLessThan(5);
   });
 
   it('a snake lies still until somebody comes close, and does not chase far', () => {

@@ -9,7 +9,7 @@ const quiet: FoxInput = { playerNear: false, threat: false, atDen: false, guardi
 describe('Q01 The Lantern Fox: placement', () => {
   const woodland = ROOMS[0];
 
-  it('places the kit, the den under the Hollow Oak, a trail and the far burrow on every Woodland level', () => {
+  it('places the kit, the den under the Hollow Oak, and a trail on every Woodland level', () => {
     for (let seed = 1; seed <= 12; seed++) {
       const level = generateLevel(woodland, seed * 101);
       const plan = placeFoxQuest(level, woodland, seed * 101);
@@ -21,14 +21,9 @@ describe('Q01 The Lantern Fox: placement', () => {
       expect(Math.hypot(p.kit.x - level.start.x, p.kit.z - level.start.z)).toBeGreaterThan(15);
       for (const k of level.packs) expect(Math.hypot(k.x - p.kit.x, k.z - p.kit.z)).toBeGreaterThan(12);
       // Everything stands on the floor, and the kit can walk home.
-      for (const q of [p.kit, p.den, p.exit, ...p.trail]) expect(level.map.floorAt(q.x, q.z)).toBe(true);
+      for (const q of [p.kit, p.den, ...p.trail]) expect(level.map.floorAt(q.x, q.z)).toBe(true);
       expect(walkPath(level.map, p.kit, p.den).length).toBeGreaterThan(3);
       expect(p.trail.length).toBeGreaterThan(2);
-      // The burrow comes out by the guardian's hall, but not in it.
-      const boss = level.halls.find((h) => h.kind === 'boss')!;
-      const d = Math.hypot(p.exit.x - boss.x, p.exit.z - boss.z);
-      expect(d).toBeGreaterThan(boss.r);
-      expect(d).toBeLessThan(boss.r + 20);
     }
   });
 

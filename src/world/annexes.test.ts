@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { raised } from './storey';
 import { placeCampQuest, placeFoxQuest, placeKnightQuest } from '../game/quests';
-import { ANNEX_HOMES, annexAt, DOOR_REACH, hasChest, MILL, TOWER, type AnnexKind } from './annexes';
+import { ANNEX_HOMES, annexAt, DOOR_REACH, foxDoors, partAt, hasChest, MILL, TOWER, type AnnexKind } from './annexes';
 import { generateLevel } from './levelgen';
 import { ROOMS } from './rooms';
 
 const wood = ROOMS[0];
 const SEEDS = [1, 2, 3, 5, 42, 77, 1234, 99991, 3141592, 4000000000];
 const levels = SEEDS.map((seed) => generateLevel(wood, seed));
+const many = [...levels, ...Array.from({ length: 30 }, (_, i) => generateLevel(wood, 700 + i * 7919))];
 
 describe('the Woodland’s places', () => {
   it('has all three in every level', () => {
@@ -67,6 +68,39 @@ describe('the Woodland’s places', () => {
       expect(near(l.packs)).toBeGreaterThan(8);
       expect(near(l.trails!.slice(0, 2).flat())).toBeGreaterThan(5);
     }
+  });
+
+  it('lets you out of the foxes’ burrow by the mill, looking at it, away from its wolves and the footpaths', () => {
+    for (const l of many) {
+      const mill = l.annexes!.find((a) => a.kind === 'mill')!;
+      const { out, outTo, yaw } = l.annexes!.find((a) => a.kind === 'den')!.doors[1];
+      const middle = { x: mill.doors[0].out.x - MILL.door, z: mill.doors[0].out.z - MILL.d - 0.7 };
+      const near = (list: readonly { x: number; z: number }[], p = out) => Math.min(...list.map((q) => Math.hypot(q.x - p.x, q.z - p.z)));
+      expect(near([middle]), `${l.seed}`).toBeLessThan(25);
+      expect(near([middle]) - near([middle], outTo), `${l.seed}`).toBeCloseTo(2.6);
+      expect(-Math.sin(yaw!) * (middle.x - outTo.x) - Math.cos(yaw!) * (middle.z - outTo.z), `${l.seed}`).toBeGreaterThan(5);
+      expect(near([...l.packs, ...mill.packs]), `${l.seed}`).toBeGreaterThan(12);
+      expect(near(l.trails!.flat()), `${l.seed}`).toBeGreaterThan(2);
+      expect(near(l.brook!), `${l.seed}`).toBeGreaterThan(3);
+      expect(raised(l.storey, out.x, out.z)).toBe(0);
+      expect(foxDoors(l)[1]).toEqual(out);
+    }
+  });
+
+  it('keeps the beetles’ tree for the last third of the way', () => {
+    for (const l of many) {
+      const field = l.map.distanceField(l.start.x, l.start.z);
+      const way = (name: string) => { const p = l.landmarks.find((q) => q.name === name)!; return field[l.map.row(p.z + 6) * l.map.cols + l.map.col(p.x)]; };
+      expect(way('the Great Oak'), `${l.seed}`).toBeGreaterThan(way('the Hollow Oak'));
+      expect(way('the Hollow Oak'), `${l.seed}`).toBeGreaterThan(way('the Ember Oak'));
+    }
+  });
+
+  it('shows on the map only the place you are in', () => {
+    const l = levels[0];
+    for (const a of l.annexes!) expect(partAt(l, a.prize.x, a.prize.z)).toBe(a.box);
+    const out = partAt(l, l.start.x, l.start.z);
+    for (const a of l.annexes!) expect(a.box.z0).toBeGreaterThanOrEqual(out.z1);
   });
 
   it('has room for the mill’s tower, and floor before its ladder', () => {

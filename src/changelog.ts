@@ -10,6 +10,20 @@ export interface Version {
 
 export const CHANGELOG: Version[] = [
   {
+    version: '1.6.0',
+    date: '2026-12-30',
+    news: [
+      'Two more heroes to play: the Knight with sword and shield, and the Barbarian with a great two-handed weapon, both with new looks',
+      'All the gear they wear shows on them, on the tablet too',
+      'Monsters are solid: nobody walks through anybody. Dash, jump or leap to get past them',
+      'Wolves bite, spring back and come again, instead of running off',
+      'The Beetle Queen’s tree stands much further into the Woodland',
+      'The foxes’ tunnel comes out by the Old Mill',
+      'In a cave or a building, the map shows only that place',
+      'In the Woodland the music plays on through small fights',
+    ],
+  },
+  {
     version: '1.5.0',
     date: '2026-12-30',
     news: [

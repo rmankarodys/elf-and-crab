@@ -370,7 +370,7 @@ export class Game {
     this.shadowSize = mode === 'touch' ? 1024 : 2048;
     this.level = this.makeLevel(0);
     this.dungeon = new Dungeon(this.scene, ROOMS[0], this.level, this.shadowSize);
-    this.arena = { wallHeight: this.dungeon.cameraWall, obstacles: this.dungeon.obstacles, logs: this.dungeon.logs, water: (x, z) => inRiver(this.level.river, x, z), drop: (_x, z) => inRavine(this.level.outpost?.bridge, z), narrow: (x, z) => onStair(this.level.outpost, x, z) };
+    this.arena = { wallHeight: this.dungeon.cameraWall, obstacles: this.dungeon.obstacles, bodies: (p) => this.enemies.bodies(p), logs: this.dungeon.logs, water: (x, z) => inRiver(this.level.river, x, z), drop: (_x, z) => inRavine(this.level.outpost?.bridge, z), narrow: (x, z) => onStair(this.level.outpost, x, z) };
     this.enemies = new Enemies();
     this.enemies.logs = this.dungeon.logs;
     this.enemies.onBreak = (log) => {
@@ -1343,6 +1343,7 @@ export class Game {
     this.updateOutpost(dt);
     this.enemies.lure = this.pack.wolves.length || this.pack.bear || this.turrets.all.length || this.companion.able || this.quests.sides.some((s) => s.stage === 1) ? (s) => this.lured(s) : null;
     this.enemies.shots = this.arrows.flying();
+    this.enemies.heroRadius = this.player.dashing || this.player.rope ? 0 : PLAYER_RADIUS;
     const { spits, strikes } = still ? { spits: [], strikes: [] } : this.enemies.update(dt, this.player.position, this.dungeon.obstacles);
     for (const spit of spits) {
       this.globs.fire(spit);

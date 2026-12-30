@@ -39,7 +39,7 @@ Aim assist is wider on touch.
 - **Start in:** the furthest level you've reached is remembered; the title screen then lets you **start in** any level up
   to it. Beating the Ash King on a difficulty earns a trophy shown on the title screen.
 - **Music:** every level can have four songs: normal, fight, boss and quest. Drop them into `src/music/` as
-  `<level>-<zone>.mp3` (`1-normal.mp3`, `1-fight.mp3`…; the Woodland has all four, the Crystal Cave all but the quest song), and `menu.mp3` for the title screen; silence at the ends is skipped, they loop, and all play equally
+  `<level>-<zone>.mp3` (`1-normal.mp3`, `1-fight.mp3`…; the Woodland and the Crystal Cave have three each: no fight song in the Woodland, no quest song in the Cave), and `menu.mp3` for the title screen; silence at the ends is skipped, they loop, and all play equally
   loud. Without a fight or quest song the normal one plays on; without a boss song, or any, the level keeps its theme
   composed in code. **U** silences everything.
 - **Settings:** music and sound on or off, and the volume of each, on both screens, and camera shake and full screen on the hero's (`src/game/settings.ts`, `src/ui/settings.ts`, `src/ui/fullscreen.ts`);
@@ -362,13 +362,14 @@ level label on both screens. They're placed from the level's seed, so the tablet
   walking off, over the sides of ramps too where there are no fences (nothing hits the hero meanwhile; it costs him 1 stamina: `Player.payJump`). The Crypt is laid out by whole rooms (`Planner.rooms`): stairs from wall to wall; its only edges are a few ledges carved into the walls (`shelves`), where ghosts trade places with whoever is near. The Woodland's edges are drawn as grassy banks (`banks.ts`). It's raised land, not a floor over a floor: nobody can walk underneath. `hills.ts` adds the height on both screens; chunks that hide the hero fade.
 - 🪵 **Fallen trees** (`src/world/logs.ts`: the rules; `logPlan.ts`: where; `logShapes.ts`: how they look): 3–5 in the Woodland, from the level's seed. The hero hurdles one he walks at (`HURDLE`, 1 stamina)
   or steps over it if he has none (`Player.step`); `steerMove` takes the small round its nearer end, and whatever is 1 m wide or more breaks it (`Enemies.onBreak`; the tablet hears by `lb` in the snapshot).
+- 🧱 **Solid foes** (`partBodies` in `src/game/combat.ts`): the hero stops at a foe (`Arena.bodies`) and a foe at the hero (`Enemies.heroRadius`), a little nearer than a touch reaches; not in a dash or a leap, and not one underground.
 - 🪨 **Vaulting** (`src/world/vaults.ts`: what and when; `Player.overRocks`): an obstacle with a `vault` (its height; for a tomb, the way it lies) is vaulted, 1 stamina. Set in `Dungeon.buildProp`.
 - 🌳🐺🦊 **The Woodland's places** (`src/world/annexes.ts` lays them out, `annexWorks.ts` builds them, `src/game/places.ts`
   has the quests' rules): caves and buildings on the level's own map, south of the forest, so nothing is loaded when
   you step through a door. **Under the Great Oak** (the Beetle Queen; tread on her eggs before they hatch; epic
   Heartroot Amulet, +250 XP), **the Old Mill** (start the stones and the wolves run; 120 gold, +200 XP; the ladder in its tower leads to a window over the real forest, `src/game/parts/tower.ts`, which is then all on the
   map, +200 XP) and **the Fox Den** (tiptoe past sleeping snakes; the **Lantern Charm**, familiar +10% speed, +100 XP;
-  the far end comes out by the guardian). In development, `/?oak`, `/?mill` and `/?den` start at their doors.
+  the far end comes out by the Old Mill). In development, `/?oak`, `/?mill` and `/?den` start at their doors.
 
 - 🔵 **The Knight Who Would Not Rest** (the Crypt): Sir Aldric's glowing tomb stands by the Weeping Obelisk, with
   three rune stones round it. Choose one:
@@ -440,7 +441,7 @@ projectiles, double and triple charges).
 | --- | --- | --- | --- | --- |
 | Armored Beetle | weak | 10 | 8 | swarms |
 | Venomous Snake | normal | 30 | 10 | coils, then lunges (18) |
-| Dire Wolf | tough | 50 | 15 | very fast; bites, backs off, comes again |
+| Dire Wolf | tough | 50 | 15 | very fast; bites, springs back a step or two, comes again |
 | Thorn Boar | elite | 90 | 15 | paws the ground, then charges (30); dazed if it hits a tree or wall |
 | Thorn Vine | normal | 22 | 10 | lashes from 3 m |
 | Treant | elite | 90 | 16 | roots erupt where you stand, after a warning ring, and slow |

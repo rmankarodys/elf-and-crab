@@ -1,7 +1,7 @@
 import { ico } from '../../icons';
 import * as THREE from 'three';
 import { generateLevel } from '../../world/levelgen';
-import { annexAt, ANNEX_HOMES, ANNEX_ICONS, ANNEX_NAMES, DOOR_REACH, hasChest, type Annex, type AnnexKind } from '../../world/annexes';
+import { annexAt, foxDoors, partAt, ANNEX_HOMES, ANNEX_ICONS, ANNEX_NAMES, DOOR_REACH, hasChest, type Annex, type AnnexKind } from '../../world/annexes';
 import { inView, makeQuests, questLine, QUESTS, rewardItem, rewardWords, type QuestEvent, type SideQuest, type Step } from '../../quests';
 import { ShyLight } from '../../quests/cave';
 import { LastFlame } from '../../quests/crypt';
@@ -115,7 +115,7 @@ export class Quests {
     if (plan) {
       const kit = new FoxKit(plan.kit.x, plan.kit.z);
       kit.setDen(plan.den);
-      const site = new FoxSite(plan);
+      const site = new FoxSite(plan, foxDoors(this.g.level));
       this.g.scene.add(kit.group, site.group);
       this.fox = { plan, quest: new FoxQuest(), kit, site };
     }
@@ -610,7 +610,7 @@ export class Quests {
         const [from, to] = here ? [d.in, d.outTo] : [d.out, d.inTo];
         if (Math.hypot(hero.x - from.x, hero.z - from.z) > DOOR_REACH) continue;
         // (Looking the way you're going, except out of a door in a south wall: then back at it.)
-        this.g.crossing = { t: 0, to, yaw: !here && to.z > d.in.z ? Math.PI : 0, into: here ? null : annex.kind, of: annex.kind, moved: false };
+        this.g.crossing = { t: 0, to, yaw: here ? d.yaw ?? 0 : to.z > d.in.z ? Math.PI : 0, into: here ? null : annex.kind, of: annex.kind, moved: false };
         if (!here) this.g.saving.save('in', annex.kind, d.outTo);
         this.g.hud.fade.set(true);
         this.g.sfx.whoosh();
@@ -622,9 +622,8 @@ export class Quests {
   /** The camera and the map keep to where the party is: out in the level, or in one of its places. */
   showWhere(): void {
     this.g.arena.wallHeight = this.g.dungeon.cameraWall;
-    const { annexes, map } = this.g.level;
-    const inside = this.g.dungeon.inside;
-    if (annexes?.length) this.g.minimap?.setRows(inside ? map.row(inside.box.z0) : 0, map.row(annexes[0].box.z0) + (inside ? map.rows : 0));
+    const { x, z } = this.g.lookout ?? this.g.player.position;
+    this.g.minimap?.setPart(partAt(this.g.level, x, z));
   }
 
   /** Q03 this step; returns its tracker line. */

@@ -4,7 +4,7 @@
  *
  * Q01 The Lantern Fox (the Woodland): a lost fox kit waits near the start. It follows the familiar
  * (or the hero, playing solo) home to its den under the Hollow Oak, but hides whenever a monster is
- * awake close by. Home safe, its family opens their burrow: a tunnel to the guardian's hall.
+ * awake close by. Home safe, its family opens their burrow: a tunnel to the Old Mill.
  */
 import { ico } from '../icons';
 import type { Level } from '../world/levelgen';
@@ -20,8 +20,6 @@ export interface FoxPlan {
   /** The den: a burrow at the foot of the Hollow Oak. */
   den: Pt;
   denName: string;
-  /** The burrow's other end, just outside the guardian's hall. */
-  exit: Pt;
   /** The paw-print trail from the kit to the den (one every few metres). */
   trail: Pt[];
 }
@@ -49,14 +47,13 @@ export const FOX_DEN_LANDMARK = 'the Hollow Oak';
 
 /**
  * Places Q01 in a Woodland level: the den under the Hollow Oak, the kit 30–60 m along the way there
- * from the start (clear of packs), the trail between, and the burrow's other end south of the
- * guardian's hall. Null where it doesn't happen (other levels, the practice room, no oak).
+ * from the start (clear of packs), and the trail between. (Where the burrow comes out: world/annexes.ts.)
+ * Null where it doesn't happen (other levels, the practice room, no oak).
  */
 export function placeFoxQuest(level: Level, theme: Pick<LevelTheme, 'feature' | 'layout'>, seed: number): FoxPlan | null {
   if (theme.feature !== 'woodland' || theme.layout === 'practice') return null;
   const oak = level.landmarks.find((l) => l.name === FOX_DEN_LANDMARK);
-  const boss = level.halls.find((h) => h.kind === 'boss');
-  if (!oak || !boss) return null;
+  if (!oak) return null;
   const map = level.map;
   const rng = mulberry32(seed ^ 0x0f0c5);
   // The den: at the oak's foot, on the side facing the start (south, +z).
@@ -96,10 +93,7 @@ export function placeFoxQuest(level: Level, theme: Pick<LevelTheme, 'feature' | 
       since = 0;
     }
   }
-  // The burrow's far end: just south of the guardian's hall (outside the fight).
-  const exit = clearSpot(map, boss.x, boss.z + boss.r + 5, 1.2) ?? clearSpot(map, boss.x, boss.z + boss.r, 1.2);
-  if (!exit) return null;
-  return { kit, den, denName: FOX_DEN_LANDMARK, exit, trail };
+  return { kit, den, denName: FOX_DEN_LANDMARK, trail };
 }
 
 /** A floor point near (x, z) at least `margin` from walls (searching outward), or null. */
@@ -229,7 +223,7 @@ export class FoxQuest {
     return true;
   }
 
-  /** The burrow to the guardian's hall is open. */
+  /** The burrow to the Old Mill is open. */
   get burrowOpen(): boolean {
     return this.state === 'home';
   }
@@ -245,7 +239,7 @@ export function foxTrackerLine(state: FoxState, metres: number): { text: string;
     case 'hiding':
       return { text: `${ico('quests/fox')} The kit is hiding — clear the monsters near it!`, done: false };
     case 'home':
-      return { text: `${ico('quests/fox')} Home safe! The burrow leads to the guardian`, done: true };
+      return { text: `${ico('quests/fox')} Home safe! The burrow leads to the Old Mill`, done: true };
     case 'closed':
       return { text: `${ico('quests/fox')} The kit found its own way home`, done: true };
   }

@@ -129,11 +129,11 @@ can wade in a few steps, then you stop. No foes come out of it for now. Trees st
 views, one of them near the Old Mill where the brook joins: a giant stone hammer lies there in midstream, the Fallen King's. Thick woods line the far bank.
 
 - **Lives here:** forest beasts and living plants. The Crystal Bear holds a glade in the north.
-- **Landmarks:** the Great Oak, the Hollow Oak, the Ember Oak.
+- **Landmarks**, from south to north: the Ember Oak, the Hollow Oak, the Great Oak (its beetles are too much for a beginner).
 - **Places to go into:**
   - 🌳 **Under the Great Oak:** burrows that beetles have eaten into the roots.
   - 🐺 **The Old Mill:** on the north bank of the brook, overrun by wolves. A small tower stands at its west end; the window at the top looks out over the whole forest. Outside, inside and from its window it's the same tower: stone foot, limewash and timber, a window on every side of the lookout.
-  - 🦊 **The Fox Den:** a long, dark burrow from the Hollow Oak to just south of the guardian's glade.
+  - 🦊 **The Fox Den:** a long, dark burrow from the Hollow Oak to the Old Mill, a few steps from its door.
 
 **The way on: 🏕️ The Hunters' Camp.** Log cabins and hide tents in a clearing at the foot of the mountain. In the rock to the
 north is a cave mouth with crystals glowing round it. By the road in stands a painted map of the whole land.
