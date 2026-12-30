@@ -571,7 +571,7 @@ dropped by defeated enemies (tougher ones more often). Walk over one to collect 
 ```bash
 npm install
 npm run dev      # game on http://localhost:5173 + multiplayer server on :8787 (proxied at /ws)
-npm test         # unit tests (Vitest)
+npm test         # unit tests (Vitest), all of them; by group: npm run test:quick, test:world, test:quests, test:game
 npm run build    # production build: dist/ (game) + server/dist/ (server)
 npm start        # run the built server: serves the game and /ws on $PORT (default 8787)
 npm run deploy   # build and publish to GitHub Pages (gh-pages branch)

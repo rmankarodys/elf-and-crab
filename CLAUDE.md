@@ -24,7 +24,13 @@ commands are for other projects and don't apply here.
 
 ## Commands
 - `npm run dev`: game on http://localhost:5173, server on :8787
-- `npm test`, `npm run build`
+- `npm test` (everything), `npm run build`
+- Tests by group, while working (the slow groups are listed in `vite.config.ts`):
+  - `npm run test:quick`: after every change
+  - `npm run test:world`: when the land or buildings change
+  - `npm run test:quests`: when quests, monsters, the hero's movement or the world change
+  - `npm run test:game`: when saves, levels or places change
+  - `npm test`: before every commit to `staging` and before going live. A change to the world can break a quest unnoticed.
 - Test links: `/?tour` (every environment, place by place: `/?tour=2.5&seed=9`), `/?spells=5` (all spells and skills), `/?camp=2` (outposts), `/?quest=<id>` (a side quest),
   `/?oak`, `/?mill`, `/?den`, `/?mine`, `/?catacombs`, `/?kitchen`, `/?pumps`, `/?workshop`, `/?vault` (places to go into),
   `/?join=TEST` (the familiar's practice room)
