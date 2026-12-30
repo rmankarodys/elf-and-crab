@@ -65,6 +65,8 @@ export class Player {
   /** Model yaw (front = local +Z). */
   facing = 0;
   readonly mode: InputMode;
+  /** Played with a gamepad now (gamepad.ts): the mouse isn't needed, nor caught. */
+  byPad = false;
   /** Fires when play starts or stops (pointer lock gained/lost, or touch play toggled). */
   onActiveChange?: (active: boolean) => void;
   /** Walking speed multiplier (boots and other gear). */
@@ -375,15 +377,15 @@ export class Player {
 
   /** Start playing: grabs the mouse (mouse mode) or just enables the touch controls. */
   activate(): void {
-    if (this.mode === 'touch') this.setActive(true);
+    if (this.mode === 'touch' || this.byPad) this.setActive(true);
     // Some browsers return a promise that rejects if called too soon after Esc; that's harmless.
     else Promise.resolve(this.dom.requestPointerLock()).catch(() => {});
   }
 
   /** Stop playing (pause / game over). */
   deactivate(): void {
-    if (this.mode === 'touch') this.setActive(false);
-    else if (document.pointerLockElement) document.exitPointerLock();
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (this.mode === 'touch' || this.byPad) this.setActive(false);
   }
 
   /** Touch joystick: x right, y forward; clamped to length 1 (analog speed). */
@@ -400,10 +402,24 @@ export class Player {
     this.turn(dxPixels * TOUCH_LOOK_SENSITIVITY, dyPixels * TOUCH_LOOK_SENSITIVITY);
   }
 
+  /** The right stick (rad). */
+  padLook(dx: number, dy: number): void {
+    if (this.active) this.turn(dx, dy);
+  }
+
   private turn(dx: number, dy: number): void {
     this.yaw -= dx;
     if (this.reach === null) this.pitch = clamp(this.pitch + dy, MIN_PITCH, MAX_PITCH);
     else this.reach = clamp(this.reach - dy * REACH_PER_RADIAN, ...this.reachRange);
+  }
+
+  /** To the gamepad, or back to the keys and the mouse (which has to be caught again; if it can't be, the game pauses). */
+  setPad(on: boolean): void {
+    if (this.byPad === on) return;
+    this.byPad = on;
+    if (on || this.mode === 'touch' || !this.active || document.pointerLockElement) return;
+    this.setMove(0, 0);
+    Promise.resolve(this.dom.requestPointerLock()).catch(() => this.setActive(false));
   }
 
   setTouchTrigger(down: boolean): void {

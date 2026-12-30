@@ -161,6 +161,8 @@ export interface Enemy {
   /** Set during update(): reinforcements to spawn. */
   summon: Summon | null;
   hurt(amount: number, dirX: number, dirZ: number): boolean;
+  /** A heavy blow has just landed: its flinch is held a moment (looks only). */
+  reel?(): void;
   stun(seconds: number): void;
   calm(seconds: number): void;
   /** Bosses: heals; back at full health its rage is over (but it doesn't call its helpers again). */

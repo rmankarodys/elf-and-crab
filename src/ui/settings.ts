@@ -1,6 +1,7 @@
 import { cameraPushOn, setCameraPush } from '../game/cameraPush';
 import { CHANNELS, setChannel, settings, type Channel } from '../game/settings';
 import { glyph } from './frame';
+import { bigText, setBigText } from './textSize';
 import { fullscreenSupported, isFullscreen, toggleFullscreen } from './fullscreen';
 
 const NAMES: Record<Channel, string> = { music: 'Music', sound: 'Sound' };
@@ -17,7 +18,7 @@ export const settingsRows = (hero = false): string =>
     (c) => `<div class="ec-row set-row" data-set="${c}"><b>${NAMES[c]}</b>
       ${flip(`data-set-on="${c}"`, NAMES[c])}
       <label>${glyph('sound')}<input type="range" min="0" max="100" step="5" data-set-volume="${c}" aria-label="${NAMES[c]} volume" /><output></output></label></div>`,
-  ).join('')}${hero ? `<div class="ec-row set-row"><b>Camera</b>${flip('data-set-push', 'Camera shake')}<p>Shakes a little at big blows</p></div>${fullscreenSupported() ? `<div class="ec-row set-row"><b>Screen</b>${flip('data-set-full', 'Full screen')}<p>Fills the whole screen</p></div>` : ''}` : ''}</div>`;
+  ).join('')}<div class="ec-row set-row"><b>Text</b>${flip('data-set-text', 'Bigger text')}<p>Bigger letters in menus and messages</p></div>${hero ? `<div class="ec-row set-row"><b>Camera</b>${flip('data-set-push', 'Camera shake')}<p>Shakes a little at big blows</p></div>${fullscreenSupported() ? `<div class="ec-row set-row"><b>Screen</b>${flip('data-set-full', 'Full screen')}<p>Fills the whole screen</p></div>` : ''}` : ''}</div>`;
 
 /** Shows the settings as they are now. */
 export function showSettings(el: HTMLElement): void {
@@ -34,6 +35,8 @@ export function showSettings(el: HTMLElement): void {
   }
   const push = el.querySelector<HTMLElement>('[data-set-push]');
   if (push) turn(push, cameraPushOn());
+  const text = el.querySelector<HTMLElement>('[data-set-text]');
+  if (text) turn(text, bigText());
   const full = el.querySelector<HTMLElement>('[data-set-full]');
   if (full) turn(full, isFullscreen());
 }
@@ -43,6 +46,11 @@ export function workSettings(el: HTMLElement, heard: (c: Channel) => void): void
   el.addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('[data-set-push]')) {
       setCameraPush(!cameraPushOn());
+      showSettings(el);
+      return;
+    }
+    if ((e.target as HTMLElement).closest('[data-set-text]')) {
+      setBigText(!bigText());
       showSettings(el);
       return;
     }

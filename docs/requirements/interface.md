@@ -4,7 +4,8 @@ How every menu and the fight screen should look and behave. The source is the us
 [Interface design](guides/interface-design.md) (its pictures are in the user's `EC_UX_Kit.zip`, not here).
 A clickable version of every screen: `prototypes/ui/` (its README says how to open it).
 
-The menus move over one step at a time. Shared parts: `src/ui/frame.ts` and `src/ui/frame.css` (everything under `.ec`).
+The menus move over one step at a time. Shared parts: `src/ui/frame.ts` and `src/ui/frame.css` (everything under `.ec`);
+what comes up over the game (messages, level card, big map, rune seal…) is in `src/ui/over.css`.
 
 ## Where we differ from the guide
 
@@ -38,6 +39,8 @@ The menus move over one step at a time. Shared parts: `src/ui/frame.ts` and `src
 - **Main menu:** the title over the painting with Play, Play Together, Players, How to Play and Settings, and the version in the corner (What's New). With a save there is, Continue comes first (the last three saves) and Play is called New Game. Play opens the setup: the hero by the fire, name, difficulty, level to start in.
 - Players: Rename and Remove are under Manage; removing names the player and what is lost, and keeping them is the main button.
 - **Settings** holds every setting (user, 2026-12-27): for now music and sound, each with a switch and a volume, camera shake (hero's screen only: the tablet's camera never shakes) and full screen (user, 2026-12-28; hero's screen, with a button on the title too: the tablet's is in its top bar). Opened from the title, the pause card, or the gear on the tablet; the tablet has its own.
+- **Big map:** its frame is a window: the game shows through, and goes on. It stays clear of the small map and the bar on big windows.
+- Big messages stay 3 to 6 seconds by their length, the card before a level 6 (user, 2026-12-29).
 - Back (and Esc) puts the focus on the button that opened the screen.
 - Learning a skill or picking a spell takes two steps: choose the card, then Learn.
 - Buying shows the price and what's left after it; when it can't be done, the reason ("Need 35 more gold", or a full bag).

@@ -78,6 +78,8 @@ export interface WorldState {
   fox: FoxState | null;
   camp: { status: CampStatus; cages: CageState[]; direct: number; late: number } | null;
   knight: { state: KnightState; runes: number; untold: boolean } | null;
+  /** The orcs' watchtower has been climbed. (Older saves don't say.) */
+  watched?: boolean;
 }
 
 export const SAVE_SHAPE = 1;

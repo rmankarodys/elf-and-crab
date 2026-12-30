@@ -1,5 +1,6 @@
 import { ico } from '../icons';
 import { pics, GOLD, STAR, write } from './icon';
+import { ribbon } from './frame';
 import { POWER_UPS, type PowerUpType } from '../game/powerups';
 import { ROOMS } from '../world/rooms';
 import { enemyName } from '../game/enemies';
@@ -21,7 +22,7 @@ export class TeamPops {
   private cardTimer = 0;
 
   constructor(root: HTMLElement) {
-    root.insertAdjacentHTML('beforeend', '<div class="combo-pop" hidden></div><div class="hl-overlay" hidden></div>');
+    root.insertAdjacentHTML('beforeend', '<div class="combo-pop ec" hidden></div><div class="hl-overlay ec ec-wrap" hidden></div>');
     this.comboEl = root.querySelector('.combo-pop')!;
     this.cardEl = root.querySelector('.hl-overlay')!;
     const close = (e: Event) => {
@@ -52,16 +53,16 @@ export class TeamPops {
 /** The familiar's highlights card (both screens). */
 export function highlightsHtml(c: { name: string; emoji: string; heading: string; title: string; icon: string; stuns: number; saves: number; combos: number; gold: number; ultimates: number }): string {
   const row = (icon: string, label: string, n: number) => `<div class="hl-row${n ? '' : ' none'}"><span>${icon}</span><span>${label}</span><b>${n}</b></div>`;
-  return `<div class="hl-card">
-      <div class="hl-head"><span class="hl-emoji">${c.emoji}</span><div><small>${c.heading}</small><h3>${c.name}’s highlights</h3></div></div>
+  return `<section class="ec-panel">${ribbon('Highlights')}<div class="ec-body">
+      <div class="hl-head"><span>${c.emoji}</span><div>${c.name}<small>${c.heading}</small></div></div>
       <div class="hl-title">${pics(c.icon)} ${c.title}</div>
       ${row('💫', 'Foes stunned, calmed or slowed', c.stuns)}
       ${row(pics(ico('powerups/shield')), 'Saves', c.saves)}
       ${row(pics(ico('schools/lightning')), 'Combos', c.combos)}
       ${row(GOLD, 'Gold picked up', c.gold)}
       ${row('🌟', 'Ultimates', c.ultimates)}
-      <div class="hl-hint">tap to close</div>
-    </div>`;
+      <div class="hl-hint">Tap to close</div>
+    </div></section>`;
 }
 
 /** Seconds a finished quest's line stays on the tracker. */
@@ -131,7 +132,7 @@ export class Popups {
   private toastTimer = 0;
 
   constructor(root: HTMLElement) {
-    root.insertAdjacentHTML('beforeend', '<div class="hurt"></div><div class="banner"></div><div class="toast"></div>');
+    root.insertAdjacentHTML('beforeend', '<div class="hurt"></div><div class="banner ec"></div><div class="toast ec"></div>');
     this.hurtEl = root.querySelector('.hurt')!;
     this.bannerEl = root.querySelector('.banner')!;
     this.toastEl = root.querySelector('.toast')!;
@@ -195,10 +196,10 @@ export class Fade {
   constructor(root: HTMLElement) {
     root.insertAdjacentHTML(
       'beforeend',
-      `<div class="fade"><div class="room-card">
+      `<div class="fade ec"><div class="room-card ec-panel">${ribbon('', 'class="rc-name"')}
          <img class="rc-art" alt="" />
-         <div class="rc-text"><span class="rc-step"></span><h2 class="rc-name"></h2><p class="rc-who"></p></div>
-         <p class="rc-skip">tap or click to continue</p>
+         <div class="rc-text"><span class="rc-step pill"></span><p class="rc-who"></p></div>
+         <p class="rc-skip">Tap or click to go on</p>
        </div></div>`,
     );
     this.el = root.querySelector('.fade')!;
@@ -231,7 +232,6 @@ export class Fade {
     // Hidden until the new picture is decoded — otherwise the previous room's art shows for a moment.
     img.style.visibility = 'hidden';
     img.src = roomArtUrl(room);
-    img.classList.toggle('scene', !!room.scene);
     const reveal = () => {
       if (this.shown === card) img.style.visibility = '';
     };
@@ -249,7 +249,7 @@ export function showLoading(root: HTMLElement): () => void {
   const room = pool[Math.floor(Math.random() * pool.length)];
   root.insertAdjacentHTML(
     'beforeend',
-    `<div class="loading"><img class="${room.scene ? 'scene' : ''}" src="${roomArtUrl(room)}" alt="" /><p>Gathering the monsters…</p></div>`,
+    `<div class="loading ec"><img src="${roomArtUrl(room)}" alt="" /><p>Gathering the monsters…</p></div>`,
   );
   const el = root.querySelector<HTMLElement>('.loading')!;
   return () => {

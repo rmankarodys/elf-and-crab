@@ -149,6 +149,11 @@ body:has(.cast-bar:not([hidden])) .hero-ui .toast, body.hero-ui:has(.cast-bar:no
 .interact-prompt i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #ffbf3666; }
 body:has(.cast-bar:not([hidden])) .interact-prompt { opacity: 0; pointer-events: none; } /* (the letters come first) */
 
+/* What a new player is taught, one line at a time. */
+.coach { position: fixed; left: 50%; top: calc(150px + var(--t, 0px)); transform: translateX(-50%); z-index: 12; box-sizing: border-box; max-width: min(620px, 92vw); padding: 11px 22px; border: 3px solid var(--ink); border-radius: 12px; background: var(--navy); box-shadow: 0 0 0 2px var(--gold); color: var(--cream); font: 400 20px/1.35 var(--title); text-align: center; pointer-events: none; }
+.coach kbd { padding: 3px 8px; border-radius: 6px; border: 2px solid var(--ink); background: var(--cream); color: var(--ink); font: 800 14px/1 'Nunito Sans', system-ui, sans-serif; }
+:root:has(.big-map:not([hidden])) .coach, body:has(.banner.show) .coach { visibility: hidden; }
+
 /* The first skill of a run, picked over the bar while playing. */
 .skill-pick { position: fixed; z-index: 12; left: 50%; bottom: calc(var(--ab) + 66px + var(--b)); transform: translateX(-50%); display: grid; justify-items: center; gap: 8px; pointer-events: none; color: var(--cream); }
 .skill-pick > b { font: 400 22px/1 var(--title); -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }

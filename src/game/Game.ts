@@ -19,19 +19,23 @@ import { Dungeon } from '../world/dungeon';
 import { generateLevel, mapTint, type Level } from '../world/levelgen';
 import { inRiver, wading } from '../world/river';
 import { Ahead } from '../world/ahead';
-import { TOWER, ANNEX_NAMES, hasChest, inSight, type AnnexKind } from '../world/annexes';
+import { ANNEX_NAMES, hasChest, inSight, type AnnexKind } from '../world/annexes';
 import { Race } from '../quests/flood';
 import { FIRE_HEAL, FIRE_REACH, OUTPOST_CALLS, OUTPOST_ICONS, OUTPOST_NAMES, offShore, onStair } from '../world/outposts';
 import { ROOMS, runLabel, type RunPhase } from '../world/rooms';
 import { TelegraphRings } from './telegraph';
 import { CameraPush } from './cameraPush';
-import { HEAVY_HOLD } from './reactions';
+import { HEAVY_HIT, HEAVY_HOLD } from './reactions';
 import { Player, type Arena, type InputMode } from '../player/controls';
 import { TouchControls } from '../ui/touch';
 import type { Elf } from '../player/elf';
 import type { FamiliarBody } from '../player/beasts';
 import { Enemies, SIDE_BOSSES, type Enemy, type EnemyKind, type Strike } from './enemies';
 import { Arrows } from './arrows';
+import { Adrenaline, RUSH } from './adrenaline';
+import { Lessons, lessonText, loadLessons, saveLessons, type Moment } from './lessons';
+import { Gamepads } from '../player/gamepad';
+import { Coach } from '../ui/coach';
 import { Globs, PROJECTILES, PROJECTILE_KINDS, type GlobImpact } from './globs';
 import { Effects } from './effects';
 import { Companion, type Minder } from './companion';
@@ -41,7 +45,7 @@ import { ELEMENTAL_ATTACKS, HEALING, HERO, MONSTER_SHOTS, POISON, VICTORY_SCORE_
 import { BUBBLE_HITS, TONGUE_BOSS_FLINCH, WARD, FAMILIARS, FAMILIAR_KINDS, HOWL_BOSS_FLINCH, HOWL_RAPID_SECONDS, JET, POUNCE_DAMAGE, inJet, SPELLS, SPELL_IDS, SPRING_SLOW, type FamiliarKind, type SpellId } from './familiars';
 import { SpringPools, ZONE_FIRE, ZONE_LIGHT, ZONE_POISON, ZONE_SPRING, ZONE_WEB, type ZoneTuple } from './zones';
 import { Monster, WEB } from './monsters';
-import { RESOURCES, Resources, SLOT_COUNT, artifactKeys, keyLabel } from './abilities';
+import { RESOURCES, Resources, SLOT_COUNT, artifactKeys, keyLabel, showPadKeys } from './abilities';
 import { DIFFICULTIES, difficulty, scaledDamage, setFoeLevel, toughened } from './difficulty';
 import { DamageNumbers, NUMBER_CODES, RESISTED } from './numbers';
 import { AutoQuality } from '../ui/quality';
@@ -73,7 +77,7 @@ import { Pack } from './pack';
 import { Turrets } from './turrets';
 import { Ally } from './ally';
 import { Leveling, MAX_LEVEL, XP_AT_ROOM, levelProgress, respecCost } from './progression';
-import { Cooldowns, KITS, SKILLS, SKILL_VALUES, fromTheFront, type SkillId } from './skills';
+import { CARRIES, Cooldowns, KITS, SKILLS, SKILL_VALUES, fromTheFront, type SkillId } from './skills';
 import { SkillPanel, type SkillView } from '../ui/skillpanel';
 import { SkillPick, type SkillChoice } from '../ui/skillpick';
 import { onSettings, silent, toggleSilence } from './settings';
@@ -82,7 +86,7 @@ import { FOX_STATES, KNIGHT, KNIGHT_STATES, KnightQuest, type KnightPlan } from 
 import { KnightSite } from './knight';
 import { COMBO, ComboTracker, METER, PING_KINDS, PINGS, PingLimiter, PowerMeter, SAVE_HEALTH, ULT, ULTIMATES, emptyStats, highlightTitle, type FamiliarStats, type PingKind } from './teamplay';
 import { PingMarkers, TidalWave } from './teamfx';
-import { GEAR_LEVELS, HERO_SLOTS, POTIONS, RARITY_INFO, WEAPON_TYPES, gearLevel, makeItem, makePotion, type BagEntry, type WeaponType } from './items';
+import { GEAR_LEVELS, beats, HERO_SLOTS, POTIONS, RARITY_INFO, WEAPON_TYPES, gearLevel, makeItem, makePotion, type BagEntry, type WeaponType } from './items';
 import { afterFirstHit, LOOK_FIREBALL, LOOK_RIVET, type ArrowHit } from './arrows';
 import type { HeroLink } from '../net/client';
 import { POWER_CODES, q, type GameEvent, type Snapshot, WORDS } from '../net/snapshot';
@@ -270,6 +274,13 @@ export class Game {
   readonly skillPanel: SkillPanel;
   /** The run's first skill, picked over the skill bar while the game goes on. */
   private readonly skillPick: SkillPick;
+  private readonly coach: Coach;
+  private pads: Gamepads | null = null;
+  /** What a new player is taught while playing (null: nobody to teach). */
+  lessons: Lessons | null = null;
+  readonly adrenaline = new Adrenaline();
+  /** How much stronger the blow being struck is for it. */
+  private rushed = 1;
   readonly spellPanel: SpellPanel;
   /** The quests (J), their tracker, and the one the player chose to track. */
   readonly questPanel: QuestPanel;
@@ -443,6 +454,7 @@ export class Game {
     this.hud.actionBar.onBag = () => this.gear.toggleBag();
     this.skillPanel = new SkillPanel(root);
     this.skillPick = new SkillPick(root, mode === 'touch');
+    this.coach = new Coach(root);
     this.skillPick.onPick = (slot) => this.learnSlot(slot);
     this.skillPanel.onLearn = (id) => this.learnSkill(id);
     this.skillPanel.onRespec = () => this.respecSkills();
@@ -484,6 +496,25 @@ export class Game {
     addEventListener('blur', () => (this.interactHeld = false));
     this.minimap.setLevel(this.level.map, mapTint(this.level));
     if (mode === 'touch') this.touch = new TouchControls(root, this.player);
+    if (!this.headless)
+      this.pads = new Gamepads({
+        playing: () => this.state === 'playing' && this.player.isActive && !this.panelOpen,
+        slots: () => this.hud.actionBar.keys,
+        ready: () => this.phase === 'ready' || this.phase === 'transition',
+        move: (x, y) => this.player.setMove(x, y),
+        turn: (dx, dy) => this.player.padLook(dx, dy),
+        shoot: (down) => this.player.setTouchTrigger(down),
+        cast: () => this.magic.cast(),
+        pause: () => this.player.deactivate(),
+        resume: () => {
+          if (this.state === 'playing' && !this.panelOpen) this.player.activate();
+        },
+        used: (on) => {
+          this.player.setPad(on);
+          showPadKeys(on ? this.hud.actionBar.keys : null);
+          this.hud.showKeys(on);
+        },
+      });
     this.player.onActiveChange = (active) => {
       if (!active && !this.charging) this.magic.clearLetters(); // (a charge waits while the game does)
       if (!active && this.panelOpen) return; // the bag, the tree or the merchant took the mouse
@@ -596,6 +627,8 @@ export class Game {
   }
 
   private resetWorld(): void {
+    this.adrenaline.reset();
+    this.lessons?.again();
     this.arrows.clear();
     this.globs.clear();
     this.pickups.clear();
@@ -628,6 +661,7 @@ export class Game {
     this.famStats = emptyStats();
     this.runStats = emptyStats();
     this.shieldByFam = false;
+    this.lessons = this.headless || this.practice ? null : new Lessons(loadLessons(), saveLessons);
     this.wanted = seed;
     this.loadRoom(room); // a freshly generated level every run
     this.wanted = null;
@@ -1146,6 +1180,7 @@ export class Game {
     this.timer.update(timestamp);
     const real = Math.min(this.timer.getDelta(), MAX_FRAME);
     this.accumulator += real;
+    this.pads?.update(real);
     while (this.accumulator >= STEP) {
       this.update(STEP);
       this.accumulator -= STEP;
@@ -1180,20 +1215,32 @@ export class Game {
     this.onFrame?.();
   }
 
-  /** Looking out of the mill's tower (parts/tower.ts): where it stands in the forest. */
+  /** Aimed with a thumb, which is much harder than with a mouse. */
+  get byThumb(): boolean {
+    return this.mode === 'touch' || this.player.byPad;
+  }
+
+  /** Looking out of a tower (parts/tower.ts): where it stands. */
   lookout: THREE.Vector3 | null = null;
 
   private readonly before = new THREE.Vector3();
 
-  /** The camera at its window, on whichever side he looks. */
+  /** How high his eyes are up there, and how far (m) he leans to the side he looks to. */
+  lookEye = 0;
+  lookLean = 0;
+
+  /** From inside the tower, at its window on whichever side he looks: what's round him is the tower as it stands there. */
   private lookOver(at: THREE.Vector3, dt: number): void {
     const { yaw, pitch } = this.player;
     const [x, z] = [-Math.sin(yaw), -Math.cos(yaw)];
-    const down = pitch - 0.35;
-    this.camera.position.set(at.x + x * 2.4, TOWER.window, at.z + z * 2.4);
-    this.camera.lookAt(at.x + x * (2.4 + Math.cos(down)), TOWER.window - Math.sin(down), at.z + z * (2.4 + Math.cos(down)));
+    // (Into the corners as well: as far as the room goes, not in a circle.)
+    const k = this.lookLean / Math.max(Math.abs(x), Math.abs(z));
+    const down = Math.min(0.75, pitch - 0.35);
+    const [cx, cz] = [at.x + x * k * 0.92, at.z + z * k * 0.92];
+    this.camera.position.set(cx, this.lookEye, cz);
+    this.camera.lookAt(cx + x * Math.cos(down), this.lookEye - Math.sin(down), cz + z * Math.cos(down));
     // (Only what's right before the window clears; the trees that had been, down there, grow back.)
-    this.dungeon.fadeBetween(this.camera.position, this.before.set(at.x + x * 3, TOWER.window, at.z + z * 3), dt);
+    this.dungeon.fadeBetween(this.camera.position, this.before.set(at.x + x * 3, this.lookEye, at.z + z * 3), dt, at);
   }
 
   /** Behind the menu: the hero picker's stage (the other screens cover the picture). */
@@ -1230,7 +1277,8 @@ export class Game {
     this.hud.castBar.setPad(running && !panel && !this.headless, this.spellbook.active);
     this.gear.setBagButton(this.state === 'playing' && !this.headless && !this.practice);
     this.minimap.setVisible(running && !this.headless && !this.practice);
-    this.skillPick.show(this.offerSkill && running && !panel && !this.headless && !this.magic.letters && !this.magic.touched ? this.firstSkills() : null);
+    this.teach(dt, running && !panel);
+    this.skillPick.show(this.offerSkill && !this.lessons?.busy && running && !panel && !this.headless && !this.magic.letters && !this.magic.touched ? this.firstSkills() : null);
     if (running) this.updateMinimap(dt);
     if (!running) {
       // Paused / title / game over: keep the scene alive but frozen.
@@ -1241,6 +1289,7 @@ export class Game {
 
     const blessed = this.gear.atShrine;
     this.resources.tick(dt, blessed);
+    this.adrenaline.tick(dt);
     this.player.ail = (this.poisoned > 0 ? AIL.poisoned : 0) | (this.health < this.maxHealth * WEAK_AT ? AIL.weak : 0);
     this.hud.setBlessed(blessed && this.resources.mana < this.resources.manaCap);
     this.updateWard(dt);
@@ -1350,6 +1399,8 @@ export class Game {
     const interval = robot ? SKILL_VALUES.steamrobot.every : bear ? SKILL_VALUES.werebear.every / (1 + this.pack.haste) : attack.kind === 'arrow' ? FIRE_INTERVAL : attack.interval;
     this.fireCooldown = ((this.powers.has('rapid') ? interval / 2 : interval) / ((1 + this.heroGear.attackSpeed) * (1 + this.magic.haste))) * (this.quickShot ? SKILL_VALUES.roll.quick : 1);
     this.quickShot = false;
+    this.rushed = this.adrenaline.use() ? RUSH.power : 1;
+    this.lessons?.shot();
 
     const p = this.player.position;
     const dir = this.player.aimDirection(this.aim);
@@ -1376,11 +1427,12 @@ export class Game {
     }
     // Gentle aim assist: snap to an enemy near the crosshair line.
     const alive = this.enemies.all.filter((s) => s.alive && !s.hidden);
-    const assist = this.mode === 'touch' ? TOUCH_AIM_ASSIST_ANGLE : AIM_ASSIST_ANGLE;
+    const assist = this.byThumb ? TOUCH_AIM_ASSIST_ANGLE : AIM_ASSIST_ANGLE;
     const i = pickAimTarget(p, dir.x, dir.z, alive, assist, AIM_ASSIST_RANGE);
     if (i >= 0) dir.set(alive[i].x - p.x, 0, alive[i].z - p.z).normalize();
 
-    const volley = this.takeVolley(attack.kind === 'arrow');
+    const taken = this.takeVolley(attack.kind === 'arrow');
+    const volley = { ...taken, power: taken.power * this.rushed };
     const look = attack.kind === 'bolt' ? 1 : attack.kind === 'spear' ? 2 : 0;
     const shot = { pierce: this.powers.has('pierce') || !!attack.pierce, enchant: this.magic.enchantBits, look, head: this.headshotChance() };
     const count = this.powers.has('multishot') ? MULTISHOT_ARROWS : 1;
@@ -1462,7 +1514,7 @@ export class Game {
     for (const s of struck) {
       if (!s.alive) continue; // the lightning already got it
       this.enemies.wake(s);
-      const base = this.arrowDamage() * (claws || giant || 1);
+      const base = this.arrowDamage() * (claws || giant || 1) * this.rushed;
       this.damage(s, s.x - p.x, s.z - p.z, base, true);
       if (enchant) this.magic.enchantHit(s, dir.x, dir.z, base, enchant);
       this.magic.overchargeHit(s, base);
@@ -2158,6 +2210,7 @@ export class Game {
         this.comboFx(slime, c.chain, c.super);
       }
     }
+    const heavy = fromHero && amount >= this.plainHit() * HEAVY_HIT;
     const stone = fromHero ? this.magic.breakStone(slime) : 0;
     const guarded = slime.alive ? slime.guard?.(type, amount) : null;
     // (Bare or belly up, it shrugs off nothing.)
@@ -2199,9 +2252,11 @@ export class Game {
         this.pickups.spawn(pickPowerUp(Math.random, this.health, this.maxHealth), slime.x, slime.z);
       }
     } else {
-      this.effects.burst(slime.x, y, slime.z, slime.color, 6, 4, 0.12);
-      this.sfx.hit();
-      this.events.push({ e: 'hit', x: q(slime.x), z: q(slime.z), c: slime.color.getHex() });
+      const felt = heavy && dealt > 0;
+      if (felt) slime.reel?.();
+      this.effects.burst(slime.x, y, slime.z, slime.color, felt ? 16 : 6, felt ? 6 : 4, 0.12);
+      this.sfx.hit(felt);
+      this.events.push({ e: 'hit', x: q(slime.x), z: q(slime.z), c: slime.color.getHex(), ...(felt ? { h: 1 as const } : {}) });
     }
   }
 
@@ -2240,6 +2295,7 @@ export class Game {
     // The elf and the familiar can both grab power-ups; either way they go to the elf.
     const collectors = this.companion.able && this.companion.height < 0.5 ? [p, this.companion.position] : [p];
     const bagFull = this.inv.full;
+    this.pickups.judge((it) => beats(it, this.inv.gear));
     for (const c of this.pickups.update(dt, this.time, collectors, (t) => !bagFull || !(t.startsWith('item_') || (t.startsWith('potion_') && !this.inv.room(makePotion(t === 'potion_mana' ? 'mana' : 'health')))))) this.collect(c);
     this.openChests(collectors);
     // Walking over gear with a full bag: say so (now and then).
@@ -2259,7 +2315,7 @@ export class Game {
       const left = this.powers.remaining('shield');
       (this.shieldBubble.material as THREE.MeshBasicMaterial).opacity = left < 3 && Math.sin(this.time * 20) < 0 ? 0.06 : 0.18;
     }
-    this.hud.setPowers(this.powers.list());
+    this.hud.setPowers(this.powers.list(), this.adrenaline.left);
   }
 
   /** `byFamiliar`: the familiar grabbed it — a sparkle there too, and a toast saying so. */
@@ -2301,6 +2357,7 @@ export class Game {
     const p = this.player.position;
     const canBeHit = this.invulnerable === 0 && !this.player.dashing;
     const target = canBeHit ? { x: p.x, z: p.z, radius: PLAYER_RADIUS } : null;
+    if (this.player.dashing && this.adrenaline.passed(this.globs.nearest(p.x, p.z), PLAYER_RADIUS)) this.closeOne();
     const animals = this.skills.helpers;
     const c = this.companion;
     const fam = c.able && c.height < 0.5 && c.kind ? { x: c.position.x, z: c.position.z, radius: FAMILIARS[c.kind].radius } : null;
@@ -2473,7 +2530,7 @@ export class Game {
   private levelUp(): void {
     const lv = this.leveling.level;
     const p = this.player.position;
-    this.banner(`${ico('items/star')} Level ${lv}${this.leveling.canLearn(this.heroClass) ? (this.mode === 'touch' ? ' · tap + on a skill' : ' · Shift + a skill’s key') : ''}`);
+    this.banner(`${ico('items/star')} Level ${lv}${this.leveling.canLearn(this.heroClass) ? (this.mode === 'touch' ? ' · tap + on a skill' : this.player.byPad ? ' · ▼ to choose a skill' : ' · Shift + a skill’s key') : ''}`);
     this.effects.ring(p.x, p.z, 0xffd36b, 3.2);
     this.effects.burst(p.x, 1.2, p.z, new THREE.Color(0xffd36b), 34, 5, 0.12);
     this.events.push({ e: 'ring', x: q(p.x), z: q(p.z), r: 3.2, c: 0xffd36b });
@@ -2634,7 +2691,7 @@ export class Game {
     const p = this.player.position;
     const dir = this.player.aimDirection(this.aim);
     const alive = this.enemies.all.filter((s) => s.alive && !s.hidden);
-    const i = pickAimTarget(p, dir.x, dir.z, alive, this.mode === 'touch' ? TOUCH_AIM_ASSIST_ANGLE : AIM_ASSIST_ANGLE, range);
+    const i = pickAimTarget(p, dir.x, dir.z, alive, this.byThumb ? TOUCH_AIM_ASSIST_ANGLE : AIM_ASSIST_ANGLE, range);
     if (i >= 0) return { x: alive[i].x, z: alive[i].z, foe: alive[i] };
     const t = walkMap().raycast(p.x, p.z, p.x + dir.x * ahead, p.z + dir.z * ahead, 0.5) ?? 1;
     return { x: p.x + dir.x * ahead * t, z: p.z + dir.z * ahead * t, foe: null };
@@ -2649,10 +2706,15 @@ export class Game {
 
   /** A basic attack's damage with gear (and a charge's momentum): sometimes a critical (double) hit. */
   arrowDamage(): number {
+    const base = this.plainHit();
+    return Math.random() < this.heroGear.crit ? base * 2 : base;
+  }
+
+  /** The same without the luck. */
+  private plainHit(): number {
     const might = this.powers.has('pierce') ? 1.5 : 1; // the Might power-up
     const preferred = this.weaponType() === HEROES[this.heroClass].preferred ? 1 + PREFERRED_BONUS : 1;
-    const base = this.attack().damage * (1 + this.heroGear.damage) * (this.skills.momentum > 0 ? 1 + SKILL_VALUES.shieldcharge.buff : 1) * might * preferred;
-    return Math.random() < this.heroGear.crit ? base * 2 : base;
+    return this.attack().damage * (1 + this.heroGear.damage) * (this.skills.momentum > 0 ? 1 + SKILL_VALUES.shieldcharge.buff : 1) * might * preferred;
   }
 
   /** The weapon type in hand (null: none). */
@@ -2746,7 +2808,7 @@ export class Game {
       const book = c.amount as BookLevel;
       this.magic.shelf.push({ book, fresh: false });
       this.showBooks();
-      const text = `📖 Magic Book ${book}: ${BOOK_LETTERS[book]} spells! ${this.mode === 'touch' ? 'Tap the spell book' : 'Press R'} to pick a spell`;
+      const text = `📖 Magic Book ${book}: ${BOOK_LETTERS[book]} spells! ${this.mode === 'touch' ? 'Tap the spell book' : `Press ${keyLabel('KeyR')}`} to pick a spell`;
       this.hud.toast(text, 0xc79bff);
       this.effects.burst(c.x, 1.2, c.z, new THREE.Color(0xc79bff), 30, 6, 0.14);
       this.events.push({ e: 'loot', k: 1, x: q(c.x), z: q(c.z), n: 0, t: text });
@@ -3086,6 +3148,37 @@ export class Game {
     }
   }
 
+  /** Out of the way at the last moment: stamina back, and the next shot is a strong one. */
+  private closeOne(): void {
+    const p = this.player.position;
+    this.resources.addStamina(RUSH.stamina);
+    this.word('Close one!', p.x, 2.9, p.z);
+    this.effects.burst(p.x, 1.2, p.z, new THREE.Color(0xffb03a), 14, 3, 0.1);
+    this.sfx.powerUp();
+    this.lessons?.did('rush');
+  }
+
+  /** The lesson of the moment, if there's any (lessons.ts). */
+  private teach(dt: number, playing: boolean): void {
+    if (!this.lessons || !playing || this.phase === 'transition' || this.phase === 'shop') {
+      this.coach.show('');
+      return;
+    }
+    this.lessons.walk(this.player.motion.speed * dt);
+    const kit = KITS[this.heroClass];
+    const slot = kit.findIndex((id) => SKILLS[id].kind === 'active' && this.leveling.rank(id) > 0);
+    const away = kit.findIndex((id) => CARRIES.includes(id) && this.leveling.rank(id) > 0);
+    const m: Moment = {
+      first: this.room === 0,
+      fighting: this.phase === 'fight',
+      skill: slot >= 0 ? { name: SKILLS[kit[slot]].name, key: keyLabel(this.hud.actionBar.keys[slot]) } : null,
+      spell: this.spellbook.active[0] ?? null,
+      away: away >= 0 ? { name: SKILLS[kit[away]].name, key: keyLabel(this.hud.actionBar.keys[away]) } : null,
+    };
+    const l = this.lessons.update(dt, m);
+    this.coach.show(l ? lessonText(l, this.player.byPad ? 'pad' : this.mode === 'touch' ? 'touch' : 'keys', m) : '');
+  }
+
   /** An enemy's area attack lands (a slam, a pound, a lunge, a swipe): the elf is hit if inside (dashing dodges it). */
   private enemyStrike(s: Strike): void {
     const big = s.r >= 3;
@@ -3112,9 +3205,11 @@ export class Game {
     if (f.able && f.kind && clear(f.position) && Math.hypot(f.position.x - s.x, f.position.z - s.z) <= s.r + FAMILIARS[f.kind].radius && !(s.from && this.magic.walledOff(s.from, f.position))) this.hurtFamiliar(s.damage);
     const p = this.player.position;
     const d = Math.hypot(p.x - s.x, p.z - s.z);
+    const hits = d <= s.r + PLAYER_RADIUS && this.invulnerable === 0 && !this.player.dashing;
+    if (!hits && this.adrenaline.missed(s.x, s.z, s.r + PLAYER_RADIUS)) this.closeOne();
     if (!clear(p)) return;
     if (s.from && (s.pull || Math.hypot(s.x - s.from.x, s.z - s.from.z) < s.from.r + 2.5) && this.magic.walledOff(s.from, p)) return; // a blow at arm's length, with a Rock Wall between
-    if (d <= s.r + PLAYER_RADIUS && this.invulnerable === 0 && !this.player.dashing) {
+    if (hits) {
       const landed = this.hurtPlayer(s.damage, (p.x - s.x) / (d || 1), (p.z - s.z) / (d || 1), s.knock);
       if (!landed) return;
       if (s.slow) this.player.slow(s.slow.seconds, s.slow.factor);

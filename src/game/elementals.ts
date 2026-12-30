@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { deathShare } from './reactions';
+import { deathShare, FLASH_FADE, HEAVY_FLASH } from './reactions';
 import { foeHaste, scaledHp } from './difficulty';
 import { clampToArena, insideArena, pushOutOfCircles, rangeIntent, type Circle } from './combat';
 import { steerMove } from './steer';
@@ -199,6 +199,11 @@ export class Elemental implements Enemy {
     return null;
   }
 
+  /** A heavy blow has just landed: the flinch is held a moment. */
+  reel(): void {
+    this.flash = HEAVY_FLASH;
+  }
+
   hurt(amount: number, dirX: number, dirZ: number): boolean {
     if (this.dying || this.hidden) return false;
     const shell = this.kind === 'golem' && !this.bare;
@@ -271,7 +276,7 @@ export class Elemental implements Enemy {
   update(dt: number, target: THREE.Vector3, others: readonly Enemy[], obstacles: readonly Circle[]): Spit[] {
     this.time += dt;
     this.strike = null;
-    this.flash = Math.max(0, this.flash - dt * 5);
+    this.flash = Math.max(0, this.flash - dt * FLASH_FADE);
     const p = this.pose;
     p.flash = this.flash;
 

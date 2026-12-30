@@ -9,7 +9,7 @@
 .ec button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 .ec :is(h2, h3, p) { margin: 0; }
 .ec :focus { outline: none; }
-.ec :focus-visible:not(.ec-panel) { outline: 3px solid var(--mint); outline-offset: 3px; box-shadow: 0 0 0 3px var(--ink); }
+.ec :focus-visible:not(.ec-panel), .by-pad .ec :focus:not(.ec-panel) { outline: 3px solid var(--mint); outline-offset: 3px; box-shadow: 0 0 0 3px var(--ink); }
 .ec-g { width: 1.15em; height: 1.15em; fill: currentColor; flex: none; }
 
 /* A frame in the middle of the screen, with room above for its ribbon. */

@@ -20,7 +20,7 @@ export const POWER_CODES = ['multishot', 'rapid', 'pierce', 'shield', 'heart', '
 export const PICKUP_CODES = [...POWER_CODES, 'gold', 'book', 'item_common', 'item_rare', 'item_epic', 'potion_health', 'potion_mana', 'scroll_fireEnchant', 'scroll_iceEnchant', 'scroll_electricEnchant', 'scroll_fireball', 'scroll_meteor', 'scroll_tidalWave', 'scroll_storm', 'scroll_haste', 'scroll_overcharge', 'scroll_thunderbolt', 'scroll_gust', 'scroll_skyDrop', 'scroll_stoneSkin', 'scroll_rockWall', 'scroll_petrify', 'scroll_flash', 'scroll_healingCircle', 'scroll_secondChance', 'scrap', ...PART_KINDS.map((k) => `part_${k}` as const)] as const; // append only
 
 /** Words shown over someone's head (index = wire code: append only). */
-export const WORDS = ['Headshot!', 'Dodged!', 'Blocked!', 'Poisoned!'] as const;
+export const WORDS = ['Headshot!', 'Dodged!', 'Blocked!', 'Poisoned!', 'Close one!'] as const;
 
 /** Any enemy: see EnemyTuple in game/enemies.ts. */
 export type SlimeTuple = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number?, number?];
@@ -28,7 +28,7 @@ export type SlimeTuple = [number, number, number, number, number, number, number
 export type ArrowTuple = [number, number, number, number, number, number, number];
 /** [poolIndex, x, z, projectile kind, height above the land] */
 export type GlobTuple = [number, number, number, number, number];
-/** [id, power, x, z, visible(0/1), which gear (gearCode, gearModels.ts)] */
+/** [id, power, x, z, visible (0/1; 2: better than what the hero wears), which gear (gearCode, gearModels.ts)] */
 export type PickupTuple = [number, number, number, number, number, number?];
 
 export interface HeroState {
@@ -102,7 +102,8 @@ export interface FamState {
 /** One-off things that happened, so the tablet can play effects and sounds. */
 export type GameEvent =
   | { e: 'splat'; x: number; z: number; c: number; big: boolean }
-  | { e: 'hit'; x: number; z: number; c: number }
+  /** `h`: a heavy blow. */
+  | { e: 'hit'; x: number; z: number; c: number; h?: 1 }
   | { e: 'spit' }
   | { e: 'twang' }
   | { e: 'glob'; x: number; z: number; k?: number }

@@ -73,8 +73,9 @@ export class Sfx {
     this.hiss(0.05, 0.05, 3000, 'lowpass');
   }
 
-  hit(): void {
-    this.tone('square', 320, 120, 0.08, 0.05);
+  hit(heavy = false): void {
+    this.tone('square', heavy ? 210 : 320, heavy ? 70 : 120, heavy ? 0.13 : 0.08, heavy ? 0.075 : 0.05);
+    if (heavy) this.hiss(0.1, 0.1, 700, 'lowpass');
   }
 
   splat(big: boolean): void {

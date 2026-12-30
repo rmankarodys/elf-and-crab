@@ -1,3 +1,4 @@
+import { TOWER } from './annexes';
 import * as THREE from 'three';
 import { TILE } from '../game/walkmap';
 import { heightOf, raised, RIM, type Storey } from './storey';
@@ -194,7 +195,11 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
   if (level.annexes?.length) {
     // The mill stands level with the brook; caves are flat (their doors on even ground).
     for (const a of level.annexes) for (const d of a.doors) {
-      if (a.kind === 'mill') level_(d.out.x - 2, d.out.z - 2.5, 6.5, 6, heightIn(h, d.out.x, d.out.z + 1.6) + 0.1);
+      if (a.kind === 'mill') {
+        const high = heightIn(h, d.out.x, d.out.z + 1.6) + 0.1;
+        level_(d.out.x - 2, d.out.z - 2.5, 6.5, 6, high);
+        level_(d.out.x + TOWER.fromDoor.x, d.out.z + TOWER.fromDoor.z, 4, 5, high); // (its tower too, or the slope bends it)
+      }
       else level_(d.out.x, d.out.z, 3.4, 4);
     }
     const to = level.annexes[0].box.z0;

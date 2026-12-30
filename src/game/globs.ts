@@ -197,6 +197,13 @@ export class Globs {
     });
   }
 
+  /** How near (x, z) the nearest one meant for the hero is (m). */
+  nearest(x: number, z: number): number {
+    let d = Infinity;
+    for (const g of this.globs) if (g.active && !g.wild) d = Math.min(d, Math.hypot(g.mesh.position.x - x, g.mesh.position.z - z));
+    return d;
+  }
+
   clear(): void {
     for (const g of this.globs) {
       g.active = false;

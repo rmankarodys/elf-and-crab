@@ -374,6 +374,12 @@ export function itemScore(it: Item | null): number {
   return (Object.entries(it.stats) as [StatKey, number][]).reduce((sum, [k, v]) => sum + v / STAT_INFO[k].base, 0);
 }
 
+/** Would wearing `it` beat what's worn now (an empty place counts as worse)? */
+export function beats(it: Item, g: Record<GearSlot, Item | null>): boolean {
+  const worn = it.slot === 'ring' ? (g.ring && g.ring2 ? (itemScore(g.ring) < itemScore(g.ring2) ? g.ring : g.ring2) : null) : g[it.slot];
+  return itemScore(it) > itemScore(worn) + 0.01;
+}
+
 /** What the merchant pays for something (a share of its worth; for one potion of a stack). */
 export function sellPrice(e: BagEntry): number {
   return Math.max(1, Math.floor(e.value * 0.3));

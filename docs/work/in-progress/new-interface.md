@@ -11,7 +11,7 @@
 - [x] 4. Bag and merchant
 - [x] 5. Skills, magic, the altar, pick a spell
 - [x] 6. Main menu, players, how to play, quests
-- [ ] The old styles and the Cinzel font are gone; `GAME.md` and `README.md` match
+- [x] The last old screens (`src/ui/over.css`): big map, pop-up texts, card between levels, highlights, rune seal, "Pick one!", practice monsters, iPad tip; the Cinzel font is gone
 
 ## Decisions
 - 2026-12-27: only ready spells in the bar; heart and gem stay; build it step by step (user).
@@ -23,7 +23,5 @@
 - 2026-12-27: only the Elf is played for now; the other heroes are on the shelf, so step 6 needs no hero choice (user).
 
 ## Where we stopped
-Steps 1 to 6 are in the game. Next: the last old bits below, then Cinzel can go.
-Old look on the hero's side: the big map (M), the texts that pop up over the game, the card between levels, the highlights card.
-Still in the old look on the tablet: the rune seal, the "Pick one!" cards, the practice room's monster list, the highlights card.
+Every screen is in the new look. Left: step 2 on a real tablet, with a child.
 Missing art: sleeping capybara, wolf, goldfish and iguana; a main-menu picture with a clear middle; 15 spell paintings.

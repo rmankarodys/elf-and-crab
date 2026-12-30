@@ -1,6 +1,7 @@
 import { glyph } from './frame';
 import { ico } from '../icons';
-import { GOLD, write } from './icon';
+import { GOLD, pics, write } from './icon';
+import { RUSH } from '../game/adrenaline';
 import type { Best } from '../game/highscore';
 import type { InputMode } from '../player/controls';
 import type { PowerUpType } from '../game/powerups';
@@ -188,11 +189,12 @@ export class Hud {
   }
 
   /** Active power-up chips with a countdown bar; only touches the DOM when something visible changes. */
-  setPowers(list: { type: PowerUpType; remaining: number }[]): void {
-    const key = powerChipsKey(list);
+  /** `rush`: how much longer the next shot is a strong one (adrenaline.ts). */
+  setPowers(list: { type: PowerUpType; remaining: number }[], rush = 0): void {
+    const key = `${powerChipsKey(list)}/${Math.ceil(rush * 4)}`;
     if (key === this.powersKey) return;
     this.powersKey = key;
-    this.powers.innerHTML = powerChipsHtml(list);
+    this.powers.innerHTML = powerChipsHtml(list) + (rush > 0 ? `<div class="chip" style="--c:#ffb03a" title="Adrenaline: a strong next shot"><span>${pics(ico('items/stamina'))}</span><b>${Math.ceil(rush)}</b><i style="width:${(rush / RUSH.seconds) * 100}%"></i></div>` : '');
   }
 
   /** The run has just been saved. */
@@ -277,6 +279,13 @@ export class Hud {
   }
 
   /** The "Start" prompt before the first wave: a button on touch screens, a hint for Enter with a mouse (the pointer is locked). */
+  /** The gamepad's buttons, or the keyboard's keys, wherever one is named. */
+  showKeys(pad: boolean): void {
+    this.actionBar.showKeys();
+    const start = this.startPrompt.querySelector('kbd');
+    if (start) start.textContent = pad ? 'A' : 'Enter';
+  }
+
   setStartPrompt(visible: boolean): void {
     if (this.startPrompt.hidden === visible) this.startPrompt.hidden = !visible;
   }

@@ -1,3 +1,4 @@
+import { TOWER } from './annexes';
 import type { EnemyKind } from '../game/enemies';
 import { FLOOR, WalkMap } from '../game/walkmap';
 import { mulberry32 } from '../util/rng';
@@ -130,6 +131,8 @@ class Planner {
     }
     if (l.outpost) near(l.outpost, l.outpost.r + 20);
     for (const a of l.annexes ?? []) for (const d of a.doors) near(d.out, 12);
+    // (The mill's tower stands beside its door: a bank under it would tear it apart.)
+    for (const a of l.annexes ?? []) if (a.kind === 'mill') near({ x: a.doors[0].out.x + TOWER.fromDoor.x, z: a.doors[0].out.z + TOWER.fromDoor.z }, 7);
     const caves = (l.annexes ?? []).map((a) => a.box);
     for (let i = 0; i < keep.length; i++) {
       const [c, r] = [i % m.cols, Math.floor(i / m.cols)];

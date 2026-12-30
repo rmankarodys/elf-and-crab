@@ -49,6 +49,11 @@ export class Heft {
 
 /** How long a heavy blow holds the pose of whoever took it (s). Only the pose: they can still move. */
 export const HEAVY_HOLD = 0.055;
+/** A foe's flash fades by this much a second; a heavy blow starts it higher, so the flinch is held (and deeper) for HEAVY_HOLD. */
+export const FLASH_FADE = 5;
+export const HEAVY_FLASH = 1 + FLASH_FADE * HEAVY_HOLD;
+/** A blow this many times a plain hit is a heavy one (a critical hit, a strong skill or spell). */
+export const HEAVY_HIT = 1.7;
 /** A guardian stands for this long (s) before it falls. */
 const BOSS_HOLD = 0.28;
 
@@ -76,8 +81,9 @@ export function applyReaction(group: THREE.Object3D, flash: number, death: numbe
 }
 
 /** The flinch: tips back away from the blow, squashes and hops a little, then springs back. */
-function applyHit(group: THREE.Object3D, flash: number): void {
-  const k = Math.sin(flash * Math.PI * 0.5);
+function applyHit(group: THREE.Object3D, high: number): void {
+  const flash = Math.min(1, high);
+  const k = Math.sin(flash * Math.PI * 0.5) * (1 + (high - flash) * 2);
   group.rotation.x = -0.3 * k;
   group.position.y += 0.12 * Math.sin(flash * Math.PI);
   const squash = 0.14 * k;

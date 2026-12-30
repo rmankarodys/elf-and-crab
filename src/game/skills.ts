@@ -236,6 +236,9 @@ export const KITS: Record<HeroClass, readonly SkillId[]> = {
   gnomemechanic: ['turret', 'steamblast', 'spareparts', 'steamrobot'],
 };
 
+/** Those that carry the hero off: out of the way of a blow at the last moment, they bring on adrenaline (adrenaline.ts). */
+export const CARRIES: readonly SkillId[] = ['roll', 'leap', 'blink', 'shieldcharge'];
+
 /** Wild Blood: health back per second at `health` of `max`. */
 export function wildBloodRegen(level: number, health: number, max: number): number {
   if (!level) return 0;

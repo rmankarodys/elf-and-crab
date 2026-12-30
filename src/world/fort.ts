@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mulberry32 } from '../util/rng';
 import type { Level } from './levelgen';
 import { BARK, BARK_DARK, beam, BONE, cyl, HIDE, HIDE_DARK, IRON, lump, PLANK, PLANK_DARK } from './outpostKit';
+import { LADDER } from '../player/climb';
+import { WATCH } from './watch';
 import { Kit } from './works';
 
 /**
@@ -138,10 +140,10 @@ function stakes(k: Kit, rng: () => number, a: number, b: number, y: number, z: n
   }
 }
 
-/** A lookout on four splayed legs, under a hide roof; looks toward +Z. */
-export function watchtower(): FortWork {
+/** A lookout on four splayed legs, under a hide roof; looks toward +Z. `climb`: the one whose ladder can be climbed, straight up its back to a gap in the boards (watch.ts). */
+export function watchtower(climb = false): FortWork {
   const [k, lit, rng] = [new Kit(), new Kit(), mulberry32(41)];
-  const deck = 6.8;
+  const deck = climb ? WATCH.high - 0.08 : 6.8;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     beam(k, [sx * 1.55, -0.4, sz * 1.55], [sx * 1.2, deck, sz * 1.2], 0.24, BARK, 0.2);
     beam(k, [sx * 1.25, deck, sz * 1.25], [sx * 1.25, deck + 2.7, sz * 1.25], 0.11, BARK_DARK);
@@ -155,7 +157,7 @@ export function watchtower(): FortWork {
   // A breastwork of boards, with shields hung on the side that looks in.
   for (const s of [-1, 1]) for (let i = 0; i < 6; i++) {
     const at = (i - 2.5) * 0.6;
-    k.box(0.54, 1 + rng() * 0.3, 0.1, i % 2 ? PLANK : PLANK_DARK, at, deck + 0.6, s * 1.75);
+    if (!climb || s > 0 || Math.abs(at) > 0.5) k.box(0.54, 1 + rng() * 0.3, 0.1, i % 2 ? PLANK : PLANK_DARK, at, deck + 0.6, s * 1.75);
     k.box(0.1, 1 + rng() * 0.3, 0.54, i % 2 ? PLANK_DARK : PLANK, s * 1.75, deck + 0.6, at);
   }
   for (const x of [-0.95, 0.95]) k.add(cyl(0.48, 0.48, 0.1, 9), BANNER, x, deck + 0.55, 1.87, Math.PI / 2).add(lump(0.16), GOLD, x, deck + 0.55, 1.95);
@@ -165,10 +167,20 @@ export function watchtower(): FortWork {
   beam(k, [0, deck + 4, 0], [0, deck + 6.2, 0], 0.06, BARK_DARK);
   k.box(1.3, 0.55, 0.05, BANNER_LIGHT, 0.68, deck + 5.8, 0).box(0.6, 0.28, 0.05, BANNER, 1.6, deck + 5.85, 0);
   // A ladder up the back, and a fire bowl on the deck.
-  for (const x of [-0.3, 0.3]) beam(k, [x, 0, -2.3], [x, deck + 0.8, -1.85], 0.06, BARK);
-  for (let y = 0.5; y < deck; y += 0.55) k.box(0.6, 0.07, 0.07, PLANK, 0, y, -2.3 + (y / (deck + 0.8)) * 0.45);
-  k.add(cyl(0.2, 0.42, 0.35, 8), IRON, 0, deck + 0.9, 0).add(cyl(0.09, 0.09, 0.7, 5), IRON, 0, deck + 0.4, 0);
-  flames(lit, 0, deck + 1.05, 0, 0.9);
+  if (climb) {
+    const z = -(WATCH.foot - LADDER.out);
+    for (const e of [-1, 1]) k.box(0.08, WATCH.high + LADDER.rails, 0.1, BARK, e * (LADDER.wide / 2), (WATCH.high + LADDER.rails) / 2, z);
+    for (let y = LADDER.rung; y < WATCH.high + 0.01; y += LADDER.rung) k.add(cyl(0.032, 0.032, LADDER.wide, 6), PLANK, 0, y, z, 0, 0, Math.PI / 2);
+  } else {
+    for (const x of [-0.3, 0.3]) beam(k, [x, 0, -2.3], [x, deck + 0.8, -1.85], 0.06, BARK);
+    for (let y = 0.5; y < deck; y += 0.55) k.box(0.6, 0.07, 0.07, PLANK, 0, y, -2.3 + (y / (deck + 0.8)) * 0.45);
+  }
+  // (Hung from a corner of the one that is climbed, out of the way of whoever looks out.)
+  const [bx, by] = climb ? [-2.35, deck + 0.1] : [0, deck + 0.9];
+  k.add(cyl(0.2, 0.42, 0.35, 8), IRON, bx, by, climb ? 1.2 : 0);
+  if (climb) k.box(0.7, 0.09, 0.09, IRON, bx + 0.3, by - 0.2, 1.2);
+  else k.add(cyl(0.09, 0.09, 0.7, 5), IRON, 0, deck + 0.4, 0);
+  flames(lit, bx, by + 0.15, climb ? 1.2 : 0, 0.9);
   return { still: k.build(), lit: lit.build() };
 }
 

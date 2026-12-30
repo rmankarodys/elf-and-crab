@@ -820,7 +820,7 @@ export class Dungeon {
    * Fades walls and tall props standing between the camera and `focus` (what it follows), so the
    * hero / creature never vanishes behind them.
    */
-  fadeBetween(camera: THREE.Vector3, focus: THREE.Vector3, dt: number): void {
+  fadeBetween(camera: THREE.Vector3, focus: THREE.Vector3, dt: number, from: { x: number; z: number } | null = null): void {
     const fy = focus.y + 1;
     this.forest?.clearView(camera, focus, dt);
     clearTo.value = Math.hypot(camera.x - focus.x, camera.y - fy, camera.z - focus.z);
@@ -840,6 +840,11 @@ export class Dungeon {
     const len2 = lx * lx + lz * lz || 1;
     for (const item of this.fadeables) {
       const p = item.obj.position;
+      // (The tower one looks out of stays whole round him.)
+      if (from && Math.hypot(p.x - from.x, p.z - from.z) < 0.5) {
+        fade(item, 1, 9);
+        continue;
+      }
       const t = ((p.x - focus.x) * lx + (p.z - focus.z) * lz) / len2;
       const cx = focus.x + lx * Math.max(0, Math.min(1, t));
       const cz = focus.z + lz * Math.max(0, Math.min(1, t));
@@ -2219,6 +2224,15 @@ export class Dungeon {
     };
     const wood = this.once('works', worksMaterial);
     for (const t of plan.towers) put('tower', watchtower, t.x, t.z, t.turn, 3, 70, wood, glow);
+    const { watch } = this.level;
+    if (watch) {
+      // (The one to climb faces north, its ladder to the south.)
+      put('climb', () => watchtower(true), watch.x, watch.z, Math.PI, 3, 90, wood, glow);
+      this.obstacles.push({ ...watch, radius: 1.35 });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.obstacles.push({ x: watch.x + sx * 1.5, z: watch.z + sz * 1.5, radius: 0.35 });
+      this.taken.push({ ...watch, r: 4.5 });
+      this.flame(watch.x + 2.35, 7.1, watch.z - 1.2, 1, 16, 16, this.room.torchLight, this.room.torchFlame, 0);
+    }
     for (const g of plan.gates) {
       put(`gate${g.span}${g.great}`, () => gatehouse(g.span, g.great), g.x, g.z, g.turn, g.span / 2 + 1.5, g.great ? 85 : 70, wood, glow);
       // (No torches on its walls: it has its own.)

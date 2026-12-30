@@ -10,6 +10,21 @@ export interface Version {
 
 export const CHANGELOG: Version[] = [
   {
+    version: '1.4.0',
+    date: '2026-12-30',
+    news: [
+      'Adrenaline: dodge a blow at the last moment, and you get stamina back and a strong next shot',
+      'Play with a gamepad, menus too',
+      'New players learn as they play, one line at a time',
+      'Climb the watchtower in the Orc Fort and look out over the camp',
+      'The Woodland mill’s tower is the same from outside, inside and its window',
+      'Strong blows feel heavier: the monster holds its flinch',
+      'Gear on the ground shows ▲ Better if it beats what you wear',
+      'Easier to read: bigger text in Settings, map marks with shapes of their own, diamonds on rare gear',
+      'The big map, the card before a level, the highlights and the tablet’s rune seal have the new look',
+    ],
+  },
+  {
     version: '1.3.0',
     date: '2026-12-29',
     news: [

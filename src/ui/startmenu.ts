@@ -67,6 +67,7 @@ export const KEYBOARD: [string, string][] = [
   [key('Shift', '1–4'), 'Raise that skill after a level-up'],
   [key('M'), 'Map · mouse wheel zooms'],
   [key('Esc'), 'Pause · <kbd>U</kbd> everything silent'],
+  ['Gamepad', 'Plug it in and press a button: its buttons show in place of the keys. <kbd>RT</kbd> attacks, <kbd>B</kbd> <kbd>X</kbd> <kbd>Y</kbd> <kbd>RB</kbd> are the skills, <kbd>LB</kbd> held types a spell, <kbd>LT</kbd> casts it'],
 ];
 export const THUMBS: [string, string][] = [
   ['Left thumb', 'Move'],

@@ -3,6 +3,7 @@
 What the game **should** do. How it works **now** is in [`GAME.md`](../../GAME.md); don't copy it here.
 Write one only for something new or changing, and add it to this list.
 
+- [Design principles](principles.md): what every new idea is held against
 - [Magic rules](magic.md): how magic must work, and what of the guide we use
 - [Story quests](quests.md): Q01–Q03 and the shared quest system
 - [Side quests](side-quests.md): the small games in each level, and how their magic works

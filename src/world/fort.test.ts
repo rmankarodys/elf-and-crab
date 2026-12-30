@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { behindWalls, gatehouse, planFort } from './fort';
 import { generateLevel } from './levelgen';
 import { ROOMS } from './rooms';
+import { WATCH } from './watch';
 
 const room = ROOMS.find((r) => r.layout === 'fortress')!;
 const levels = [1, 2, 3, 77, 1234, 99991].map((seed) => generateLevel(room, seed));
@@ -59,6 +60,18 @@ describe('the Orc Fort', () => {
       expect(great).toHaveLength(1);
       expect(great[0].z).toBeLessThan(boss.z - boss.r);
       expect(plan.keep.length).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('has a watchtower to climb in its greatest yard, on open ground, away from the camps and the way in', () => {
+    for (const l of levels) {
+      const at = l.watch!;
+      expect(at, `${l.seed}`).toBeTruthy();
+      const yard = l.halls.filter((h) => h.kind === 'normal').sort((a, b) => b.r - a.r)[0];
+      expect(Math.max(Math.abs(at.x - yard.x), Math.abs(at.z - yard.z))).toBeLessThan(yard.r - 4);
+      expect(l.map.clear(at.x, at.z + WATCH.foot, 1.5)).toBe(true);
+      for (const p of l.props) expect(Math.hypot(p.x - at.x, p.z - at.z)).toBeGreaterThan(p.r + 3);
+      for (const p of l.packs) expect(Math.hypot(p.x - at.x, p.z - at.z)).toBeGreaterThan(5);
     }
   });
 

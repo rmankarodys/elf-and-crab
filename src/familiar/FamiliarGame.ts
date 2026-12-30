@@ -316,7 +316,7 @@ export class FamiliarGame {
           this.sfx.splat(ev.big);
           break;
         case 'hit':
-          this.effects.burst(ev.x, 0.8, ev.z, new THREE.Color(ev.c), 6, 4, 0.12);
+          this.effects.burst(ev.x, 0.8, ev.z, new THREE.Color(ev.c), ev.h ? 16 : 6, ev.h ? 6 : 4, 0.12);
           break;
         case 'glob':
           this.effects.burst(ev.x, 1, ev.z, new THREE.Color(PROJECTILES[PROJECTILE_KINDS[ev.k ?? 0] ?? 'acid'].color), 10, 4, 0.12);

@@ -1,7 +1,7 @@
 import { btn, glyph, leafLine, Sheet } from './frame';
 import { pics, GOLD } from './icon';
 import { HEROES, PREFERRED_BONUS, WEAPON_ATTACKS, type HeroClass } from '../game/heroes';
-import { FAM_SLOTS, HERO_SLOTS, POTIONS, kindInfo, RARITY_INFO, SLOT_INFO, SPELL_ROOM, STACK, STAT_INFO, STAT_NAME, countOf, fits, itemScore, sellPrice, statLines, statValue, type BagEntry, type GearSlot, type Item, type StatKey } from '../game/items';
+import { FAM_SLOTS, HERO_SLOTS, POTIONS, kindInfo, RARITIES, RARITY_INFO, SLOT_INFO, SPELL_ROOM, STACK, STAT_INFO, STAT_NAME, beats, countOf, fits, itemScore, sellPrice, statLines, statValue, type BagEntry, type GearSlot, type Item, type StatKey } from '../game/items';
 import { pictureOf } from '../game/gearModels';
 import { isMagic, type InvOp, type InvState, type Magic, type StockEntry } from '../game/inventory';
 import { PARTS, PART_KINDS, pouchCount, pouchWorth, type PartKind } from '../game/spoils';
@@ -37,6 +37,9 @@ export function iconOf(e: Thing): string {
 const GHOST: Partial<Record<GearSlot, string>> = { offhand: 'offhand-0', collar: 'collar-0', charm: 'charm-0', weapon: 'onehand-0', ring2: 'ring-1' };
 
 const spellColor = (k: SpellKey) => `#${ELEMENT_COLOR[SPELLBOOK[k].element].toString(16).padStart(6, '0')}`;
+
+/** Two marks for something rare, three for epic: not by colour alone. */
+const rareHtml = (e: Thing): string => (e.kind === 'item' && e.rarity !== 'common' ? `<span class="rare">${'<i></i>'.repeat(RARITIES.indexOf(e.rarity) + 1)}</span>` : '');
 
 /** The slots for spells along the top of a thing's picture: filled ones show their spell. */
 export function runesHtml(e: Thing): string {
@@ -537,7 +540,7 @@ export class InventoryPanel {
       if (!e) return `<span class="cell empty" data-bag="${i}"></span>`;
       const on = this.sel?.from === 'bag' && this.sel.i === i;
       const better = e.kind === 'item' && this.isUpgrade(e);
-      return `<button type="button" class="cell full${on ? ' sel' : ''}${this.seen.has(e.id) ? '' : ' new'}${place ? (e.kind === 'item' && fits(e.slot, place) ? ' fit' : ' unfit') : ''}" data-bag="${i}" style="--rc:${colorOf(e)}" aria-label="${esc(nameOf(e))}${better ? ', better than what’s worn' : ''}">${iconOf(e)}${runesHtml(e)}${many(e)}${better ? '<span class="up-mark">▲</span>' : ''}</button>`;
+      return `<button type="button" class="cell full${on ? ' sel' : ''}${this.seen.has(e.id) ? '' : ' new'}${place ? (e.kind === 'item' && fits(e.slot, place) ? ' fit' : ' unfit') : ''}" data-bag="${i}" style="--rc:${colorOf(e)}" aria-label="${esc(nameOf(e))}${better ? ', better than what’s worn' : ''}">${iconOf(e)}${runesHtml(e)}${rareHtml(e)}${many(e)}${better ? '<span class="up-mark">▲</span>' : ''}</button>`;
     });
     const full = st.bag.every((e) => e);
     const inParts = this.pocket === 'parts';
@@ -573,7 +576,7 @@ export class InventoryPanel {
       const on = this.sel?.from === (back ? 'back' : 'shop') && this.sel.i === i;
       const better = !back && !s.sold && s.what.kind === 'item' && this.isUpgrade(s.what);
       const name = `${esc(nameOf(s.what))}${countOf(s.what) > 1 ? `, ${countOf(s.what)} of them` : ''}`;
-      return `<button type="button" class="cell ware${s.sold ? ' sold' : ' full'}${on ? ' sel' : ''}" ${back ? 'data-back' : 'data-shop'}="${i}" style="--rc:${colorOf(s.what)}" aria-label="${name}, ${s.sold ? 'sold' : `${s.price} gold`}${better ? ', better than what’s worn' : ''}" ${s.sold ? 'disabled' : ''}><span class="pic">${iconOf(s.what)}${runesHtml(s.what)}${better ? '<span class="up-mark">▲</span>' : ''}</span>${s.sold ? '' : many(s.what)}<span class="price${st.g < s.price && !s.sold ? ' bad' : ''}">${s.sold ? 'Sold' : `${GOLD} ${s.price}`}</span></button>`;
+      return `<button type="button" class="cell ware${s.sold ? ' sold' : ' full'}${on ? ' sel' : ''}" ${back ? 'data-back' : 'data-shop'}="${i}" style="--rc:${colorOf(s.what)}" aria-label="${name}, ${s.sold ? 'sold' : `${s.price} gold`}${better ? ', better than what’s worn' : ''}" ${s.sold ? 'disabled' : ''}><span class="pic">${iconOf(s.what)}${runesHtml(s.what)}${rareHtml(s.what)}${better ? '<span class="up-mark">▲</span>' : ''}</span>${s.sold ? '' : many(s.what)}<span class="price${st.g < s.price && !s.sold ? ' bad' : ''}">${s.sold ? 'Sold' : `${GOLD} ${s.price}`}</span></button>`;
     });
     const none = back ? 'What you sell him stands here till you leave this level. You can have it back for what he paid.' : 'Nothing of that kind today.';
     const tabs = (Object.keys(SHELVES) as (keyof typeof SHELVES)[]).map((v) => btn(`data-act="view" data-view="${v}" role="tab" aria-selected="${this.view === v}"`, SHELVES[v], 'small'));
@@ -676,9 +679,7 @@ export class InventoryPanel {
 
   /** Would wearing `it` beat what's worn now (an empty place counts as worse)? */
   private isUpgrade(it: Item): boolean {
-    const g = this.state!.gear;
-    const worn = it.slot === 'ring' ? (g.ring && g.ring2 ? (itemScore(g.ring) < itemScore(g.ring2) ? g.ring : g.ring2) : null) : g[it.slot];
-    return itemScore(it) > itemScore(worn) + 0.01;
+    return beats(it, this.state!.gear);
   }
 
   /** The places `it` could go that it should be compared with: both rings, if both are worn. */

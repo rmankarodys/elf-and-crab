@@ -288,12 +288,41 @@ function millHouse(rng: () => number): { body: THREE.BufferGeometry; lit: THREE.
   return { body: k.build(), lit: lit.build() };
 }
 
+/** The window in every wall of the mill's lookout: half its width, and its sill and lintel over the floor. Outside, inside and from up there it's the same one. */
+const PANE = { wide: 0.85, sill: 0.55, lintel: 2, high: 2.4 };
+
+/** A wall of the lookout: limewash in a timber frame, its window open, shutters folded back. Along x, facing +Z; `half` as long, standing on `floor`. `lit`: the light in the window, seen from outside only. */
+function windowWall(k: Kit, lit: Kit | null, half: number, floor: number): void {
+  const { wide } = PANE;
+  const [sill, lintel, top] = [floor + PANE.sill, floor + PANE.lintel, floor + PANE.high];
+  for (const e of [-1, 1]) {
+    k.box(half - wide - 0.04, top - floor, 0.14, WALL_LIME, (e * (half + wide + 0.04)) / 2, (floor + top) / 2, 0);
+    k.box(0.16, top - floor, 0.24, BARK_DARK, e * (wide + 0.08), (floor + top) / 2, 0);
+    for (let i = 0; i < 2; i++) k.box(0.27, lintel - sill, 0.06, i ? PLANK : PLANK_DARK, e * (wide + 0.32 + i * 0.28), (sill + lintel) / 2, 0.16);
+    for (const y of [sill + 0.25, lintel - 0.25]) k.box(0.56, 0.08, 0.04, IRON, e * (wide + 0.46), y, 0.2);
+  }
+  k.box(wide * 2, sill - floor, 0.14, WALL_LIME, 0, (floor + sill) / 2, 0).box(wide * 2, top - lintel, 0.14, WALL_LIME, 0, (lintel + top) / 2, 0);
+  k.box(wide * 2 + 0.5, 0.14, 0.42, BARK_DARK, 0, sill - 0.02, 0.02).box(wide * 2 + 0.36, 0.16, 0.28, BARK_DARK, 0, lintel + 0.04, 0);
+  for (const y of [floor, top]) k.box(half * 2 + 0.24, 0.24, 0.24, BARK_DARK, 0, y, 0);
+  k.box(0.22, top - floor, 0.22, BARK_DARK, half, (floor + top) / 2, 0);
+  lit?.add(new THREE.PlaneGeometry(wide * 2, lintel - sill), 0xffffff, 0, (sill + lintel) / 2, 0.03);
+}
+
+/** A small window in the shaft of the tower, facing +Z. */
+function slitWindow(k: Kit, lit: Kit, y: number): void {
+  k.box(0.75, 0.95, 0.14, BARK_DARK, 0, y, 0.04);
+  lit.box(0.52, 0.72, 0.06, 0xffffff, 0, y, 0.1);
+}
+
+/** Turned to side `s` of the four, `d` out from the middle. */
+const toSide = (g: THREE.BufferGeometry, s: number, d: number) => g.translate(0, 0, d).rotateY((s * Math.PI) / 2);
+
 /** The mill's tower, built like the mill: a stone foot, limewashed walls in a timber frame, and a lookout under a pointed roof with a window on every side. */
 function millTower(rng: () => number): { body: THREE.BufferGeometry; lit: THREE.BufferGeometry } {
   const [k, lit] = [new Kit(), new Kit()];
   const [w, foot, neck] = [TOWER.half, 2, TOWER.window - 1.25];
-  const [out, top] = [w + 0.28, TOWER.window + 1.15];
-  k.box(w * 2 - 0.1, foot + 0.6, w * 2 - 0.1, ROCK_DARK, 0, foot / 2 - 0.3, 0).box(w * 2 - 0.05, neck - foot, w * 2 - 0.05, WALL_LIME, 0, (neck + foot) / 2, 0).box(out * 2 - 0.08, top - neck, out * 2 - 0.08, WALL_LIME, 0, (top + neck) / 2, 0);
+  const [out, top] = [w + 0.28, neck + PANE.high];
+  k.box(w * 2 - 0.1, foot + 0.6, w * 2 - 0.1, ROCK_DARK, 0, foot / 2 - 0.3, 0).box(w * 2 - 0.05, neck - foot, w * 2 - 0.05, WALL_LIME, 0, (neck + foot) / 2, 0);
   /** Something on side `s` of the four: `u` along it, `y` up, `d` out from the middle. */
   const on = (s: number, kit: Kit, long: number, high: number, thick: number, color: number, u: number, y: number, d: number, tilt = 0) => {
     const [c, n] = [Math.round(Math.cos((s * Math.PI) / 2)), Math.round(Math.sin((s * Math.PI) / 2))];
@@ -311,18 +340,30 @@ function millTower(rng: () => number): { body: THREE.BufferGeometry; lit: THREE.
     const rise = mid - foot;
     for (const [i, y] of [foot, mid].entries()) on(s, k, Math.hypot(w * 2, rise) - 0.1, 0.16, 0.15, BARK_DARK, 0, y + rise / 2, w, (i ? -1 : 1) * Math.atan2(rise, w * 2));
     // The lookout stands out over it, on brackets.
-    for (const y of [neck, top]) on(s, k, out * 2 + 0.24, 0.24, 0.24, BARK_DARK, 0, y, out);
-    on(s, k, 0.22, top - neck, 0.22, BARK_DARK, out, (top + neck) / 2, out);
+    const [side, pane] = [new Kit(), new Kit()];
+    windowWall(side, pane, out, neck);
+    k.addBuilt(toSide(side.build(), s, out));
+    lit.addBuilt(toSide(pane.build(), s, out));
     for (const e of [-1, 0, 1]) on(s, k, 0.16, 0.5, 0.3, BARK_DARK, e * (w - 0.15), neck - 0.3, w + 0.12);
-    on(s, k, 1.5, 1.5, 0.14, BARK_DARK, 0, TOWER.window, out);
-    on(s, lit, 1.2, 1.2, 0.06, 0xffffff, 0, TOWER.window, out + 0.07);
-    on(s, k, 0.07, 1.24, 0.06, BARK_DARK, 0, TOWER.window, out + 0.12);
-    on(s, k, 1.24, 0.07, 0.06, BARK_DARK, 0, TOWER.window, out + 0.12);
-    for (const e of [-1, 1]) on(s, k, 0.42, 1.4, 0.07, e < 0 ? PLANK : PLANK_DARK, e * 1.0, TOWER.window, out + 0.1);
   }
-  // A small one half way up the front.
-  k.box(0.75, 0.95, 0.14, BARK_DARK, 0, 4.4, w + 0.04);
-  lit.box(0.52, 0.72, 0.06, 0xffffff, 0, 4.4, w + 0.1);
+  // Its floor, with the hatch the ladder comes up through, and boards under the roof.
+  for (let i = 0; i < 8; i++) {
+    const [z, wide] = [(i - 3.5) * 0.44, 0.42];
+    const c = i % 2 ? PLANK : PLANK_DARK;
+    if (z > 0.2 && z < 1.2) for (const e of [-1, 1]) k.box(out - 0.45, 0.1, wide, c, (e * (out + 0.45)) / 2, neck + 0.02, z);
+    else k.box(out * 2, 0.1, wide, c, 0, neck + 0.02, z);
+    k.box(out * 2, 0.06, wide, i % 2 ? PLANK_DARK : BARK, 0, top - 0.02, z);
+  }
+  for (const e of [-1, 1]) k.box(0.1, 0.12, 1.1, BARK_DARK, e * 0.48, neck + 0.08, 0.7).box(1.06, 0.12, 0.1, BARK_DARK, 0, neck + 0.08, 0.7 + e * 0.55).box(0.08, 0.7, 0.1, BARK, e * (LADDER.wide / 2), neck + 0.2, 0.42);
+  k.box(0.9, 0.04, 1.02, 0x1c140e, 0, neck - 0.1, 0.7);
+  for (const x of [-0.8, 0.8]) k.box(0.16, 0.16, out * 2, BARK_DARK, x, top - 0.12, 0);
+  // Small ones on the way up: in the front, and to the west.
+  for (const s of [0, 3]) {
+    const [side, pane] = [new Kit(), new Kit()];
+    slitWindow(side, pane, 4.4);
+    k.addBuilt(toSide(side.build(), s, w));
+    lit.addBuilt(toSide(pane.build(), s, w));
+  }
   // The roof: four sides of shingles up to a point, and a vane.
   const [wide, peak, rows] = [out + 0.5, 3, 8];
   k.add(new THREE.ConeGeometry(wide * 1.36, peak, 4, 1).rotateY(Math.PI / 4), SHINGLE_DARK, 0, top + peak / 2 - 0.02, 0);
@@ -342,9 +383,9 @@ function millTower(rng: () => number): { body: THREE.BufferGeometry; lit: THREE.
   return { body: k.build(), lit: lit.build() };
 }
 
-/** Its inside, off the mill's west wall: a ladder (`foot`: where one stands before it) up to a landing under the window, the walls going on up. */
+/** Its inside, off the mill's west wall, twice as wide as it looks: the same stone foot, limewash and timber, a ladder (`foot`: where one stands before it) up to the lookout's floor, and the lookout's windows over it. */
 function towerInside(y: Yard, foot: Spot, rng: () => number): void {
-  const [high, wall, top] = [TOWER.high, -2.12, 7.9];
+  const [high, wall, half] = [TOWER.high, -2.12, 2.98];
   const edge = -LADDER.out - 0.08;
   const landing = new Kit();
   for (let i = 0; i < 6; i++) landing.box(5.9, 0.1, 0.27, i % 2 ? PLANK : PLANK_DARK, 0, high - 0.05, edge - 0.14 - i * 0.29);
@@ -358,32 +399,40 @@ function towerInside(y: Yard, foot: Spot, rng: () => number): void {
   for (const e of [-1, 1]) landing.box(0.08, high + LADDER.rails, 0.1, BARK, e * (LADDER.wide / 2), (high + LADDER.rails) / 2, -LADDER.out);
   for (let h = LADDER.rung; h < high + 0.01; h += LADDER.rung) landing.add(cyl(0.032, 0.032, LADDER.wide, 6), LOG_END, 0, h, -LADDER.out, 0, 0, Math.PI / 2);
   y.put(landing.build(), foot.x, foot.z, 0, 0, [-2.3, -1.4, 0.75], [-0.95, -1.4, 0.75], [0.3, -1.5, 0.75], [1.2, -1.4, 0.75], [2.4, -1.4, 0.75]);
-  // The wall with the window in it.
-  const [sill, lintel, half] = [high + 0.85, high + 2.45, 0.85];
-  const back = new Kit();
-  const boards = (k: Kit, from: number, to: number, y0: number, y1: number, z: number) => {
-    const n = Math.round((to - from) / 0.5);
-    for (let i = 0; i < n; i++) k.box(0.48, y1 - y0, 0.14, BOARDS[Math.floor(rng() * 4)], from + (i + 0.5) * 0.5, (y0 + y1) / 2, z + rng() * 0.03);
+  /** A wall of it, facing in along +Z: the shaft from `from` up (its stone foot, if it reaches the ground), and the lookout's on top. */
+  const side = (long: number, from: number): Kit => {
+    const k = new Kit();
+    const stone = from < 2 ? 2 : from;
+    if (from < 2) for (let row = 0; row < 5; row++) for (let i = 0, n = Math.round(long * 1.4); i < n; i++) {
+      const w = (long * 2) / n;
+      k.box(w - 0.05, 0.37, 0.2, [ROCK, ROCK_DARK, 0x8c8474, 0x6f6a60][Math.floor(rng() * 4)], (i - (n - 1) / 2 + (row % 2 ? 0.16 : -0.1)) * w, (row + 0.5) * 0.4, rng() * 0.03);
+    }
+    k.box(long * 2, high - stone, 0.14, WALL_LIME, 0, (high + stone) / 2, 0).box(long * 2, 0.2, 0.22, BARK_DARK, 0, stone, 0.02);
+    for (const e of [-1, 1]) k.box(0.2, high - stone, 0.22, BARK_DARK, e * (long - 0.1), (high + stone) / 2, 0.02);
+    if (from < 2) k.box(Math.hypot(long * 2, high - stone) - 0.3, 0.15, 0.18, BARK_DARK, 0, (high + stone) / 2, 0, 0, 0, Math.atan2(high - stone, long * 2));
+    const up = new Kit();
+    windowWall(up, null, long, high);
+    // (Its outside is on the other side of it.)
+    return k.addBuilt(up.build().rotateY(Math.PI));
   };
-  boards(back, -3, -1, 3.5, top, wall);
-  boards(back, 1, 3, 3.5, top, wall);
-  boards(back, -1, 1, 3.5, sill, wall);
-  boards(back, -1, 1, lintel, top, wall);
-  for (const e of [-1, 1]) back.box(0.22, top - 3.5, 0.22, BARK_DARK, e * 2.85, (top + 3.5) / 2, wall + 0.1).box(0.2, lintel - sill + 0.4, 0.24, BARK_DARK, e * (half + 0.08), (sill + lintel) / 2, wall + 0.05).box(0.62, lintel - sill, 0.07, PLANK, e * (half + 0.42), (sill + lintel) / 2, wall + 0.3, 0, e * 0.6);
-  for (const h of [sill, lintel]) back.box(half * 2 + 0.5, 0.18, h === sill ? 0.42 : 0.26, BARK_DARK, 0, h, wall + 0.1);
-  back.box(6, 0.24, 0.24, BARK_DARK, 0, top, wall + 0.05);
-  y.put(back.build(), foot.x, foot.z);
-  y.light(new Kit().box(half * 2, lintel - sill, 0.05, 0xffffff, 0, (sill + lintel) / 2, wall - 0.02).build(), foot.x, foot.z, 0, 0xcfe8ff);
-  // Its other walls (clear when they're in the way).
+  const day = (x: number, z: number, turn: number) => y.light(new Kit().box(PANE.wide * 2, PANE.lintel - PANE.sill, 0.04, 0xffffff, 0, high + (PANE.sill + PANE.lintel) / 2, -0.12).build(), x, z, turn, 0xcfe8ff);
+  y.put(side(half, 0).build(), foot.x, foot.z + wall);
+  day(foot.x, foot.z + wall, 0);
+  // Its other walls (clear when they're in the way). To the east the way in from the mill stays open.
   for (const e of [-1, 1]) {
-    const side = new Kit();
-    boards(side, -2, 2, 3.5, top, 0);
-    for (const u of [-1.9, 1.9]) side.box(0.2, top - 3.5, 0.24, BARK_DARK, u, (top + 3.5) / 2, 0.05);
-    side.box(4, 0.22, 0.24, BARK_DARK, 0, top, 0.05);
-    y.put(side.build(), foot.x + e * 2.98, foot.z - 0.2, -e * (Math.PI / 2), 2.4);
+    const k = side(2, e < 0 ? 0 : 3.5);
+    const [x, z] = [foot.x + e * half, foot.z - 0.2];
+    if (e < 0) {
+      const pane = new Kit();
+      slitWindow(k, pane, 4.4);
+      y.light(pane.build(), x, z, Math.PI / 2, 0xcfe8ff);
+    }
+    y.put(k.build(), x, z, -e * (Math.PI / 2), 2.4);
+    day(x, z, -e * (Math.PI / 2));
   }
   y.put(sacks(rng, 5), foot.x - 2, foot.z - 1.4);
-  y.fire(foot.x, sill + 0.8, foot.z - 1.2, 0, 26, 14, 0, 0xcfe6ff);
+  y.fire(foot.x, high + 1.5, foot.z - 1.2, 0, 26, 15, 0, 0xcfe6ff);
+  y.fire(foot.x + 0.6, 2.6, foot.z + 0.6, 0, 9, 9, 0, 0xffd9a0);
 }
 
 /** The wheel: two rims, spokes and paddles, turning about z. */
@@ -428,6 +477,7 @@ function oldMill(a: Annex, map: WalkMap, rng: () => number): OutpostWorks {
   const tower = millTower(rng);
   y.put(tower.body, tx, tz, 0, 4.5, [0, 0, 1.7], [-0.9, -0.9, 0.8], [0.9, -0.9, 0.8], [-0.9, 0.9, 0.8], [0.9, 0.9, 0.8]);
   y.light(tower.lit, tx, tz, 0, 0xffb050);
+  y.fire(tx, TOWER.window + 0.75, tz, 0, 7, 5, 0, 0xffd9a0); // (a lamp under the lookout's roof)
   // (The brook runs east under it.)
   y.works.wheels.push({ geo: millWheel(), x: mx - 1.7, y: 1.55, z: mz + MILL.d + 0.95, turn: 0, speed: 0.55, mill: true });
   y.works.blocks.push({ x: mx - 1.7, z: mz + MILL.d + 0.9, radius: 1.1 }, { x: mx - 3, z: mz + MILL.d + 0.9, radius: 0.9 });

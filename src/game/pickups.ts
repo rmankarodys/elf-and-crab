@@ -6,7 +6,7 @@ import type { Point } from './combat';
 import { POWER_UPS, type PowerUpType } from './powerups';
 import { PICKUP_CODES, q, type PickupTuple } from '../net/snapshot';
 import { glowTexture } from '../util/glow';
-import type { BagEntry, Rarity } from './items';
+import type { BagEntry, Item, Rarity } from './items';
 import { gearCode, gearFromCode, gearModel, gearName, lookOf, potionModel, type GearLook } from './gearModels';
 import { PARTS, PART_KINDS, type PartKind } from './spoils';
 import { ELEMENT_COLOR, SPELLBOOK, SPELL_KEYS, type SpellKey } from './spells';
@@ -77,6 +77,8 @@ interface Pickup {
   own: (THREE.Sprite | THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>)[];
   life: number;
   age: number;
+  /** It beats what the hero wears. */
+  better?: boolean;
 }
 
 /** Power-ups and loot lying about: glowing, spinning icons you walk over to collect. */
@@ -365,7 +367,7 @@ export class Pickups {
   }
 
   snapshot(): PickupTuple[] {
-    return this.items.map((p) => [p.id, PICKUP_CODES.indexOf(p.type), q(p.group.position.x), q(p.group.position.z), p.group.visible ? 1 : 0, ...(p.look ? [gearCode(p.look)] : [])] as PickupTuple);
+    return this.items.map((p) => [p.id, PICKUP_CODES.indexOf(p.type), q(p.group.position.x), q(p.group.position.z), p.group.visible ? (p.better ? 2 : 1) : 0, ...(p.look ? [gearCode(p.look)] : [])] as PickupTuple);
   }
 
   /** Shows exactly these pickups (familiar's view): creates new ones, removes gone ones, animates. */
@@ -384,8 +386,33 @@ export class Pickups {
       p.age += dt;
       p.group.scale.setScalar(Math.min(1, p.age / 0.25));
       this.float(p, time);
-      p.group.visible = visible === 1;
+      p.group.visible = visible > 0;
+      this.mark(p, visible === 2);
     }
+  }
+
+  /** Marks the gear on the ground that beats what's worn: `better` says which. */
+  judge(better: (it: Item) => boolean): void {
+    for (const p of this.items) if (p.payload?.kind === 'item') this.mark(p, better(p.payload));
+  }
+
+  /** ▲ over its name, or not. */
+  private mark(p: Pickup, better: boolean): void {
+    if (p.better === better) return;
+    p.better = better;
+    const old = p.own.findIndex((o) => o.name === 'better');
+    if (old >= 0) {
+      p.group.remove(p.own[old]);
+      this.discard(p.own[old]);
+      p.own.splice(old, 1);
+    }
+    const sign = better ? label('▲ Better', 0x87f0be) : null;
+    if (!sign) return;
+    sign.name = 'better';
+    sign.position.y = 3.05;
+    sign.visible = false; // (until it has landed: float)
+    p.group.add(sign);
+    p.own.push(sign);
   }
 
   /** Bobs and turns; gear first hops out of whatever dropped it, tumbling, and lands with a ring of light. */
@@ -407,16 +434,18 @@ export class Pickups {
     beam.scale.y = BEAM[rarityOf(p.type)!][0] * Math.min(1, since / 0.25);
     for (const o of p.own) {
       if (o.name === 'sparks') o.rotation.set(0.25, time * 2.2, 0);
-      if (o.name === 'name') o.visible = t >= 1;
+      if (o.name === 'name' || o.name === 'better') o.visible = t >= 1;
     }
   }
 
   private remove(p: Pickup): void {
     this.group.remove(p.group);
-    for (const o of p.own) {
-      if (o.material.map !== glowTexture()) o.material.map?.dispose(); // (its name; the glow is everyone's)
-      o.material.dispose();
-    }
+    for (const o of p.own) this.discard(o);
+  }
+
+  private discard(o: Pickup['own'][number]): void {
+    if (o.material.map !== glowTexture()) o.material.map?.dispose(); // (its name; the glow is everyone's)
+    o.material.dispose();
   }
 
   clear(): void {

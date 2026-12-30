@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { deathShare } from './reactions';
+import { deathShare, FLASH_FADE, HEAVY_FLASH } from './reactions';
 import { foeHaste, foeWits, scaledHp } from './difficulty';
 import { clampToArena, insideArena, pushOutOfCircles, rangeIntent, type Circle } from './combat';
 import { steerMove } from './steer';
@@ -603,6 +603,11 @@ export class Monster implements Enemy {
     return this.warded ? Math.max(own, 0.5) : null;
   }
 
+  /** A heavy blow has just landed: the flinch is held a moment. */
+  reel(): void {
+    this.flash = HEAVY_FLASH;
+  }
+
   hurt(amount: number, dirX: number, dirZ: number): boolean {
     if (this.dying || this.hidden) return false;
     const type = this.lastType;
@@ -752,7 +757,7 @@ export class Monster implements Enemy {
       if (this.targetVel.length() > 12) this.targetVel.setLength(12); // a dash or a teleport isn't a heading
     }
     this.lastTarget.set(target.x, target.z);
-    this.flash = Math.max(0, this.flash - dt * 5);
+    this.flash = Math.max(0, this.flash - dt * FLASH_FADE);
     const p = this.pose;
     p.flash = this.flash;
 

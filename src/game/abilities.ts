@@ -47,6 +47,10 @@ export class Resources {
     this.mana = Math.min(this.mana, this.manaCap);
   }
 
+  addStamina(charges: number): void {
+    this.stamina = Math.min(this.maxStamina, this.stamina + charges);
+  }
+
   addMana(amount: number): void {
     this.mana = Math.min(this.manaCap, this.mana + amount);
   }
@@ -105,8 +109,24 @@ export function artifactKeys(skills: readonly string[]): string[] {
   return ['Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'].filter((k) => !skills.includes(k));
 }
 
+/** What a key is on the gamepad. */
+export const PAD_NAMES: Record<string, string> = {
+  KeyF: 'A', ShiftLeft: 'LT', KeyM: 'View', KeyQ: '◀', KeyE: '▶', KeyI: '▲', KeyT: '▼', KeyJ: 'L3', KeyR: 'R3', Escape: 'Menu', Enter: 'A',
+  KeyZ: 'LB+A', KeyX: 'LB+B', KeyC: 'LB+X', KeyV: 'LB+Y', KeyB: 'LB+◀', KeyN: 'LB+▶', Digit5: 'LB+▲', Digit6: 'LB+▼',
+};
+export const SLOT_NAMES = ['B', 'X', 'Y', 'RB'];
+
+let padKeys: Map<string, string> | null = null;
+
+/** While a gamepad is in use, its buttons are named instead of the keys (`slots`: the skills' keys; null: the keyboard again). */
+export function showPadKeys(slots: readonly string[] | null): void {
+  padKeys = slots && new Map([...Object.entries(PAD_NAMES), ...slots.map((k, i) => [k, SLOT_NAMES[i]] as [string, string])]);
+}
+
 /** "Digit1" → "1", "KeyQ" → "Q", "Minus" → "-", "Space" → "Space". */
 export function keyLabel(code: string): string {
+  const button = padKeys?.get(code);
+  if (button) return button;
   if (code.startsWith('Unbound')) return '–';
   if (code === 'Minus') return '-';
   if (code === 'Equal') return '=';

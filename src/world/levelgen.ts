@@ -5,6 +5,7 @@
  * Pure and deterministic: the same theme and seed always give the same level, so the familiar's
  * tablet rebuilds it from the seed alone. Unit tested.
  */
+import { watchSpot } from './watch';
 import { inRavine } from './bridge';
 import { inRiver, makeRiver, pastBank, VIEW, WADE, type River } from './river';
 import { groupSize, type PackGroup } from './groups';
@@ -130,6 +131,8 @@ export interface Level {
   storey?: Storey;
   /** Fallen trees to jump over (logs.ts). */
   logs?: Log[];
+  /** The Orc Fort: the watchtower that can be climbed (watch.ts). */
+  watch?: Spot;
 }
 
 interface Spot {
@@ -149,7 +152,10 @@ export function generateLevel(theme: LevelTheme, seed: number): Level {
   openShallows(level);
   if (!theme.flat) level = withStorey(level, theme.layout);
   if (theme.layout === 'forest') level = withLogs(level);
-  return theme.layout === 'fortress' ? withCaptains(level) : level;
+  if (theme.layout !== 'fortress') return level;
+  level = withCaptains(level);
+  const watch = watchSpot(level, theme);
+  return watch ? { ...level, watch } : level;
 }
 
 /** In each of the fort's great yards one orc stands out: a warrior if there is one, in the pack nearest its middle (on the ground, if there's one there). */

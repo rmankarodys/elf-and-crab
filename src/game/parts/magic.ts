@@ -395,6 +395,7 @@ export class Magic {
       this.g.sfx.meteor();
     }
     this.clearLetters();
+    this.g.lessons?.did('spell');
     return true;
   }
 
@@ -1033,7 +1034,7 @@ export class Magic {
     const p = this.g.player.position;
     const dir = this.g.player.aimDirection(this.g.aim);
     const alive = this.g.enemies.all.filter((s) => s.alive && !s.hidden);
-    const assist = this.g.mode === 'touch' ? TOUCH_AIM_ASSIST_ANGLE : AIM_ASSIST_ANGLE;
+    const assist = this.g.byThumb ? TOUCH_AIM_ASSIST_ANGLE : AIM_ASSIST_ANGLE;
     const i = pickAimTarget(p, dir.x, dir.z, alive, assist, AIM_ASSIST_RANGE);
     if (i >= 0) dir.set(alive[i].x - p.x, 0, alive[i].z - p.z).normalize();
     return dir;

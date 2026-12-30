@@ -1,4 +1,5 @@
 import { drawIcon } from './icon';
+import { ribbon } from './frame';
 import { TILE, type WalkMap } from '../game/walkmap';
 
 /** Tiles within this many metres of the hero or the familiar get revealed. */
@@ -11,7 +12,20 @@ const VIEW = 70;
 const BIG_VIEW = 60;
 const BIG_MARGIN = 5;
 
-const LEGEND: [string, string][] = [['#ffffff', 'You'], ['#7dffcf', 'Familiar'], ['#ff4d5e', 'Guardian'], ['#fff1c0', 'Exit'], ['#ffd34d', 'Chest'], ['#9fe0ff', 'Landmark'], ['#ffae2e', 'Quest'], ['#ffc24a', 'Merchant'], ['#c58bff', 'God of magic']];
+/** Each mark on the map: its shape (in a box of 20, its middle at 10, 10), colour and name. Told apart by shape too. */
+const MARKS = {
+  hero: ['M10 1L17 18L10 14L3 18Z', '#ffffff', 'You'],
+  familiar: ['M10 18L2 9A4.6 4.6 0 0 1 10 5A4.6 4.6 0 0 1 18 9Z', '#7dffcf', 'Familiar'],
+  boss: ['M10 0L13 6L20 4L16 10L20 16L13 14L10 20L7 14L0 16L4 10L0 4L7 6Z', '#ff4d5e', 'Guardian'],
+  exit: ['M3 19V9A7 7 0 0 1 17 9V19Z', '#fff1c0', 'Exit'],
+  chest: ['M2 5H18V17H2Z', '#ffd34d', 'Chest'],
+  landmark: ['M10 1L18 10L10 19L2 10Z', '#9fe0ff', 'Landmark'],
+  quest: ['M10 1A9 9 0 1 0 10 19A9 9 0 1 0 10 1Z', '#ffae2e', 'Quest'],
+  merchant: ['M10 1L20 18H0Z', '#ffc24a', 'Merchant'],
+  shrine: ['M10 0L12.6 7H20L14 11.6L16.2 19L10 14.6L3.8 19L6 11.6L0 7H7.4Z', '#c58bff', 'God of magic'],
+} as const;
+type Mark = keyof typeof MARKS;
+const PATHS = new Map<Mark, Path2D>();
 
 /** A window onto the level map: its size on the canvas, the tile at its corner, the scale (px a tile), and the size of the marks. */
 interface View {
@@ -68,7 +82,7 @@ export class Minimap {
 
   constructor(root: HTMLElement) {
     root.insertAdjacentHTML('beforeend', `<canvas class="minimap" hidden></canvas>
-      <div class="big-map" hidden><canvas></canvas><div class="big-map-key">${LEGEND.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div></div>`);
+      <div class="big-map ec ec-panel" hidden>${ribbon('Map')}<canvas></canvas><div class="big-map-key">${Object.entries(MARKS).map(([k, [d, c, name]]) => `<span><svg viewBox="0 0 20 20" fill="${c}" aria-hidden="true"><path d="${d}"/>${k === 'quest' ? '<path d="M10 5V11M10 14.5V15" stroke-width="2.6" stroke-linecap="round"/>' : ''}</svg>${name}</span>`).join('')}</div></div>`);
     this.canvas = root.querySelector<HTMLCanvasElement>('canvas.minimap')!;
     this.ctx = this.canvas.getContext('2d')!;
     this.base = document.createElement('canvas');
@@ -211,32 +225,26 @@ export class Minimap {
     ctx.drawImage(this.base, -c0 * px, -r0 * px, m.cols * px, m.rows * px);
     const sx = (x: number) => ((x - m.originX) / TILE - c0) * px;
     const sz = (z: number) => ((z - m.originZ) / TILE - r0) * px;
-    const dot = (x: number, z: number, r: number, fill: string, ring = 'rgba(0,0,0,0.7)') => {
-      ctx.beginPath();
-      ctx.arc(sx(x), sz(z), r * mark, 0, Math.PI * 2);
+    /** A mark, `r` from its middle to its edge. */
+    const put = (what: Mark, x: number, z: number, r: number, fill: string = MARKS[what][1]) => {
+      const k = (r * mark) / 10;
+      const path = PATHS.get(what) ?? PATHS.set(what, new Path2D(MARKS[what][0])).get(what)!;
+      ctx.save();
+      ctx.translate(sx(x), sz(z));
+      ctx.scale(k, k);
+      ctx.translate(-10, -10);
       ctx.fillStyle = fill;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = ring;
-      ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 3 / k;
+      ctx.stroke(path);
+      ctx.fill(path);
+      ctx.restore();
     };
-    for (const c of marks.chests ?? []) if (this.explored(c.x, c.z)) dot(c.x, c.z, 3, '#ffd34d');
+    for (const c of marks.chests ?? []) if (this.explored(c.x, c.z)) put('chest', c.x, c.z, 3.8);
     for (const l of marks.landmarks ?? []) {
       if (!this.explored(l.x, l.z)) continue;
-      // A little diamond for a landmark.
-      const x = sx(l.x);
-      const y = sz(l.z);
-      ctx.beginPath();
-      ctx.moveTo(x, y - 6 * mark);
-      ctx.lineTo(x + 5 * mark, y);
-      ctx.lineTo(x, y + 6 * mark);
-      ctx.lineTo(x - 5 * mark, y);
-      ctx.closePath();
-      ctx.fillStyle = '#9fe0ff';
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-      ctx.stroke();
+      put('landmark', l.x, l.z, 5.5);
     }
     const arrow = (goal: { x: number; z: number }, color: string) => {
       const gx = sx(goal.x);
@@ -264,7 +272,7 @@ export class Minimap {
     };
     if (marks.goal) arrow(marks.goal, '#ff6a5a');
     for (const t of marks.quests ?? []) {
-      dot(t.x, t.z, 5.5, '#ffae2e');
+      put('quest', t.x, t.z, 5.8);
       ctx.fillStyle = '#2a1c08';
       ctx.font = `900 ${9 * mark}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
@@ -278,11 +286,11 @@ export class Minimap {
       ctx.stroke();
       arrow(t, '#ffae2e');
     }
-    if (marks.exit && (marks.exit.open || this.explored(marks.exit.x, marks.exit.z + 2))) dot(marks.exit.x, marks.exit.z, 4, marks.exit.open ? '#fff1c0' : '#8a7a5a');
-    if (marks.tent) dot(marks.tent.x, marks.tent.z, 4, '#ffc24a');
-    if (marks.shrine) dot(marks.shrine.x, marks.shrine.z, 4, '#c58bff');
-    if (marks.boss && this.explored(marks.boss.x, marks.boss.z)) dot(marks.boss.x, marks.boss.z, 4, '#ff4d5e');
-    if (marks.familiar) dot(marks.familiar.x, marks.familiar.z, 3, '#7dffcf');
+    if (marks.exit && (marks.exit.open || this.explored(marks.exit.x, marks.exit.z + 2))) put('exit', marks.exit.x, marks.exit.z, 5, marks.exit.open ? undefined : '#8a7a5a');
+    if (marks.tent) put('merchant', marks.tent.x, marks.tent.z, 5);
+    if (marks.shrine) put('shrine', marks.shrine.x, marks.shrine.z, 5.5);
+    if (marks.boss && this.explored(marks.boss.x, marks.boss.z)) put('boss', marks.boss.x, marks.boss.z, 6);
+    if (marks.familiar) put('familiar', marks.familiar.x, marks.familiar.z, 4.4);
     for (const ping of marks.pings ?? []) {
       const pulse = (performance.now() / 600) % 1;
       ctx.beginPath();
@@ -315,7 +323,7 @@ export class Minimap {
       ctx.strokeStyle = 'rgba(0,0,0,0.8)';
       ctx.stroke();
       ctx.restore();
-    } else dot(h.x, h.z, 3.5, '#ffffff');
+    } else put('hero', h.x, h.z, 5);
   }
 
   /** Marks the floor within sight of (x, z) as explored, and paints it on the base layer. */

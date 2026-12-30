@@ -180,6 +180,17 @@ export class ActionBar {
     this.renderKeys();
   }
 
+  /** The keys have other names now (a gamepad is in use, or no longer). */
+  showKeys(): void {
+    this.renderKeys();
+    this.prompt.querySelector('kbd')!.textContent = keyLabel('KeyF');
+    for (const [name, key] of [['quests', 'KeyJ'], ['skills', 'KeyT'], ['magic', 'KeyR'], ['bag', 'KeyI']]) this.menu.querySelector(`.${name} .menu-key`)!.textContent = keyLabel(key);
+    for (const [kind, key] of [['health', 'KeyQ'], ['mana', 'KeyE']]) {
+      const k = this.bar.querySelector(`[data-potion="${kind}"] .slot-key`);
+      if (k) k.textContent = keyLabel(key);
+    }
+  }
+
   setVisible(v: boolean): void {
     this.bar.hidden = this.menu.hidden = this.pips.hidden = !v;
   }

@@ -132,7 +132,7 @@ views, one of them near the Old Mill where the brook joins: a giant stone hammer
 - **Landmarks:** the Great Oak, the Hollow Oak, the Ember Oak.
 - **Places to go into:**
   - 🌳 **Under the Great Oak:** burrows that beetles have eaten into the roots.
-  - 🐺 **The Old Mill:** on the north bank of the brook, overrun by wolves. A small tower stands at its west end; the window at the top looks out over the whole forest.
+  - 🐺 **The Old Mill:** on the north bank of the brook, overrun by wolves. A small tower stands at its west end; the window at the top looks out over the whole forest. Outside, inside and from its window it's the same tower: stone foot, limewash and timber, a window on every side of the lookout.
   - 🦊 **The Fox Den:** a long, dark burrow from the Hollow Oak to just south of the guardian's glade.
 
 **The way on: 🏕️ The Hunters' Camp.** Log cabins and hide tents in a clearing at the foot of the mountain. In the rock to the
@@ -234,6 +234,7 @@ from the courtyards. Behind the keep, the passage climbs toward the sound of fal
 
 - **Lives here:** orcs, under the Orc Chieftain. They hold captives in cages near the Chieftain's Standard.
 - **Landmarks:** the War Banner, the Chieftain's Standard, the Blood Banner.
+- **To climb:** one watchtower stands free in the muster ground, its ladder to the south. From its deck you see the whole fort, up to the keep.
 - **Place to go into:** 🍲 **The Orc Kitchen**, a log house with a smoking chimney that feeds the fort.
 
 **The secret passage.** When the chieftain falls, no gate opens. To the right of the throne a crooked banner hangs on a piece of

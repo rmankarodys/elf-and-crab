@@ -10,7 +10,7 @@ import { ELEMENT_COLOR, SPELLBOOK, isArea, isEnchant, manaCost, type SpellKey } 
 import { inSwing } from '../heroes';
 import { Animal } from '../pack';
 import { Turret } from '../turrets';
-import { KITS, SKILLS, SKILL_VALUES, blastRadius, blinkDistance, wildBloodRegen, type SkillId } from '../skills';
+import { CARRIES, KITS, SKILLS, SKILL_VALUES, blastRadius, blinkDistance, wildBloodRegen, type SkillId } from '../skills';
 import { MOVES, type Move } from '../../player/moves';
 import { afterFirstHit, LOOK_RIVET } from '../arrows';
 import { q } from '../../net/snapshot';
@@ -74,7 +74,10 @@ export class Skills {
       this.g.hud.toast(`${ico('items/stamina')} Not enough stamina`, grey);
       return;
     }
+    const { x, z } = this.g.player.position;
     if (!this.startSkill(id, rank - 1)) return;
+    if (CARRIES.includes(id)) this.g.adrenaline.dodge(x, z);
+    this.g.lessons?.did('skill');
     if (!free) this.g.resources.spendStamina(def.cost);
     this.g.cooldowns.start(id, def.cooldown[rank - 1]);
     if (id !== 'roll' && id !== 'leap' && id !== 'blink') this.g.hud.toast(`${def.icon} ${def.name}`, 0xffe0a0);

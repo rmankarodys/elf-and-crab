@@ -65,7 +65,7 @@ const DEEP = 52;
 export const MILL = { w: 4, d: 3.2, bank: 2.1, door: 2 };
 
 /** Its tower: from its door outside, how wide (half) and how high up its window is; and inside, how high the landing at the top of the ladder. */
-export const TOWER = { fromDoor: { x: -MILL.door - 5.45, z: -MILL.d - 0.7 - 0.9 }, half: 1.5, window: 12, high: 3.92 };
+export const TOWER = { fromDoor: { x: -MILL.door - 5.45, z: -MILL.d - 0.7 - 0.9 }, half: 1.5, window: 12, high: 5.6, lean: 0.4 };
 
 /** Which of the level's places (x, z) is in (null: outside). */
 export function annexAt(level: Level, x: number, z: number): Annex | null {

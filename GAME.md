@@ -82,6 +82,30 @@ On touch screens, the left thumb moves, the right thumb looks around, and button
 | ⛰️ Gnome Warrior | Gnome | 140 | 20% | Two-handed | Gets tougher with every hit taken |
 | 🔧 Gnome Mechanic | Gnome | 110 | 5% | One-handed | Builds turrets and a walking robot |
 
+### Adrenaline
+Use a skill that carries the hero away (Dash, Leaping Chop, Blink or Shield Charge) just as a foe strikes, or as a shot goes by: "Close one!"
+One stamina comes back, and for 3 seconds the next blow or shot is 75% stronger. Heroes without such a skill (the Beast Master and the gnomes) don't get it.
+
+### Learning by playing
+A new player is taught one thing at a time, in one line over the game: walking, shooting, the first skill, the first spell, and adrenaline. Each line goes away
+once it's done, or after 40 seconds (then it comes back in the next level). The first skill is offered between walking and shooting. Each profile keeps what it knows;
+whoever has been past level 1 is only told about adrenaline.
+
+### Gamepad
+Plug it in and press any button; its buttons then show in place of the keys, until a key or the mouse is used. Aiming is helped as much as on a touch screen.
+
+| Button | In the game | In a menu |
+|---|---|---|
+| Left / right stick | Walk / look | Choose / scroll |
+| RT | Attack (hold) | |
+| B, X, Y, RB | The four skills | B: back |
+| LB held, with A B X Y ◀ ▶ | The spell letters Z X C V B N | |
+| LT | Cast | |
+| A | Talk, open, start | Press the button chosen |
+| ◀ ▶ | Health / mana potion | Choose |
+| ▲ ▼, left / right stick pressed | Bag, skills, quests, magic | Choose |
+| View, Menu | Map, pause | Menu: back to the game |
+
 **Races:** humans have 1 extra stamina, elves dodge 1 hit in 10, gnomes find 15% more gold.
 
 ## Fighting
@@ -91,7 +115,7 @@ On touch screens, the left thumb moves, the right thumb looks around, and button
 | | |
 | --- | --- |
 | **Health** | Comes back slowly (6 a second) after 4 seconds out of a fight |
-| **Stamina** | Pays for skills: 4 charges (5 for humans), one back every 4 seconds |
+| **Stamina** | Pays for skills: 4 charges (5 for humans), one back every 4 seconds, and one for a [close dodge](#adrenaline) |
 | **Mana** | Pays for spells: 100 points, 1 back a second (2 for the Mage), five times as fast beside the god of magic's statue |
 | **Experience** | Fills towards the next level |
 
@@ -649,6 +673,8 @@ level's quests and their rewards, and lets you pick another to follow.
   (+25 health, +20 mana, +0.6 mana a second).
 - 🐺 **The Old Mill** (level 1): start the millstones and the wolves run from the din (or fight them). Reward: 200 experience and 120 gold from the miller's chest. Then climb the ladder in
   its tower (F) and look out of the window, any way you like (F again to climb down): 200 more, and the whole forest on your map.
+- **The orcs' watchtower** (level 4): it stands in the great muster ground, with nobody on it. Climb the ladder (F) when no orc awake is near, and look
+  round from its deck: 240 experience, and the whole fort on your map (but not what lies behind the throne).
 - 🔵 **The Knight Who Would Not Rest** (level 3): choose one.
   - *Free Sir Aldric:* 250 experience, and he fights beside you against the Necromancer.
   - *Take his sword:* 100 experience and an epic sword, but the Necromancer raises him against you.

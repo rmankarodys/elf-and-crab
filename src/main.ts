@@ -5,6 +5,8 @@ import './ui/fight.css';
 import './ui/sheets.css';
 import './ui/menu.css';
 import './familiar/tablet.css';
+import './ui/over.css';
+import { showTextSize } from './ui/textSize';
 import { Game } from './game/Game';
 import { Elf } from './player/elf';
 import { loadFamiliarBodies } from './player/beasts';
@@ -18,6 +20,8 @@ import { FamiliarSession, HeroSession } from './net/client';
 import { normalizeCode } from './net/protocol';
 import { PRACTICE_CODE, practiceLink } from './net/local';
 import { showLoading } from './ui/shared';
+
+showTextSize();
 
 const CRAB_SCALE = 0.32; // companion-sized: ~1.4 m across with claws
 

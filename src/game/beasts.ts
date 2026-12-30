@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { deathShare } from './reactions';
+import { deathShare, FLASH_FADE, HEAVY_FLASH } from './reactions';
 import { foeHaste, scaledHp } from './difficulty';
 import { clampToArena, pushOutOfCircles, walkMap, type Circle } from './combat';
 import { steerMove } from './steer';
@@ -244,6 +244,11 @@ export class Beast implements Enemy {
     if (this.mode === 'windup' && this.wolfMove === 'howl') this.setMode('chase', 0);
   }
 
+  /** A heavy blow has just landed: the flinch is held a moment. */
+  reel(): void {
+    this.flash = HEAVY_FLASH;
+  }
+
   hurt(amount: number, dirX: number, dirZ: number): boolean {
     if (this.dying) return false;
     if (this.flipped > 0) amount *= BEETLE.hurt;
@@ -334,7 +339,7 @@ export class Beast implements Enemy {
   update(dt: number, target: THREE.Vector3, others: readonly Enemy[], obstacles: readonly Circle[]): Spit[] {
     this.time += dt;
     this.strike = null;
-    this.flash = Math.max(0, this.flash - dt * 5);
+    this.flash = Math.max(0, this.flash - dt * FLASH_FADE);
     const p = this.pose;
     p.flash = this.flash;
 

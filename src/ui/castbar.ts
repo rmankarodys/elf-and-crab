@@ -29,6 +29,9 @@ export interface CastView {
   ahead: SpellKey[];
 }
 
+/** A gamepad is in use (gamepad.ts). */
+const byPad = () => document.documentElement.classList.contains('by-pad');
+
 /** The spell letters, above the skills: what's typed, the spell it makes, and what it could still make. On touch screens, the buttons to type them too. */
 export class CastBar {
   onLetter?: (l: Letter) => void;
@@ -78,7 +81,7 @@ export class CastBar {
     const d = v.match ? SPELLBOOK[v.match] : null;
     this.el.classList.toggle('ready', !!d && v.affordable);
     name.innerHTML = d
-      ? `${pics(d.icon)} ${v.on ? `Put out ${d.name}` : d.name}${v.charging ? '<small>charging…</small>' : v.affordable ? `<small>${v.aiming ? (this.touch ? (v.touch ? 'aim, tap it again' : 'aim, tap Cast') : `aim, ${v.touch ? `${v.touch}, ` : ''}Shift or right click`) : this.touch ? 'tap Cast' : 'Shift or right click'}${v.keep && !this.touch ? ` · ${v.keep}: keep for later` : ''}</small>` : `<small class="poor">needs ${v.cost} mana</small>`}`
+      ? `${pics(d.icon)} ${v.on ? `Put out ${d.name}` : d.name}${v.charging ? '<small>charging…</small>' : v.affordable ? `<small>${v.aiming ? (this.touch ? (v.touch ? 'aim, tap it again' : 'aim, tap Cast') : `aim, ${v.touch ? `${v.touch}, ` : ''}${byPad() ? 'LT' : 'Shift or right click'}`) : this.touch ? 'tap Cast' : byPad() ? 'LT' : 'Shift or right click'}${v.keep && !this.touch ? ` · ${v.keep}: keep for later` : ''}</small>` : `<small class="poor">needs ${v.cost} mana</small>`}`
       : v.ahead.length
         ? ''
         : '<span class="poor">no such spell</span>';

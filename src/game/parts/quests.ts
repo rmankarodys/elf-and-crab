@@ -22,7 +22,12 @@ import { artifact, artifactLevel, makeItem, makePotion } from '../items';
 import { q } from '../../net/snapshot';
 import type { Game } from '../Game';
 import { DOOR_FADE, DOOR_TOTAL } from './shared';
-import { Tower } from './tower';
+import { Tower, millTower, orcTower } from './tower';
+
+/** The orcs' watchtower: noticed from this close (m), climbed with no orc awake within so many (m), and what the view is worth. */
+const WATCH_SEEN = 16;
+const WATCH_CLEAR = 16;
+const WATCH_XP = 240;
 
 /** The quests of a level (docs/requirements/quests.md, docs/requirements/side-quests.md): set up, run and shown on the hero’s browser. Their rules and pictures are in files of their own. */
 export class Quests {
@@ -84,6 +89,7 @@ export class Quests {
   /** A new level: its quests, placed from its seed (the tablet places the same). */
   setupQuests(): void {
     this.tower.reset();
+    this.watched = this.watchFound = false;
     for (const s of this.sides) s.dispose();
     this.sides = this.g.practice ? [] : makeQuests(this.g.level);
     this.sidePrompt = null;
@@ -250,9 +256,39 @@ export class Quests {
       const line = questLine(s, hero);
       if (line) lines.push(line);
     }
+    const climb = this.watchtower(dt, hero);
+    prompt = climb ? { text: climb } : prompt;
     if (prompt || this.sidePrompt) this.g.hud.actionBar.setPrompt(prompt?.text ?? null, prompt?.progress ?? 0);
     this.sidePrompt = prompt?.text ?? null;
     return lines;
+  }
+
+  /** The party has looked out of the orcs' watchtower. */
+  watched = false;
+  private watchFound = false;
+
+  /** The orcs' watchtower: up its ladder, if none of them is after him there, and the whole fort lies below. Returns what F would do. */
+  private watchtower(dt: number, hero: { x: number; z: number }): string | null {
+    const { watch, halls, annexes, map } = this.g.level;
+    if (!watch) return null;
+    const tower = orcTower(watch);
+    const far = Math.hypot(hero.x - watch.x, hero.z - watch.z);
+    if (!this.watchFound && far < WATCH_SEEN && !this.watched) {
+      this.watchFound = true;
+      this.g.hud.toast(`${ico('signals/look')} An orc watchtower, and nobody on it. Climb up for a look`, 0xffe0a0);
+    }
+    const chased = this.g.enemies.all.some((e) => e.alive && !e.inert && !e.harmless && Math.hypot(e.x - hero.x, e.z - hero.z) < WATCH_CLEAR && !this.g.enemies.isAsleep(e));
+    const { prompt, out } = this.tower.step(dt, tower, far < 6, !chased);
+    if (out && !this.watched) {
+      this.watched = true;
+      const keep = halls.find((h) => h.kind === 'boss');
+      this.g.gainXp(WATCH_XP);
+      // (Not what lies behind the throne: that way is for finding.)
+      this.g.minimap.showAll(keep ? map.row(keep.z - keep.r) : 0, annexes?.length ? map.row(annexes[0].box.z0) : map.rows);
+      this.g.banner('🗺️ The whole fort! It’s on your map now');
+      this.g.sfx.calm();
+    }
+    return prompt;
   }
 
   /** Where to go for a side quest: to it, or, if it's in a place the party isn't in, to that place's door. */
@@ -420,7 +456,7 @@ export class Quests {
       const atLever = inside && annex.kind === 'mill' && !quest.running && either(annex.blocks[0], PLACES.leverReach);
       let looks = false;
       if (annex.kind === 'mill') {
-        const up = this.tower.step(dt, annex, inside, quest.state === 'open' || quest.state === 'done');
+        const up = this.tower.step(dt, millTower(annex), inside, quest.state === 'open' || quest.state === 'done');
         looks = up.out;
         const text = up.prompt ?? (atLever && near(hero, annex.blocks[0], PLACES.leverReach) ? 'Hold — start the millstones' : null);
         if (text || this.sidePrompt) this.g.hud.actionBar.setPrompt(text, up.prompt ? 0 : quest.pull / PLACES.leverSeconds);

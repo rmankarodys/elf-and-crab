@@ -60,6 +60,7 @@ export class Saving {
       fox: fox?.quest.state ?? null,
       camp: camp && { status: camp.quest.status, cages: [...camp.quest.cages], direct: camp.quest.freedDirect, late: camp.quest.freedLate },
       knight: g.knight && { state: g.knight.quest.state, runes: g.knight.quest.runes, untold: g.knight.quest.untold },
+      watched: g.quests.watched,
     };
   }
 
@@ -133,6 +134,7 @@ export class Saving {
       s.read(q.t);
     }
     quests.fleet = w.fleet;
+    quests.watched = !!w.watched;
     for (const p of w.places) {
       const it = quests.places.find((o) => o.annex.kind === p.kind);
       if (!it) continue;

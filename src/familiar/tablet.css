@@ -92,9 +92,8 @@
   .abils { display: grid; grid-template-columns: auto auto; justify-items: center; gap: 34px 40px; }
   .fam-little .abils { gap: 20px 34px; }
   .abils .ult { grid-column: 1 / -1; }
-  .grow { bottom: calc(440px + env(safe-area-inset-bottom, 0px)); }
 }
-@media (max-width: 720px) { .kinds { grid-template-columns: repeat(3, 1fr); gap: 8px; } .ec .kind { font-size: 16px; } .kind .ic { font-size: 24px; gap: 4px; } .kind .pic { aspect-ratio: 1.2; } .grow button { width: 118px; } }
+@media (max-width: 720px) { .kinds { grid-template-columns: repeat(3, 1fr); gap: 8px; } .ec .kind { font-size: 16px; } .kind .ic { font-size: 24px; gap: 4px; } .kind .pic { aspect-ratio: 1.2; } }
 /* A phone on its side: abilities left, signals right, the middle free. */
 @media (max-height: 460px) {
   .pad { grid-auto-flow: column; justify-content: space-between; align-items: end; }
@@ -103,7 +102,6 @@
   .tb b { display: none; }
   .sig { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .pad .sig button { width: 56px; height: 56px; }
-  .grow { bottom: auto; top: calc(110px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); }
   .kinds { gap: 8px; }
   .ec .kind { grid-template-columns: auto auto; font-size: 16px; padding-bottom: 4px; }
   .kind .pic { grid-column: 1 / -1; aspect-ratio: auto; height: 19vh; }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { raised } from './storey';
 import { placeCampQuest, placeFoxQuest, placeKnightQuest } from '../game/quests';
 import { ANNEX_HOMES, annexAt, DOOR_REACH, hasChest, MILL, TOWER, type AnnexKind } from './annexes';
 import { generateLevel } from './levelgen';
@@ -78,6 +79,8 @@ describe('the Woodland’s places', () => {
       expect(near(l.logs ?? []), `${l.seed}`).toBeGreaterThan(4);
       for (const p of l.props) expect(Math.hypot(p.x - at.x, p.z - at.z), `${l.seed} ${p.kind}`).toBeGreaterThan(p.r + TOWER.half);
       expect(l.map.clear(mill.window!.x, mill.window!.z, 0.6)).toBe(true);
+      // (No bank under a corner of it: that would pull it out of shape.)
+      for (const dx of [-3, 0, 3]) for (const dz of [-3, 0, 3]) expect(raised(l.storey, at.x + dx, at.z + dz), `${l.seed}`).toBe(0);
     }
   });
 

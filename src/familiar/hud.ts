@@ -1,6 +1,6 @@
 import { VERSION } from '../changelog';
 import { ico } from '../icons';
-import { Sheet, glyph, ribbon } from '../ui/frame';
+import { Sheet, btn, glyph, ribbon } from '../ui/frame';
 import { settingsRows, showSettings, workSettings } from '../ui/settings';
 import { onSettings, type Channel } from '../game/settings';
 import { pics, GOLD, STAR, write } from '../ui/icon';
@@ -148,7 +148,7 @@ export class FamiliarHud {
          </div>
        </div>
        <div class="fam-status" data-f-status hidden></div>
-       <div class="grow" data-f-grow hidden></div>
+       <div class="grow ec" data-f-grow hidden></div>
        <div class="pad ec" data-f-pad hidden>
          <div class="abils"><div data-f-spells></div><button type="button" class="tb ult" data-f-ult><span class="tb-icon"></span><i class="wipe"></i><b></b></button></div>
          <div class="sig" role="group" aria-label="Signals to the hero">${PING_KINDS.map((k) => `<button type="button" data-ping="${k}" aria-label="${PINGS[k].label || 'Hearts'}">${pics(PINGS[k].icon)}</button>`).join('')}</div>
@@ -252,15 +252,14 @@ export class FamiliarHud {
     // Rune Seal: a carved stone tablet with the riddle and four rune stones to choose from.
     root.insertAdjacentHTML(
       'beforeend',
-      `<div class="seal" data-seal hidden>
-         <div class="seal-stone">
-           <div class="seal-title" data-seal-title>✦ Rune Seal ✦</div>
+      `<div class="seal ec ec-wrap" data-seal hidden>
+         <section class="ec-panel">${ribbon('', 'data-seal-title')}<div class="ec-body">
            <div class="seal-sub" data-seal-sub>The door is bound by old magic. Solve the runes to break it.</div>
            <div class="seal-gems" data-seal-gems></div>
            <div class="seal-riddle" data-seal-riddle></div>
            <div class="seal-choices" data-seal-choices></div>
            <div class="seal-msg" data-seal-msg></div>
-         </div>
+         </div></section>
        </div>`,
     );
     this.seal = root.querySelector('[data-seal]')!;
@@ -278,10 +277,10 @@ export class FamiliarHud {
     this.paradeBtn = root.querySelector('[data-f-parade]')!;
     const groups = ROOMS.map((room) => {
       const kinds = [...new Set([...(Object.keys(room.pool) as EnemyKind[]), ...(room.boss ? [room.boss] : [])])];
-      const buttons = kinds.map((k) => `<button type="button" data-kind="${k}">${enemyName(k)}</button>`).join('');
+      const buttons = kinds.map((k) => btn(`data-kind="${k}"`, enemyName(k), 'small')).join('');
       return `<section><h3>${room.name}</h3><div class="parade-list">${buttons}</div></section>`;
     }).join('');
-    root.insertAdjacentHTML('beforeend', `<div class="parade-panel" hidden><div class="parade-head"><h2>👾 Fight a monster</h2><button type="button" data-parade-close>✕</button></div>${groups}</div>`);
+    root.insertAdjacentHTML('beforeend', `<div class="parade-panel ec ec-wrap" hidden><section class="ec-panel" role="dialog" aria-label="Fight a monster">${ribbon('Fight a monster')}<button type="button" class="ec-x" data-parade-close aria-label="Close">${glyph('x')}</button><div class="ec-body">${groups}</div></section></div>`);
     this.paradePanel = root.querySelector('.parade-panel')!;
     this.paradeBtn.addEventListener('click', () => (this.paradePanel.hidden = !this.paradePanel.hidden));
     this.paradePanel.addEventListener('click', (e) => {
@@ -310,11 +309,11 @@ export class FamiliarHud {
       fsBtn.hidden = false;
       root.insertAdjacentHTML(
         'beforeend',
-        `<div class="fs-tip" data-fs-tip hidden>
+        `<div class="fs-tip ec paper" data-fs-tip hidden>
            <h3>Play full screen on iPad</h3>
            <p>Add the game to your Home Screen and open it from there — it runs full screen, with no browser bars and nothing to fold away.</p>
            <ol><li>Tap the <b>Share</b> button <span class="fs-share">⬆︎</span> (Chrome: top right; Safari: top bar)</li><li>Choose <b>Add to Home Screen</b></li><li>Open <b>Elf &amp; Crab</b> from your Home Screen and join with the same code</li></ol>
-           <button type="button" data-fs-tip-close>Got it</button>
+           <button type="button" class="ec-btn primary" data-fs-tip-close>Got it</button>
          </div>`,
       );
       const tip = root.querySelector<HTMLElement>('[data-fs-tip]')!;
@@ -491,7 +490,7 @@ export class FamiliarHud {
     this.sealMisses = r.m ?? 0;
     this.sealKey = key;
     // The door's seal, or Sir Aldric's rune stones (Q02).
-    this.seal.querySelector('[data-seal-title]')!.textContent = r.k ? '✦ Sir Aldric’s Rune ✦' : '✦ Rune Seal ✦';
+    this.seal.querySelector('[data-seal-title]')!.textContent = r.k ? 'Sir Aldric’s Rune' : 'Rune Seal';
     this.seal.querySelector('[data-seal-sub]')!.textContent = r.k ? 'A spell binds the knight’s spirit. Solve the rune to break this stone!' : 'The door is bound by old magic. Solve the runes to break it.';
     this.seal.querySelector('[data-seal-gems]')!.innerHTML = Array.from({ length: r.t }, (_, i) => `<span class="gem${i < r.n ? ' lit' : ''}"></span>`).join('');
     const row = this.seal.querySelector('[data-seal-riddle]')!;

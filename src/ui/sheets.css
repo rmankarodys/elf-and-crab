@@ -49,7 +49,7 @@
 @media (hover: hover) { .ec-sheet button.cell:hover { filter: brightness(1.2); } }
 
 /* The bag, and the merchant's counter. */
-.bagger { display: grid; grid-template-columns: 32fr 38fr 30fr; gap: 14px; height: min(580px, calc(100vh - 172px)); }
+.bagger { display: grid; grid-template-columns: 32fr 38fr 30fr; gap: 14px; height: min(580px, calc(var(--vh, 100vh) - 172px)); }
 .bagger > * { min-height: 0; }
 .bagger .ec-box { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; text-align: center; }
 .bagger .ec-box > h3 { margin-bottom: 12px; }
@@ -79,7 +79,7 @@
 .bd-spell small { display: block; }
 
 /* Skills. */
-.skill-grid { display: grid; grid-template-columns: repeat(4, 1fr) 1.75fr; gap: 12px; height: min(430px, calc(100vh - 230px)); }
+.skill-grid { display: grid; grid-template-columns: repeat(4, 1fr) 1.75fr; gap: 12px; height: min(430px, calc(var(--vh, 100vh) - 230px)); }
 @media (min-width: 1101px) { .skill-grid:not(:has(.skill:nth-child(4))) { grid-template-columns: repeat(3, 1fr) 1.5fr; } } /* (some heroes have three) */
 .ec-sheet .skill { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 10px; border-radius: 14px; border: 2px solid var(--line); background: #103340; text-align: center; }
 :where(.ec-sheet) .skill .ic { position: relative; flex: none; width: 88px; height: 88px; display: grid; place-items: center; border-radius: 18px; border: 3px solid var(--line); background: #0a212b; font-size: 54px; line-height: 1; }
@@ -99,7 +99,7 @@
 .special > p:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 4px; } .special > p:first-child > b { color: var(--gold); }
 .special .own { padding: 1px 9px; border-radius: 9px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 28%, #0a212b); font: 400 15px/1.5 var(--title); white-space: nowrap; }
 .magic-top > .special:only-child { text-align: center; } .magic-top > .special:only-child > p:first-child { justify-content: center; }
-.magic-grid { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 18px; height: min(600px, calc(100vh - 312px)); }
+.magic-grid { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 18px; height: min(600px, calc(var(--vh, 100vh) - 312px)); }
 .wheel-room { container-type: size; display: grid; place-items: center; min-height: 0; }
 .wheel { position: relative; width: min(100cqw, 100cqh); aspect-ratio: 1; }
 .wheel svg:not(.ec-g) { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -122,7 +122,7 @@
 .worn-spells { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; }
 
 /* Copying a spell into an artifact. */
-.copying { min-height: min(420px, calc(100vh - 260px)); display: grid; gap: 12px; align-content: start; }
+.copying { min-height: min(420px, calc(var(--vh, 100vh) - 260px)); display: grid; gap: 12px; align-content: start; }
 .copying .tabs { justify-content: flex-start; margin: 0; }
 .carriers { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
 .ec-sheet .carrier { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 12px; border: 2px solid var(--line); background: #103340; text-align: left; }
@@ -151,10 +151,10 @@
   :where(.ec-sheet) .skill .next { display: none; }
 }
 @media (max-height: 800px) { .magic-grid .art { display: none; } }
-@media (max-width: 1100px), (max-height: 640px) { .wheel-room { display: none; } .splist { display: grid; overflow: auto; } .magic-grid { height: min(430px, calc(100vh - 220px)); } }
+@media (max-width: 1100px), (max-height: 640px) { .wheel-room { display: none; } .splist { display: grid; overflow: auto; } .magic-grid { height: min(430px, calc(var(--vh, 100vh) - 220px)); } }
 @media (max-height: 640px) { .ec-sheet .spell-row { min-height: 48px; padding: 3px 12px; } .splist { gap: 6px; } .magic-grid .art { display: none; } :where(.ec-sheet) .skill { gap: 4px; padding: 10px 8px; } :where(.ec-sheet) .skill .ic { width: 60px; height: 60px; font-size: 38px; } }
 @media (max-width: 820px) {
-  .bagger { display: flex; flex-direction: column; height: calc(100vh - 172px); }
+  .bagger { display: flex; flex-direction: column; height: calc(var(--vh, 100vh) - 172px); }
   .bagger > .ec-box { flex: none; overflow: visible; } .bagger:not(.picked) { overflow: auto; } .bagger .worn { order: 2; }
   .bagger .inspect, .bagger.picked > * { display: none; } .bagger.picked > .inspect { display: flex; flex: 1; }
   .bagger .worn .doll { grid-template-columns: repeat(5, minmax(44px, 58px)); grid-auto-rows: 58px; } .worn .doll .cell { height: 58px; }
@@ -166,7 +166,7 @@
   .ec-sheet .ec-x { top: -6px; right: -6px; }
 }
 @media (max-width: 480px) { .magic-top { grid-auto-flow: row; } .ec-sheet .ec-ribbon h2 { font-size: 24px; } .ec-sheet .ec-ribbon::before, .ec-sheet .ec-ribbon::after { display: none; } .cards { grid-auto-flow: row; grid-template-columns: 1fr; } .ec-sheet .card { grid-template: auto auto 1fr auto / 104px 1fr; column-gap: 10px; padding: 0 8px 0 0; text-align: left; justify-items: start; } :where(.ec-sheet) .card .pic { grid-row: 1 / -1; height: 100%; aspect-ratio: auto; border: 0; } :where(.ec-sheet) .card h3, :where(.ec-sheet) .card p { padding: 0; } :where(.ec-sheet) .card h3 { padding-top: 8px; } :where(.ec-sheet) .card b { padding-bottom: 8px; } }
-@media (max-height: 460px) { .magic-top { margin-bottom: 8px; } .magic-top .special:not(:only-child) .small { display: none; } /* (the parchment says it too) */ .ec-sheet.ec-wrap { padding-top: 36px; padding-bottom: 6px; } .ec-sheet .ec-panel { padding: 30px 26px 12px; } .ec-sheet .ec-ribbon { height: 46px; top: -26px; } .ec-sheet .ec-ribbon h2 { font-size: 26px; } .ec-sheet .ec-ribbon::before, .ec-sheet .ec-ribbon::after { display: none; } .bagger { height: calc(100vh - 106px); } .magic-grid { height: calc(100vh - 176px); } .bagger .art { width: 64px; height: 64px; } .paper { padding: 12px 12px 10px; } .ec-sheet .more { min-height: 0; } :where(.ec-sheet) .card .pic { max-height: 17vh; } }
+@media (max-height: 460px) { .magic-top { margin-bottom: 8px; } .magic-top .special:not(:only-child) .small { display: none; } /* (the parchment says it too) */ .ec-sheet.ec-wrap { padding-top: 36px; padding-bottom: 6px; } .ec-sheet .ec-panel { padding: 30px 26px 12px; } .ec-sheet .ec-ribbon { height: 46px; top: -26px; } .ec-sheet .ec-ribbon h2 { font-size: 26px; } .ec-sheet .ec-ribbon::before, .ec-sheet .ec-ribbon::after { display: none; } .bagger { height: calc(var(--vh, 100vh) - 106px); } .magic-grid { height: calc(var(--vh, 100vh) - 176px); } .bagger .art { width: 64px; height: 64px; } .paper { padding: 12px 12px 10px; } .ec-sheet .more { min-height: 0; } :where(.ec-sheet) .card .pic { max-height: 17vh; } }
 /* (opened over the merchant: only the one on top is seen) */
 body:has(:is(.skill-panel, .spell-panel):not([hidden])) .bag-panel { visibility: hidden; }
 
@@ -175,8 +175,8 @@ body:has(:is(.skill-panel, .spell-panel):not([hidden])) .bag-panel { visibility:
 .inspect .art { position: relative; } .inspect .art .count { font-size: 24px; top: 0; right: -8px; }
 .ec .ec-btn[aria-pressed='true'] { --face: var(--gold); --edge: #e07c12; color: var(--ink); }
 .bag-panel .ec-panel:has(.trade) { width: min(1360px, 100%); }
-.bagger.trade { --row: 100px; grid-template-columns: 37fr 28fr 32fr; gap: 12px; height: min(650px, calc(100vh - 174px)); }
-.bagger.trade.guest { height: min(650px, calc(100vh - 214px)); }
+.bagger.trade { --row: 100px; grid-template-columns: 37fr 28fr 32fr; gap: 12px; height: min(650px, calc(var(--vh, 100vh) - 174px)); }
+.bagger.trade.guest { height: min(650px, calc(var(--vh, 100vh) - 214px)); }
 .trade .ec-box { padding: 12px; display: flex; flex-direction: column; gap: 10px; } .trade .ec-box > * { flex: none; }
 .trade .ec-box h3 { margin: 0; } .trade h3 .ec-g { width: 18px; height: 18px; color: #58c96f; }
 .pockets .ec-btn small { font: inherit; opacity: 0.85; } .pockets [aria-selected='true'] .bad { color: #a32e32; opacity: 1; } .trade .bag-head .pockets { flex: 1; }
@@ -209,7 +209,7 @@ body:has(:is(.skill-panel, .spell-panel):not([hidden])) .bag-panel { visibility:
 }
 /* On a phone the pages follow one another, and what's picked covers them. */
 @media (max-width: 820px) {
-  .bagger.trade, .bagger.trade.guest { grid-template-columns: none; height: calc(100vh - 160px); } .trade .stall { order: 0; } .trade .mine { order: 1; }
+  .bagger.trade, .bagger.trade.guest { grid-template-columns: none; height: calc(var(--vh, 100vh) - 160px); } .trade .stall { order: 0; } .trade .mine { order: 1; }
   .bagger.trade.picked > .ec-box { display: none; } .trade .tabs { flex-wrap: wrap; } .trade .wares { height: auto; overflow: visible; } .trade .ec-box > .keeper { flex: none; height: 110px; } .trade .ec-box > .keeper:has(p) { height: 170px; }
 }
 @media (min-width: 600px) and (max-width: 820px) and (min-height: 800px) {
@@ -223,7 +223,7 @@ body:has(:is(.skill-panel, .spell-panel):not([hidden])) .bag-panel { visibility:
   .bagger.trade { --row: 78px; } .trade .ec-box > .keeper { display: none; } .trade .ec-box > .keeper:has(p) { display: block; flex: none; border: 0; padding: 0; background: none; } .trade .wares { height: auto; overflow: visible; }
 }
 @media (max-height: 460px) and (min-width: 821px) {
-  .bagger.trade, .bagger.trade.guest { grid-template-columns: minmax(0, 1fr) 220px 262px; height: calc(100vh - 100px); } .bagger.trade.guest { height: calc(100vh - 140px); }
+  .bagger.trade, .bagger.trade.guest { grid-template-columns: minmax(0, 1fr) 220px 262px; height: calc(var(--vh, 100vh) - 100px); } .bagger.trade.guest { height: calc(var(--vh, 100vh) - 140px); }
   .bagger.trade { --row: 80px; } .trade .stall-head h3 { display: none; } .trade .ware .price { font-size: 15px; white-space: nowrap; } .trade .ware .price .ic { margin: 0; }
   .trade .tabs { flex-wrap: wrap; } .trade .doll { grid-template: none / repeat(5, minmax(0, 1fr)); grid-auto-rows: 46px; } .trade .doll .cell { grid-area: auto !important; } .trade .doll-hero { display: none; }
   .trade .paper.inspect { padding: 10px; } .trade .inspect { gap: 5px; } .trade .inspect h3 { font-size: 19px; } .trade .inspect .big { min-height: 44px; font-size: 18px; } .trade .inspect .ec-btn { min-height: 44px; } .trade .swap .art { width: 56px; height: 56px; } .trade .why { font-size: 13px; }
@@ -233,5 +233,5 @@ body:has(:is(.skill-panel, .spell-panel):not([hidden])) .bag-panel { visibility:
 .map-view { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(7, 14, 20, 0.8); outline: none; cursor: pointer; }
 .map-view[hidden] { display: none; }
 .map-view figure { position: relative; margin: 0; }
-.map-view img { display: block; aspect-ratio: 2 / 3; height: min(calc(100vh - 28px), calc((100vw - 48px) * 1.5)); height: min(calc(100dvh - 28px), calc((100vw - 48px) * 1.5)); border-radius: 6px; box-shadow: 0 0 0 3px #160f0a, 0 12px 40px #000a; }
+.map-view img { display: block; aspect-ratio: 2 / 3; height: min(calc(var(--vh, 100vh) - 28px), calc((var(--vw, 100vw) - 48px) * 1.5)); height: min(calc(100dvh - 28px), calc((var(--vw, 100vw) - 48px) * 1.5)); border-radius: 6px; box-shadow: 0 0 0 3px #160f0a, 0 12px 40px #000a; }
 .map-view .ec-x { top: 6px; right: -23px; color: inherit; cursor: pointer; }
