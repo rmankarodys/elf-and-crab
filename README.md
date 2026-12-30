@@ -129,6 +129,10 @@ The Knight and the Barbarian are sculpted in code on their own skeletons: `src/p
 they share: `shapes.ts`), faces in `sculptedFace.ts`, and a run each in `src/player/runs/`, which `animatedHero.ts` puts in place of
 the one in their model. The gnomes keep the Knight's old run.
 
+To add a place to walk into: a kind, name and icon in `src/world/annexes.ts`; a `with…` layout, picked by the level's `feature`; its look
+in `ANNEX_LOOKS` and scenery in `annexWorks`; `annexes: true` in `rooms.ts`; its line in `placeLine`; and its quest out of `WANTS` in
+`plots.ts` and into `Annex.quest`. Props filtered away at the doors shift the places of `Level.ambushes`: remap them there.
+
 ## Skills and spells
 
 A hero has **stamina** (4 charges, 5 for humans; one back every 4 s) for skills and **mana** (a 100-point pool, refilling 1
