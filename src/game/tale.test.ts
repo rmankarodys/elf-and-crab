@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HERO_CLASSES } from './heroes';
-import { sawTale, talePages, taleSeen } from './tale';
+import { sawTale, talePages, taleSeen, taleVoice } from './tale';
 
 const box = (o: Record<string, string> = {}) => ({ getItem: (k: string) => o[k] ?? null, setItem: (k: string, v: string) => void (o[k] = v) });
 
@@ -27,5 +27,9 @@ describe('The opening', () => {
     for (const h of HERO_CLASSES) expect(talePages(h).map((p) => p.look)).toEqual(['village', 'room', 'visitor', 'amulet', 'trail']);
     expect(last[0]).toContain('packed some provisions, and followed the glowing trail');
     expect(new Set(last).size).toBe(HERO_CLASSES.length);
+  });
+
+  it('is told aloud, every picture, whoever the hero is', () => {
+    for (const h of HERO_CLASSES) for (const p of talePages(h)) expect(taleVoice(p.look, h), `${h}: ${p.look}`).toBeTruthy();
   });
 });

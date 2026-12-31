@@ -15,7 +15,7 @@ import { standAt } from '../world/hills';
 const AWAY = 5000;
 const FRONT = new THREE.Vector3(0, 0, 2.3);
 const FIRE = new THREE.Vector3(-3.1, 0, 0.9);
-/** Where the others wait, left to right. */
+/** Where the others wait, left to right; fewer of them take the middle places. */
 const LINE = [[-4.1, -1.7], [-2.75, -2.6], [-1.45, -3], [1.35, -3], [2.65, -2.5], [3.9, -1.6]].map(([x, z]) => new THREE.Vector3(x, 0, z));
 const WALK = 3.4;
 const DUSK = 0x2a3350;
@@ -82,11 +82,13 @@ export class HeroStage {
 
   /** The others stand to either side, with room between for the chosen one to be seen. */
   private line(): void {
-    PLAYED.filter((h) => h !== this.chosen).forEach((h, i) => {
+    const others = PLAYED.filter((h) => h !== this.chosen);
+    const first = Math.floor((LINE.length - others.length) / 2);
+    others.forEach((h, i) => {
       const w = this.heroes.get(h);
       if (!w) return;
-      w.spot.copy(LINE[i]);
-      w.yaw = -LINE[i].x * 0.07;
+      w.spot.copy(LINE[first + i]);
+      w.yaw = -w.spot.x * 0.07;
     });
   }
 

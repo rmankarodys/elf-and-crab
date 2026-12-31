@@ -24,6 +24,7 @@ One thread through what's already there, in this order. The words are written fi
 - [ ] **A basic set for every hero** (the user is working on it): Firguard for the Knight, Thunderhide for the Barbarian, and one for each of the others: ten pieces each (the first two are drawn: `artifacts-blender/hero-tools/set`). To decide: how players come by them
 - [ ] **Heroes off the shelf:** the Mage, Wildkeeper and the two Gnomes can be chosen again (`PLAYED` in `src/game/heroes.ts`; everything of theirs is kept). First they need gear cut to fit them, as the other three have: until then they'd keep their own clothes on in a level. Their shirts and shorts are drawn (see the studio)
 - [ ] **Item icons match the items:** weapons, off-hand, collars, charms and pants are done; next compare the painted gear with its 3D view and fix what doesn't match (`docs/requirements/icons.md`)
+- [ ] **Two heroes and a familiar** (low priority: user, 2026-12-31): real multiplayer, the second hero on a computer of their own. First a try-out: they join, move, shoot, get hurt and are helped up, with ready-made gear and no saves; then their own bag, skills and saves, quests for three, and new balance
 
 ## Unfinished art
 The user paints these; until then something else stands in. What each story picture should show is in [the story](../requirements/story.md).

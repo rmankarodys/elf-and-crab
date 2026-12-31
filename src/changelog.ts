@@ -10,6 +10,14 @@ export interface Version {
 
 export const CHANGELOG: Version[] = [
   {
+    version: '1.7.2',
+    date: '2026-12-31',
+    news: [
+      'The story at the start is told aloud, in Ukrainian. Each picture waits until its words have been spoken',
+      'By the campfire, the other heroes stand on either side of the one you choose',
+    ],
+  },
+  {
     version: '1.7.1',
     date: '2026-12-31',
     news: [

@@ -30,7 +30,7 @@ Every level is generated afresh each run, so no two runs have the same map.
 
 ## A run, start to finish
 
-1. Pick a hero and type your name. A new player first sees the story: five pictures with a few lines each (any key or tap goes on, Esc or Skip ends it).
+1. Pick a hero and type your name. A new player first sees the story: five pictures with a few lines each, told aloud in Ukrainian (any key or tap goes on, Esc or Skip ends it).
    It's shown once; **The story** on the main screen shows it again.
 2. You arrive in the south of a level. **Packs** of monsters sleep around it and wake when you come into view.
 3. Kills give **experience**, and now and then a **part of the monster** to sell (orcs and goblins carry some **gold** too), gear or a potion.

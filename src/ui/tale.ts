@@ -1,16 +1,20 @@
 import { FAMILIARS, type FamiliarKind } from '../game/familiars';
 import type { EndPage } from '../game/deeds';
 import type { HeroClass } from '../game/heroes';
-import { talePages, type TalePage } from '../game/tale';
+import { loudness } from '../game/settings';
+import { talePages, taleVoice, type TalePage } from '../game/tale';
 import { btn } from './frame';
 
 const ART: Record<TalePage['look'], string> = { village: 'tale-village.webp', room: 'tale-room.webp', visitor: 'tale-visitor.webp', amulet: 'tale-amulet.webp', trail: 'tale-trail.webp' };
 /** Seconds a picture stays by itself: time to read its words aloud. (The last one waits to be put away.) */
 const stays = (words: string) => Math.max(13, 5 + words.split(/\s+/).length * 0.5);
 
+/** Seconds a picture stays once its voice has finished. */
+const AFTER_VOICE = 1.5;
+
 /** Shows the opening over everything; `done` once it's over. */
 export function showTale(root: HTMLElement, hero: HeroClass, done: () => void): void {
-  tell(root, talePages(hero).map((p) => ({ ...p, art: ART[p.look] })), null, 'Follow the trail', done);
+  tell(root, talePages(hero).map((p) => ({ ...p, art: ART[p.look], voice: taleVoice(p.look, hero) })), null, 'Follow the trail', done);
 }
 
 /** Shows how it ended. */
@@ -19,7 +23,7 @@ export function showEnd(root: HTMLElement, pages: EndPage[], familiar: FamiliarK
 }
 
 /** Picture after picture, with words. Any key or tap: the next one. Esc or Skip: the end. */
-function tell(root: HTMLElement, pages: { look: string; art: string; words: string }[], familiar: FamiliarKind | null, lastly: string, done: () => void): void {
+function tell(root: HTMLElement, pages: { look: string; art: string; words: string; voice?: string }[], familiar: FamiliarKind | null, lastly: string, done: () => void): void {
   const base = import.meta.env.BASE_URL;
   const el = document.createElement('div');
   el.className = 'tale ec';
@@ -36,9 +40,27 @@ function tell(root: HTMLElement, pages: { look: string; art: string; words: stri
   const [words, next, skip] = ['.tale-words', '[data-next]', '[data-skip]'].map((s) => el.querySelector<HTMLElement>(s)!);
   let at = -1;
   let timer = 0;
+  // (One player for all the voices: Safari lets it speak on by itself after the first tap.)
+  const voice = new Audio();
+  const wait = (s: number) => {
+    clearTimeout(timer);
+    if (at < pages.length - 1) timer = window.setTimeout(turn, s * 1000);
+  };
+  voice.onplaying = () => clearTimeout(timer); // the picture stays until it has been told
+  voice.onended = () => voice.ended && wait(AFTER_VOICE);
+  const speak = (url?: string) => {
+    voice.pause();
+    if (!url) return;
+    voice.src = url;
+    voice.volume = loudness('sound');
+    voice.muted = voice.volume === 0; // (an iPad ignores the volume, but not this)
+    voice.play().catch(() => {}); // no sound: the picture turns by its own time
+  };
 
   const end = () => {
     clearTimeout(timer);
+    voice.onplaying = voice.onended = null;
+    voice.pause();
     removeEventListener('keydown', key, true);
     removeEventListener('keyup', hush, true);
     el.remove();
@@ -58,7 +80,9 @@ function tell(root: HTMLElement, pages: { look: string; art: string; words: stri
     if (last) {
       next.textContent = lastly;
       skip.hidden = true;
-    } else timer = window.setTimeout(turn, stays(pages[at].words) * 1000);
+    }
+    wait(stays(pages[at].words));
+    speak(pages[at].voice);
   };
   // (Nothing behind it hears the keys.)
   const hush = (e: KeyboardEvent) => e.stopImmediatePropagation();

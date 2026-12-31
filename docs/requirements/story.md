@@ -45,6 +45,9 @@ What he does to get ready (`ready` in `src/game/tale.ts`; **first drafts, for th
 | Gnome Warrior | sharpened his axe |
 | Gnome Mechanic | tightened a few loose screws |
 
+**The voice** (recordings by the user, 2026-12-31, in Ukrainian; the words on the screen are English): `src/voice/tale-<look>.mp3` for every hero, `tale-<look>-<hero>.mp3` for one alone.
+For now every hero has the same five, though 2 and 5 speak of the Elf (user, 2026-12-31). A picture stays until its voice has finished, and it's as loud as Sound in the settings.
+
 The familiar's portrait isn't shown here any more: he hasn't met it yet, and its eyes look out of the woods in the last picture. The opening no longer names the Ash King.
 
 **In the game:** the same glowing trail, in the picture's blue and violet, runs along the Woodland's footpath from the hero's feet for 15 m, and ends (`src/world/magicTrail.ts`; both screens). It's only to look at. The dragon's introduction comes later, and so do these colours on the familiar (user, 2026-12-30).

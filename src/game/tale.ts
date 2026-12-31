@@ -30,6 +30,14 @@ export function talePages(hero: HeroClass = 'elf'): TalePage[] {
   ];
 }
 
+/** The recorded voice, dropped into `src/voice/`: `tale-<look>.mp3` for every hero, `tale-<look>-<hero>.mp3` for one alone. */
+const VOICES: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('../voice/*.mp3', { query: '?url', import: 'default', eager: true })).map(([path, url]) => [path.replace(/^.*\/|\.mp3$/g, ''), url]),
+);
+
+/** The voice for a picture: the hero's own, or else the one for all. */
+export const taleVoice = (look: TalePage['look'], hero: HeroClass): string | undefined => VOICES[`tale-${look}-${hero}`] ?? VOICES[`tale-${look}`];
+
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 const store = (): Store | null => (typeof localStorage === 'undefined' ? null : localStorage);
 
