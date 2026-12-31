@@ -1,6 +1,9 @@
 import { Music } from './music';
 import { loudness, onSettings } from './settings';
 
+/** How much of the music is left while someone tells a story. */
+const UNDER_VOICE = 0.25;
+
 /** Tiny WebAudio synth for all game sound — effects, ambience — and the music (music.ts). */
 export class Sfx {
   /** Background music (room themes, boss music). */
@@ -10,6 +13,7 @@ export class Sfx {
   private master: GainNode | null = null;
   private musicOut: GainNode | null = null;
   private noise: AudioBuffer | null = null;
+  private telling = false;
   private fireGain: GainNode | null = null;
   private firePan: StereoPannerNode | null = null;
   private fireLevel = 0;
@@ -28,7 +32,7 @@ export class Sfx {
       this.master = this.ctx.createGain();
       this.musicOut = this.ctx.createGain();
       this.master.gain.value = loudness('sound');
-      this.musicOut.gain.value = loudness('music');
+      this.musicOut.gain.value = this.musicLevel();
       this.master.connect(this.ctx.destination);
       this.musicOut.connect(this.ctx.destination);
       const len = this.ctx.sampleRate * 2;
@@ -45,7 +49,17 @@ export class Sfx {
   private level(): void {
     if (!this.ctx) return;
     this.master?.gain.setTargetAtTime(loudness('sound'), this.ctx.currentTime, 0.05);
-    this.musicOut?.gain.setTargetAtTime(loudness('music'), this.ctx.currentTime, 0.05);
+    this.musicOut?.gain.setTargetAtTime(this.musicLevel(), this.ctx.currentTime, 0.05);
+  }
+
+  private musicLevel(): number {
+    return loudness('music') * (this.telling ? UNDER_VOICE : 1);
+  }
+
+  /** The music goes quiet while a story is told, and comes back after it. */
+  tell(on: boolean): void {
+    this.telling = on;
+    if (this.ctx) this.musicOut?.gain.setTargetAtTime(this.musicLevel(), this.ctx.currentTime, 0.3);
   }
 
   /**
@@ -383,6 +397,19 @@ export class Sfx {
     this.hiss(0.9, 0.12, 300, 'lowpass');
     this.tone('sawtooth', 70, 55, 0.9, 0.05);
     [0, 4, 7].forEach((semi, i) => this.tone('triangle', 392 * Math.pow(2, semi / 12), 392 * Math.pow(2, semi / 12), 0.35, 0.06, 0.5 + i * 0.1));
+  }
+
+  /** A wooden door on old hinges. */
+  creak(): void {
+    this.tone('sawtooth', 92, 138, 0.42, 0.03);
+    this.tone('triangle', 260, 205, 0.36, 0.03, 0.05);
+    this.hiss(0.3, 0.05, 700, 'lowpass');
+  }
+
+  /** A small animal, lost: two thin cries. */
+  whimper(): void {
+    this.tone('sine', 980, 640, 0.32, 0.05);
+    this.tone('sine', 1060, 600, 0.42, 0.045, 0.45);
   }
 
   /** Steel on a shield. */

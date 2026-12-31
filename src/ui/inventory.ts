@@ -9,14 +9,23 @@ import { isMagic, type InvOp, type InvState, type Magic, type StockEntry } from 
 import { PARTS, PART_KINDS, pouchCount, pouchWorth, type PartKind } from '../game/spoils';
 import { BOOK_LETTERS, ELEMENT_COLOR, SPELLBOOK, chargeTime, manaCost, isEnchant, type Inscribed, type SpellKey } from '../game/spells';
 
-type Selection = { from: 'bag'; i: number } | { from: 'gear'; slot: GearSlot } | { from: 'shop' | 'back'; i: number } | { from: 'part'; part: PartKind } | null;
+type Selection = { from: 'bag'; i: number } | { from: 'gear'; slot: GearSlot } | { from: 'shop' | 'back'; i: number } | { from: 'part'; part: PartKind } | { from: 'keepsake' } | null;
 /** The merchant's shelves, and what he keeps aside. */
 const SHELVES = { all: 'All', books: 'Books', potions: 'Potions', weapons: 'Weapons', gear: 'Gear' } as const;
 type View = keyof typeof SHELVES | 'back';
 const shelfOf = (e: Thing): View => (isMagic(e) ? 'books' : e.kind === 'potion' ? 'potions' : e.kind === 'item' && e.slot === 'weapon' ? 'weapons' : 'gear');
 /** Monsters' parts, all there are of one kind. */
 type Parts = { kind: 'part'; part: PartKind; n: number };
-type Thing = BagEntry | Magic | Parts;
+/**
+ * The broken amulet from the opening (docs/requirements/story.md): always with the hero, beside the gold. It's only
+ * here to be looked at: not one of the bag's things, so no request can wear, sell or drop it.
+ */
+const KEEPSAKE = {
+  kind: 'keepsake',
+  name: 'Broken Amulet',
+  words: 'It lay on the windowsill the morning after the strange visitor came. Half of it is missing, and a faint light still seeps from the break.',
+} as const;
+type Thing = BagEntry | Magic | Parts | typeof KEEPSAKE;
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 /** How far (px) a press has to move before it's a drag rather than a tap. */
@@ -31,6 +40,7 @@ export function iconOf(e: Thing): string {
   if (e.kind === 'scroll') return `<img class="item-art" src="${BASE}art/items/scroll.webp" alt="" draggable="false" />`;
   if (e.kind === 'potion') return `<img class="item-art" src="${BASE}art/items/potion-${e.potion}-0.webp" alt="" draggable="false" />`;
   if (e.kind === 'part') return `<img class="item-art" src="${BASE}art/items/part-${e.part}.webp" alt="" draggable="false" />`;
+  if (e.kind === 'keepsake') return `<img class="item-art" src="${BASE}art/items/keepsake-amulet.webp" alt="" draggable="false" />`;
   const picture = pictureOf(e);
   return `<img class="item-art" src="${BASE}art/items/${picture}.webp" alt="" draggable="false" />`;
 }
@@ -62,7 +72,7 @@ function roomHtml(e: Item, where: boolean): string {
 }
 
 /** How many are in the square, if more than one. */
-const many = (e: Thing) => (countOf(e) > 1 ? `<span class="count">×${countOf(e)}</span>` : '');
+const many = (e: Thing) => (e.kind !== 'keepsake' && countOf(e) > 1 ? `<span class="count">×${countOf(e)}</span>` : '');
 
 /** A spell in an artifact, in a few lines. */
 function inscribedHtml({ k, l }: Inscribed, full: boolean): string {
@@ -84,6 +94,7 @@ function colorOf(e: Thing): string {
   if (e.kind === 'item') return RARITY_INFO[e.rarity].color;
   if (e.kind === 'potion') return `#${POTIONS[e.potion].color.toString(16).padStart(6, '0')}`;
   if (e.kind === 'part') return `#${PARTS[e.part].color.toString(16).padStart(6, '0')}`;
+  if (e.kind === 'keepsake') return '#8f8bff';
   if (e.kind === 'scroll') return `#${ELEMENT_COLOR[SPELLBOOK[e.spell].element].toString(16).padStart(6, '0')}`;
   return '#c79bff';
 }
@@ -211,7 +222,7 @@ export class InventoryPanel {
   /** Double-click / double-tap / right-click: wear or drink it, take it off, or buy it. */
   private quick(src: Selection): void {
     const thing = this.thingAt(src);
-    if (!src || !thing) return;
+    if (!src || !thing || src.from === 'keepsake') return;
     if (src.from === 'part') {
       if (!this.shop) return;
       this.sellParts(src.part);
@@ -251,7 +262,7 @@ export class InventoryPanel {
       this.tip.dataset.key = key;
       this.tip.innerHTML = spell ? inscribedHtml(spell, true) : this.cardHtml(thing, src);
       this.tip.style.setProperty('--rc', spell ? spellColor(spell.k) : colorOf(thing));
-      if (!isMagic(thing) && thing.kind !== 'part') {
+      if (!isMagic(thing) && thing.kind !== 'part' && thing.kind !== 'keepsake') {
         this.seen.add(thing.id); // looked at: no longer new
         (e.target as HTMLElement).closest('[data-bag]')?.classList.remove('new');
       }
@@ -270,8 +281,9 @@ export class InventoryPanel {
 
   /** What a cell holds: a selection pointing at it, if there's something there. */
   private cellSource(t: HTMLElement): Selection {
-    const cell = t.closest<HTMLElement>('[data-bag],[data-gear],[data-shop],[data-back],[data-part]');
+    const cell = t.closest<HTMLElement>('[data-bag],[data-gear],[data-shop],[data-back],[data-part],[data-keepsake]');
     if (!cell || !this.state) return null;
+    if (cell.dataset.keepsake !== undefined) return { from: 'keepsake' };
     if (cell.dataset.part) return { from: 'part', part: cell.dataset.part as PartKind };
     if (cell.dataset.bag !== undefined) {
       const i = Number(cell.dataset.bag);
@@ -289,6 +301,7 @@ export class InventoryPanel {
   private thingAt(s: Selection): Thing | null {
     const st = this.state;
     if (!s || !st) return null;
+    if (s.from === 'keepsake') return KEEPSAKE;
     if (s.from === 'bag') return st.bag[s.i] ?? null;
     if (s.from === 'gear') return st.gear[s.slot];
     if (s.from === 'part') return st.parts[s.part] ? { kind: 'part', part: s.part, n: st.parts[s.part]! } : null;
@@ -300,7 +313,7 @@ export class InventoryPanel {
   private down(e: PointerEvent): void {
     if (e.button > 0) return;
     const src = this.cellSource(e.target as HTMLElement);
-    if (!src) return;
+    if (!src || src.from === 'keepsake') return; // (it goes nowhere)
     this.press = { src, x: e.clientX, y: e.clientY, id: e.pointerId };
     this.dragged = false;
   }
@@ -353,7 +366,7 @@ export class InventoryPanel {
   /** What dropping `src` on `target` means: wear it, take it off, move it, sell, buy or drop it. */
   private dropRequest(src: Selection, target: HTMLElement): InvOp | null {
     const thing = this.thingAt(src);
-    if (!src || !thing) return null;
+    if (!src || !thing || src.from === 'keepsake') return null;
     const bagI = target.dataset.bag !== undefined ? Number(target.dataset.bag) : -1;
     const gear = target.dataset.gear as GearSlot | undefined;
     if (src.from === 'bag') {
@@ -455,7 +468,7 @@ export class InventoryPanel {
       this.render();
       return;
     }
-    const cell = t.closest<HTMLElement>('[data-bag],[data-gear],[data-shop],[data-back],[data-part]');
+    const cell = t.closest<HTMLElement>('[data-bag],[data-gear],[data-shop],[data-back],[data-part],[data-keepsake]');
     if (!cell) return;
     this.bought = '';
     // A second tap on the same thing: the quick action.
@@ -478,7 +491,8 @@ export class InventoryPanel {
         return;
       }
     }
-    if (cell.dataset.part) this.sel = { from: 'part', part: cell.dataset.part as PartKind };
+    if (cell.dataset.keepsake !== undefined) this.sel = { from: 'keepsake' };
+    else if (cell.dataset.part) this.sel = { from: 'part', part: cell.dataset.part as PartKind };
     else if (cell.dataset.bag !== undefined) this.sel = { from: 'bag', i: Number(cell.dataset.bag) };
     else if (cell.dataset.gear) this.sel = { from: 'gear', slot: cell.dataset.gear as GearSlot };
     else if (cell.dataset.back) this.sel = { from: 'back', i: Number(cell.dataset.back) };
@@ -562,7 +576,11 @@ export class InventoryPanel {
     const sort = inParts ? '' : btn('data-act="sort"', 'Sort', 'small');
     const grid = `<div class="bag-grid">${(inParts ? this.partCells() : cells).join('')}</div>`;
     if (this.shop) return `<div class="bag-head">${tabs}${sort}</div>${grid}`;
-    return `${tabs}${grid}<div class="purse"><b>${GOLD} ${st.g}</b>${sort}</div><div class="bag-trash" data-trash>Drop here to throw it away</div>`;
+    return `${tabs}${grid}<div class="purse">${this.keepsakeCell()}<b>${GOLD} ${st.g}</b>${sort}</div><div class="bag-trash" data-trash>Drop here to throw it away</div>`;
+  }
+
+  private keepsakeCell(): string {
+    return `<button type="button" class="cell full${this.sel?.from === 'keepsake' ? ' sel' : ''}" data-keepsake style="--rc:${colorOf(KEEPSAKE)}" aria-label="${KEEPSAKE.name}">${iconOf(KEEPSAKE)}</button>`;
   }
 
   /** At the merchant's, before anything is picked: the parts there are to sell, so nobody has to remember them. */
@@ -643,7 +661,7 @@ export class InventoryPanel {
   }
 
   /** The parchment at the merchant's, for what's picked. */
-  private dealHtml(e: Thing, s: Exclude<NonNullable<Selection>, { from: 'gear' }>): { read: string; acts: string } {
+  private dealHtml(e: Exclude<Thing, typeof KEEPSAKE>, s: Exclude<NonNullable<Selection>, { from: 'gear' | 'keepsake' }>): { read: string; acts: string } {
     const st = this.state!;
     const ware = s.from === 'shop' ? this.shop![s.i] : null;
     const why = (t: string) => `<p class="why">${t}</p>`;
@@ -714,6 +732,7 @@ export class InventoryPanel {
   /** What a thing is and does, against what's worn. */
   private about(e: Thing, s: NonNullable<Selection>): string {
     if (e.kind === 'potion') return `<ul><li>Gives back ${POTIONS[e.potion].amount} ${e.potion}${e.potion === 'health' ? ', or a third of yours if that’s more' : ''}</li>${e.potion === 'health' ? '<li>Cures poison</li>' : ''}<li>In a fight: one stamina as well</li></ul>${this.role === 'hero' ? `<p class="small">Drink one in a fight with <kbd>${e.potion === 'health' ? 'Q' : 'E'}</kbd></p>` : ''}`;
+    if (e.kind === 'keepsake') return `<p>${e.words}</p>`;
     if (e.kind === 'part') return `<p>From ${PARTS[e.part].from}.</p><p class="small">The merchant pays ${GOLD} ${PARTS[e.part].value} for each.</p>`;
     if (e.kind === 'scroll') return `<p class="small">Teaches ${SPELLBOOK[e.spell].name}</p><p>${SPELLBOOK[e.spell].description}</p>`;
     if (e.kind === 'book') return `<p>Three new ${BOOK_LETTERS[e.book]} spells to pick one from.</p>`;
@@ -729,7 +748,7 @@ export class InventoryPanel {
 
   /** The card under the mouse. */
   private cardHtml(e: Thing, s: NonNullable<Selection>): string {
-    const how = s.from === 'shop' ? 'Double-click to buy' : s.from === 'back' ? 'Double-click to buy it back' : s.from === 'gear' ? 'Double-click to take off' : s.from === 'part' ? (this.shop ? 'Double-click to sell them all' : 'Sell them to the merchant, between the levels') : e.kind === 'potion' ? 'Double-click to drink' : `Double-click to wear${this.shop ? ' · Shift-click to sell' : ''}`;
+    const how = s.from === 'keepsake' ? 'It stays with you' : s.from === 'shop' ? 'Double-click to buy' : s.from === 'back' ? 'Double-click to buy it back' : s.from === 'gear' ? 'Double-click to take off' : s.from === 'part' ? (this.shop ? 'Double-click to sell them all' : 'Sell them to the merchant, between the levels') : e.kind === 'potion' ? 'Double-click to drink' : `Double-click to wear${this.shop ? ' · Shift-click to sell' : ''}`;
     return `<h3>${esc(nameOf(e))}</h3>${this.about(e, s)}<p class="small">${how}</p>`;
   }
 
@@ -757,7 +776,8 @@ export class InventoryPanel {
             : '<p>Tap a thing to see what it does.</p><p class="small">Tap twice to wear it or drink it, or drag it where it goes.</p>',
       ) + sellLot;
     }
-    if (this.shop && s.from !== 'gear') {
+    if (e.kind === 'keepsake') return `${back}${read(`<span class="art" style="--rc:${colorOf(e)}">${iconOf(e)}</span><h3>${e.name}</h3>${leafLine}${this.about(e, s)}`)}<p class="why">It stays with you: it can’t be worn, sold or thrown away.</p>`;
+    if (this.shop && s.from !== 'gear' && s.from !== 'keepsake') {
       const deal = this.dealHtml(e, s);
       return `${back}${read(deal.read)}${deal.acts}`;
     }

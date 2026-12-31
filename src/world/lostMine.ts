@@ -111,14 +111,16 @@ export function hanging({ put, light, fire }: Yard, x: number, z: number): void 
   fire(x, 1.93, z + 0.35, 0.8, 17, 13, 0);
 }
 
-/** A mouth from inside: daylight (such as the level has) in a frame of props, to the south (or the north). */
-export function wayOut(y: Yard, rng: () => number, p: Spot, color = 0x6f62b4, north = false): void {
-  const turn = north ? Math.PI : 0;
-  const floor = new THREE.Color(color).multiplyScalar(0.5).getHex();
-  y.put(props(rng, 1.5), p.x, p.z, turn);
-  y.light(new Kit().box(2.7, 3, 0.05, 0xffffff, 0, 1.5, 0.4).build(), p.x, p.z, turn, color);
-  y.light(new Kit().add(new THREE.CircleGeometry(1.5, 18).rotateX(-Math.PI / 2).scale(1, 1, 1.5), 0xffffff, 0, 0.07, -1.4).build(), p.x, p.z, turn, floor);
-  y.fire(p.x, 2, p.z + (north ? 1.4 : -1.4), 0, 24, 14, 0, new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.5).getHex());
+/** The lantern by a door, seen from inside (the door is shut: no daylight comes in). `north`: it's in the north wall. */
+export function doorLamp(y: Yard, p: Spot, north = false): void {
+  const e = north ? -1 : 1;
+  lantern(y, p.x + e * 1.75, p.z - e * 0.9, -e, 13);
+}
+
+/** A mouth from inside: a frame of props round its door, to the south (or the north), and a lantern. */
+export function wayOut(y: Yard, rng: () => number, p: Spot, north = false): void {
+  y.put(props(rng, 1.5), p.x, p.z, north ? Math.PI : 0);
+  doorLamp(y, p, north);
 }
 
 export function lostMine(a: Annex, walls: { x: number; z: number; dx: number; dz: number }[], rng: () => number): OutpostWorks {

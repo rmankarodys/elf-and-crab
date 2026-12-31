@@ -78,7 +78,7 @@ All three are **per run**, with no dependencies between them, so no ordering can
 - **Constraints and dependencies:** a new kit entity (Proposal: the dire wolf model scaled to 0.35, tinted orange, with a glow sprite on the tail), its follow/hide logic, the quest tracker (§7), and the fox path (a carved floor corridor added by the generator).
 
 ### Entry and knowledge
-- **Entry:** the generator places the kit 25–40 m north of the start, in a clearing away from packs. The quest starts when **either** player comes within 6 m (discovery before assignment is the only entry).
+- **Entry:** the generator places the kit 25–40 m north of the start, in a clearing away from packs. Five seconds after the start its whimper is heard ("Something is whimpering in the wood…") and the quest is tracked, with an arrow and a map mark to the kit. **Either** player finds it within 6 m.
 - **Prerequisites:** none.
 - **Player knowledge at entry:** a sad little glowing fox. A one-line banner: **"A lost fox kit! 🦊 Lead it home to the Hollow Oak."** The tracker shows "🦊 Lead the kit home" with the oak's direction; the oak is already a lit landmark on the minimap.
 - **Familiar knowledge:** the tablet shows a big 🦊 **"Lead"** button when close. The kit then follows the familiar.
@@ -119,6 +119,7 @@ All three are **per run**, with no dependencies between them, so no ordering can
 | Current state | Event and condition | Next state | State writes | Player feedback |
 | --- | --- | --- | --- | --- |
 | `hidden` | Level built | `waiting` | kit placed | None |
+| `waiting` | 5 s after the level begins | `waiting` | None (heard again after a reload) | Banner, whimper, tracker, map mark, golden light |
 | `waiting` | A player within 6 m | `following` | `q01_status=active` | Banner, tracker, 🦊 button |
 | `following` | Awake foe within 10 m of the kit | `hiding` | None | Yelp, hide, tracker hint |
 | `hiding` | No awake foe within 10 m for 2 s | `following` | None | Kit peeks out, follows |
@@ -137,7 +138,7 @@ All three are **per run**, with no dependencies between them, so no ordering can
 - **Closure:** tracker line struck through with "🦊 Home safe!"
 
 ### Recovery and edge cases
-- **Early arrival at the oak without the kit:** nothing happens there yet. The tracker isn't shown until the kit has been found.
+- **Early arrival at the oak without the kit:** nothing happens there yet. The tracker shows the way to the kit.
 - **The familiar disconnects mid-escort:** the kit switches to following the hero.
 - **Familiar rejoins:** it switches back.
 - **The kit can't be hurt:** foes ignore it; it only hides.

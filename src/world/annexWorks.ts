@@ -5,7 +5,7 @@ import { LADDER } from '../player/climb';
 import { MILL, TOWER, type Annex, type AnnexKind, type Spot } from './annexes';
 import type { Ground } from './surface';
 import { deepPlace } from './deepPlaces';
-import { lostMine } from './lostMine';
+import { doorLamp, lostMine } from './lostMine';
 import { BARK, BARK_DARK, BONE, IRON, LOG_END, MOSS, PLANK, PLANK_DARK, ROCK, ROCK_DARK, barrel, boulder, cyl, log, lump, yard, type OutpostWorks, type Yard } from './outpostKit';
 import { Kit } from './works';
 
@@ -78,15 +78,13 @@ function rootMouth(rng: () => number, s = 1): THREE.BufferGeometry {
   return k.build();
 }
 
-/** Daylight in a cave's mouth, seen from inside: an arch of roots, bright behind. `turn` 0: it's to the south. */
-function wayOut({ put, light, fire }: Yard, rng: () => number, p: Spot, north: boolean): void {
+/** A burrow's door, seen from inside: an arch of roots over it, and a lantern. */
+function wayOut(y: Yard, rng: () => number, p: Spot, north: boolean): void {
   const k = new Kit();
   for (const e of [-1, 1]) root(k, [[e * 0.2, 2.9, 0.2], [e * 1.2, 2.4, 0], [e * 1.55, 1.2, 0], [e * 1.8, 0, -0.4], [e * 2.4, -0.1, -1.1]], 0.3, e < 0 ? ROOT : ROOT_DARK);
   for (let i = 0; i < 5; i++) k.add(lump(0.16 + rng() * 0.14), MOSS, (rng() - 0.5) * 2.6, 2.6 + rng() * 0.3, 0, rng(), rng(), rng());
-  put(k.build(), p.x, p.z, north ? Math.PI : 0);
-  light(new Kit().add(new THREE.CircleGeometry(1.45, 18).scale(1, 1.7, 1), 0xffffff, 0, 0.6, 0.35, 0, Math.PI, 0).build(), p.x, p.z, north ? Math.PI : 0, 0xfff0c4);
-  light(new Kit().add(new THREE.CircleGeometry(1.5, 18).rotateX(-Math.PI / 2).scale(1, 1, 1.5), 0xffffff, 0, 0.07, -1.4).build(), p.x, p.z, north ? Math.PI : 0, 0x9a8650);
-  fire(p.x, 2, p.z + (north ? 1.4 : -1.4), 0, 26, 15, 0, 0xffe6b0);
+  y.put(k.build(), p.x, p.z, north ? Math.PI : 0);
+  doorLamp(y, p, north);
 }
 
 /** A few mushrooms that glow in the dark. */
@@ -182,22 +180,11 @@ function underOak(a: Annex, map: WalkMap, rng: () => number): OutpostWorks {
   return y.works;
 }
 
-/** A fox's burrow: a low mound of earth, grown over, with a dark way in under a root. It opens to the south. */
+/** What the foxes have dug out in front of their door (the mound and its round door: doorModels.ts). It opens to the south. */
 function foxHole(rng: () => number): THREE.BufferGeometry {
   const k = new Kit();
-  const [EARTH, EARTH_DARK] = [0x7a5634, 0x5e4128];
-  boulder(k, rng, EARTH, 0, 0.1, -1.15, 1.5, 0.95);
-  for (const e of [-1, 1]) boulder(k, rng, EARTH_DARK, e * 1.15, 0, -0.65, 0.8, 0.95);
-  // The way in, and the earth they have dug out of it.
-  k.add(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.68, 1.02, 0.5), 0x070403, 0, 0, 0.2);
-  k.add(new THREE.SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.0, 0.1, 0.75), EARTH, 0.1, 0, 1.0);
-  root(k, [[-1.5, 0, 0.35], [-0.88, 0.75, 0.52], [-0.1, 1.2, 0.56], [0.75, 0.85, 0.5], [1.15, 0.25, 0.6], [1.7, -0.1, 0.9]], 0.2, ROOT);
-  root(k, [[0.5, 1.5, -0.3], [0.2, 1.3, 0.4], [0.72, 0.7, 0.62], [0.85, -0.05, 0.75]], 0.12, ROOT_LIGHT);
-  for (const [x, z, r] of [[-1.05, 0.75, 0.24], [-1.45, 0.4, 0.32], [1.3, 0.35, 0.28], [0.95, 1.0, 0.15]]) boulder(k, rng, rng() < 0.5 ? ROCK : ROCK_DARK, x, 0.05, z, r, 0.8);
-  for (let i = 0; i < 11; i++) {
-    const [t, r] = [rng() * 6.28, rng() * 0.95];
-    k.add(lump(0.24 + rng() * 0.2), i % 3 ? MOSS : 0x86a840, Math.sin(t) * r, 1.42 - r * r * 0.5, -1.2 + Math.cos(t) * r * 0.8, rng(), rng(), rng());
-  }
+  k.add(new THREE.SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.0, 0.07, 0.75), 0x7a5634, 0.1, 0, 1.2);
+  for (const [x, z, r] of [[-1.75, 0.5, 0.3], [1.7, 0.4, 0.26], [1.35, 1.1, 0.15]]) boulder(k, rng, rng() < 0.5 ? ROCK : ROCK_DARK, x, 0.05, z, r, 0.8);
   return k.build();
 }
 
@@ -232,7 +219,7 @@ function foxDen(a: Annex, map: WalkMap, rng: () => number): OutpostWorks {
 function millHouse(rng: () => number): { body: THREE.BufferGeometry; lit: THREE.BufferGeometry } {
   const [k, lit] = [new Kit(), new Kit()];
   const [w, d, foot, high] = [MILL.w, MILL.d, 1.5, 5];
-  k.box(w * 2 - 0.15, foot, d * 2 - 0.15, ROCK_DARK, 0, foot / 2 - 0.2, 0);
+  k.box(w * 2 - 0.15, foot + 1, d * 2 - 0.15, ROCK_DARK, 0, foot / 2 - 0.7, 0); // (deep enough to stand on a slope)
   for (const [along, across, turn] of [[w, d, 0], [d, w, 1]] as const) for (const e of [-1, 1]) for (let row = 0; row < 4; row++) {
     const n = Math.round(along * 2.2);
     for (let i = 0; i < n; i++) {
@@ -275,7 +262,7 @@ function millHouse(rng: () => number): { body: THREE.BufferGeometry; lit: THREE.
   k.box(w * 2 + 1.2, 0.18, 0.3, BARK_DARK, 0, high + rise + 0.24, 0);
   // The door, a lamp over it, a landing on posts; the window up in the front, lit.
   const [dx, f] = [MILL.door, d + 0.06];
-  k.box(1.9, 2.5, 0.2, BARK_DARK, dx, 1.25, f).box(1.5, 2.2, 0.16, 0x0a0705, dx, 1.12, f + 0.05).box(0.12, 2.15, 1.3, PLANK, dx + 0.82, 1.1, f + 0.7, 0, 0.25);
+  k.box(1.9, 2.5, 0.2, BARK_DARK, dx, 1.25, f).box(1.5, 2.2, 0.16, 0x0a0705, dx, 1.12, f + 0.05); // (its door: annexDoors.ts)
   for (let i = 0; i < 7; i++) k.box(2.6, 0.1, 0.24, i % 2 ? PLANK : PLANK_DARK, dx, 0.08, f + 0.2 + i * 0.27);
   for (const e of [-1, 1]) {
     const wx = e * w * 0.5 + 0.3;
@@ -324,7 +311,7 @@ function millTower(rng: () => number): { body: THREE.BufferGeometry; lit: THREE.
   const [k, lit] = [new Kit(), new Kit()];
   const [w, foot, neck] = [TOWER.half, 2, TOWER.window - 1.25];
   const [out, top] = [w + 0.28, neck + PANE.high];
-  k.box(w * 2 - 0.1, foot + 0.6, w * 2 - 0.1, ROCK_DARK, 0, foot / 2 - 0.3, 0).box(w * 2 - 0.05, neck - foot, w * 2 - 0.05, WALL_LIME, 0, (neck + foot) / 2, 0);
+  k.box(w * 2 - 0.1, foot + 1.2, w * 2 - 0.1, ROCK_DARK, 0, foot / 2 - 0.6, 0).box(w * 2 - 0.05, neck - foot, w * 2 - 0.05, WALL_LIME, 0, (neck + foot) / 2, 0);
   /** Something on side `s` of the four: `u` along it, `y` up, `d` out from the middle. */
   const on = (s: number, kit: Kit, long: number, high: number, thick: number, color: number, u: number, y: number, d: number, tilt = 0) => {
     const [c, n] = [Math.round(Math.cos((s * Math.PI) / 2)), Math.round(Math.sin((s * Math.PI) / 2))];
@@ -471,6 +458,7 @@ function oldMill(a: Annex, map: WalkMap, rng: () => number): OutpostWorks {
   // Outside, on the north bank.
   const [mx, mz] = [door.out.x - MILL.door, door.out.z - MILL.d - 0.7];
   const house = millHouse(rng);
+  y.works.building = { x: mx, z: mz, r: 6.5 }; // (house, tower and wheel; not the bridge, which lies on the banks)
   const wall: [number, number, number][] = [];
   for (let x = -MILL.w + 1.2; x <= MILL.w - 1.1; x += 1.4) for (const z of [-1.6, 0, 1.6]) wall.push([x, z, 1.55]);
   y.put(house.body, mx, mz, 0, 6, ...wall);
@@ -538,8 +526,7 @@ function oldMill(a: Annex, map: WalkMap, rng: () => number): OutpostWorks {
   for (const e of [-1, 1]) frame.box(0.26, 2.6, 0.26, BARK_DARK, e * 1.1, 1.3, 0.3);
   frame.box(2.6, 0.26, 0.3, BARK_DARK, 0, 2.65, 0.3);
   y.put(frame.build(), door.in.x, door.in.z);
-  y.light(new Kit().box(1.9, 2.4, 0.05, 0xffffff, 0, 1.25, 0.45).add(new THREE.PlaneGeometry(1.8, 2.4).rotateX(-Math.PI / 2), 0xffffff, 0, 0.09, -0.8).build(), door.in.x, door.in.z, 0, 0xffeec0);
-  y.fire(door.in.x, 1.9, door.in.z - 1, 0, 20, 12, 0, 0xffe6b0);
+  doorLamp(y, door.in);
   for (const [r, x, z] of [[0, -3.4, -8.2], [0, 9.6, -8.2], [0, -10.2, -4.4]] as const) {
     const p = a.rooms[r];
     y.put(new Kit().add(cyl(0.12, 0.12, 0.05, 6), IRON, 0, 2.2, 0).add(new THREE.ConeGeometry(0.2, 0.16, 6), IRON, 0, 2.62, 0).build(), p.x + x, p.z + z);

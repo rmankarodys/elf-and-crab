@@ -1,6 +1,7 @@
 import { patchGeometry } from '../world/hills';
 import * as THREE from 'three';
 import { glowTexture } from '../util/glow';
+import { LivingPatch, shapesOf, type PatchKind } from './patches';
 
 /**
  * [id, x, z, radius, secondsLeft, kind] — kind 0: a Soothing Spring pool, 1: burning ground, 2: poison
@@ -12,10 +13,12 @@ export const ZONE_FIRE = 1;
 export const ZONE_POISON = 2;
 export const ZONE_LIGHT = 3;
 export const ZONE_WEB = 4;
-/** Disc, rim and particle colours for all but the spring. */
+/** Burning ground and poison are living patches (patches.ts). */
+const LIVING: Record<number, PatchKind> = { [ZONE_FIRE]: 'fire', [ZONE_POISON]: 'poison' };
+/** The sizes they come in (m), made before they're needed. */
+export const USUAL: Record<PatchKind, readonly number[]> = { fire: [1.6, 1.7, 1.8, 2.1, 2.2, 2.4, 2.7, 4.7, 5.5], poison: [1.7, 2, 2.5, 2.6] };
+/** Disc, rim and particle colours for the others, but the spring. */
 const HAZARD: Record<number, { disc: number; rim: number; mote: number }> = {
-  [ZONE_FIRE]: { disc: 0x7a2008, rim: 0xff7a2a, mote: 0xff8a3d },
-  [ZONE_POISON]: { disc: 0x2f5a12, rim: 0x9be04a, mote: 0xb8f070 },
   [ZONE_LIGHT]: { disc: 0xffc832, rim: 0xffcf3a, mote: 0xffe07a },
   [ZONE_WEB]: { disc: 0xb9b6cc, rim: 0xe6e4f2, mote: 0xffffff },
 };
@@ -74,45 +77,88 @@ function webShape(): THREE.BufferGeometry {
 }
 
 /**
- * Ground zones: Soothing Spring pools (warm water, rising steam), burning ground (embers),
- * poison spores (green motes) and Healing Circles (a turning star, motes of light). Driven entirely by a list of zone tuples (hero sim and familiar view alike).
+ * Ground zones: Soothing Spring pools (warm water, rising steam), burning ground and
+ * poison (patches.ts), and Healing Circles (a turning star, motes of light). Driven entirely by a list of zone tuples (hero sim and familiar view alike).
  */
 export class SpringPools {
   readonly group = new THREE.Group();
   private readonly pools = new Map<number, PoolVisual>();
+  private readonly patches = new Map<number, { patch: LivingPatch; age: number }>();
+  /** Patches that are out, for the next ones. */
+  private readonly spare: Record<PatchKind, LivingPatch[]> = { fire: [], poison: [] };
+  /** So many more steps the spare ones are drawn, unseen. */
+  private warming = 0;
   private readonly discGeo = patchGeometry(1, 40);
   private readonly rimGeo = new THREE.RingGeometry(0.93, 1.05, 48).rotateX(-Math.PI / 2);
   private readonly starGeo = starShape();
   private readonly webGeo = webShape();
   private readonly steamMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xe8fbff, transparent: true, opacity: 0.35, depthWrite: false });
 
+  /** While a level loads: the usual shapes and both shaders, so that the first fire of a fight doesn't stutter. */
+  prepare(): void {
+    for (const kind of ['fire', 'poison'] as const) {
+      for (const r of USUAL[kind]) shapesOf(kind, r);
+      if (!this.spare[kind].length) this.spare[kind].push(new LivingPatch(kind));
+      const [p] = this.spare[kind];
+      p.hide();
+      p.always = true;
+      this.group.add(p.group);
+    }
+    this.warming = 30;
+  }
+
+  private syncPatch(kind: PatchKind, [id, x, z, r, left]: ZoneTuple, dt: number, time: number): void {
+    let p = this.patches.get(id);
+    if (!p) {
+      p = { patch: this.spare[kind].pop() ?? new LivingPatch(kind), age: 0 };
+      p.patch.always = false;
+      p.patch.group.rotation.y = id * 2.4; // (no two alike side by side)
+      this.group.add(p.patch.group);
+      this.patches.set(id, p);
+    }
+    p.age += dt;
+    p.patch.show(x, z, r, p.age, left, time);
+  }
+
   sync(list: readonly ZoneTuple[], dt: number, time: number): void {
+    if (this.warming && !--this.warming) for (const p of [...this.spare.fire, ...this.spare.poison]) this.group.remove(p.group);
     const seen = new Set<number>();
-    for (const [id, x, z, r, left, kind] of list) {
+    for (const zone of list) {
+      const [id, x, z, r, left, kind] = zone;
       seen.add(id);
+      const living = LIVING[kind ?? ZONE_SPRING];
+      if (living) {
+        this.syncPatch(living, zone, dt, time);
+        continue;
+      }
       let p = this.pools.get(id);
       if (!p) p = this.create(id, kind ?? ZONE_SPRING);
       p.age += dt;
       p.group.position.set(x, 0.05, z);
       p.group.scale.setScalar(r);
       const fade = Math.min(1, p.age / FADE, left / FADE);
-      const fire = p.kind === ZONE_FIRE || p.kind === ZONE_POISON;
       const light = p.kind === ZONE_LIGHT;
       const web = p.kind === ZONE_WEB;
-      (p.water.material as THREE.MeshBasicMaterial).opacity = (fire ? 0.75 : web ? 0.22 : light ? 0.42 : 0.6) * fade * (0.9 + Math.sin(time * (fire ? 9 : 3)) * 0.1);
-      (p.rim.material as THREE.MeshBasicMaterial).opacity = (fire ? 0.8 : web ? 0 : light ? 0.95 : 0.45) * fade;
+      (p.water.material as THREE.MeshBasicMaterial).opacity = (web ? 0.22 : light ? 0.42 : 0.6) * fade * (0.9 + Math.sin(time * 3) * 0.1);
+      (p.rim.material as THREE.MeshBasicMaterial).opacity = (web ? 0 : light ? 0.95 : 0.45) * fade;
       if (p.star) {
         p.star.rotation.y = web ? id : time * 0.35;
         (p.star.material as THREE.MeshBasicMaterial).opacity = (web ? 0.85 : 0.6 + 0.15 * Math.sin(time * 3)) * fade;
       }
       p.steam.forEach((s, i) => {
-        const k = (time * (fire ? 1.1 : 0.5) + i / p!.steam.length) % 1;
+        const k = (time * 0.5 + i / p!.steam.length) % 1;
         const a = i * 2.4;
         const out = light ? 0.35 + 0.6 * ((i * 0.37) % 1) : 0.55;
         s.position.set(Math.cos(a) * out, light ? (0.2 + k * 2.6) / r : 0.2 + (k * 1.6) / r, Math.sin(a) * out);
         s.material.opacity = (light ? 0.9 : 0.35) * fade * Math.sin(k * Math.PI);
         s.scale.setScalar((light ? 0.42 * (1 - k * 0.5) : 0.5 + k * 0.6) / r);
       });
+    }
+    for (const [id, { patch }] of this.patches) {
+      if (seen.has(id)) continue;
+      this.group.remove(patch.group);
+      this.patches.delete(id);
+      this.spare[patch.kind].push(patch);
     }
     for (const [id, p] of this.pools) {
       if (seen.has(id)) continue;
@@ -130,12 +176,12 @@ export class SpringPools {
     rim.position.y = 0.01;
     const steamMat = this.steamMat.clone();
     if (hazard) {
-      // Embers / spores instead of steam.
+      // Motes instead of steam.
       steamMat.color.setHex(hazard.mote);
       steamMat.blending = THREE.AdditiveBlending;
     }
     const web = kind === ZONE_WEB;
-    const steam = Array.from({ length: web ? 0 : light ? 16 : hazard ? 9 : 6 }, () => new THREE.Sprite(steamMat.clone()));
+    const steam = Array.from({ length: web ? 0 : light ? 16 : 6 }, () => new THREE.Sprite(steamMat.clone()));
     group.add(water, rim, ...steam);
     const star = light || web ? new THREE.Mesh(web ? this.webGeo : this.starGeo, new THREE.MeshBasicMaterial({ color: web ? 0xf4f2ff : 0xffdf6a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })) : null;
     if (star) {

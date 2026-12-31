@@ -26,17 +26,18 @@ it.each(ROOMS.map((r, i) => [r.name, i] as const))('the test run shows every kin
   }
 });
 
-it.each(ROOMS.map((r) => [r.name, r] as const))('the test run hangs a lamp, a net and a bell by the start of %s, and one of each thing that answers a blow', (_, room) => {
+it.each(ROOMS.map((r) => [r.name, r] as const))('the test run shows by the start of %s what hangs there and answers a blow, and nothing that isn’t at home there', (_, room) => {
   for (const seed of [1, 5]) {
     const level = generateLevel(room, seed);
     const own = level.hangings?.length ?? 0;
     const trial = withTrials(level);
     const extra = trial.hangings!.slice(own);
     expect(trial.hangings!.slice(0, own)).toEqual(level.hangings ?? []);
-    expect(extra.map((h) => h.kind)).toEqual(['lamp', 'stones', 'bell']);
+    expect(extra.map((h) => h.kind)).toEqual(['lamp', 'stones', 'bell'].filter((k) => level.hangings?.some((h) => h.kind === k && !h.tree)));
     const props = trial.props.slice(level.props.length);
-    expect(props.map((p) => p.kind).sort()).toEqual(['boiler', 'brazier', 'campfire', 'candles', 'crystal', 'rack', 'sarcophagus', 'stalagmite', 'tent']);
-    expect(trial.props[trial.ambushes[trial.ambushes.length - 1]].kind).toBe('sarcophagus');
+    const kinds = ['boiler', 'brazier', 'campfire', 'candles', 'crystal', 'rack', 'sarcophagus', 'stalagmite', 'tent'];
+    expect(props.map((p) => p.kind).sort()).toEqual(kinds.filter((k) => level.props.some((p) => p.kind === k)));
+    if (props.some((p) => p.kind === 'sarcophagus')) expect(trial.props[trial.ambushes[trial.ambushes.length - 1]].kind).toBe('sarcophagus');
     expect(tourChests(trial, ROOMS.indexOf(room), trial.props.map((p) => ({ x: p.x, z: p.z, radius: p.r }))).length).toBe(12);
     for (const t of [...extra, ...props]) {
       expect(level.map.clear(t.x, t.z, 1.5)).toBe(true);

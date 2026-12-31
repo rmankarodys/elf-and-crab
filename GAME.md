@@ -60,7 +60,7 @@ If the hero's health runs out, the run is over, but you can go on from one of yo
 | F | Talk, trade, open |
 | I / T / R / J | Bag / skills / spells / quests |
 | Shift + 1–4 | Raise that skill after a level-up |
-| M | Big map (orange dots are your quests) |
+| M | Big map (orange dots are your quests). Where you haven't been is blank; what you've only seen from a tower is black and white; where you've been is in colour |
 | U | Silence everything, and back |
 | Esc | Pause |
 
@@ -155,7 +155,7 @@ Numbers below run from skill level 1 to 4. "Passive" skills always work and cost
 
 | Skill | Stamina | Cooldown | What it does |
 | --- | --- | --- | --- |
-| Dash | 1 | 5 / 4 / 3 / 2 s | Roll 4 m (5.5 m from level 2); nothing hits you on the way |
+| Dash | 1 | 5 / 4 / 3 / 2 s | Roll 4 m (5.5 m from level 2); nothing hits you on the way, but you can't roll through a foe |
 | Double Shot | 1 | 10 / 9 / 8 / 7 s | The next 3 shots loose 2 arrows, 3 from level 3 (he holds the bow level for them) |
 | Headshot | passive | | 3 / 6 / 9 / 13% chance an arrow kills outright; bosses take double damage |
 | **Bågskytt** | 3 | 30 s | Five arrows in a blink, with double the headshot chance |
@@ -341,6 +341,7 @@ begins with plain gear from the level before. Chests far off the path hold more.
 - **The hero wears** a weapon, off-hand, helmet, armour, cape, belt, gloves, pants, boots, amulet and two rings.
 - **The familiar wears** a collar and a charm.
 - **Bonuses:** damage, attack speed, critical hits, health, armour, speed, mana, stamina, and the familiar's strength.
+- **The Broken Amulet** from the story lies beside the gold in the bag, from the start. It takes no square, and it can't be worn, sold or thrown away: only looked at.
 - **The bag** holds 16 things and is shared by both players. It shows the hero in what they wear; click a place on them and the things that fit it light up.
 - **Weapons** have a list of their own in the bag: the one in hand first, then the strongest, with damage a second and the change from the one you hold. *Use* takes one in hand.
 - **Monsters' parts:** about 4 kills in 10 leave one: a wolf's fang, a beetle's horn, a goblin's cog. Every guardian but the Ash King leaves a
@@ -460,11 +461,13 @@ over them, but they still stop the shots of monsters. (A tomb with somebody in i
 
 ### Lamps, nets and bells
 
-In every level but the last, things hang from posts near the monsters. A shot (or a blow) sets them off; the aim helps a little.
+In every level but the last, things hang near the monsters: in the Woodland only hunters' nets of stones, on long ropes from the great old trees; elsewhere all three, from posts by the walls. A shot (or a blow) sets them off; the aim helps a little.
 
 - **Lamp:** falls and bursts. Everyone within 2.8 m takes twice a plain shot in fire and burns for 4 s. The ground burns too, for the hero as well. Webs go up in flames.
 - **Net of stones:** falls on everyone within 2.5 m, for four times a plain shot, and dazes them for 1.6 s.
 - **Bell:** wakes monsters within 26 m (not bosses, nor those in the guardian's hall), and they come to see who rang, for 7 s. It always hangs beside a lamp or a net. It rings at every hit, but they only fall for it once in 9 s.
+
+**Burning ground and poison:** low flames and sparks on scorched earth, and bubbles and small puffs on a green puddle. The bright rim shows exactly where it hurts.
 
 **Fires light arrows:** a plain arrow or spear shot over a campfire, a brazier, candles, a lava pit or burning ground catches fire, and sets its mark burning. Arrows with a spell on them already don't.
 
@@ -519,7 +522,7 @@ The glowing trail from the story, blue and violet, winds along the footpath for 
 
 *Landmarks:* from south to north, the Ember Oak (red), the Hollow Oak (gold), the Great Oak (white). *Quests:* the Lantern Fox, and one in each of its three places.
 
-**Places to go into** (optional; step into the doorway and everyone comes along, and the forest stays as you left it):
+**Places to go into** (optional; open the door with F and everyone comes along, and the forest stays as you left it. Nothing can hurt the hero while he opens it, but he can't start with a monster awake right beside him. As a giant, a bear or a robot he just goes through. Every place in the other levels has a door too):
 
 - 🌳 **Under the Great Oak:** burrows eaten into the roots by beetles, with their queen at the end.
 - 🐺 **The Old Mill:** a mill on the brook, taken over by wolves.
@@ -714,7 +717,7 @@ Once in every level a dark, hooded figure stands some way off, looks at you, and
 Optional stories inside a level. The nearest one is followed at the top left, with an arrow and how far it is. The quest log (J) lists this
 level's quests and their rewards, and lets you pick another to follow.
 
-- 🦊 **The Lantern Fox** (level 1): lead a lost fox kit home to its den. It hides whenever a monster is awake nearby. Reward:
+- 🦊 **The Lantern Fox** (level 1): soon after the start something whimpers in the wood. Follow the arrow to a golden light and lead a lost fox kit home to its den. It hides whenever a monster is awake nearby. Reward:
   300 experience, and the foxes' den opens.
 - 🦊 **The Fox Den** (level 1): tiptoe past the sleeping snakes to the foxes' nest. Reward: 100 experience, a charm that makes the
   familiar 10% faster, and a shortcut to the guardian.
@@ -763,7 +766,7 @@ Monsters grow with every level. From the first level to the last:
 
 They also get cleverer with every level, sooner on Hard, and not at all on Easy:
 
-- **All of them are solid:** nobody walks through a foe, and they don't walk into you. A dash, a jump or a leap still goes past them.
+- **All of them are solid:** nobody walks through a foe, and they don't walk into you. A dash stops at one straight ahead and slides past one it only brushes; a jump, a leap or a Blink still gets past them.
 - **Quick ones** (wolves, spiders, scouts, archers, rivet shooters, rotors, wind elementals) jump aside from arrows.
 - **Archers** aim where you're going to be, not where you are.
 - **Runners** cut you off instead of following you.

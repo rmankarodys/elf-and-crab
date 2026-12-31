@@ -17,7 +17,7 @@ playing his crab familiar on a tablet.
 | Click (hold) | Shoot |
 | Space | Dash (invulnerable while dashing) |
 | Scroll | Zoom |
-| M | The big map: everything explored so far, over the game (touch: tap the small map) |
+| M | The big map: everything explored so far (in colour where the party has been, black and white where it's only been seen from a tower), over the game (touch: tap the small map) |
 | U | Silence everything, and back |
 | Esc (held) | Leave full screen, in Chrome and Edge |
 | Esc | Pause |
@@ -141,6 +141,11 @@ which leave out what gear covers (`Dressed`). Their own outfits are for the camp
 To add a place to walk into: a kind, name and icon in `src/world/annexes.ts`; a `with…` layout, picked by the level's `feature`; its look
 in `ANNEX_LOOKS` and scenery in `annexWorks`; `annexes: true` in `rooms.ts`; its line in `placeLine`; and its quest out of `WANTS` in
 `plots.ts` and into `Annex.quest`. Props filtered away at the doors shift the places of `Level.ambushes`: remap them there.
+Its doors come by themselves, one on each side of every doorway: say what they hang in in `LOOKS` in `src/world/annexDoors.ts` (`doorModels.ts` makes them, `src/game/doorSite.ts`
+shows and swings them on both screens). The hero opens them in `src/game/parts/doorway.ts`; how he moves is `src/player/doors.ts`, posed by `Alive`.
+
+Burning ground and poison are drawn by `src/game/patches.ts` (two draw calls each, moved by the vertex shader) from `SpringPools` in `src/game/zones.ts`, which uses
+finished patches again. A hazard of a new size belongs in `USUAL` there, so that its shape is made while the level loads.
 
 ## Skills and spells
 
@@ -353,7 +358,8 @@ Buddy.
 Optional stories inside a level, designed in [`docs/requirements/quests.md`](docs/requirements/quests.md), are shown by a tracker under the
 level label on both screens. They're placed from the level's seed, so the tablet sees the same.
 
-- 🦊 **The Lantern Fox** (the Woodland): a lost fox kit waits a little way north of the start. Walk up to it and it
+- 🦊 **The Lantern Fox** (the Woodland): a lost fox kit waits a little way north of the start. Five seconds in, everyone hears it whimper: from then on
+  it's a quest, with an arrow, a mark on the map and a golden light over the kit. Walk up to it and it
   follows the familiar (the hero, playing solo) home to its den under the Hollow Oak. Glowing paw prints show the
   way. It hides whenever a monster is awake within 10 m and comes out once it's been clear for 2 s, so the hero
   clears the way, lures the monsters off, or takes the quiet route. Home safe: +300 XP, and the foxes' den opens.
@@ -367,7 +373,7 @@ level label on both screens. They're placed from the level's seed, so the tablet
 - 🏹 **Shots over hills** (`src/game/flight.ts`): arrows, bolts, rivets and enemy shots fly straight for their mark, up
   or down, whatever the ground does below; over a rise in a shallow arc; with nobody to aim at, into the hillside.
 - 🔔 **A world that answers arrows** (`src/world/hangings.ts`: where; `hangingVisual.ts`: how it looks; `HUNG` in `src/game/parts/hung.ts`: what it does): lamps, nets of
-  stones and bells near the packs of levels 1–6, for a shot or a blow. Arrows also catch fire over open fires (`Dungeon.openFires`, burning ground).
+  stones and bells near the packs of levels 1–6, for a shot or a blow. In the woods only nets, from the old trees; elsewhere from posts by the walls: nothing stands in the middle of nowhere. Arrows also catch fire over open fires (`Dungeon.openFires`, burning ground).
 - 🛢️ **Things that answer a blow** (`src/world/reacting.ts`: which; `reactVisual.ts`: how they come down, on both screens; `REACTS` in
   `src/game/parts/reacts.ts`: what they do): braziers, candles, tombs, boilers, crystals, stalagmites, tents, spear racks. Cheap on purpose: no
   new lights, `BLAZES` tents at once, no fire that spreads. `/?tour` (test level) has one of each by the start.
@@ -381,7 +387,7 @@ level label on both screens. They're placed from the level's seed, so the tablet
   walking off, over the sides of ramps too where there are no fences (nothing hits the hero meanwhile; it costs him 1 stamina: `Player.payJump`). The Crypt is laid out by whole rooms (`Planner.rooms`): stairs from wall to wall; its only edges are a few ledges carved into the walls (`shelves`), where ghosts trade places with whoever is near. The Woodland's edges are drawn as grassy banks (`banks.ts`). It's raised land, not a floor over a floor: nobody can walk underneath. `hills.ts` adds the height on both screens; chunks that hide the hero fade.
 - 🪵 **Fallen trees** (`src/world/logs.ts`: the rules; `logPlan.ts`: where; `logShapes.ts`: how they look): 3–5 in the Woodland, from the level's seed. The hero hurdles one he walks at (`HURDLE`, 1 stamina)
   or steps over it if he has none (`Player.step`); `steerMove` takes the small round its nearer end, and whatever is 1 m wide or more breaks it (`Enemies.onBreak`; the tablet hears by `lb` in the snapshot).
-- 🧱 **Solid foes** (`partBodies` in `src/game/combat.ts`): the hero stops at a foe (`Arena.bodies`) and a foe at the hero (`Enemies.heroRadius`), a little nearer than a touch reaches; not in a dash or a leap, and not one underground.
+- 🧱 **Solid foes** (`partBodies` in `src/game/combat.ts`): the hero stops at a foe (`Arena.bodies`) and a foe at the hero (`Enemies.heroRadius`), a little nearer than a touch reaches; not in a leap or a charge, and not one underground. A dash stops at one straight ahead and slides past one it grazes (`rollAmong`).
 - 🪨 **Vaulting** (`src/world/vaults.ts`: what and when; `Player.overRocks`): an obstacle with a `vault` (its height; for a tomb, the way it lies) is vaulted, 1 stamina. Set in `Dungeon.buildProp`.
 - 🌳🐺🦊 **The Woodland's places** (`src/world/annexes.ts` lays them out, `annexWorks.ts` builds them, `src/game/places.ts`
   has the quests' rules): caves and buildings on the level's own map, south of the forest, so nothing is loaded when

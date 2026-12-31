@@ -72,6 +72,8 @@ export interface WorldState {
   passage: boolean;
   /** The map: how many tiles in a row are unseen, floor, wall, unseen… */
   seen: number[];
+  /** The same, of what's only been seen from a tower. */
+  far?: number[];
   loot: { type: PickupKind; x: number; z: number; amount: number; what?: BagEntry }[];
   /** Side quests won: which, and how they stand. (Those not finished start over.) */
   quests: { kind: string; t: number[] }[];

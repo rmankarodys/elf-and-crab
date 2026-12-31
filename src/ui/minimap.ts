@@ -12,6 +12,22 @@ const VIEW = 70;
 const BIG_VIEW = 60;
 const BIG_MARGIN = 5;
 
+/** What the map knows of a tile. Once someone has been near it, it's in colour; only seen from a tower, in black and white; else it isn't there at all. */
+const FLOOR = 1;
+const WALL = 2;
+const FAR_FLOOR = 3;
+const FAR_WALL = 4;
+type Known = typeof FLOOR | typeof WALL | typeof FAR_FLOOR | typeof FAR_WALL;
+
+const floorSeen = (s: number): boolean => s === FLOOR || s === FAR_FLOOR;
+
+/** An `rgba()` colour without its colour. */
+export function grey(color: string): string {
+  const [r, g, b, a = 1] = color.match(/[\d.]+/g)!.map(Number);
+  const y = Math.round(r * 0.3 + g * 0.59 + b * 0.11);
+  return `rgba(${y}, ${y}, ${y}, ${a})`;
+}
+
 /** Each mark on the map: its shape (in a box of 20, its middle at 10, 10), colour and name. Told apart by shape too. */
 const MARKS = {
   hero: ['M10 1L17 18L10 14L3 18Z', '#ffffff', 'You'],
@@ -68,6 +84,7 @@ export interface MinimapMarks {
 /**
  * The level map in a corner of the screen, centred on the elf: halls and corridors appear as you
  * explore them, with the elf, the familiar, the exit door and anything worth finding marked on it.
+ * What was only seen from a tower is black and white until someone goes there.
  * M (or a tap on it) lays out everything explored so far, large, over the game, which goes on.
  */
 export class Minimap {
@@ -130,19 +147,28 @@ export class Minimap {
     this.timer = 0;
   }
 
-  /** What's been explored, for a save. */
+  /** Where the party has been, for a save. */
   encode(): number[] {
-    return pack(this.seen);
+    return pack(this.seen.map((s) => (s > WALL ? 0 : s)));
   }
 
-  decode(runs: readonly number[]): void {
+  /** What it has only seen from a tower, for a save. */
+  encodeFar(): number[] {
+    return pack(this.seen.map((s) => (s > WALL ? s - WALL : 0)));
+  }
+
+  decode(runs: readonly number[], far: readonly number[] = []): void {
     const m = this.map;
     if (!m) return;
     const g = this.base.getContext('2d')!;
-    unpack(runs, m.cols * m.rows).forEach((s, i) => s && this.paint(g, m, i % m.cols, Math.floor(i / m.cols), s as 1 | 2));
+    const distant = unpack(far, m.cols * m.rows);
+    unpack(runs, m.cols * m.rows).forEach((s, i) => {
+      const known = s || (distant[i] && distant[i] + WALL);
+      if (known) this.paint(g, m, i % m.cols, Math.floor(i / m.cols), known as Known);
+    });
   }
 
-  /** Everything from row `from` to row `to` is known from now on (seen from a high window). */
+  /** Everything from row `from` to row `to` is known from now on (seen from a high window), in black and white where nobody has been. */
   showAll(from: number, to: number): void {
     const m = this.map;
     if (!m) return;
@@ -150,8 +176,10 @@ export class Minimap {
     for (let r = Math.max(0, from); r < Math.min(m.rows, to); r++)
       for (let c = 0; c < m.cols; c++) {
         if (this.seen[r * m.cols + c] || !m.isFloor(c, r)) continue;
-        this.paint(g, m, c, r, 1);
+        this.paint(g, m, c, r, FAR_FLOOR);
       }
+    for (let r = Math.max(0, from); r < Math.min(m.rows, to); r++)
+      for (let c = 0; c < m.cols; c++) if (!this.seen[r * m.cols + c] && !m.isFloor(c, r) && this.nextToSeenFloor(c, r)) this.paint(g, m, c, r, FAR_WALL);
   }
 
   /** The maps show only what lies in `box` (m): one cave or building, or the level without them. */
@@ -176,9 +204,11 @@ export class Minimap {
     this.bounds = [Math.min(b[0], c), Math.min(b[1], r), Math.max(b[2], c), Math.max(b[3], r)];
   }
 
-  private paint(g: CanvasRenderingContext2D, m: WalkMap, c: number, r: number, seen: 1 | 2): void {
+  private paint(g: CanvasRenderingContext2D, m: WalkMap, c: number, r: number, seen: Known): void {
     this.seen[r * m.cols + c] = seen;
-    g.fillStyle = seen === 1 ? (this.tint?.(c, r) ?? 'rgba(214, 200, 168, 0.85)') : (this.tint?.(c, r, true) ?? 'rgba(70, 62, 52, 0.9)');
+    const color = seen === FLOOR || seen === FAR_FLOOR ? (this.tint?.(c, r) ?? 'rgba(214, 200, 168, 0.85)') : (this.tint?.(c, r, true) ?? 'rgba(70, 62, 52, 0.9)');
+    g.fillStyle = seen > WALL ? grey(color) : color;
+    g.clearRect(c * PX, r * PX, PX, PX); // (the colours let some light through: not over the grey)
     g.fillRect(c * PX, r * PX, PX, PX);
     this.grow(c, r);
   }
@@ -194,7 +224,7 @@ export class Minimap {
     if (!m) return false;
     const c = m.col(x);
     const r = m.row(z);
-    return c >= 0 && r >= 0 && c < m.cols && r < m.rows && this.seen[r * m.cols + c] === 1;
+    return c >= 0 && r >= 0 && c < m.cols && r < m.rows && floorSeen(this.seen[r * m.cols + c]);
   }
 
   update(dt: number, marks: MinimapMarks): void {
@@ -346,27 +376,29 @@ export class Minimap {
       for (let c = c0 - n; c <= c0 + n; c++) {
         if (c < 0 || r < 0 || c >= m.cols || r >= m.rows) continue;
         const i = r * m.cols + c;
-        if (this.seen[i]) continue;
+        if (this.seen[i] === FLOOR || this.seen[i] === WALL) continue;
         const p = m.centre(c, r);
         if (Math.hypot(p.x - x, p.z - z) > SIGHT) continue;
         // Floor is seen if a straight line reaches it; walls next to seen floor show as walls.
         if (m.isFloor(c, r)) {
           if (!m.lineOfSight({ x, z }, p)) continue;
-          this.paint(g, m, c, r, 1);
+          this.paint(g, m, c, r, FLOOR);
         } else {
-          if (!this.nextToSeenFloor(c, r)) continue;
-          this.paint(g, m, c, r, 2);
+          if (!this.nextToSeenFloor(c, r, true)) continue;
+          this.paint(g, m, c, r, WALL);
         }
       }
   }
 
-  private nextToSeenFloor(c: number, r: number): boolean {
+  /** `near`: seen from close by, not from a tower. */
+  private nextToSeenFloor(c: number, r: number, near = false): boolean {
     const m = this.map!;
     for (let dr = -1; dr <= 1; dr++)
       for (let dc = -1; dc <= 1; dc++) {
         const nc = c + dc;
         const nr = r + dr;
-        if (m.isFloor(nc, nr) && this.seen[nr * m.cols + nc] === 1) return true;
+        const s = m.isFloor(nc, nr) ? this.seen[nr * m.cols + nc] : 0;
+        if (near ? s === FLOOR : floorSeen(s)) return true;
       }
     return false;
   }

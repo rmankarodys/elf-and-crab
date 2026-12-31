@@ -4,7 +4,7 @@
  * stay where they took hold while the body goes by, up or down, fast or slow, and however long he
  * stops. (No three.js: unit tested. alive.ts bends the arms and legs to fit.)
  */
-export const CLIMBS = ['rope', 'ladder', 'over', 'vault', 'wall'] as const; // index = wire code: append only
+export const CLIMBS = ['rope', 'ladder', 'over', 'vault', 'wall', 'door', 'hatch'] as const; // index = wire code: append only
 export type ClimbKind = (typeof CLIMBS)[number];
 
 /** A ladder he can climb: this far between rungs, this wide between the rails, and this far ahead of him (m); the rails go on `rails` above its top. The first rung is one gap off the ground. */
@@ -132,9 +132,9 @@ export function overIt(k: number, high: number): Hold {
 /** Over a table on one hand: how long it takes (s), how far (m), and how high and deep the table may be (m). */
 export const VAULT = { time: 0.95, far: 3.4, high: [0.7, 1], deep: 1 } as const;
 
-type Key = readonly [at: number, ...values: number[]];
+export type Key = readonly [at: number, ...values: number[]];
 /** A smooth way through `keys`; it rests wherever two in a row are the same, and never swings past one. */
-function through(keys: readonly Key[], k: number): number[] {
+export function through(keys: readonly Key[], k: number): number[] {
   const next = keys.findIndex(([at]) => at > k);
   const i = next < 0 ? keys.length - 1 : Math.max(1, next);
   const [a, b] = [keys[i - 1], keys[i]];

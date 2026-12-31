@@ -33,10 +33,14 @@ export class FoxKit {
   private fieldFor = { c: -1, r: -1 };
   private refieldIn = 0;
   private cower = 0;
+  /** Seen from afar while it waits to be found. */
+  private readonly halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: LANTERN, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
 
   constructor(x: number, z: number) {
     this.pose.x = x;
     this.pose.z = z;
+    this.halo.position.y = 1.5;
+    this.fox.visual.group.add(this.halo);
     this.fox.visual.apply(this.pose, 0, 0);
   }
 
@@ -98,6 +102,10 @@ export class FoxKit {
     if (this.cower > 0.05) this.group.rotation.z = Math.sin(time * 40) * 0.05 * this.cower;
     const flicker = this.cower > 0.5 ? 0.35 + Math.abs(Math.sin(time * 13)) * 0.3 : 0.85 + Math.sin(time * 3) * 0.1;
     this.fox.tail.material.opacity = flicker;
+    const beat = 0.5 + Math.sin(time * 2.2) * 0.5;
+    this.halo.visible = state === 'waiting';
+    this.halo.material.opacity = 0.55 + beat * 0.35;
+    this.halo.scale.setScalar(4.5 + beat * 1.2);
     // Gone into the den once home.
     this.group.visible = state !== 'closed' && !(state === 'home' && Math.hypot(p.x - this.denX, p.z - this.denZ) < 0.6);
   }

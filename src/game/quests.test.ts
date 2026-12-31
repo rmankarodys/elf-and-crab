@@ -63,8 +63,18 @@ describe('Q01 The Lantern Fox: state', () => {
     }
   });
 
+  it('is heard soon after the start, once, and not if it has been found by then', () => {
+    const q = new FoxQuest();
+    let times = 0;
+    for (let t = 0; t < 20; t += 0.1) if (q.listen(0.1)) expect(t).toBeCloseTo(FOX.heardAfter, 0), times++;
+    expect([times, q.heard, q.state]).toEqual([1, true, 'waiting']);
+    const found = new FoxQuest();
+    found.state = 'following';
+    expect([found.listen(0.1), found.heard]).toEqual([false, true]);
+  });
+
   it('keeps the tracker short and truthful', () => {
-    expect(foxTrackerLine('waiting', 0)).toBeNull();
+    expect(foxTrackerLine('waiting', 0)!.text).toContain('whimpers');
     expect(foxTrackerLine('following', 41.6)!.text).toContain('42 m');
     expect(foxTrackerLine('hiding', 0)!.text).toContain('hiding');
     expect(foxTrackerLine('home', 0)!.done).toBe(true);

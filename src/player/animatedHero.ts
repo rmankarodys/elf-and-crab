@@ -15,6 +15,7 @@ import { Smoke } from './smoke';
 import { ELF_CHEER, ELF_FALL, FIDGETS, MOVES, MOVE_DEFS, keyClip, moveClip, type Move } from './moves';
 import { AIL, Alive } from './alive';
 import type { ClimbKind } from './climb';
+import type { Build } from './doors';
 import type { WeaponType } from '../game/items';
 import type { Worn } from './wornGear';
 import knightRun from './runs/knight.json';
@@ -524,6 +525,11 @@ export class AnimatedHero {
     this.stopFidget();
     this.alive?.hit(x, z);
     if (!this.one('Hit', 0.35, 0.04)) this.flinchT = 1;
+  }
+
+  /** Arm and leg (m). */
+  get build(): Build {
+    return this.body?.build ?? { arm: 0.64, leg: 0.9 };
   }
 
   /** Climbing a rope or a ladder, or stepping over something (climb.ts). */

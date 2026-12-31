@@ -25,7 +25,9 @@ export interface FoxPlan {
 }
 
 export const FOX = {
-  /** Within this of the kit, a player finds it (the quest starts). */
+  /** So long after the level begins (s) it's heard, wherever it is: from then on it's a quest. */
+  heardAfter: 5,
+  /** Within this of the kit, a player finds it. */
   findRange: 6,
   /** An awake monster this close to the kit makes it hide… */
   spookRange: 10,
@@ -183,6 +185,17 @@ export class FoxQuest {
   private calm = 0;
   /** The reward was given (never twice). */
   rewarded = false;
+  /** Its whimper has been heard: the party knows there's something to look for. */
+  heard = false;
+  private quiet = 0;
+
+  /** Time goes by in the level; true when it's first heard. */
+  listen(dt: number): boolean {
+    if (this.heard) return false;
+    this.quiet += dt;
+    this.heard = this.state !== 'waiting' || this.quiet >= FOX.heardAfter;
+    return this.heard && this.state === 'waiting';
+  }
 
   step(dt: number, i: FoxInput): FoxEvent | null {
     const open = this.state === 'waiting' || this.state === 'following' || this.state === 'hiding';
@@ -233,7 +246,7 @@ export class FoxQuest {
 export function foxTrackerLine(state: FoxState, metres: number): { text: string; done: boolean } | null {
   switch (state) {
     case 'waiting':
-      return null;
+      return { text: `${ico('quests/fox')} Something whimpers in the wood: look for a golden light`, done: false };
     case 'following':
       return { text: `${ico('quests/fox')} Lead the kit home to the Hollow Oak · ${Math.round(metres)} m`, done: false };
     case 'hiding':

@@ -1,11 +1,12 @@
 import type { Climb } from '../world/rope';
+import type { Build } from './doors';
 import { HURDLE, logAhead, type Log } from '../world/logs';
 import { VAULT_FROM, vaultAhead, vaultClear } from '../world/vaults';
 import { OVER, overAt, VAULT, vaultAt, WALL, wallAt } from './climb';
 import { AIL } from './alive';
 import { landAt, riverAt } from '../world/hills';
 import * as THREE from 'three';
-import { clampToArena, insideArena, keepSide, partBodies, pushOutOfCircles, walkMap, type Circle } from '../game/combat';
+import { clampToArena, insideArena, keepSide, partBodies, pushOutOfCircles, rollAmong, walkMap, type Circle } from '../game/combat';
 import { aloft, climbsUp, FACE, JUMP, raised, stepsOff } from '../world/storey';
 import type { Elf, ElfMotion } from './elf';
 import { angleDelta } from './crab';
@@ -37,7 +38,7 @@ const NO_KEYS = new Set<string>();
 export interface Arena {
   wallHeight: number;
   obstacles: readonly Circle[];
-  /** The foes about, who can't be walked through (only dashed or leapt past). */
+  /** The foes about, who can't be walked through (only leapt past). */
   bodies?: (p: { x: number; z: number }) => readonly Circle[];
   /** Fallen trees to jump over. */
   logs?: readonly Log[];
@@ -105,7 +106,7 @@ export class Player {
   private aimTimer = 0;
   private aimFacing = 0;
   /** A skill moving the hero (a roll, a leap, a charge): steering waits until it's over. */
-  private thrust: { x: number; z: number; speed: number; t: number; time: number; hop: number; lean: boolean; drop?: number } | null = null;
+  private thrust: { x: number; z: number; speed: number; t: number; time: number; hop: number; lean: boolean; drop?: number; rolls?: boolean } | null = null;
   /** The way the player is steering, in the world (zero: not). */
   readonly steer = { x: 0, z: 0 };
   private slowTimer = 0;
@@ -167,6 +168,11 @@ export class Player {
   /** Being moved by a skill (a dash, a leap, a charge): nothing hits the hero meanwhile. */
   get dashing(): boolean {
     return this.thrust !== null || this.carried || (this.rope !== null && !this.stepping && !this.scaling);
+  }
+
+  /** Dashing along the ground: foes are in the way, though none can hit the hero. */
+  get rolling(): boolean {
+    return !!this.thrust?.rolls;
   }
 
   /** Dashing, or stepping over something: no hands or feet free for anything else. */
@@ -340,6 +346,7 @@ export class Player {
     const { x, z } = this.steer;
     if (x || z) this.launch(x, z, distance, time, 0, lean);
     else this.launch(Math.sin(this.facing), Math.cos(this.facing), distance, time, 0, lean);
+    this.thrust!.rolls = true;
   }
 
   /** On a rope (rope.ts): where he is, whatever the ground says. */
@@ -351,6 +358,11 @@ export class Player {
   dropIn(high: number, time: number): void {
     this.launch(0, -1, 2, time);
     this.thrust!.drop = high;
+  }
+
+  /** How long his arms and legs are (m). */
+  get build(): Build {
+    return this.elf.build;
   }
 
   /** Off a ladder, onto his feet at (x, z). */
@@ -517,7 +529,7 @@ export class Player {
     this.elf.group.position.set(r.x, r.y, r.z);
     this.elf.group.rotation.set(0, this.facing, 0);
     this.elf.setClimb(r.hold, r.reach, r.on, r.high);
-    Object.assign(this.motion, { speed: r.over || (r.on === 'ladder' && !r.hold) ? 0 : this.vaulting ? VAULT.far / VAULT.time : 2, moveYaw: this.facing, facing: this.facing, aiming: false, dashing: false });
+    Object.assign(this.motion, { speed: r.on === 'door' || r.on === 'hatch' || r.over || (r.on === 'ladder' && !r.hold) ? 0 : this.vaulting ? VAULT.far / VAULT.time : 2, moveYaw: this.facing, facing: this.facing, aiming: false, dashing: false });
     this.elf.update(dt, this.motion);
     if (this.scaling || this.vaulting) {
       this.updateCamera(dt);
@@ -530,6 +542,12 @@ export class Player {
       this.yaw += angleDelta(this.yaw, r.yaw + Math.PI + 0.4) * k;
       this.pitch += (0.4 - this.pitch) * k;
       this.cameraDistance += (Math.min(this.distance, 9) - this.cameraDistance) * k;
+    }
+    if (r.on === 'door' || r.on === 'hatch') {
+      // (Round behind him, to see his hand on it.)
+      const k = 1 - Math.exp(-7 * dt);
+      this.yaw += angleDelta(this.yaw, r.yaw + Math.PI + clamp(angleDelta(r.yaw + Math.PI, this.yaw), -0.7, 0.7)) * k;
+      this.pitch += (Math.min(this.pitch, 0.45) - this.pitch) * k;
     }
     if (r.over) {
       const k = 1 - Math.exp(-2.6 * dt);
@@ -598,8 +616,11 @@ export class Player {
     const was = { x: pos.x, z: pos.z };
     const [knockX, knockZ] = [this.knock.x * dt, this.knock.z * dt];
     const [fromX, fromZ] = [pos.x + knockX, pos.z + knockZ];
-    pos.x += (this.velocity.x + this.knock.x) * dt;
-    pos.z += (this.velocity.z + this.knock.z) * dt;
+    const [goX, goZ] = [(this.velocity.x + this.knock.x) * dt, (this.velocity.z + this.knock.z) * dt];
+    if (!thrust?.rolls) {
+      pos.x += goX;
+      pos.z += goZ;
+    } else if (!rollAmong(pos, RADIUS, goX, goZ, this.arena.bodies?.(pos) ?? [])) thrust.speed = 0; // (he ends his roll where he is)
     this.knock.multiplyScalar(Math.exp(-9 * dt));
     if (thrust && (thrust.t -= dt) <= 1e-6) {
       this.landed = !!thrust.drop;

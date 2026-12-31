@@ -56,7 +56,7 @@ export class Saving {
       x: at.x, z: at.z,
       dead: this.cast.flatMap((e, i) => (here.has(e) ? [] : [i])),
       chests: g.chestsOpened, ambushed: [...g.ambushed], logs: g.logsBroken, landmarks: [...g.landmarksSeen], passage: !g.dungeon.hidden,
-      seen: g.minimap.encode(), loot: g.pickups.encode(),
+      seen: g.minimap.encode(), far: g.minimap.encodeFar(), loot: g.pickups.encode(),
       quests: sides.filter((s) => s.stage === 2).map((s) => ({ kind: s.plot.kind, t: s.tuple() })), fleet,
       places: places.map(({ annex, quest: p, eggs }) => ({ kind: annex.kind, state: PLACE_STATES.indexOf(p.state), prize: p.prize, view: p.view, running: p.running, eggs: [...eggs.whole] })),
       fox: fox?.quest.state ?? null,
@@ -129,7 +129,7 @@ export class Saving {
     g.logsBroken = w.logs;
     for (const l of w.landmarks) g.landmarksSeen.add(l);
     if (w.passage) g.dungeon.showPassage();
-    g.minimap.decode(w.seen);
+    g.minimap.decode(w.seen, w.far);
     for (const l of w.loot) g.pickups.spawn(l.type, l.x, l.z, undefined, l.amount, l.what);
     for (const q of w.quests) {
       const s = quests.sides.find((o) => o.plot.kind === q.kind);

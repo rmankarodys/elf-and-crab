@@ -113,11 +113,11 @@ export function tourChests(level: Level, room: number, blocks: readonly { x: num
   return spots.map((p, i) => ({ ...p, ...kinds[i] }));
 }
 
-/** One of each thing that stands there to be struck (world/reacting.ts), and a fire to light an arrow at. */
+/** The things that stand there to be struck (world/reacting.ts), and a fire to light an arrow at. */
 const TRIALS: readonly PropKind[] = ['campfire', 'boiler', 'tent', 'crystal', 'brazier', 'rack', 'stalagmite', 'candles', 'sarcophagus'];
 
 /**
- * A lamp, a net of stones, a bell and one of each of TRIALS by the start, among the chests, whatever the level has of its own; and with
+ * Of the hanging things and TRIALS, one of each that the level has of its own, by the start among the chests (no tombs in the woods); and with
  * monsters on, one of the level's own asleep by each that hurts. (They come after the level's own, so its numbers stay.)
  */
 export function withTrials(level: Level): Level {
@@ -139,12 +139,14 @@ export function withTrials(level: Level): Level {
   };
   const hangings: Hanging[] = [];
   for (const kind of ['lamp', 'stones', 'bell'] as const) {
+    if (!level.hangings?.some((h) => h.kind === kind && !h.tree)) continue;
     const at = next();
     // (The post on the far side of it.)
     if (at) hangings.push({ kind, x: at.x, z: at.z, yaw: Math.atan2(at.x - start.x, at.z - start.z) });
   }
   // (The tomb isn't so near that he wakes the dead by standing there.)
-  const props = TRIALS.flatMap((kind): Prop[] => {
+  const native = new Set(level.props.map((p) => p.kind));
+  const props = TRIALS.filter((k) => native.has(k)).flatMap((kind): Prop[] => {
     const at = next(kind === 'sarcophagus' ? 9 : 0);
     return at ? [{ kind, x: at.x, z: at.z, r: BLOCKING[kind], ...(kind === 'sarcophagus' ? { angle: Math.PI / 2 } : {}) }] : [];
   });

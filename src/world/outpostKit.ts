@@ -10,6 +10,8 @@ import { Kit } from './works';
 export interface OutpostWorks {
   /** Built things, each one shape; `wide`: how far from its middle (m) it can hide someone (0: too low to). */
   still: { geo: THREE.BufferGeometry; x: number; z: number; turn: number; wide: number }[];
+  /** One building in several parts: what's `r` m round (x, z) goes up with the land there in one piece. */
+  building?: { x: number; z: number; r: number };
   /** Things that glow, in the same place as their building. */
   lit: { geo: THREE.BufferGeometry; x: number; z: number; turn: number; color: number }[];
   /** Wheels, turning about their own middle (radians a second). */

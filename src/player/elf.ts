@@ -16,6 +16,7 @@ import { SKILL_VALUES } from '../game/skills';
 import { WeaponGlow } from './weaponGlow';
 import type { Move } from './moves';
 import type { ClimbKind } from './climb';
+import type { Build } from './doors';
 import { gearCode, lookOf } from '../game/gearModels';
 import { heldWeapon, type Worn } from './wornGear';
 import { SKELETON, forge, weaponShape } from './heroLooks';
@@ -276,7 +277,12 @@ export class Elf {
     this.active?.setGuarded(on);
   }
 
-  /** On a rope or a ladder, or stepping over something (climb.ts): how much it has of him (0 … 1), how far up (m) or along (0 … 1) he is, and how high the thing is (m). */
+  /** How long the hero's arms and legs are (m). */
+  get build(): Build {
+    return this.active?.build ?? { arm: 0.64, leg: 0.9 };
+  }
+
+  /** On a rope or a ladder, stepping over something (climb.ts) or opening a door (doors.ts): how much it has of him (0 … 1), how far up (m) or along (0 … 1) he is, and how high the thing is (m). */
   setClimb(hold: number, at: number, on: ClimbKind = 'rope', high = 0): void {
     this.climbing = hold > 0;
     this.active?.setClimb(hold, at, on, high);

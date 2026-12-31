@@ -75,7 +75,7 @@ function catacombs(a: Annex, walls: Side[], rng: Rng): OutpostWorks {
     y.put(new Kit().add(cyl(0.3, 0.42, 0.7, 8), shade(PALE, rng), 0, 0.35, 0).add(cyl(0.05, 0.05, 0.3, 6), BONE, -0.1, 0.85, 0).add(cyl(0.05, 0.05, 0.45, 6), BONE, 0.12, 0.9, 0.05).build(), out.x + e * 2.9, out.z + 1.7, 0, 0, [0, 0, 0.35]);
     y.fire(out.x + e * 2.9, 1.25, out.z + 1.75, 0.8, 11, 10, 0, 0xffc070);
   }
-  wayOut(y, rng, a.doors[0].in, 0x5f8a80);
+  wayOut(y, rng, a.doors[0].in);
   // Burial niches in the walls: a shelf, somebody on it. Bones and urns between.
   const keep = [...doorsOf(a), ...a.quest!.spots.map((p) => ({ ...p, r: 2.4 }))];
   along(walls, rng, 3.4, keep, (p, turn, n) => {
@@ -125,7 +125,7 @@ function kitchen(a: Annex, walls: Side[], rng: Rng): OutpostWorks {
   y.put(k.build(), out.x, out.z, 0, 0, [-2.4, 0.3, 0.95], [2.4, 0.2, 0.95], [-2.7, 1.2, 0.45]);
   y.works.smoke.push({ x: out.x + 1.7, y: 6.8, z: out.z - 2.6 });
   hanging(y, out.x + 0.7, out.z + 0.35);
-  wayOut(y, rng, a.doors[0].in, 0xffc890);
+  wayOut(y, rng, a.doors[0].in);
   // The hearth under the pot, tables, and what hangs over them.
   const pot = a.quest!;
   y.fire(pot.x, 0.6, pot.z + 0.9, 1.6, 26, 16, 1);
@@ -198,8 +198,8 @@ function pumps(a: Annex, walls: Side[], rng: Rng): OutpostWorks {
     y.light(new Kit().add(new THREE.CircleGeometry(1.1, 16).rotateX(-Math.PI / 2).scale(1.3, 1, 0.8), 0xffffff, -3.6, 0.07, 1.7).build(), d.out.x, d.out.z, 0, 0x2a8aa8);
     hanging(y, d.out.x + 0.75, d.out.z + 0.55);
   });
-  wayOut(y, rng, a.doors[0].in, 0x8fb8d0);
-  wayOut(y, rng, a.doors[1].in, 0x8fb8d0, true);
+  wayOut(y, rng, a.doors[0].in);
+  wayOut(y, rng, a.doors[1].in, true);
   // Pipes and dials along the walls; a leak here and there.
   const q = a.quest!;
   const sluices = q.spots.map((p) => ({ x: p.x, z: p.z - 9, r: 4.5 }));
@@ -250,8 +250,8 @@ function workshop(a: Annex, walls: Side[], rng: Rng): OutpostWorks {
     }
     y.light(runes.build(), d.out.x, d.out.z, 0, 0xff8a40);
   });
-  wayOut(y, rng, a.doors[0].in, 0xd08a60);
-  wayOut(y, rng, a.doors[1].in, 0xd08a60, true);
+  wayOut(y, rng, a.doors[0].in);
+  wayOut(y, rng, a.doors[1].in, true);
   const q = a.quest!;
   // A bench by each pair of pieces, further out than they lie.
   for (let b = 0; b < 3; b++) {
@@ -315,7 +315,7 @@ function vault(a: Annex, walls: Side[], rng: Rng): OutpostWorks {
     y.put(new Kit().add(cyl(0.2, 0.35, 1, 8), shade(CUT, rng), 0, 0.5, 0).add(cyl(0.45, 0.3, 0.3, 8), BRASS, 0, 1.1, 0).build(), out.x + e * 3.4, out.z + 1.9, 0, 0, [0, 0, 0.45]);
     y.fire(out.x + e * 3.4, 1.7, out.z + 1.9, 1.2, 16, 13, 0);
   }
-  wayOut(y, rng, a.doors[0].in, 0xd08a60);
+  wayOut(y, rng, a.doors[0].in);
   const q = a.quest!;
   const [, hall, hoard] = a.rooms;
   // Pillars down both rooms; braziers; the hoard.

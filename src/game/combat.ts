@@ -53,6 +53,9 @@ const SOLID = 0.9;
 /** They're parted at most this fast (m/s), when one lands on another. */
 const PARTING = 14;
 
+/** A body this much straight ahead (cosine) stops a roll. */
+const HEAD_ON = 0.7;
+
 /** Moves `p` out of the body `o`. */
 export function partBodies(p: Point, radius: number, o: Circle, dt: number): boolean {
   const [dx, dz] = [p.x - o.x, p.z - o.z];
@@ -61,6 +64,31 @@ export function partBodies(p: Point, radius: number, o: Circle, dt: number): boo
   if (by <= 0) return false;
   p.x += (d ? dx / d : 1) * by;
   p.z += (d ? dz / d : 0) * by;
+  return true;
+}
+
+/** Moves `p` by (dx, dz) in a roll along the ground: it slides past a body it only grazes, and stops at one it meets head on (then: false). In small steps, so that it can't get through between two frames. */
+export function rollAmong(p: Point, radius: number, dx: number, dz: number, bodies: readonly Circle[]): boolean {
+  const far = Math.hypot(dx, dz);
+  if (!far) return true;
+  const n = Math.ceil(far / 0.15);
+  for (let i = 0; i < n; i++) {
+    const [x, z] = [p.x + dx / n, p.z + dz / n];
+    let [px, pz] = [x, z];
+    for (const o of bodies) {
+      const [ox, oz] = [o.x - p.x, o.z - p.z];
+      const ahead = (ox * dx + oz * dz) / (far * (Math.hypot(ox, oz) || 1));
+      const near = (radius + o.radius) * SOLID;
+      const d = Math.hypot(px - o.x, pz - o.z);
+      if (ahead <= 0 || d >= near) continue; // (away from one is always free)
+      if (ahead > HEAD_ON) return false;
+      px = o.x + ((px - o.x) / (d || 1)) * near;
+      pz = o.z + ((pz - o.z) / (d || 1)) * near;
+    }
+    // (Squeezed between two: no way through.)
+    if (bodies.some((o) => Math.hypot(px - o.x, pz - o.z) < Math.min((radius + o.radius) * SOLID, Math.hypot(p.x - o.x, p.z - o.z)) - 0.02)) return false;
+    [p.x, p.z] = [px, pz];
+  }
   return true;
 }
 

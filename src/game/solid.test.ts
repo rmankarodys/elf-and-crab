@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { partBodies, setWalkMap } from './combat';
+import { partBodies, rollAmong, setWalkMap } from './combat';
 import { Enemies, type EnemyKind } from './enemies';
 import { ENEMY_KIND_LIST } from './enemyKinds';
 import { WalkMap } from './walkmap';
@@ -41,7 +41,7 @@ describe('foes are solid', () => {
     for (const kind of ['beetle', 'direwolf', 'spider', 'skeleton', 'goblin'] as EnemyKind[]) if (ENEMY_KIND_LIST.includes(kind)) expect(touching, kind).toContain(kind);
   });
 
-  it('the hero walks up to one and no further, but dashes past', () => {
+  it('the hero walks up to one and no further, but leaps past', () => {
     const { e, foes } = meet(['bear']);
     const [bear] = foes;
     const p = { x: bear.x, z: bear.z - 4 };
@@ -57,6 +57,21 @@ describe('foes are solid', () => {
     let near = Infinity;
     for (let i = 0; i < 300; i++) (far.step(), (near = Math.min(near, Math.hypot(far.foes[0].x, far.foes[0].z))));
     expect(near).toBeLessThan(0.8);
+  });
+
+  it('a dash stops at a foe straight ahead, slides past one it grazes, and is free to go away from one', () => {
+    for (const steps of [1, 4, 12]) {
+      const roll = (x: number, z: number, dz: number, bodies = [{ x: 0, z: 0, radius: 0.5 }]) => {
+        const p = { x, z };
+        for (let i = 0; i < steps; i++) if (!rollAmong(p, HERO, 0, dz / steps, bodies)) break;
+        return p;
+      };
+      expect(roll(0, -2, 5.5).z, 'head on').toBeLessThan(-0.85);
+      expect(roll(0.2, -2, 5.5).z, 'nearly head on').toBeLessThan(-0.8);
+      expect(roll(0.75, -2, 5.5).z, 'grazing').toBeGreaterThan(2.5);
+      expect(roll(0, -0.6, -4).z, 'away').toBeCloseTo(-4.6);
+      expect(roll(0, -2, 5.5, [{ x: -0.7, z: 0, radius: 0.5 }, { x: 0.7, z: 0, radius: 0.5 }]).z, 'between two').toBeLessThan(0);
+    }
   });
 
   it('a wolf bites, springs back a step or two facing the hero, and bites again', () => {

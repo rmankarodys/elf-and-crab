@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { hillAt, landAt, makeHills, RAMP, setHills, standAt, STEEPEST } from './hills';
+import { MILL, TOWER } from './annexes';
 import { generateLevel } from './levelgen';
 import { ROOMS } from './rooms';
 import { TILE } from '../game/walkmap';
@@ -7,6 +8,18 @@ import { TILE } from '../game/walkmap';
 afterEach(() => setHills(null));
 
 describe('hills', () => {
+  it('keeps the ground level under the Old Mill and its tower', () => {
+    for (const seed of [1, 2, 5, 9, 16, 20]) {
+      const level = generateLevel(ROOMS[0], seed);
+      const door = level.annexes!.find((a) => a.kind === 'mill')!.doors[0].out;
+      setHills(makeHills(level, 'forest'));
+      const [house, tower] = [{ x: door.x - MILL.door, z: door.z - MILL.d - 0.7 }, { x: door.x + TOWER.fromDoor.x, z: door.z + TOWER.fromDoor.z }];
+      const corners = ([at, w, d]: readonly [{ x: number; z: number }, number, number]) => [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, z]) => landAt(at.x + x, at.z + z));
+      const all = [...corners([house, MILL.w, MILL.d]), ...corners([tower, 1.8, 1.8]), landAt(door.x, door.z)];
+      expect(Math.max(...all) - Math.min(...all), `seed ${seed}`).toBeLessThan(0.3);
+    }
+  });
+
   for (const room of ROOMS)
     it(`${room.name}: rises and falls, never too steep, level at the start and the door`, () => {
       for (const seed of [3, 71]) {

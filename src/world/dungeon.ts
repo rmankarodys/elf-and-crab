@@ -3,7 +3,7 @@ import { MOUTH } from './lostMine';
 import { inRavine, type Bridge } from './bridge';
 import { ropeSpot } from './rope';
 import { MIST, MIST_DEEP } from './greatBridge';
-import { landAt, makeHills, riverAt, setHills, type Hills } from './hills';
+import { landAt, makeHills, partOf, riverAt, setHills, type Hills } from './hills';
 import * as THREE from 'three';
 import { setWalkMap, type Circle } from '../game/combat';
 import { TILE, type WalkMap } from '../game/walkmap';
@@ -1471,6 +1471,8 @@ export class Dungeon {
       const mesh = new THREE.Mesh(geo, m);
       mesh.position.set(x, 0, z);
       mesh.rotation.y = turn;
+      const b = w.building;
+      if (b && Math.hypot(x - b.x, z - b.z) < b.r) partOf(mesh, b.x, b.z);
       this.group.add(mesh);
       this.nearOnly.push([mesh, far]);
       return mesh;
@@ -2729,7 +2731,7 @@ export class Dungeon {
       const { group } = hangings.all[i];
       this.group.add(group);
       this.nearOnly.push([group, 58]);
-      this.obstacles.push(postOf(h));
+      if (!h.tree) this.obstacles.push(postOf(h));
       if (h.kind !== 'lamp') return;
       this.flame(h.x, 1.65, h.z, 1.5, 20, 18, torchLight, torchFlame, 0);
       lit.set(i, this.flames[this.flames.length - 1]);

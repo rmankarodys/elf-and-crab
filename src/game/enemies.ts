@@ -554,7 +554,7 @@ export class Enemies {
     return null;
   }
 
-  /** How big the hero is (0: goes through foes just now, in a dash or a leap; Game sets it before every update). */
+  /** How big the hero is (0: goes through foes just now, in a leap or a charge; Game sets it before every update). */
   heroRadius = 0;
 
   /** The foes in the hero's way at `p`. */

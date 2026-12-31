@@ -429,6 +429,11 @@ export class Game {
       return false;
     };
 
+    const tale = (then: () => void) => {
+      this.sfx.tell(true);
+      showTale(root, this.hud.hero, () => (this.sfx.tell(false), then()));
+    };
+
     this.hud = new Hud(
       root,
       HERO.maxHp,
@@ -443,9 +448,9 @@ export class Game {
           };
           // (Someone new hears first what it's all about.)
           if (this.state === 'playing' || this.hud.startRoom > 0 || taleSeen()) return go();
-          showTale(root, this.hud.hero, () => (sawTale(), go()));
+          tale(() => (sawTale(), go()));
         },
-        tale: () => showTale(root, this.hud.hero, () => this.hud.menu.show('home')),
+        tale: () => tale(() => this.hud.menu.show('home')),
         load: (save) => {
           this.sfx.unlock();
           this.saving.load(save);
@@ -844,6 +849,7 @@ export class Game {
     this.onBridge = false;
     this.quests.showWhere();
     this.warmed = false;
+    this.springPools.prepare();
     this.quests.setupQuests();
     this.saving.begin();
     this.nextLevelStats();
@@ -1384,7 +1390,7 @@ export class Game {
     this.reacts.update(dt);
     this.enemies.lure = this.hung.calling || this.pack.wolves.length || this.pack.bear || this.turrets.all.length || this.companion.able || this.quests.sides.some((s) => s.stage === 1) ? (s) => this.lured(s) : null;
     this.enemies.shots = this.arrows.flying();
-    this.enemies.heroRadius = this.player.dashing || this.player.rope ? 0 : PLAYER_RADIUS;
+    this.enemies.heroRadius = (this.player.dashing && !this.player.rolling) || this.player.rope ? 0 : PLAYER_RADIUS;
     const { spits, strikes } = still ? { spits: [], strikes: [] } : this.enemies.update(dt, this.player.position, this.dungeon.obstacles);
     for (const spit of spits) {
       this.globs.fire(spit);

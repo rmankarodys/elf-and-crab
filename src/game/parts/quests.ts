@@ -2,7 +2,7 @@ import { isDeed } from '../deeds';
 import { ico } from '../../icons';
 import * as THREE from 'three';
 import { generateLevel } from '../../world/levelgen';
-import { annexAt, foxDoors, partAt, ANNEX_HOMES, ANNEX_ICONS, ANNEX_NAMES, DOOR_REACH, hasChest, type Annex, type AnnexKind } from '../../world/annexes';
+import { annexAt, foxDoors, partAt, ANNEX_HOMES, ANNEX_ICONS, ANNEX_NAMES, hasChest, type Annex, type AnnexKind } from '../../world/annexes';
 import { inView, makeQuests, questLine, QUESTS, rewardItem, rewardWords, type QuestEvent, type SideQuest, type Step } from '../../quests';
 import { ShyLight } from '../../quests/cave';
 import { LastFlame } from '../../quests/crypt';
@@ -23,6 +23,9 @@ import { artifact, artifactLevel, makeItem, makePotion } from '../items';
 import { q } from '../../net/snapshot';
 import type { Game } from '../Game';
 import { DOOR_FADE, DOOR_TOTAL } from './shared';
+import { Doorway } from './doorway';
+import { DoorSite } from '../doorSite';
+import { doorBlocks } from '../../world/annexDoors';
 import { Tower, millTower, orcTower } from './tower';
 
 /** The orcs' watchtower: noticed from this close (m), climbed with no orc awake within so many (m), and what the view is worth. */
@@ -37,6 +40,7 @@ export class Quests {
   constructor(g: Game) {
     this.g = g;
     this.tower = new Tower(g);
+    this.doorway = new Doorway(g);
   }
 
   /** Q01 The Lantern Fox (docs/requirements/quests.md): its places, state, the kit and how it looks, while in this level. */
@@ -44,6 +48,9 @@ export class Quests {
   /** The side quests (src/quests), what F does at one now, and where the hero was a step ago. */
   sides: SideQuest[] = [];
   sidePrompt: string | null = null;
+  /** The doors of the level's places, and the hero at one of them. */
+  private readonly doorway: Doorway;
+  private doorSite: DoorSite | null = null;
   private heldBefore = false;
   private sideWas = { x: 0, z: 0 };
   fleet = 0;
@@ -100,6 +107,11 @@ export class Quests {
       this.g.scene.add(s.group);
       this.g.dungeon.obstacles.push(...s.solids);
     }
+    this.doorway.reset();
+    this.doorSite?.dispose();
+    this.doorSite = new DoorSite(this.g.level.annexes);
+    this.g.scene.add(this.doorSite.group);
+    this.g.dungeon.obstacles.push(...this.doorSite.plans.flatMap(doorBlocks));
     for (const p of this.places) p.site.dispose();
     this.places = (this.g.level.annexes ?? []).map((annex) => {
       const all = this.g.enemies.spawnPacks(annex.packs, this.g.dungeon.obstacles);
@@ -179,9 +191,9 @@ export class Quests {
     const xp = (n: number) => `${ico('items/star')} ${n} experience`;
     if (this.fox) {
       const { plan, quest, kit } = this.fox;
-      const at = quest.state === 'hiding' ? { x: kit.x, z: kit.z } : plan.den;
+      const at = quest.state === 'hiding' || quest.state === 'waiting' ? { x: kit.x, z: kit.z } : plan.den;
       const line = foxTrackerLine(quest.state, Math.hypot(kit.x - plan.den.x, kit.z - plan.den.z));
-      out.push({ id: 'fox', icon: ico('quests/fox'), name: 'The Lantern Fox', task: plainTask(line?.text ?? ''), state: quest.state === 'waiting' ? 'hidden' : quest.state === 'home' ? 'done' : quest.state === 'closed' ? 'missed' : 'active', reward: [xp(FOX.xp), 'A way to the guardian'], at });
+      out.push({ id: 'fox', icon: ico('quests/fox'), name: 'The Lantern Fox', task: plainTask(line?.text ?? ''), state: quest.state === 'waiting' && !quest.heard ? 'hidden' : quest.state === 'home' ? 'done' : quest.state === 'closed' ? 'missed' : 'active', reward: [xp(FOX.xp), 'A way to the guardian'], at });
     }
     const hero = this.g.player.position;
     const here = annexAt(this.g.level, hero.x, hero.z);
@@ -212,7 +224,7 @@ export class Quests {
 
   /** The level's side quests this step (src/quests): their rules, what comes of them, their pictures. Returns their tracker lines. */
   private updateSides(dt: number): { text: string; done: boolean }[] {
-    if (!this.sides.length) return [];
+    if (!this.sides.length && !this.places.length) return [];
     const p = this.g.player.position;
     const pressed = this.g.interactHeld && !this.heldBefore;
     this.heldBefore = this.g.interactHeld;
@@ -267,7 +279,7 @@ export class Quests {
       if (line) lines.push(line);
     }
     const climb = this.watchtower(dt, hero);
-    prompt = climb ? { text: climb } : prompt;
+    prompt = climb ? { text: climb } : prompt ?? (this.doorway.prompt ? { text: this.doorway.prompt } : null);
     if (prompt || this.sidePrompt) this.g.hud.actionBar.setPrompt(prompt?.text ?? null, prompt?.progress ?? 0);
     this.sidePrompt = prompt?.text ?? null;
     return lines;
@@ -288,16 +300,16 @@ export class Quests {
       this.g.hud.toast(`${ico('signals/look')} An orc watchtower, and nobody on it. Climb up for a look`, 0xffe0a0);
     }
     const chased = this.g.enemies.all.some((e) => e.alive && !e.inert && !e.harmless && Math.hypot(e.x - hero.x, e.z - hero.z) < WATCH_CLEAR && !this.g.enemies.isAsleep(e));
-    const { prompt, out } = this.tower.step(dt, tower, far < 6, !chased);
+    const { prompt, out, first } = this.tower.step(dt, tower, far < 6, !chased);
     if (out && !this.watched) {
       this.watched = true;
       const keep = halls.find((h) => h.kind === 'boss');
       this.g.gainXp(WATCH_XP);
       // (Not what lies behind the throne: that way is for finding.)
       this.g.minimap.showAll(keep ? map.row(keep.z - keep.r) : 0, annexes?.length ? map.row(annexes[0].box.z0) : map.rows);
-      this.g.banner('🗺️ The whole fort! It’s on your map now');
+      this.g.banner('🗺️ Eagle’s view! The whole fort is on your map');
       this.g.sfx.calm();
-    }
+    } else if (first) this.viewAgain('fort');
     return prompt;
   }
 
@@ -422,6 +434,12 @@ export class Quests {
     const kit = { x: f.kit.x, z: f.kit.z };
     const near = (p: { x: number; z: number } | null, q: { x: number; z: number }, r: number) => !!p && Math.hypot(p.x - q.x, p.z - q.z) <= r;
     const threat = this.g.enemies.all.some((s) => s.alive && !s.hidden && !s.calmed && !s.stunned && !this.g.enemies.isAsleep(s) && near(s, kit, FOX.spookRange + s.radius));
+    if (this.g.phase === 'fight') {
+      if (f.quest.listen(dt)) {
+        this.g.banner(`${ico('quests/fox')} Something is whimpering in the wood…`);
+        this.g.sfx.whimper();
+      } else if (f.quest.heard && f.quest.state === 'waiting' && near(hero, kit, 30) && this.g.steps % 300 === 0) this.g.sfx.whimper();
+    }
     const event = f.quest.step(dt, {
       playerNear: near(hero, kit, FOX.findRange) || near(fam, kit, FOX.findRange),
       threat,
@@ -460,6 +478,9 @@ export class Quests {
     const near = (p: { x: number; z: number } | null, q: { x: number; z: number }, r: number) => !!p && Math.hypot(p.x - q.x, p.z - q.z) <= r;
     const either = (q: { x: number; z: number }, r: number) => near(hero, q, r) || near(fam, q, r);
     this.updateCrossing(dt);
+    const heard = this.doorSite?.update(hero, this.doorway.opening, this.g.camera.position);
+    if (heard === 'moves') this.g.sfx.creak();
+    else if (heard) this.g.sfx.land();
     this.updateFleeing(dt);
     const here = annexAt(this.g.level, hero.x, hero.z);
     return this.places.map((p) => {
@@ -480,11 +501,11 @@ export class Quests {
         }
       }
       const atLever = inside && annex.kind === 'mill' && !quest.running && either(annex.blocks[0], PLACES.leverReach);
-      let looks = false;
+      let [looks, looksFirst] = [false, false];
       if (annex.kind === 'mill') {
         const up = this.tower.step(dt, millTower(annex), inside, quest.state === 'open' || quest.state === 'done');
-        looks = up.out;
-        const text = up.prompt ?? (atLever && near(hero, annex.blocks[0], PLACES.leverReach) ? 'Hold — start the millstones' : null);
+        [looks, looksFirst] = [up.out, up.first];
+        const text = up.prompt ?? (atLever && near(hero, annex.blocks[0], PLACES.leverReach) ? 'Hold — start the millstones' : this.doorway.prompt);
         if (text || this.sidePrompt) this.g.hud.actionBar.setPrompt(text, up.prompt ? 0 : quest.pull / PLACES.leverSeconds);
         this.sidePrompt = text;
       }
@@ -504,6 +525,7 @@ export class Quests {
         else if (ev === 'prize' && (den || hasChest(annex.kind))) this.givePrize(annex);
         else if (ev === 'view') this.lookOut();
       }
+      if (looksFirst && !events.includes('view')) this.viewAgain('forest');
       site.update(quest.state, quest.prize, quest.view, eggs.bits, inside, dt, this.g.time);
       return placeLine(annex.kind, quest.state, quest.foes, quest.prize, eggs.whole.filter(Boolean).length, inside);
     });
@@ -577,18 +599,25 @@ export class Quests {
   private lookOut(): void {
     this.g.gainXp(PLACES.xp.mill);
     this.g.minimap.showAll(0, this.g.level.map.row(this.g.level.annexes![0].box.z0));
-    this.g.banner('🗺️ The whole forest! It’s on your map now');
+    this.g.banner('🗺️ Eagle’s view! The whole forest is on your map');
     this.g.sfx.calm();
   }
 
-  /** Doorways: step into one and it's dark for a moment, then you're on the other side, everyone with you. */
+  /** Up a tower he's looked out of before. (Up where the banners are: a toast would lie under “Climb down”. The familiar isn't told again.) */
+  private viewAgain(what: string): void {
+    this.g.hud.banner(`The whole ${what} lies below you`);
+  }
+
+  /** Doorways: open the door (F) and it's dark for a moment, then you're on the other side, everyone with you. */
   private updateCrossing(dt: number): void {
     const hero = this.g.player.position;
     const c = this.g.crossing;
     if (c) {
       c.t += dt;
+      if (!c.moved) this.doorway.step(dt, [], () => true); // (he finishes what he's doing)
       if (!c.moved && c.t >= DOOR_FADE) {
         c.moved = true;
+        this.doorway.reset();
         this.g.arrows.clear();
         this.g.globs.clear();
         this.g.player.spawn(c.to.x, c.to.z, c.yaw);
@@ -605,22 +634,18 @@ export class Quests {
       }
       return;
     }
-    if ((this.g.phase !== 'fight' && this.g.phase !== 'cleared') || this.g.health <= 0 || this.g.dungeon.inOutpost) return;
-    const here = annexAt(this.g.level, hero.x, hero.z);
-    for (const { annex } of this.places) {
-      if (here && here !== annex) continue;
-      if (annex.kind === 'den' && !this.fox?.quest.burrowOpen) continue;
-      for (const d of annex.doors) {
-        const [from, to] = here ? [d.in, d.outTo] : [d.out, d.inTo];
-        if (Math.hypot(hero.x - from.x, hero.z - from.z) > DOOR_REACH) continue;
-        // (Looking the way you're going, except out of a door in a south wall: then back at it.)
-        this.g.crossing = { t: 0, to, yaw: here ? d.yaw ?? 0 : to.z > d.in.z ? Math.PI : 0, into: here ? null : annex.kind, of: annex.kind, moved: false };
-        if (!here) this.g.saving.save('in', annex.kind, d.outTo);
-        this.g.hud.fade.set(true);
-        this.g.sfx.whoosh();
-        return;
-      }
+    if ((this.g.phase !== 'fight' && this.g.phase !== 'cleared') || this.g.health <= 0 || this.g.dungeon.inOutpost) {
+      this.doorway.prompt = null;
+      return;
     }
+    const plan = this.doorway.step(dt, this.doorSite?.plans ?? [], (d) => d.annex.kind === 'den' && !this.fox?.quest.burrowOpen);
+    if (!plan) return;
+    const { door: d, annex, inside } = plan;
+    const to = inside ? d.outTo : d.inTo;
+    // (Looking the way you're going, except out of a door in a south wall: then back at it.)
+    this.g.crossing = { t: 0, to, yaw: inside ? d.yaw ?? 0 : to.z > d.in.z ? Math.PI : 0, into: inside ? null : annex.kind, of: annex.kind, moved: false };
+    if (!inside) this.g.saving.save('in', annex.kind, d.outTo);
+    this.g.hud.fade.set(true);
   }
 
   /** The camera and the map keep to where the party is: out in the level, or in one of its places. */

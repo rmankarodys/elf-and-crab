@@ -10,6 +10,22 @@ export interface Version {
 
 export const CHANGELOG: Version[] = [
   {
+    version: '1.7.3',
+    date: '2026-12-31',
+    news: [
+      'Caves and buildings have doors. Press F, and your hero pushes the door open and goes in. Nothing can hurt him while he does, but he can’t start with a monster awake right beside him',
+      'Something whimpers in the Woodland soon after you set out: an arrow, a mark on the map and a golden light show you the way',
+      'New flames on burning ground, and bubbling poison',
+      'The map shows places you only know of in black and white, and colours them in when you go there',
+      'Climb a tower, and the game tells you what you’ve seen from up there',
+      'The broken amulet from the story is in your bag',
+      'A dash no longer goes through monsters',
+      'The Old Mill stands straight',
+      'No more lamps, nets and bells hanging in the middle of the woods',
+      'The music is quieter while the story is told',
+    ],
+  },
+  {
     version: '1.7.2',
     date: '2026-12-31',
     news: [

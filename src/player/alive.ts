@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Spring, angleDelta, damp, splitBody } from './gait';
 import type { ElfMotion } from './elf';
 import { onLadder, onRope, overIt, vaultIt, wallIt, type ClimbKind, type Hold, type Spot } from './climb';
+import { atDoor, type Build, type DoorPose } from './doors';
 
 /** What ails a hero (bits of `ElfMotion.ail`, and of the snapshot's `st`). */
 export const AIL = { poisoned: 1, slowed: 2, weak: 4 } as const;
@@ -256,6 +257,68 @@ export class Alive {
     this.bring('elR', out, -30);
   }
 
+  /** His measures (m), for whatever he has to reach. */
+  get build(): Build {
+    if (this.built) return this.built;
+    const hero = this.model.parent ?? this.model;
+    this.model.updateWorldMatrix(true, true);
+    const at = (n: string) => hero.worldToLocal(this.joints.get(n)!.getWorldPosition(new THREE.Vector3()));
+    const long = (...n: string[]) => n.slice(1).reduce((sum, to, i) => sum + at(n[i]).distanceTo(at(to)), 0);
+    return (this.built = { arm: long('shL', 'elL', 'wrL'), leg: long('hipL', 'kneeL', 'ankleL') });
+  }
+  private built: Build | null = null;
+
+  /** Opening a door (doors.ts): his left hand on it, the hips giving what the arm is short of; the weapon comes along as he held it. */
+  private doorway(p: DoorPose, much: number): void {
+    const k = p.hold * much;
+    if (k < 0.01) return;
+    const hero = this.model.parent!;
+    const v = (a: readonly number[]) => new THREE.Vector3(a[0], a[1], a[2]);
+    const at = (n: string) => hero.worldToLocal(this.joints.get(n)!.getWorldPosition(new THREE.Vector3()));
+    this.keepHips();
+    this.model.updateWorldMatrix(true, true);
+    const s = this.pelvis.parent!.getWorldScale(new THREE.Vector3()).y / hero.getWorldScale(new THREE.Vector3()).y;
+    const was = this.pelvis.position.clone();
+    const [fwd, turned, side] = p.tip.map((a) => a / RAD);
+    const [arm, stood] = [at('wrR'), at('pelvis')];
+    const carried = hero.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(this.joints.get('wrR')!.getWorldQuaternion(new THREE.Quaternion()));
+    this.bring('pelvis', k, fwd * 0.3, turned * 0.35, side * 0.4);
+    this.bring('spine', k, fwd * 0.45, turned * 0.35, side * 0.4);
+    this.bring('chest', k, fwd * 0.25, turned * 0.3, side * 0.2);
+    this.bring('head', k, p.head[0] - fwd * 0.3, p.head[1]);
+    // The hand: at rest its fingers hang down and the palm faces in.
+    const [fingers, palm] = [v(p.hand.fingers).normalize(), v(p.hand.palm).normalize()];
+    const up = fingers.clone().negate();
+    const across = palm.clone().negate();
+    across.addScaledVector(up, -across.dot(up)).normalize();
+    const hand = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, up, across.clone().cross(up)));
+    const big = this.build.arm / 0.64;
+    const wrist = v(p.hand.at).addScaledVector(fingers, -0.075 * big).addScaledVector(palm, -0.035 * big);
+    const give = new THREE.Vector3();
+    for (let i = 0; i < 5; i++) {
+      this.pelvis.position.copy(was).lerp(way.set(this.stand.x + (p.hips[0] + give.x) / s, this.stand.y + (p.hips[1] + give.y) / s, this.stand.z + (p.hips[2] + give.z) / s), k);
+      this.model.updateWorldMatrix(true, true);
+      const reach = wrist.clone().sub(at('shL'));
+      const short = reach.length() - this.build.arm * 0.97;
+      if (short < 0.002) break;
+      reach.normalize();
+      reach.y *= 0.35;
+      give.addScaledVector(reach, short * p.hand.on * 1.1);
+    }
+    for (const [i, S, e] of [[0, 'L', 1], [1, 'R', -1]] as const) {
+      const toes = new THREE.Quaternion().setFromEuler(new THREE.Euler(p.toes[i], e * 0.12, 0, 'YXZ'));
+      const sole = v(p.feet[i]).add(new THREE.Vector3(0, ANKLE[1], -ANKLE[0]).applyQuaternion(toes));
+      this.limb([`hip${S}`, `knee${S}`, `ankle${S}`], sole, new THREE.Vector3(e * 0.14, 0.1, 1), toes, -1, k);
+    }
+    this.limb(['shL', 'elL', 'wrL'], wrist, new THREE.Vector3(0.75, -0.8, -0.2), hand, 1, p.hand.on * much);
+    this.model.updateWorldMatrix(true, true);
+    const gone = at('pelvis').sub(stood);
+    arm.x += 0.05 + gone.x;
+    arm.z += gone.z * p.along - (p.along ? 0.05 : 0.14);
+    arm.y += 0.02 + Math.min(0, gone.y) * 0.12;
+    this.limb(['shR', 'elR', 'wrR'], arm, new THREE.Vector3(-0.6, -0.7, -0.6), carried, 1, k);
+  }
+
   /** Up a wall: both palms on its edge, the elbows out and behind; the eyes on the edge, then ahead. */
   private hauling({ tip, palms, down, back, hang }: NonNullable<Hold['wall']>, k: number): void {
     for (const [i, side, e] of [[0, 'L', 1], [1, 'R', -1]] as const) {
@@ -393,7 +456,10 @@ export class Alive {
   /** Climbing, on top of whatever the clips are doing: all a hero needs who has nothing else of this. Returns whether he is. */
   hold(dt: number): boolean {
     const { hold: grasp, at, on, high } = this.climb;
-    if (grasp > 0.01) {
+    if (grasp > 0.01 && (on === 'door' || on === 'hatch')) {
+      this.doorway(atDoor(on, 'open', Math.min(1, at), this.build), grasp);
+      this.looks = 0;
+    } else if (grasp > 0.01) {
       this.grip(on === 'over' ? overIt(at, high) : on === 'vault' ? vaultIt(at, high) : on === 'wall' ? wallIt(at, high) : on === 'ladder' ? onLadder(at, high) : onRope(at), grasp, on);
       // He looks where he's going: up, down past his arm, or at his feet.
       const going = dt > 0 && (on === 'rope' || on === 'ladder') ? clamp(((at - this.climbed) / dt) * 3, -1, 1) : -0.5;

@@ -29,6 +29,7 @@ import { CageSite } from '../game/cages';
 import { annexAt, foxDoors, hasChest, inSight, partAt } from '../world/annexes';
 import { LastFlame } from '../quests/crypt';
 import { FoxKit, FoxSite } from '../game/fox';
+import { DoorSite } from '../game/doorSite';
 import { Shade } from '../game/shade';
 import { HeroPortrait } from '../ui/heroPortrait';
 import { PLACE_STATES, placeLine } from '../game/places';
@@ -158,6 +159,7 @@ export class FamiliarGame {
   /** Q01 The Lantern Fox, placed from the level's seed like on the hero's browser. */
   /** The level's caves and buildings, in their order. */
   private sides: SideQuest[] = [];
+  private doorSite: DoorSite | null = null;
   private places: { site: PlaceSite; opened: boolean; seen: boolean }[] = [];
   private fox: { plan: FoxPlan; kit: FoxKit; site: FoxSite } | null = null;
   /** Q03 Cages of the Orc Fort. */
@@ -754,6 +756,10 @@ export class FamiliarGame {
     for (const q of this.sides) q.dispose();
     this.sides = practice ? [] : makeQuests(level, true);
     for (const q of this.sides) this.scene.add(q.group);
+    this.pools.prepare();
+    this.doorSite?.dispose();
+    this.doorSite = new DoorSite(level.annexes);
+    this.scene.add(this.doorSite.group);
     for (const p of this.places) p.site.dispose();
     this.places = (level.annexes ?? []).map((a) => {
       const site = new PlaceSite(a);
@@ -965,6 +971,7 @@ export class FamiliarGame {
       tent: this.dungeon.hidden ? null : this.dungeon.tentAt,
       shrine: this.dungeon.hidden ? null : this.dungeon.shrineAt,
       jeweller: this.dungeon.inOutpost && !this.dungeon.hidden ? this.dungeon.jewellerAt : null,
+      quests: s.fox && FOX_STATES[s.fox[0]] === 'waiting' ? [{ x: s.fox[1], z: s.fox[2], tracked: true }] : [],
       goal: beaten && e ? e : bossHall ?? null,
       pings: this.pings.list(),
     });
@@ -985,6 +992,10 @@ export class FamiliarGame {
     const wall = h.cl && CLIMBS[h.cl[2] ?? 0] === 'wall';
     this.elf.group.position.set(h.x, wall ? wallAt(h.cl![1], h.cl![3] ?? 0).up - storeyAt(h.x, h.z) : h.y ?? 0, h.z);
     this.elf.group.rotation.x = h.cl ? 0 : Math.min(0.9, Math.max(0, -(h.y ?? 0)) * 0.12); // (falling off the bridge)
+    const door = h.cl && CLIMBS[h.cl[2] ?? 0];
+    const heard = this.doorSite?.update(h, h.cl && (door === 'door' || door === 'hatch') ? { kind: door, k: h.cl[1] } : null, this.camera.position);
+    if (heard === 'moves') this.sfx.creak();
+    else if (heard) this.sfx.land();
     this.elf.setClimb(h.cl?.[0] ?? 0, h.cl?.[1] ?? 0, CLIMBS[h.cl?.[2] ?? 0], h.cl?.[3] ?? 0);
     this.camDownTo = h.cl && !wall ? Math.max(-7, Math.min(0, h.y ?? 0)) : 0;
     this.elf.setGuarded(h.v === 0);

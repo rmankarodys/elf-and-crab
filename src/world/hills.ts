@@ -1,4 +1,4 @@
-import { TOWER } from './annexes';
+import { MILL, TOWER } from './annexes';
 import * as THREE from 'three';
 import { TILE } from '../game/walkmap';
 import { heightOf, raised, RIM, type Storey } from './storey';
@@ -142,7 +142,8 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
   for (const p of level.props) if (LEVEL_PROPS.has(p.kind)) spots.push([p.x, p.z, p.r + 1, 5]);
   for (const c of level.chests) spots.push([c.x, c.z, 2, 4]);
   if (level.exit) spots.push([level.exit.x, level.exit.z, 9, 12]);
-  // Nowhere too steep: neighbours pull each other along.
+  // Nowhere too steep: neighbours pull each other along (but not what's `held`: the land round it gives way).
+  const held = new Uint8Array(cols * rows);
   const ease = () => {
     const most = STEEPEST * TILE * 0.98;
     for (let pass = 0; pass < 80; pass++) {
@@ -150,9 +151,10 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
       const pull = (a: number, b: number) => {
         const over = Math.abs(h.at[a] - h.at[b]) - most;
         if (over <= 0) return;
-        const by = (Math.sign(h.at[a] - h.at[b]) * (over + 0.002)) / 2;
-        h.at[a] -= by;
-        h.at[b] += by;
+        if (held[a] && held[b]) return;
+        const by = Math.sign(h.at[a] - h.at[b]) * (over + 0.002);
+        if (!held[a]) h.at[a] -= held[b] ? by : by / 2;
+        if (!held[b]) h.at[b] += held[a] ? by : by / 2;
         steep = true;
       };
       for (let r = 0; r < rows; r++)
@@ -192,19 +194,6 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
     each((_x, z, i) => (h.at[i] += (y - h.at[i]) * (1 - THREE.MathUtils.smoothstep(Math.max(over.to - z, z - over.from), 8, 24))));
   }
   for (const p of upright) level_(p.x, p.z, p.r + 1.5, 4);
-  if (level.annexes?.length) {
-    // The mill stands level with the brook; caves are flat (their doors on even ground).
-    for (const a of level.annexes) for (const d of a.doors) {
-      if (a.kind === 'mill') {
-        const high = heightIn(h, d.out.x, d.out.z + 1.6) + 0.1;
-        level_(d.out.x - 2, d.out.z - 2.5, 6.5, 6, high);
-        level_(d.out.x + TOWER.fromDoor.x, d.out.z + TOWER.fromDoor.z, 4, 5, high); // (its tower too, or the slope bends it)
-      }
-      else level_(d.out.x, d.out.z, 3.4, 4);
-    }
-    const to = level.annexes[0].box.z0;
-    each((_x, z, i) => (h.at[i] *= 1 - THREE.MathUtils.smoothstep(z, to - 44, to - 14)));
-  }
   // (What's built up stands on fairly level ground.)
   for (const f of level.storey?.pads ?? []) {
     const y = heightIn(h, (f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2);
@@ -212,6 +201,25 @@ export function makeHills(level: Level, layout: LevelTheme['layout']): Hills | n
       const d = Math.hypot(Math.max(f.x0 - x, 0, x - f.x1), Math.max(f.z0 - z, 0, z - f.z1));
       if (d < 10) h.at[i] += (y - h.at[i]) * (1 - THREE.MathUtils.smoothstep(d, 1, 10));
     });
+  }
+  if (level.annexes?.length) {
+    const mill = level.annexes.find((a) => a.kind === 'mill')?.doors[0].out;
+    // (As high as the brook's bank by its door.)
+    const high = mill ? heightIn(h, mill.x, mill.z + 1.6) + 0.1 : 0;
+    // Caves are flat (their doors on even ground; one by the mill as high as the mill).
+    for (const a of level.annexes) for (const d of a.doors) if (a.kind !== 'mill') level_(d.out.x, d.out.z, 3.4, 4, mill && Math.hypot(d.out.x - mill.x, d.out.z - mill.z) < 24 ? high : undefined);
+    // The mill and its tower stand level with the brook: last of all, so that nothing near them tilts the ground again.
+    if (mill) {
+      const [hx, hz] = [mill.x - MILL.door, mill.z - MILL.d - 0.7];
+      const [tx, tz] = [mill.x + TOWER.fromDoor.x, mill.z + TOWER.fromDoor.z];
+      each((x, z, i) => {
+        const d = Math.min(Math.hypot(Math.max(0, Math.abs(x - hx) - MILL.w), Math.max(0, z - mill.z - 1.6, hz - MILL.d - z)), Math.hypot(Math.max(0, Math.abs(x - tx) - 1.8), Math.max(0, Math.abs(z - tz) - 1.8)));
+        h.at[i] += (high - h.at[i]) * (1 - THREE.MathUtils.smoothstep(d, 2.5, 13));
+        if (d < 2) held[i] = 1;
+      });
+    }
+    const to = level.annexes[0].box.z0;
+    each((_x, z, i) => (h.at[i] *= 1 - THREE.MathUtils.smoothstep(z, to - 44, to - 14)));
   }
   ease();
   if (level.storey) h.storey = level.storey;
@@ -354,6 +362,12 @@ export function whole<T extends THREE.Object3D>(root: T): T {
   return solid(root);
 }
 
+/** Like `whole`, for one part of a building that stands with the rest of it: they all go up with the land at (x, z), so nothing bends or comes apart. */
+export function partOf<T extends THREE.Object3D>(root: T, x: number, z: number): T {
+  root.userData.middle = { x, z };
+  return whole(root);
+}
+
 /**
  * The shader hears where a solid thing's middle is through the last row of its world matrix, which is
  * always 0 0 0 1 (and is again once it's drawn): x, z, and a 1 to say so (2: its feet, too).
@@ -363,7 +377,8 @@ function tellMiddle(o: THREE.Object3D): void {
   while (root && !root.userData.solid) root = root.parent;
   if (!root) return;
   const m = o.matrixWorld.elements;
-  [m[3], m[7], m[11]] = [root.matrixWorld.elements[12], root.matrixWorld.elements[14], root.userData.whole ? 2 : 1];
+  const { x, z } = root.userData.middle ?? { x: root.matrixWorld.elements[12], z: root.matrixWorld.elements[14] };
+  [m[3], m[7], m[11]] = [x, z, root.userData.whole ? 2 : 1];
 }
 function forgetMiddle(o: THREE.Object3D): void {
   const m = o.matrixWorld.elements;
@@ -408,7 +423,8 @@ function install(): void {
   THREE.Frustum.prototype.intersectsSphere = function (sphere: THREE.Sphere): boolean {
     const { x, y, z } = sphere.center;
     const at = middle?.matrixWorld.elements;
-    const up = current ? y + hillAt(at ? at[12] : x, at ? at[14] : z) : y;
+    const own = middle?.userData.middle;
+    const up = current ? y + hillAt(own ? own.x : at ? at[12] : x, own ? own.z : at ? at[14] : z) : y;
     const reach = -sphere.radius - (current ? Math.min(12, sphere.radius * STEEPEST) : 0);
     for (const { normal: n, constant } of this.planes) if (n.x * x + n.y * up + n.z * z + constant < reach) return false;
     return true;
