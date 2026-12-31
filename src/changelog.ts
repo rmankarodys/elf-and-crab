@@ -10,6 +10,11 @@ export interface Version {
 
 export const CHANGELOG: Version[] = [
   {
+    version: '1.7.4',
+    date: '2026-12-31',
+    news: ['The Wolf, the Goldfish and the Iguana have their painted portraits back'],
+  },
+  {
     version: '1.7.3',
     date: '2026-12-31',
     news: [
